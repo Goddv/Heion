@@ -35,7 +35,9 @@
     } finally {
       peer.close();
     }
-    if (offer.type !== "offer" || !offer.sdp.includes("m=application")) return false;
+    const fingerprint = /^a=fingerprint:sha-256 (?:[0-9a-f]{2}:){31}[0-9a-f]{2}\r?$/im;
+    if (offer.type !== "offer" || !offer.sdp.includes("m=application") ||
+        !fingerprint.test(offer.sdp)) return false;
     try {
       peer.createDataChannel("closed");
     } catch (error) {

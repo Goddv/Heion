@@ -134,14 +134,15 @@ index 24ced7bcc..7b1e467b0 100644
    attribute EventHandler ondatachannel;
  };
 diff --git a/components/servo/gstreamer_plugin_lists/common.rs.in b/components/servo/gstreamer_plugin_lists/common.rs.in
-index baa01e9fa..f34521f37 100644
+index baa01e9fa..a148f0dec 100644
 --- a/components/servo/gstreamer_plugin_lists/common.rs.in
 +++ b/components/servo/gstreamer_plugin_lists/common.rs.in
-@@ -40,6 +40,7 @@
+@@ -40,6 +40,8 @@
  "gstproxy",
  "gstvideoparsersbad",
  "gstwebrtc",
 +"gstsctp",
++"gstsrtp",
  // gst-libav
  "gstlibav",
 -]

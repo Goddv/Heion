@@ -39,7 +39,7 @@ PLUGINS = [
     "gstaudiofx", "gstaudioparsers", "gstautodetect", "gstdeinterlace",
     "gstid3demux", "gstinterleave", "gstisomp4", "gstmatroska", "gstrtp",
     "gstrtpmanager", "gstvideofilter", "gstvpx", "gstwavparse",
-    "gstaudiobuffersplit", "gstdtls", "gstid3tag", "gstproxy",
+    "gstaudiobuffersplit", "gstsrtp", "gstdtls", "gstid3tag", "gstproxy",
     "gstvideoparsersbad", "gstwebrtc", "gstsctp", "gstlibav",
     # macOS
     "gstosxaudio", "gstosxvideo", "gstapplemedia",

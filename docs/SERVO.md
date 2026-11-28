@@ -34,8 +34,8 @@ Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
   controls camera and microphone enumeration and capture separately from
   WebRTC peer connections.
 - [WebRTC data channels](../patches/servo/0006-recover-webrtc-data-channel-errors.patch)
-  loads the SCTP plugin and turns backend data channel creation failures into
-  JavaScript errors.
+  loads the SCTP and SRTP plugins and turns backend data channel creation
+  failures into JavaScript errors.
 - The [larger HTTP/2 header limit](https://github.com/servo/servo/pull/49981)
   comes from upstream.
 
