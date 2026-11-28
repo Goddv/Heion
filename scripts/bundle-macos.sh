@@ -156,7 +156,7 @@ if [ "$UNIVERSAL" = 1 ] && [ "${#PREBUILT[@]}" -gt 0 ]; then
 fi
 
 if [ "$BUILD" = 1 ]; then
-    servo_destination="${HEION_SERVO_CHECKOUT:-$(zervo_target_dir)/heion-servo}"
+    servo_destination="${HEION_SERVO_CHECKOUT:-$(zervo_servo_checkout)}"
     if [ "${HEION_SERVO_MODE:-latest}" = pinned ]; then
         HEION_SERVO_CHECKOUT="$(scripts/prepare-servo.sh --pinned "$servo_destination")"
     else

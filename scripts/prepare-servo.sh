@@ -26,7 +26,7 @@ if [ "${1:-}" = --pinned ]; then
     shift
 fi
 [ "$#" -le 1 ] || die "usage: prepare-servo.sh [--pinned] [checkout]"
-destination="${1:-$(zervo_target_dir)/heion-servo}"
+destination="${1:-$(zervo_servo_checkout)}"
 
 servo() { git -C "$destination" "$@"; }
 

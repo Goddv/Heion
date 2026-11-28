@@ -4,8 +4,9 @@ The macOS build refreshes [Goddv/servo main](https://github.com/Goddv/servo/tree
 and [Servo upstream main](https://github.com/servo/servo/tree/main) before
 applying the patches below. It uses upstream directly when the fork is behind
 and merges in fork commits when the branches have diverged. A merge or patch
-conflict stops the build. The build stores its managed checkout under
-`CARGO_TARGET_DIR` and leaves existing Servo checkouts alone.
+conflict stops the build. The build keeps its managed checkout beside the main
+Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
+`CARGO_TARGET_DIR`.
 
 ## Patches carried by Heion
 

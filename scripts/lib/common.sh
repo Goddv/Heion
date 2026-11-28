@@ -84,6 +84,17 @@ zervo_target_dir() {
     printf '%s\n' "${CARGO_TARGET_DIR:-target}"
 }
 
+# Keep the Servo Cargo workspace outside the Heion workspace. Git worktrees
+# share the sibling checkout of the main Heion checkout.
+zervo_servo_checkout() {
+    local root common_dir
+    root="$(zervo_repo_root)"
+    if common_dir="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
+        root="$(dirname "$common_dir")"
+    fi
+    printf '%s-servo\n' "$root"
+}
+
 # The directory a given profile builds into.
 #
 # Cargo's rule: `dev` and `test` land in debug/, `release` and `bench` land in
