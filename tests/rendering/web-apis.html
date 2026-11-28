@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Heion web API smoke test</title>
+<h1>Heion web API smoke test</h1>
+<pre id="result">Checking APIs</pre>
+<script type="module">
+  const requestResult = request => new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+
+  async function checkIndexedDB() {
+    const name = "heion-web-api-smoke";
+    const request = indexedDB.open(name, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("checks");
+    const db = await requestResult(request);
+    try {
+      const store = db.transaction("checks", "readwrite").objectStore("checks");
+      const write = requestResult(store.put("ok", "result"));
+      const read = requestResult(store.get("result"));
+      return (await Promise.all([write, read]))[1] === "ok";
+    } finally {
+      db.close();
+      indexedDB.deleteDatabase(name);
+    }
+  }
+
+  async function checkPeerConnection() {
+    const peer = new RTCPeerConnection({ iceServers: [] });
+    let offer;
+    try {
+      peer.createDataChannel("smoke");
+      offer = await peer.createOffer();
+    } finally {
+      peer.close();
+    }
+    if (offer.type !== "offer" || !offer.sdp.includes("m=application")) return false;
+    try {
+      peer.createDataChannel("closed");
+    } catch (error) {
+      return error.name === "InvalidStateError";
+    }
+    return false;
+  }
+
+  function checkOffscreenCanvas() {
+    const ctx = new OffscreenCanvas(1, 1).getContext("2d");
+    ctx.fillStyle = "red";
+    ctx.fillRect(0, 0, 1, 1);
+    return ctx.getImageData(0, 0, 1, 1).data.join(",") === "255,0,0,255";
+  }
+
+  async function checkBrotli() {
+    const source = new Blob(["Heion"]).stream();
+    const result = source.pipeThrough(new CompressionStream("brotli"))
+      .pipeThrough(new DecompressionStream("brotli"));
+    return await new Response(result).text() === "Heion";
+  }
+
+  const checks = [
+    ["IndexedDB round trip", checkIndexedDB],
+    ["OffscreenCanvas pixel", checkOffscreenCanvas],
+    ["Brotli round trip", checkBrotli],
+    ["Service Worker API", () => "serviceWorker" in navigator],
+    ["Storage API", () => "storage" in navigator],
+    ["Web Animations constructor", () => new Animation() instanceof Animation],
+    ["WebXR API", () => "xr" in navigator],
+    ["WebRTC data channel offer", checkPeerConnection],
+    ["Media device permission gate", () => !("mediaDevices" in navigator) && !("MediaDeviceInfo" in window)],
+  ];
+
+  async function run([name, check]) {
+    let timer;
+    try {
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timed out")), 7000);
+      });
+      const passed = await Promise.race([Promise.resolve().then(check), timeout]);
+      return `${passed ? "PASS" : "FAIL"} ${name}`;
+    } catch (error) {
+      return `FAIL ${name} (${error.message})`;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const result = document.getElementById("result");
+  result.textContent = (await Promise.all(checks.map(run))).join("\n");
+  result.dataset.finished = "true";
+</script>
+</html>

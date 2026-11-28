@@ -507,55 +507,56 @@ impl ApplicationHandler<WakerEvent> for App {
             ]
         };
         let mut preferences = servo::Preferences {
-            // WebGPU is compiled in (the `webgpu` engine feature), so let
-            // pages reach it, and name the backend rather than taking wgpu's
-            // first choice from its PRIMARY set. See `gpu::webgpu_backend`.
-            dom_webgpu_enabled: true,
             dom_webgpu_wgpu_backend: gpu::webgpu_backend().to_owned(),
-            // WebGL 2. The `webgl` engine feature brings the implementation;
-            // this is what puts `WebGL2RenderingContext` on the page. WebGL 1
-            // is unaffected — a canvas asking for `webgl` still gets it, so
-            // this adds a context rather than replacing one.
-            dom_webgl2_enabled: true,
-            #[cfg(feature = "media-source")]
-            dom_media_source_enabled: true,
             shell_background_color_rgba: shell_background,
 
-            // ── The web platform block ──────────────────────────────────
-            // All of these ship in the engine and are simply switched off by
-            // default. Every one of them is on Servo's own vetted list in
-            // `ports/servoshell/prefs.rs`.
-            //
-            // Without IntersectionObserver, lazy-loaded images and infinite
-            // feeds never load: the observer never fires, so the placeholder
-            // is permanent. It is the single most visible one.
-            dom_intersection_observer_enabled: true,
-            // Every "Copy" button on GitHub, StackOverflow and most docs sites
-            // goes through `navigator.clipboard`. Servo's own default clipboard
-            // delegate services it through arboard, which Zervo already links
-            // for the `clipboard` feature, so this needs no code.
-            dom_async_clipboard_enabled: true,
-            // Constructed stylesheets — how web components ship their styling.
-            // Without it Lit and friends render unstyled.
+            // Follow Servo's experimental web platform defaults and enable
+            // the additional web interfaces implemented behind preferences.
             dom_adoptedstylesheet_enabled: true,
-            // Servo's shell enables this API, which sites use to load web fonts.
+            dom_allow_preloading_module_descendants: true,
+            dom_async_clipboard_enabled: true,
+            dom_composition_event_enabled: true,
+            dom_cookiestore_enabled: true,
+            dom_entries_api_enabled: true,
+            dom_exec_command_enabled: true,
             dom_fontface_enabled: true,
-            // `@container`, and multi-column layout. Both fall back to
-            // something wrong-looking rather than something absent.
-            layout_css_container_queries_enabled: true,
-            layout_css_columns_enabled: true,
-            dom_visual_viewport_enabled: true,
-
-            // ── Permissions ─────────────────────────────────────────────
-            // `navigator.permissions.query()` is the only general path that
-            // reaches the embedder, and it is gated behind this. Notifications
-            // are the one feature that then actually asks. See the delegate in
-            // `app.rs` and the note in docs/PARITY.md about what is *not*
-            // reachable: camera, microphone and geolocation never send a
-            // request at all, which is an engine gap rather than an embedder
-            // one.
-            dom_permissions_enabled: true,
+            dom_geolocation_enabled: true,
+            dom_indexeddb_enabled: true,
+            dom_intersection_observer_enabled: true,
+            dom_navigator_protocol_handlers_enabled: true,
             dom_notification_enabled: true,
+            dom_offscreen_canvas_enabled: true,
+            dom_permissions_enabled: true,
+            dom_sanitizer_enabled: true,
+            dom_serviceworker_enabled: true,
+            dom_storage_manager_api_enabled: true,
+            dom_visual_viewport_enabled: true,
+            dom_wakelock_enabled: true,
+            dom_web_animations_enabled: true,
+            dom_webgl2_enabled: true,
+            dom_webgpu_enabled: true,
+            dom_webxr_layers_enabled: true,
+            dom_worklet_enabled: true,
+            container_timing_enabled: true,
+            largest_contentful_paint_enabled: true,
+            layout_css_aspect_ratio_enabled: true,
+            layout_css_backdrop_filter_enabled: true,
+            layout_css_columns_enabled: true,
+            layout_css_container_queries_enabled: true,
+            layout_css_ellipse_corners_enabled: true,
+            layout_css_font_variations_enabled: true,
+            layout_css_webkit_text_fill_color_enabled: true,
+            layout_css_writing_mode_enabled: true,
+            mathml_core_enabled: true,
+
+            // Servo's device capture paths still need permission checks.
+            dom_media_devices_enabled: false,
+            #[cfg(feature = "media")]
+            dom_webrtc_enabled: true,
+            #[cfg(feature = "media")]
+            dom_webrtc_transceiver_enabled: true,
+            #[cfg(feature = "media-source")]
+            dom_media_source_enabled: true,
             ..Default::default()
         };
         if settings.user_agent_compat {

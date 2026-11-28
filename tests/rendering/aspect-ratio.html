@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Responsive card aspect ratio</title>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 24px; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px; width: 400px; }
+  .box { width: 100%; background: #2866a8; }
+  .video { aspect-ratio: 16 / 9; }
+  .square { aspect-ratio: 1; }
+  .video-reference { height: 0; padding-top: 56.25%; }
+  .square-reference { height: 0; padding-top: 100%; }
+</style>
+<h1>Responsive card aspect ratio</h1>
+<p>Both boxes in each row should have the same height.</p>
+<div class="pair">
+  <div><div class="box video" id="video"></div>Video card</div>
+  <div><div class="box video-reference" id="video-reference"></div>Reference</div>
+</div>
+<div class="pair">
+  <div><div class="box square" id="square"></div>Square card</div>
+  <div><div class="box square-reference" id="square-reference"></div>Reference</div>
+</div>
+<pre id="result">Checking layout</pre>
+<script>
+  const results = ["video", "square"].map(id => {
+    const height = document.getElementById(id).getBoundingClientRect().height;
+    const expected = document.getElementById(id + "-reference").getBoundingClientRect().height;
+    return { id, height, expected };
+  });
+  const passed = results.every(({ height, expected }) => expected > 0 && height === expected);
+  const lines = results.map(({ id, height, expected }) => `${id} ${height} px, expected ${expected} px`);
+  document.getElementById("result").textContent = [passed ? "PASS" : "FAIL", ...lines].join("\n");
+</script>
+</html>

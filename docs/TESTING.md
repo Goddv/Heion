@@ -40,6 +40,24 @@ clear site data or terminate the app.
       fills. The page reloads once. Repeat partway down the page and with a
       short pull. Normal scrolling continues.
 
+## Page rendering
+
+- [ ] Serve this repository over loopback with `python3 -m http.server 8000 --bind 127.0.0.1`.
+      In a GStreamer build, open
+      [the web API fixture](http://127.0.0.1:8000/tests/rendering/web-apis.html).
+      Verify the API checks and the absence of device access.
+- [ ] Open [the responsive card fixture](../tests/rendering/aspect-ratio.html)
+      in Heion. Expect `PASS` and two matching boxes in each row.
+- [ ] Open [the inline SVG color fixture](../tests/rendering/svg-current-color.html).
+      Toggle the inherited color. Verify that the first two samples in the top
+      row and the first three in the bottom row turn green. The remaining
+      samples keep their original colors.
+- [ ] On YouTube, check thumbnail alignment across two viewport widths. On
+      GitHub, open a repository and inspect the file list and a source file at
+      the same widths. Record the page URL, viewport width, and what differs
+      from Safari or Firefox. Reduce reproducible layout failures to a local
+      fixture and check whether they also occur in servoshell.
+
 ## Material
 - [ ] Solid and Frosted both apply to everything: the window, cards, menus,
       dropdowns, tooltips, the widget shelf, hover cards. Nothing is left an

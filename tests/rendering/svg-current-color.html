@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Inline SVG inherited color</title>
+<style>
+  body { margin: 24px; background: #101010; color: white; font: 16px system-ui; }
+  .samples { display: flex; gap: 12px; margin-bottom: 16px; }
+  svg, .reference { display: block; width: 40px; height: 40px; }
+  .reference { background-color: currentColor; }
+  .accent { color: lime; }
+  .inherited-fill { fill: currentColor; }
+  .inherited-stroke { stroke: currentColor; }
+  .fixed-color { color: white; fill: white; }
+  .accent .fixed-color { fill: lime; }
+</style>
+<div id="examples">
+  <div class="samples">
+    <svg viewBox="0 0 40 40" fill="currentColor">
+      <path d="M0 0H40V40H0Z"/>
+    </svg>
+    <div class="reference"></div>
+    <svg viewBox="0 0 40 40" fill="white">
+      <path d="M0 0H40V40H0Z"/>
+    </svg>
+    <svg viewBox="0 0 40 40" fill="currentColor" style="color: white">
+      <path d="M0 0H40V40H0Z"/>
+    </svg>
+  </div>
+  <div class="samples">
+    <div class="inherited-fill">
+      <svg viewBox="0 0 40 40"><path d="M0 0H40V40H0Z"/></svg>
+    </div>
+    <div class="inherited-stroke">
+      <svg viewBox="0 0 40 40" fill="none">
+        <path d="M20 0V40" stroke-width="16"/>
+      </svg>
+    </div>
+    <div class="fixed-color">
+      <svg viewBox="0 0 40 40"><path d="M0 0H40V40H0Z"/></svg>
+    </div>
+    <div class="inherited-fill">
+      <svg viewBox="0 0 40 40"><path d="M0 0H40V40H0Z" style="color:white"/></svg>
+    </div>
+    <svg viewBox="0 0 40 40" fill="url(#red)">
+      <linearGradient id="red">
+        <stop offset="0" stop-color="red"/>
+        <stop offset="1" stop-color="red"/>
+      </linearGradient>
+      <path d="M0 0H40V40H0Z"/>
+    </svg>
+  </div>
+</div>
+<button id="toggle" type="button">Toggle inherited color</button>
+<p>The first two samples in the top row and the first three in the bottom row turn green.
+   The other white squares and the red gradient keep their color.</p>
+<script>
+  document.getElementById("toggle").addEventListener("click", () => {
+    document.getElementById("examples").classList.toggle("accent");
+  });
+</script>
+</html>

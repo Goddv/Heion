@@ -684,16 +684,9 @@ impl servo::WebViewDelegate for AppState {
 
     /// A page asked for a capability that needs the user's say-so.
     ///
-    /// Only `navigator.permissions.query()` and the wake lock reach here, and
-    /// only with `dom_permissions_enabled` set — see the preferences block in
-    /// `main.rs`. Camera, microphone and geolocation never send a request at
-    /// all, whatever the docs used to say.
-    fn request_permission(&self, _webview: WebView, request: servo::PermissionRequest) {
-        let host = self
-            .browser
-            .borrow()
-            .active_tab()
-            .and_then(|tab| url::Url::parse(&tab.url).ok())
+    fn request_permission(&self, webview: WebView, request: servo::PermissionRequest) {
+        let host = webview
+            .url()
             .and_then(|url| url.host_str().map(str::to_owned))
             .unwrap_or_else(|| crate::l10n::text("dialog-this-page").to_owned());
         self.controls.borrow_mut().push_permission(request, host);

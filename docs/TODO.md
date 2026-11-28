@@ -12,15 +12,27 @@ first.
 
 ## Next
 
-1. **Tie page prompts to the requesting tab.** In
-   [`AppState::request_permission`](../src/app.rs), Heion names the active
-   tab's host even though Servo passes the requesting `WebView`. Bind each
-   prompt to its requester in [`Controls`](../src/controls.rs), handle tab
-   switches and navigation, and dismiss requests when their page goes away.
+1. **Improve web rendering compatibility.** Start with YouTube and GitHub
+   and use the [rendering checklist](TESTING.md#page-rendering) to compare
+   each affected page with a reference browser at the same viewport width.
+   Reproduce engine failures in servoshell at the recorded Servo revision.
+   Add a minimized regression fixture for each fix so later engine updates
+   can be tested against it.
+   The signed-out YouTube search for `servo browser engine` is a starting
+   point. Servo creates the result elements, but the results container keeps
+   its `hidden` attribute when `hideContents` is absent. Clearing the attribute
+   in the test reveals the results. With the same user agent, a traced binding
+   assigned the sanitizer fallback `zClosurez` in Servo and `undefined` in
+   WebKit. Isolate the condition that selects the fallback.
+2. **Tie page prompts to the requesting tab.** In
+   [`AppState::request_permission`](../src/app.rs), Heion names the requesting
+   view's top-level host. Bind each prompt to its requester in
+   [`Controls`](../src/controls.rs), handle tab switches and navigation, and
+   dismiss requests when their page goes away.
    Check which callbacks carry the requesting origin, including for iframes,
    before persisting grants. Cover background-tab requests and concurrent
    requests in a regression test.
-2. **Exercise the installed macOS builds.** Keep the [fast core
+3. **Exercise the installed macOS builds.** Keep the [fast core
    checks](../.github/workflows/check.yml) and make browser lint and tests
    report failures independently in the [macOS
    workflow](../.github/workflows/macos.yml). Add a packaged-app smoke test
@@ -31,19 +43,19 @@ first.
    path](PACKAGING.md#signing-and-notarizing-if-you-ever-want-to) when signing
    credentials are available, and verify a clean download opens through
    Gatekeeper.
-3. **Implement page fullscreen.** Use Servo's fullscreen callback and
+4. **Implement page fullscreen.** Use Servo's fullscreen callback and
    `WebView::exit_fullscreen` to update the winit window and restore previous
    chrome and window state. Test entry from a video and an iframe, Escape,
    switching or closing the fullscreen tab, and returning to a window that
    was already fullscreen.
-4. **Open links and files from macOS.** The bundle registers HTTP(S) and HTML
+5. **Open links and files from macOS.** The bundle registers HTTP(S) and HTML
    types, and [startup](../src/main.rs) handles a command-line URL. Wire OS
    open events for both cold start and a running app. Test opening a link from
    another app and opening or dropping a local HTML file with spaces or
    non-ASCII characters in its name. Keep browser-scheme registration
    (`navigator.registerProtocolHandler`) as a separate follow-up with
    user consent and removal controls.
-5. **Make web content reachable with VoiceOver.** Use Servo's tree updates,
+6. **Make web content reachable with VoiceOver.** Use Servo's tree updates,
    accessibility activation, and action forwarding with Heion's AccessKit
    chrome. Test moving focus from the address field into a page and back,
    reading headings, following links, and editing forms. Verify switching

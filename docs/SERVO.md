@@ -26,8 +26,23 @@ Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 - [Media Source Extensions](../patches/servo/0003-media-source-extensions.patch)
   connects Servo's media elements to the GStreamer MSE backend. Heion enables
   it with the optional `media-source` feature.
+- [Inline SVG color](../patches/servo/0004-preserve-inline-svg-color.patch)
+  preserves the root SVG's color and simple fill and stroke values during
+  rasterization. Icons that inherit these properties from the page keep their
+  colors when the page changes themes.
+- [Media device exposure](../patches/servo/0005-configure-media-device-exposure.patch)
+  controls camera and microphone enumeration and capture separately from
+  WebRTC peer connections.
+- [WebRTC data channels](../patches/servo/0006-recover-webrtc-data-channel-errors.patch)
+  loads the SCTP plugin and turns backend data channel creation failures into
+  JavaScript errors.
 - The [larger HTTP/2 header limit](https://github.com/servo/servo/pull/49981)
   comes from upstream.
+
+Heion includes Servo's default web feature group and enables its experimental
+web preferences for layout, storage, workers, and other implemented APIs.
+WebRTC peer connections are available in GStreamer builds. For current
+implementation and platform gaps, see [browser parity](PARITY.md).
 
 ## Build from a recorded revision
 

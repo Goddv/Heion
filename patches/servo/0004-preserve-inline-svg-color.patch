@@ -1,0 +1,396 @@
+diff --git a/components/layout/context.rs b/components/layout/context.rs
+index 4918a59f4..d2134ed85 100644
+--- a/components/layout/context.rs
++++ b/components/layout/context.rs
+@@ -5,12 +5,11 @@
+ use std::collections::HashMap;
+ use std::sync::Arc;
+
+-use embedder_traits::UntrustedNodeAddress;
+ use euclid::Size2D;
+ use fonts::FontContext;
+ use layout_api::{
+     AnimatingImages, IFrameSizes, LayoutImageDestination, LayoutNode, PendingImage,
+-    PendingImageState, PendingRasterizationImage,
++    PendingImageState, PendingRasterizationImage, PendingSvgSerialization, SvgRootPaint,
+ };
+ use net_traits::image_cache::{
+     Image as CachedImage, ImageCache, ImageCacheResult, ImageOrMetadataAvailable, PendingImageId,
+@@ -127,7 +126,7 @@ pub(crate) struct ImageResolver {
+     /// as replaced elements and the layout is responsible for triggering the
+     /// network load for the corresponding serialized data: urls (similar to
+     /// background images).
+-    pub pending_svg_elements_for_serialization: Mutex<Vec<UntrustedNodeAddress>>,
++    pub pending_svg_elements_for_serialization: Mutex<Vec<PendingSvgSerialization>>,
+
+     /// A shared reference to script's map of DOM nodes with animated images. This is used
+     /// to manage image animations in script and inform the script about newly animating
+@@ -295,10 +294,17 @@ impl ImageResolver {
+         }
+     }
+
+-    pub(crate) fn queue_svg_element_for_serialization(&self, element: ServoLayoutNode<'_>) {
++    pub(crate) fn queue_svg_element_for_serialization(
++        &self,
++        element: ServoLayoutNode<'_>,
++        paint: SvgRootPaint,
++    ) {
+         self.pending_svg_elements_for_serialization
+             .lock()
+-            .push(element.opaque().into())
++            .push(PendingSvgSerialization {
++                node: element.opaque().into(),
++                paint,
++            });
+     }
+
+     pub(crate) fn resolve_image<'a>(
+diff --git a/components/layout/replaced.rs b/components/layout/replaced.rs
+index aedc71c1b..c3fb8b05c 100644
+--- a/components/layout/replaced.rs
++++ b/components/layout/replaced.rs
+@@ -285,13 +285,17 @@ impl ReplacedContents {
+             ratio,
+         };
+
+-        let svg_source = match svg_data.source {
++        let paint = layout_api::SvgRootPaint::from_style(&node.style(&context.style_context));
++        let svg_source = match svg_data
++            .source
++            .filter(|_| svg_data.serialized_paint == Some(paint))
++        {
+             None => {
+                 // The SVGSVGElement is not yet serialized, so we add it to a list
+                 // and hand it over to script to peform the serialization.
+                 context
+                     .image_resolver
+-                    .queue_svg_element_for_serialization(node);
++                    .queue_svg_element_for_serialization(node, paint);
+                 None
+             },
+             // If `svg_source_result` is `Err()`, it means that the previous attempt
+diff --git a/components/layout/traversal.rs b/components/layout/traversal.rs
+index 6066fd16a..cff3c2a3c 100644
+--- a/components/layout/traversal.rs
++++ b/components/layout/traversal.rs
+@@ -186,10 +186,16 @@ pub(crate) fn compute_damage_and_rebuild_box_tree_below_dirty_root<'dom>(
+
+     let (element_damage, is_display_none) = {
+         let mut element_data = element.element_data_mut();
+-        (
+-            LayoutDamage::from(std::mem::take(&mut element_data.damage)),
+-            element_data.styles.is_display_none(),
+-        )
++        let mut damage = LayoutDamage::from(std::mem::take(&mut element_data.damage));
++        let is_display_none = element_data.styles.is_display_none();
++        if !is_display_none &&
++            let Some(svg) = node.as_svg() &&
++            let Some(old_paint) = svg.serialized_paint &&
++            old_paint != layout_api::SvgRootPaint::from_style(element_data.styles.primary())
++        {
++            damage.insert(LayoutDamage::BoxDamage);
++        }
++        (damage, is_display_none)
+     };
+
+     let has_dirty_descendants;
+diff --git a/components/script/dom/svg/svgsvgelement.rs b/components/script/dom/svg/svgsvgelement.rs
+index 6a98c85e4..68a17cf7e 100644
+--- a/components/script/dom/svg/svgsvgelement.rs
++++ b/components/script/dom/svg/svgsvgelement.rs
+@@ -12,19 +12,22 @@ use dom_struct::dom_struct;
+ use html5ever::{LocalName, Prefix, local_name, ns};
+ use js::context::{JSContext, NoGC};
+ use js::rust::HandleObject;
+-use layout_api::SVGElementData;
++use layout_api::{SVGElementData, SvgPaint, SvgRootPaint};
+ use servo_url::ServoUrl;
+ use style::attr::{AttrValue, parse_double};
++use style::color::{AbsoluteColor, ColorSpace};
+ use style::parser::ParserContext;
+ use style::str::char_is_whitespace;
+ use style::stylesheets::Origin;
+ use style::values::specified::LengthPercentage;
+-use style_traits::ParsingMode;
++use style_traits::{ParsingMode, ToCss};
+ use uuid::Uuid;
+ use xml5ever::serialize::TraversalScope;
+
++use crate::dom::bindings::codegen::Bindings::CSSStyleDeclarationBinding::CSSStyleDeclarationMethods;
+ use crate::dom::bindings::codegen::Bindings::DocumentBinding::DocumentMethods;
+ use crate::dom::bindings::codegen::Bindings::NodeBinding::NodeMethods;
++use crate::dom::bindings::codegen::Bindings::SVGElementBinding::SVGElementMethods;
+ use crate::dom::bindings::inheritance::Castable;
+ use crate::dom::bindings::reflector::DomGlobal;
+ use crate::dom::bindings::root::{DomRoot, LayoutDom};
+@@ -38,8 +41,21 @@ use crate::dom::node::virtualmethods::VirtualMethods;
+ use crate::dom::node::{
+     ChildrenMutation, CloneChildrenFlag, Node, NodeDamage, NodeTraits, UnbindContext,
+ };
++use crate::dom::svg::svgelement::SVGElement;
+ use crate::dom::svg::svggraphicselement::SVGGraphicsElement;
+
++fn svg_color_to_css(color: AbsoluteColor) -> String {
++    let color = color.to_color_space(ColorSpace::Srgb);
++    let byte = |component: f32| (component.clamp(0.0, 1.0) * 255.0).round() as u8;
++    AbsoluteColor::srgb_legacy(
++        byte(color.components.0),
++        byte(color.components.1),
++        byte(color.components.2),
++        color.alpha.clamp(0.0, 1.0),
++    )
++    .to_css_string()
++}
++
+ #[dom_struct]
+ pub(crate) struct SVGSVGElement {
+     svggraphicselement: SVGGraphicsElement,
+@@ -51,6 +67,9 @@ pub(crate) struct SVGSVGElement {
+     // on each layout and must be invalidated when the subtree changes.
+     #[no_trace]
+     cached_serialized_data_url: AtomicRefCell<Option<Result<ServoUrl, ()>>>,
++    #[no_trace]
++    #[ignore_malloc_size_of = "SVG paint properties are stored inline"]
++    serialized_paint: Cell<Option<SvgRootPaint>>,
+ }
+
+ impl SVGSVGElement {
+@@ -64,6 +83,7 @@ impl SVGSVGElement {
+             uuid: Uuid::new_v4(),
+             viewbox_ratio: Default::default(),
+             cached_serialized_data_url: Default::default(),
++            serialized_paint: Default::default(),
+         }
+     }
+
+@@ -83,7 +103,12 @@ impl SVGSVGElement {
+         )
+     }
+
+-    pub(crate) fn serialize_and_cache_subtree(&self, cx: &mut js::context::JSContext) {
++    pub(crate) fn serialize_and_cache_subtree(&self, cx: &mut JSContext, paint: SvgRootPaint) {
++        if self.serialized_paint.get().is_some() {
++            self.invalidate_cached_serialized_subtree_and_rasterization_result(cx.no_gc());
++        }
++        self.serialized_paint.set(Some(paint));
++
+         let document_fragment = self.owner_document().CreateDocumentFragment(cx);
+         let cloned_node = Node::clone(
+             cx,
+@@ -104,12 +129,23 @@ impl SVGSVGElement {
+
+         self.process_use_elements(cx, &cloned_node);
+
++        let svg = cloned_node
++            .downcast::<SVGElement>()
++            .expect("cloned SVG root");
++        if Self::copy_root_paint(cx, svg, paint).is_err() {
++            *self.cached_serialized_data_url.borrow_mut() = Some(Err(()));
++            return;
++        }
++
+         let Ok(xml_source) = cloned_node.xml_serialize(TraversalScope::IncludeNode) else {
+             *self.cached_serialized_data_url.borrow_mut() = Some(Err(()));
+             return;
+         };
+
+         let xml_source: String = xml_source.into();
++        // Each element evicts its own serialized image when it changes.
++        // Keep identical SVGs from sharing that image cache entry.
++        let xml_source = format!("<!--{}-->{xml_source}", self.uuid);
+         let base64_encoded_source = base64::engine::general_purpose::STANDARD.encode(xml_source);
+         let data_url = format!("data:image/svg+xml;base64,{base64_encoded_source}");
+         match ServoUrl::parse(&data_url) {
+@@ -118,6 +154,48 @@ impl SVGSVGElement {
+         };
+     }
+
++    fn copy_root_paint(
++        cx: &mut JSContext,
++        svg: &SVGElement,
++        paint: SvgRootPaint,
++    ) -> Result<(), ()> {
++        // The detached SVG no longer inherits paint properties from the page.
++        let style = svg.Style(cx);
++        for (property, value) in [
++            (local_name!("color"), SvgPaint::Color(paint.color)),
++            (local_name!("fill"), paint.fill),
++            (local_name!("stroke"), paint.stroke),
++        ] {
++            let css_value = match value {
++                SvgPaint::None => "none".to_owned(),
++                SvgPaint::Color(color) => svg_color_to_css(color),
++                SvgPaint::CurrentColor => {
++                    // The rasterizer expects the SVG spelling. Keep the
++                    // keyword so descendants can still change their color.
++                    style
++                        .RemoveProperty(cx, property.to_string().into())
++                        .map_err(|_| ())?;
++                    svg.upcast::<Element>().set_attribute(
++                        cx,
++                        &property,
++                        AttrValue::String("currentColor".to_owned()),
++                    );
++                    continue;
++                },
++                SvgPaint::UseSource => continue,
++            };
++            style
++                .SetProperty(
++                    cx,
++                    property.to_string().into(),
++                    css_value.into(),
++                    "important".into(),
++                )
++                .map_err(|_| ())?;
++        }
++        Ok(())
++    }
++
+     fn process_use_elements(&self, cx: &mut JSContext, root_node: &Node) {
+         for node in root_node.traverse_preorder(ShadowIncluding::No) {
+             if let Some(element) = node.downcast::<Element>() &&
+@@ -186,6 +264,7 @@ impl SVGSVGElement {
+         }
+
+         *self.cached_serialized_data_url.borrow_mut() = None;
++        self.serialized_paint.set(None);
+         self.upcast::<Node>().dirty(no_gc, NodeDamage::Other);
+     }
+
+@@ -237,6 +316,7 @@ impl<'dom> LayoutDom<'dom, SVGSVGElement> {
+                 .cached_serialized_data_url
+                 .borrow()
+                 .clone(),
++            serialized_paint: self.unsafe_get().serialized_paint.get(),
+             width,
+             height,
+             view_box_ratio,
+diff --git a/components/script/dom/window/window.rs b/components/script/dom/window/window.rs
+index 083c15c95..6a9f97e2f 100644
+--- a/components/script/dom/window/window.rs
++++ b/components/script/dom/window/window.rs
+@@ -47,8 +47,8 @@ use js::rust::{
+ use layout_api::{
+     AccessibilityActionRequest, AxesOverflow, BoxAreaType, CSSPixelRectVec, ContainerTimingRecord,
+     FragmentType, HitTestFlags, LCPCandidate, Layout, LayoutImageDestination, PendingImage,
+-    PendingImageState, PendingRasterizationImage, PhysicalSides, QueryMsg, ReflowGoal,
+-    ReflowPhasesRun, ReflowRequest, ReflowRequestAccessibility, ReflowRequestRestyle,
++    PendingImageState, PendingRasterizationImage, PendingSvgSerialization, PhysicalSides, QueryMsg,
++    ReflowGoal, ReflowPhasesRun, ReflowRequest, ReflowRequestAccessibility, ReflowRequestRestyle,
+     ReflowStatistics, RestyleReason, ScrollContainerQueryFlags, ScrollContainerResponse,
+     SegmentGranularity, TrustedNodeAddress, combine_id_with_fragment_type,
+ };
+@@ -3987,7 +3987,7 @@ impl Window {
+         cx: &mut JSContext,
+         pending_images: Vec<PendingImage>,
+         pending_rasterization_images: Vec<PendingRasterizationImage>,
+-        pending_svg_element_for_serialization: Vec<UntrustedNodeAddress>,
++        pending_svg_element_for_serialization: Vec<PendingSvgSerialization>,
+     ) {
+         let pipeline_id = self.pipeline_id();
+         let image_cache = self.image_cache();
+@@ -4049,10 +4049,10 @@ impl Window {
+             }
+         }
+
+-        for node in pending_svg_element_for_serialization.into_iter() {
++        for PendingSvgSerialization { node, paint } in pending_svg_element_for_serialization {
+             let node = unsafe { from_untrusted_node_address(node) };
+             let svg = node.downcast::<SVGSVGElement>().unwrap();
+-            svg.serialize_and_cache_subtree(cx);
++            svg.serialize_and_cache_subtree(cx, paint);
+             node.dirty(cx.no_gc(), NodeDamage::Other);
+         }
+     }
+diff --git a/components/shared/layout/lib.rs b/components/shared/layout/lib.rs
+index fed56615f..b15ea8adc 100644
+--- a/components/shared/layout/lib.rs
++++ b/components/shared/layout/lib.rs
+@@ -69,6 +69,7 @@ use servo_url::{ImmutableOrigin, ServoUrl};
+ use style::Atom;
+ use style::animation::DocumentAnimationSet;
+ use style::attr::AttrValue;
++use style::color::AbsoluteColor;
+ use style::context::QuirksMode;
+ use style::data::ElementDataWrapper;
+ use style::device::Device;
+@@ -83,6 +84,8 @@ use style::stylist::Stylist;
+ #[cfg(debug_assertions)]
+ use style::thread_state::{self, ThreadState};
+ use style::values::computed::Overflow;
++use style::values::computed::color::Color;
++use style::values::computed::svg::SVGPaintKind;
+ use style_traits::CSSPixel;
+ use uuid::Uuid;
+ use webrender_api::units::{DeviceIntSize, LayoutPoint, LayoutVector2D};
+@@ -176,12 +179,60 @@ pub struct HTMLCanvasData {
+ pub struct SVGElementData<'dom> {
+     /// The SVG's XML source represented as a base64 encoded `data:` url.
+     pub source: Option<Result<ServoUrl, ()>>,
++    /// The root paint properties used when serializing the SVG.
++    pub serialized_paint: Option<SvgRootPaint>,
+     pub view_box_ratio: Option<f32>,
+     pub width: Option<&'dom AttrValue>,
+     pub height: Option<&'dom AttrValue>,
+     pub svg_id: Uuid,
+ }
+
++#[derive(Clone, Copy, PartialEq)]
++pub struct SvgRootPaint {
++    pub color: AbsoluteColor,
++    pub fill: SvgPaint,
++    pub stroke: SvgPaint,
++}
++
++impl SvgRootPaint {
++    pub fn from_style(style: &ComputedValues) -> Self {
++        let color = *style.get_color();
++        let svg = style.get_inherited_svg();
++        Self {
++            color,
++            fill: SvgPaint::from_style(&svg.fill.kind, &color),
++            stroke: SvgPaint::from_style(&svg.stroke.kind, &color),
++        }
++    }
++}
++
++#[derive(Clone, Copy, PartialEq)]
++pub enum SvgPaint {
++    None,
++    Color(AbsoluteColor),
++    CurrentColor,
++    /// Leave URL references and context-dependent paints in the SVG source.
++    UseSource,
++}
++
++impl SvgPaint {
++    fn from_style(paint: &SVGPaintKind, color: &AbsoluteColor) -> Self {
++        match paint {
++            SVGPaintKind::None => Self::None,
++            SVGPaintKind::Color(Color::CurrentColor) => Self::CurrentColor,
++            SVGPaintKind::Color(paint) => Self::Color(paint.resolve_to_absolute(color)),
++            SVGPaintKind::PaintServer(_) |
++            SVGPaintKind::ContextFill |
++            SVGPaintKind::ContextStroke => Self::UseSource,
++        }
++    }
++}
++
++pub struct PendingSvgSerialization {
++    pub node: UntrustedNodeAddress,
++    pub paint: SvgRootPaint,
++}
++
+ /// The address of a node known to be valid. These are sent from script to layout.
+ #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+ pub struct TrustedNodeAddress(pub *const c_void);
+@@ -661,7 +712,7 @@ pub struct ReflowResult {
+     /// The list of `SVGSVGElement`s encountered in the DOM that need to be serialized.
+     /// This is needed to support inline SVGs as the serialization needs to happen on
+     /// the script thread.
+-    pub pending_svg_elements_for_serialization: Vec<UntrustedNodeAddress>,
++    pub pending_svg_elements_for_serialization: Vec<PendingSvgSerialization>,
+     /// The list of iframes in this layout and their sizes, used in order
+     /// to communicate them with the Constellation and also the `Window`
+     /// element of their content pages. Returning None if incremental reflow

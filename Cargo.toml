@@ -3,7 +3,7 @@ members = ["heion-core"]
 
 [package]
 name = "heion"
-version = "0.1.2+2"
+version = "0.1.3"
 edition = "2024"
 rust-version = "1.100"
 license = "MPL-2.0"
@@ -73,12 +73,9 @@ servo = { version = "=0.8.0", default-features = false, features = [
     "background_hang_monitor",
     "baked-in-resources",
     "bundled_freetype",
-    "clipboard",
+    "default_web_features",
     "harfrust",
     "js_jit",
-    "subtlecrypto",
-    "webgl",
-    "webgpu",
 ] }
 
 # The version is here as well as the path so this is not a wildcard

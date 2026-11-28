@@ -41,12 +41,12 @@ document. Save-on-submit and filling in cross-origin frames are still gaps.
 | Fullscreen | Servo reports `notify_fullscreen_state_changed` and provides `exit_fullscreen`. Heion has yet to drive native window and chrome state from them. |
 | Web content accessibility | Servo exposes accessibility tree updates, activation, and action forwarding. Heion currently initializes AccessKit for its own chrome. |
 | OS links and dropped files | The [macOS bundle](../scripts/bundle-macos.sh) declares HTTP(S) and HTML document types. [Startup](../src/main.rs) reads a CLI URL. The event loop has no path for macOS open events or `DroppedFile`. |
-| Site prompts | [The delegate](../src/app.rs) names the active tab's host for permission requests. Prompts need to follow the requesting view and use verified origin information for site decisions. |
+| Site prompts | [The delegate](../src/app.rs) names the requesting view's top-level host. Prompts still need the verified requesting frame origin and dismissal when the requesting document closes or navigates. |
 | Site data controls | [Browsing data](../src/browsing_data.rs) can clear cookies or local/session storage globally. Per-site controls, cache clearing and permission revocation remain work. |
 | Connection status and HTTP authentication | The address badge derives its lock from the URL scheme. Connection state needs engine reporting. The HTTPS authentication prompt offers a saved login. Manual credential entry still needs a UI. |
 | Protocol handlers | Servo calls `request_protocol_handler` when a page offers to handle a scheme such as `mailto:`. Heion needs registration and management UI. |
 | Native notifications | Heion queues in-window notifications. OS delivery, activation back to a tab, and notification images are unimplemented. |
-| Geolocation | Servo provides [`GeolocationDelegate`][geolocation] behind `dom_geolocation_enabled`. Heion needs a native provider and the site and OS permission flows. |
+| Geolocation | Heion exposes the API. Position fixes require a native provider through [`GeolocationDelegate`][geolocation] and the OS location permission flow. |
 | Crash recovery | `notify_crashed` replaces the tab with `heion://crashed`. Its retry target currently reduces the original URL to a host. |
 | Everyday desktop actions | Reopen closed tab, multiple windows, bookmark import/export, and a native menu need app work. |
 | Display work area | The screen geometry callback currently reports the whole display as both its size and its available area. |
@@ -60,11 +60,14 @@ document. Save-on-submit and filling in cross-origin frames are still gaps.
   offline and certificate failures. The corresponding Heion error screens
   exist, and the crash screen is wired. Keep TLS validation in force while
   designing the reporting path.
-- **Capture and WebRTC.** Servo has `getUserMedia` behind
-  `dom_webrtc_enabled`, which defaults to off. Its implementation currently
-  starts capture without requesting a page permission through Heion.
-  Enabling it for users requires consent, device lifecycle and indicators,
-  and testing against real calls.
+- **Capture and WebRTC.** Builds with GStreamer expose peer connections and
+  transceivers. Device enumeration and capture need per-origin permission
+  checks, device lifecycle management, and a capture indicator. Servo's
+  canvas capture currently creates a stream without supplying canvas frames.
+- **Partial APIs and devices.** Servo exposes parts of Web Animations,
+  Service Workers, MathML, and WebXR. Immersive sessions, physical gamepad
+  events, and Web Bluetooth require platform integration. Credential
+  Management calls in Servo currently reject with `NotSupportedError`.
 - **Private browsing and process isolation.** Servo uses separate internal
   private resource and storage threads, but the recorded `WebViewBuilder`
   exposes no top-level private mode. Heion uses one persistent profile and

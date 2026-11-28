@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.3
+
+- Fix collapsed responsive cards and missing inline SVG icons on dark pages,
+  including controls on GitHub and YouTube.
+- Enable more of Servo's web platform features, including IndexedDB,
+  OffscreenCanvas, Service Workers, and parts of Web Animations and WebXR.
+- Enable WebRTC peer connections and fix a crash when a data channel could
+  not be created.
+- Known issue. YouTube search results can still stay hidden.
+
 ## 0.1.2.2
 
 - Play adaptive video in Servo, including HD YouTube. Fix playback stalls
