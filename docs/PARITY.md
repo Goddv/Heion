@@ -1,155 +1,90 @@
-# Parity
+# Browser parity
 
-What Heion is missing before it behaves like a browser people can use, roughly in
-the order the gaps hurt. Most of it is embedder work that belongs here rather than
-in the engine — the delegate methods exist and are simply not implemented yet.
+This inventory describes the Heion source and the Servo baseline recorded in
+[`patches/servo/upstream-revision`](../patches/servo/upstream-revision).
+Release builds can resolve newer revisions and record the exact sources in
+`servo-revisions.txt`. See [SERVO.md](SERVO.md) for build features and downstream
+patches and [TODO.md](TODO.md) for the proposed order of work.
 
-Nothing below is a Servo limitation unless it says so.
+## Available today
 
-## Already there
+Heion has tabs, Spaces and folders, session restore, a command bar, history,
+favourites, and a persistent favicon cache. Common embedding paths include
+popups as tabs, page zoom, clipboard and IME, JavaScript dialogs, HTML file
+inputs, context menus, and `beforeunload` on engine-driven navigation.
+Notifications appear inside the window, and the chrome has an AccessKit tree.
 
-Navigation and history, tabs and workspaces, favicons, page titles, cursors,
-`window.open` (as a new tab), clipboard, copy/cut/paste, ⌘Q, and the theme
-propagated into `prefers-color-scheme`.
+Cookies and site storage can be cleared through Settings. History has its own
+clear action. The macOS login vault uses Keychain, and ⌘⇧L fills a saved login
+on an HTTPS page when invoked by the user. The script runs in the top-level
+document. Save-on-submit and filling in cross-origin frames are still gaps.
 
-As of 0.3.0, also: `alert`/`confirm`/`prompt`, `<select>` popups, `<input
-type=color>`, `<input type=file>` through the system open panel, the context
-menu, input methods, cookies and logins surviving a restart, `file://` URLs,
-page console output to the log, and — in released builds — file downloads and
-audio and video playback.
+## Media and downloads
 
-Since then: HTTP authentication (`request_authentication`), page zoom on ⌘+, ⌘-
-and ⌘0, the address bar following same-document navigation
-(`notify_url_changed`, so `pushState` no longer leaves it stale), media session
-metadata and playback actions (`notify_media_session_event`, which is what the
-player widgets drive), a searchable history, favourites, and a login vault kept
-in the system keychain.
+- **Adaptive playback.** The 0.1.2.2 source includes the opt-in `media-source`
+  feature, which the macOS packaging workflow selects when building with
+  media. The [changelog](../CHANGELOG.md) records HD YouTube playback.
+  [SERVO.md](SERVO.md#build-the-macos-streaming-package) documents window-based
+  fragmented MP4 and WebM support, codec detection, and the current limits
+  around workers, `ManagedMediaSource`, `changeType` and AV1. DRM/Encrypted
+  Media Extensions remain a separate gap.
+- **Downloads.** With `engine-downloads`, accepted responses transfer in the
+  background. Cancel stops the transfer and cleans up partial files. Retry
+  starts a fresh request, and duplicate filenames are handled without
+  overwriting. Pause/resume and continuation after restarting need engine
+  support and persistent transfer state.
 
-As of 0.4.2: permission prompts (`request_permission`), the link target on hover
-(`notify_status_text_changed`), `beforeunload` (`request_unload`), filling a
-saved login into a page's form (`evaluate_javascript`, on ⌘⇧L), web
-notifications (`show_notification`, shown in the window and collected behind a
-bell in the address bar), and a preferences block that turns on IntersectionObserver — without which
-`loading="lazy"` images never load at all — the async clipboard, adopted
-stylesheets, container queries, multi-column layout, variable fonts, the visual
-viewport, the Permissions API, and WebGL 2 (WebGL 1 still answers for anything
-that asks for it).
+## Heion integration
 
-Notifications needed an engine patch of their own, though not the one it looks
-like: the delegate hook has always been dispatched, but Servo only reached it
-after fetching a notification's icon, so one carrying no icon was never shown
-at all. See [SERVO.md](SERVO.md).
+| Gap | Starting point |
+| --- | --- |
+| Fullscreen | Servo reports `notify_fullscreen_state_changed` and provides `exit_fullscreen`. Heion has yet to drive native window and chrome state from them. |
+| Web content accessibility | Servo exposes accessibility tree updates, activation, and action forwarding. Heion currently initializes AccessKit for its own chrome. |
+| OS links and dropped files | The [macOS bundle](../scripts/bundle-macos.sh) declares HTTP(S) and HTML document types. [Startup](../src/main.rs) reads a CLI URL. The event loop has no path for macOS open events or `DroppedFile`. |
+| Site prompts | [The delegate](../src/app.rs) names the active tab's host for permission requests. Prompts need to follow the requesting view and use verified origin information for site decisions. |
+| Site data controls | [Browsing data](../src/browsing_data.rs) can clear cookies or local/session storage globally. Per-site controls, cache clearing and permission revocation remain work. |
+| Connection status and HTTP authentication | The address badge derives its lock from the URL scheme. Connection state needs engine reporting. The HTTPS authentication prompt offers a saved login. Manual credential entry still needs a UI. |
+| Protocol handlers | Servo calls `request_protocol_handler` when a page offers to handle a scheme such as `mailto:`. Heion needs registration and management UI. |
+| Native notifications | Heion queues in-window notifications. OS delivery, activation back to a tab, and notification images are unimplemented. |
+| Geolocation | Servo provides [`GeolocationDelegate`][geolocation] behind `dom_geolocation_enabled`. Heion needs a native provider and the site and OS permission flows. |
+| Crash recovery | `notify_crashed` replaces the tab with `heion://crashed`. Its retry target currently reduces the original URL to a host. |
+| Everyday desktop actions | Reopen closed tab, multiple windows, bookmark import/export, and a native menu need app work. |
+| Display work area | The screen geometry callback currently reports the whole display as both its size and its available area. |
 
-Notifications are shown inside the window rather than handed to the system —
-that wants a signed bundle and `UNUserNotificationCenter` on macOS, and an
-equivalent everywhere else — and their icons, badges and images are dropped.
+## Engine integration
 
-As of 0.5.0: the whole chrome, on a design study — one material with every
-number settable, four seams with a transition each, the composed new tab page,
-five pages for a page that will not load, and a first run. See the changelog.
-`⌘R` is bound, having been advertised in two tooltips and bound nowhere.
+- **Find in page.** The recorded Servo `WebView` has no find API. A browser
+  find bar needs match counts, navigation and highlights across frames.
+- **Top-level load failures.** Servo's [delegate][delegate] has load-status
+  updates but no typed failure callback that lets Heion distinguish DNS,
+  offline and certificate failures. The corresponding Heion error screens
+  exist, and the crash screen is wired. Keep TLS validation in force while
+  designing the reporting path.
+- **Capture and WebRTC.** Servo has `getUserMedia` behind
+  `dom_webrtc_enabled`, which defaults to off. Its implementation currently
+  starts capture without requesting a page permission through Heion.
+  Enabling it for users requires consent, device lifecycle and indicators,
+  and testing against real calls.
+- **Private browsing and process isolation.** Servo uses separate internal
+  private resource and storage threads, but the recorded `WebViewBuilder`
+  exposes no top-level private mode. Heion uses one persistent profile and
+  Servo's default single-process mode. Investigate a supported isolated
+  browsing context and sandboxing on Apple Silicon and Intel before making
+  privacy or isolation claims.
+- **Login capture and printing.** Save-on-submit needs a reliable engine
+  integration. A browser print or PDF workflow still needs an evaluation of
+  paginated rendering options.
+- **Developer tools.** Page console messages go to the log. Servo has a
+  devtools server, but Heion has no developer-facing connection or inspector.
+- **Extensions and sync.** No extension integration or browser sync exists
+  in Heion. Multiple persistent profiles also need a product and storage design.
 
-**Crash handling** is done: `notify_crashed` rewrites the tab into
-`zervo://crashed`, carrying the address it was on and the engine's own reason,
-so a dead content process is a page that says what happened and offers to load
-it again rather than the last frame it painted, frozen. It is the only failure
-this engine version reports — there is still no load-failure callback and no
-certificate hook, which is why the other four pages in `src/trouble.rs` are
-reachable by address and nothing else.
+## Platform validation
 
-As of 0.1.2, Spaces and tabs restore their order and selection. Restored tabs,
-History, Favourites, and New Tab reuse a bounded on-disk favicon cache.
-**Settings → General →
-Browsing data** clears cookies, local storage, and session storage using
-Servo’s site-data manager.
+The supported release targets are Apple Silicon and Intel macOS. Linux and
+Windows packaging workflows are paused. Existing packaging scripts and the
+Linux smoke harness are starting points for a future validation pass. See
+[Packaging](PACKAGING.md) and [Testing](TESTING.md#packaging).
 
-The remaining gaps are below.
-
-## Streaming video does not work
-
-Local and progressive `<video>` plays. YouTube, Netflix, Twitch and most other
-video sites do not, and report "this browser can't play video". Two engine-side
-reasons, measured from a page in Heion:
-
-- **`MediaSource` is undefined.** Servo has no Media Source Extensions, and
-  adaptive streaming is built on it. This alone is enough for YouTube to refuse
-  before it tries anything.
-- **`canPlayType('video/mp4')` returns `""`**, so H.264 is advertised as
-  unsupported and sites that feature-detect will not offer it — even though the
-  bundled GStreamer decodes H.264 perfectly well, which is easy to confirm with
-  a local `.mp4`. WebM/VP9, Ogg/Theora and Vorbis all report `probably`.
-
-Neither is fixable from the embedder side. `navigator.requestMediaKeySystemAccess`
-is also absent, so anything DRM-protected is out regardless.
-
-## Tier 1 — expected behaviour, and the API already exists
-
-Each of these is a delegate method or a `WebView` call away.
-
-- **Fullscreen.** `notify_fullscreen_state_changed` is not implemented, so the
-  fullscreen button on a video player does nothing useful.
-  `WebView::exit_fullscreen` is there for the way back out.
-- **What a permission prompt can actually grant.** The prompt itself is wired,
-  but there is nothing behind some of the doors: the engine ships no
-  `Geolocation` and no `getUserMedia` IDL, so a page cannot ask for location,
-  camera or microphone in the first place and the prompt will never appear for
-  them. `navigator.permissions.query` and notifications do reach it. Removing
-  this entry needs engine work, not embedder work.
-- **Dropped files.** Dragging a file onto the window should open it.
-- **Extensions.** Servo has no extension support.
-- **`screen.availWidth`/`availHeight`** report the whole display rather than
-  subtracting the menu bar and Dock.
-- **Offering to save a login from a form.** There is no embedder hook for a
-  submitted form, so Heion cannot notice you signing in and offer to remember
-  it; logins have to be added by hand in Settings. *Filling* one is done — ⌘⇧L
-  writes the saved credential into the page through `evaluate_javascript` — and
-  this entry claimed for a long time that it could not be, which was never true.
-  Note the engine resolves that script against the top-level document only, so a
-  login form inside a cross-origin iframe is out of reach.
-- **Protocol handlers** (`request_protocol_handler`) — a delegate method with a
-  default empty body, so embedder work rather than engine work.
-- **The page's accessibility tree.** `notify_accessibility_tree_update` is a
-  delegate method and is not implemented, so VoiceOver sees the chrome — which
-  has its own AccessKit tree as of 0.4.0 — and nothing inside the page.
-
-## Tier 2 — needs engine work, or is genuinely expensive
-
-- **Find in page.** There is no find API on `WebView` in Servo 0.5.0 at all.
-  This cannot be done from the embedder side and needs engine work first.
-- **Pausing and resuming a download.** The transfer is an HTTP response being
-  streamed to disk with no way to suspend it and no range-request restart, so
-  the downloads card offers stop and start-again and nothing between. Real
-  pause/resume means teaching the fetch layer about it.
-- **Devtools.** Console output goes to Heion's log and nowhere the user can see;
-  there is no inspector, network panel or JavaScript console in the browser.
-  Servo has a devtools server and `Preferences::devtools_server_enabled` starts
-  it, so this is a large piece of embedder work rather than an engine gap — but
-  it is a whole application, which is why it sits down here.
-- **Extensions, sync, profiles.** Not planned.
-
-## Known rough edges
-
-- **Cookies are only written when Servo shuts down cleanly.** That is how Servo
-  works: the jar is flushed when the constellation is told to exit, and there is
-  no incremental save and no flush API. A force quit or a crash loses the
-  session.
-- **Two dialogs at once.** Only the most recent page-initiated control is drawn;
-  anything queued behind it waits. A page cannot reasonably need two answers at
-  once, and stacked modals are worse than a queue.
-- **Linux and Windows have never been run.** The packages build and install;
-  whether the window opens is unknown. Windows' one known crash is fixed in
-  0.4.1 and unconfirmed. See the platform table in the README.
-
-## A note on where fixes go
-
-Downloads needed an engine patch, and find-in-page needs one. When the gap really
-is in the engine, contribute it to [Servo][servo] directly — but note that Servo
-does not accept AI-generated contributions, and check whether the work is already
-assigned before starting.
-
-Every build — local and released alike — compiles against [a fork][fork]
-carrying the download patch, pinned to a revision by the `[patch.crates-io]`
-block in `.cargo/config.toml`. See [SERVO.md](SERVO.md) for the details.
-
-[fork]: https://github.com/Goddv/servo/tree/goddv-patches
-[servo]: https://servo.org
+[delegate]: https://github.com/servo/servo/blob/26c7868903247e686fa38d3f4aa970c7078f732c/components/servo/webview_delegate.rs
+[geolocation]: https://github.com/servo/servo/blob/26c7868903247e686fa38d3f4aa970c7078f732c/components/servo/geolocation_delegate.rs

@@ -1,7 +1,10 @@
 # Smoke checklist
 
-There is no automated UI test suite yet (contributions very welcome). After an
-engine bump or a chrome change, walk this list.
+After an engine bump or a chrome change, walk this list. For a packaged build,
+record the Heion version or commit, architecture, macOS version, features, and
+the Servo revisions from the release. Use a disposable profile for tests that
+clear site data or terminate the app.
+[TODO.md](TODO.md) tracks automated coverage and pending features.
 
 ## Chrome
 - [ ] Window opens; sidebar, search pill and traffic lights are laid out sanely.
@@ -152,9 +155,9 @@ motions rather than one. Settings → Appearance → Seam, then navigate.
 ## When a page will not load
 
 Each is reachable by typing its address, which is how to check them without an
-engine failure to hand. Only `heion://crashed` is constructed automatically:
-there is no load-failure callback and no certificate hook in Servo 0.5.0, so
-nothing can tell the embedder why an ordinary load ended. See PARITY.md.
+engine failure to hand. `heion://crashed` is constructed automatically. The
+other screens still need failure reporting from the engine. See
+[Parity](PARITY.md#engine-integration).
 
 - [ ] `heion://unsupported` — the amber badge, the roadmap of bricks under the
       message, and a score that counts up as they are cleared. Press a brick
@@ -280,19 +283,29 @@ holds permission. Any local file with a few buttons on it does.
 - [ ] Downloading the same file twice produces `file (1).ext`.
 - [ ] Cancel, reveal and open work from `heion://downloads` and from the
       downloads card.
+- [ ] While a slow download runs, another tab can navigate. Cancel after bytes
+      have arrived and check that its partial file is removed. Retry starts a
+      fresh transfer. A file already saved with that name is unchanged.
 
-## Media (`--features media`)
+## Media
 - [ ] A local or progressive `.mp4` plays, with sound.
 - [ ] The player widgets on the shelf show what is playing and drive it.
+- [ ] In a packaged `media-source` build, play a non-DRM adaptive stream from a
+      local fixture. Seek forward and backward, pause and resume, and let
+      playback continue through a refill and to the end.
+- [ ] In the same build, check HD playback and a quality change on YouTube.
+      Record the selected codec, whether playback resumes after the switch,
+      and the architecture tested.
 
 ## Packaging
 - [ ] macOS: the `.dmg` mounts, the app launches after
       `xattr -dr com.apple.quarantine`, and video still plays (the bundled
       GStreamer travelled with it).
-- [ ] Linux: `.deb` and `.rpm` install and pull their dependencies. **Whether
-      Heion starts is untested — say either way.**
-- [ ] Windows: the `.exe` runs from the unzipped folder with no console window
-      behind it. **Also untested.**
+- [ ] When validating a Linux preview, install the `.deb` or `.rpm`, start
+      Heion and navigate to the local fixture.
+- [ ] When validating a Windows preview, run the `.exe` from the unzipped
+      folder, confirm it opens without a console window, and navigate to the
+      local fixture.
 
 ## Performance
 - [ ] Idle CPU near zero with a static page and no animated background. Check

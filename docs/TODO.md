@@ -1,128 +1,124 @@
-# What's next
+# Browser roadmap
 
-The short queue: what is actually being worked on, in the order it is likely to
-be picked up. [PARITY.md](PARITY.md) is the exhaustive list of everything
-missing, with where in the code each gap lives — this is the subset with an
-intention behind it.
+The first milestone is a daily-use browser on Apple Silicon and Intel Macs.
+A user should be able to install and update Heion, open links from other apps,
+recover their Spaces and tabs after an interruption, use common sites with a
+keyboard or VoiceOver, and understand what happened when a page fails.
+[PARITY.md](PARITY.md) records the gaps in the current source.
+[TESTING.md](TESTING.md) is the starting point for verifying a build.
 
-Nothing here is assigned. If you want one, say so in an issue first so two
-people do not write it twice.
+Nothing here is assigned. If you want to take an item, coordinate in an issue
+first.
 
 ## Next
 
-- **Themeable palettes, and presets somebody can name.** A theme is no longer a
-  recompile: every value a material is built from is a field of `Appearance`,
-  which is an ordinary setting, so the loader is `settings.json` and the file
-  format is what the Appearance page writes out ([THEMING.md](THEMING.md)).
-  One thing is still missing. `resolve` builds both palettes from hardcoded
-  colours plus the accent, so an arrangement can change how surfaces are built
-  and how far the accent reaches into them, but not what colour they start
-  from. Arrangements themselves can be saved under a name now, so the shape of
-  the answer for palettes is the same one: put the colours on `Appearance` and
-  the settings file carries them.
-- **Run the Linux and Windows builds.** They compile, package and install and
-  nobody has started one. This is the single most useful thing anyone with a
-  Linux box or a Windows machine can do right now, and a report that it does not
-  start is as useful as one that says it does. Windows had one known failure —
-  it died reading `GL_VERSION` from a context surfman's WGL backend never made
-  current — and 0.4.1 moves it to ANGLE; that fix was made from a crash log and
-  has not been watched.
+1. **Tie page prompts to the requesting tab.** In
+   [`AppState::request_permission`](../src/app.rs), Heion names the active
+   tab's host even though Servo passes the requesting `WebView`. Bind each
+   prompt to its requester in [`Controls`](../src/controls.rs), handle tab
+   switches and navigation, and dismiss requests when their page goes away.
+   Check which callbacks carry the requesting origin, including for iframes,
+   before persisting grants. Cover background-tab requests and concurrent
+   requests in a regression test.
+2. **Exercise the installed macOS builds.** Keep the [fast core
+   checks](../.github/workflows/check.yml) and make browser lint and tests
+   report failures independently in the [macOS
+   workflow](../.github/workflows/macos.yml). Add a packaged-app smoke test
+   with a disposable profile and local fixtures for navigation, tab restore,
+   downloads (including Cancel and Retry), and progressive and adaptive media.
+   Verify the installed app and Sparkle update paths on both architectures.
+   Use the existing [Developer ID and notarization
+   path](PACKAGING.md#signing-and-notarizing-if-you-ever-want-to) when signing
+   credentials are available, and verify a clean download opens through
+   Gatekeeper.
+3. **Implement page fullscreen.** Use Servo's fullscreen callback and
+   `WebView::exit_fullscreen` to update the winit window and restore previous
+   chrome and window state. Test entry from a video and an iframe, Escape,
+   switching or closing the fullscreen tab, and returning to a window that
+   was already fullscreen.
+4. **Open links and files from macOS.** The bundle registers HTTP(S) and HTML
+   types, and [startup](../src/main.rs) handles a command-line URL. Wire OS
+   open events for both cold start and a running app. Test opening a link from
+   another app and opening or dropping a local HTML file with spaces or
+   non-ASCII characters in its name. Keep browser-scheme registration
+   (`navigator.registerProtocolHandler`) as a separate follow-up with
+   user consent and removal controls.
+5. **Make web content reachable with VoiceOver.** Use Servo's tree updates,
+   accessibility activation, and action forwarding with Heion's AccessKit
+   chrome. Test moving focus from the address field into a page and back,
+   reading headings, following links, and editing forms. Verify switching
+   tabs drops the previous page from the accessible tree.
 
-## Soon
+## Then
 
-- **Fullscreen** (`notify_fullscreen_state_changed`) — the button on a video
-  player currently does nothing useful.
-- **Protocol handlers** (`request_protocol_handler`) — a delegate method with an
-  empty default body, so a page offering to handle `mailto:` is ignored.
-- **Notifications to the system tray.** They are shown inside the window now,
-  which is the honest version of the feature rather than the expected one: a
-  notification you cannot see because Heion is behind another window is a
-  notification that did not arrive. macOS wants a signed bundle and
-  `UNUserNotificationCenter`. The icons, badges and images the spec allows are
-  dropped too — each would need uploading as a texture.
-- **The page's accessibility tree** (`notify_accessibility_tree_update`) — the
-  chrome has an AccessKit tree; everything inside the page is still invisible to
-  VoiceOver, which is the half that matters more.
-- **Dropped files** — dragging a file onto the window should open it.
-- **More dashboard widgets.** New Tab supports grid placement, resizing,
-  removal, and five built-in cards. Notes and a downloads card are candidates
-  for the next additions.
-- **Three- and four-finger swipes.** Two-finger ones are in. winit surfaces
-  neither of the others, so they need an AppKit event monitor, and macOS
-  assigns them to Mission Control by default — so they would arrive only for
-  people who have changed a system setting. Worth doing with that stated
-  plainly, not worth pretending otherwise.
+- **Recover from everyday mistakes.** Add ⌘⇧T to reopen a closed tab in its
+  Space and folder where possible. Improve crash recovery so Retry keeps the
+  original URL, including its path and query. Test pinned tabs and check that
+  closing a tab or window respects a page's unsaved-form prompt.
+- **Make site data manageable.** Build a per-site view for cookies and storage
+  from Servo's site-data manager. Add cache clearing through the network
+  manager and a way to inspect and revoke origin-scoped permissions after
+  permission attribution is reliable. Confirm that clearing one site leaves
+  unrelated sessions intact.
+- **Show connection status and complete HTTP authentication.** The address
+  badge currently reads the URL scheme. Drive secure and failed connection
+  indicators from engine state as it becomes available. On a secure HTTP auth
+  challenge, offer manual credential entry when no saved login matches.
+- **Check real browsing workflows.** Record pass/fail by build and
+  architecture for representative sign-in, docs, webmail, maps, media and
+  conferencing flows. Use local fixtures for repeatable regressions and file
+  engine failures against the tested Servo revision. Include keyboard and
+  IME input, redirects, file uploads, and cross-origin sign-in.
+- **Round out the desktop experience.** Add bookmark import/export, a native
+  menu and multiple windows once window and tab ownership are explicit. Plan
+  system notifications with activation back to the requesting tab and
+  correct attribution. Keep the in-window notification history.
+- **Validate isolated browsing.** Heion uses one persistent profile. Check
+  whether a public Servo API can create a top-level private context and
+  measure process isolation and sandbox support on both Mac architectures.
+  Before shipping a private window, test separation of cookies, storage and
+  permissions and verify that private history, tabs, favicons and recovery
+  state stay off disk.
+- **Revisit Linux and Windows after the Mac baseline.** The release workflows
+  are [paused](../.github/paused-workflows/). Verify launch and navigation from
+  packaged builds, using the [Linux Xvfb
+  smoke test](../scripts/smoke-linux-package.sh) after checking its legacy
+  window-title match. Exercise ANGLE on Windows.
+  Check downloads, input and accessibility on each platform before resuming
+  releases. Windows executable icon and `longPathAware` resources and manual
+  AUR publication belong to that effort.
 
-## Wanted, but blocked on the engine
+## Engine work and larger projects
 
-Listed so nobody starts them expecting to finish. Details in
-[PARITY.md](PARITY.md).
+- **Find in page and actionable load errors.** The current Servo baseline
+  exposes no find API or typed top-level network and certificate failure
+  callback. Find needs highlights and next/previous across frames. Load errors
+  need to feed Heion's existing native error pages without replacing normal
+  HTTP error responses. See [Parity](PARITY.md#engine-integration).
+- **Location and calls.** Servo has a geolocation delegate that Heion can
+  connect to a native location provider once permission attribution works.
+  Camera and microphone need more engine work for consent and capture
+  lifecycle before enabling the WebRTC preference in a general release.
+- **Media and transfer follow-through.** The `media-source` build adds
+  adaptive playback. Test seeking, refill and quality changes across sites
+  and architectures. DRM playback, broader MSE coverage and resumable
+  downloads need separate work. See [Media and downloads](PARITY.md#media-and-downloads).
+- **Login capture, printing and devtools.** Investigate a reliable
+  form-submission hook for saving logins and a usable page-to-print/PDF path.
+  Connect Servo's devtools server to a developer workflow before building an
+  integrated inspector. Sync, multiple persistent profiles and extensions
+  are future product decisions.
 
-- Streaming video — no Media Source Extensions in Servo.
-- Find in page — no find API on `WebView`.
-- Pausing a download — no way to suspend a transfer, and no range-request
-  restart.
-- Offering to save a login you have just typed into a form — no embedder hook
-  for a submitted form. *Filling* a saved one works (⌘⇧L); it was listed here as
-  impossible for a long time and never was.
-- Location, camera and microphone — the permission prompt is wired, but the
-  engine ships no `Geolocation` and no `getUserMedia` IDL, so a page cannot ask
-  for them and the prompt will never appear for those features.
-- Extensions — no engine support at all.
+## Polish and maintenance
 
-## Housekeeping
-
-- **The style-thread stack size never reaches a shipped binary.**
-  `.cargo/config.toml` sets `SERVO_STYLE_THREAD_STACK_SIZE_KB = "2048"` because
-  unoptimised Stylo frames overflow the engine's 512 KB default on complex
-  pages. Cargo's `[env]` only reaches processes cargo itself starts, so it
-  applies to `cargo run` and to nothing that was installed: a `.app` opened from
-  the Dock, a `zervo` from a `.deb`, the Windows exe. It matters most for the
-  `dev-fast` profile, which is unoptimised and which both the macOS and Linux
-  workflows will happily package. The fix is to set the floor inside the program
-  before the engine is built, so it travels with the binary; keep the `[env]`
-  line for `cargo run`, but stop treating it as the mechanism.
-- **The Windows exe has no icon or manifest of its own.** The installer's
-  shortcuts point at `assets/icon/zervo.ico`, so the Start menu is right and
-  Explorer is not. Embedding it needs a `build.rs` and a resource compiler —
-  and the same build script is where `longPathAware` would go, which is the
-  other half of making long paths work on Windows rather than relying on a
-  short workspace root.
-- **Developer ID and notarization.** The macOS workflow ships ad-hoc signed
-  bundles with a separate signed update feed. Developer ID signing and
-  notarization are configured through the existing release workflow secrets.
-- **The AUR packages are generated but never published.** Every release attaches
-  a ready `PKGBUILD` and `.SRCINFO` for `zervo` and `zervo-bin`. Pushing them is
-  a git push over SSH to an account CI does not have, so it stays manual — but
-  nobody has done it once.
-- **Automated UI tests.** Core and application tests cover behaviour and
-  persistent state. [TESTING.md](TESTING.md)
-  is still a checklist someone walks by hand for everything else. A harness that
-  drives egui and asserts on layout (`egui_kittest`) would pay for itself
-  quickly, and the sidebar refactor below is waiting on one.
-- **`ui.rs` is still past three thousand lines.** The four parts of it that
-  never read `ChromeContext` have left — `ui/frame.rs`, `ui/settings_page.rs`,
-  `ui/backdrops.rs`, `ui/text.rs`. What is left is sidebar
-  drag-and-drop, the hover cards, and the download and history pages. Drag
-  and drop uses temporary egui state across several functions. A UI harness
-  could verify tab moves and cross-space drops before further changes.
-- **`TabId` and `DownloadId` are both `u64` aliases**, so `CloseTab(TabId)` and
-  `CancelDownload(u64)` are the same type and nothing stops one reaching the
-  other. Two newtypes would close that for good; the compiler finds every site.
-- **`apply_action` is four hundred and forty lines and forty-seven arms**, and
-  thirty of them end in `request_redraw()` while seventeen deliberately do not.
-  The `Settings`-only and `BrowserState`-only arms are model logic sitting in
-  the event loop, and moving them down would make them testable.
-- **Most corner radii are still numbers.** `theme::Tier` names six sizes and the
-  material decides what each comes to, and the new tab page uses nothing else —
-  but `ui.rs` and `controls.rs` still write theirs in figures. The tiers were
-  picked to cover seventy of the seventy-seven radii in the tree, so the sweep
-  is close to a find-and-replace. Until it happens, a second material only
-  reaches half the application.
-- **`Palette` has drifted into being a `Style`.** It began as colours. It now
-  also carries `dark`, the card-opacity setting, the whole `Material` and the
-  page backdrop to frost against — none of which are colours. The name is the only
-  thing wrong: everything in there genuinely wants to reach every surface, and
-  hanging it off the palette is what let all of it arrive without changing a
-  single signature. Renaming touches every file, so it wants doing on its own
-  and not alongside anything else.
+- Let named Appearance presets define their light and dark base colours.
+  Apply semantic corner tiers consistently and rename `Palette` to reflect
+  its role as the resolved style. See [Theming](THEMING.md).
+- Add UI coverage for sidebar drag-and-drop and cross-Space moves before
+  splitting [`src/ui/mod.rs`](../src/ui/mod.rs). Move pure model actions out
+  of `RunningApp::apply_action` and give tab and download IDs distinct types.
+- Fix the display work area reported to pages so `screen.availWidth` and
+  `screen.availHeight` account for platform chrome.
+- Consider a notes widget and a downloads widget for New Tab. Revisit
+  three- and four-finger swipes only when the platform can distinguish them
+  from configured system gestures.
