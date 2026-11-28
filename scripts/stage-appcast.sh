@@ -11,6 +11,8 @@ stage="${4:?missing staging directory}"
 : "${ZERVO_SPARKLE_PUBLIC_KEY:?missing Sparkle public key}"
 case "$arch" in arm64|x86_64) ;; *) die "unsupported architecture: $arch" ;; esac
 mkdir -p "$stage"
+baselines="$stage/delta-baselines.txt"
+: > "$baselines"
 mount="$(mktemp -d)"
 trap 'hdiutil detach "$mount" >/dev/null 2>&1 || true; rmdir "$mount"' EXIT
 find_mounted_app() {
@@ -83,6 +85,7 @@ for version in 0.6.1.2 0.6.1.3; do
         0.6.1.3) expected=0.6.103 ;;
     esac
     [ "$(plutil -extract CFBundleVersion raw "$plist")" = "$expected" ] || die "unexpected Zervo $version build number"
+    printf '%s\n' "$expected" >> "$baselines"
     hdiutil detach "$mount" >&2
 done
 
@@ -104,6 +107,7 @@ while IFS= read -r prior; do
         continue
     fi
     verify_mounted_app Heion
+    plutil -extract CFBundleVersion raw "$plist" >> "$baselines"
     hdiutil detach "$mount" >&2
     count=$((count + 1))
     [ "$count" -lt 3 ] || break

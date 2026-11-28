@@ -27,9 +27,11 @@ zervo_release_notes "$version" > "$staged/${archive%.dmg}.txt"
 # Avoid leaving the private seed in the signing tool's environment.
 signing_key="$SPARKLE_PRIVATE_ED_KEY"
 unset SPARKLE_PRIVATE_ED_KEY
+# Sparkle drops deltas larger than seven-eighths of the installer. LZMA
+# keeps the patches from older builds small enough after the GStreamer update.
 printf '%s\n' "$signing_key" | "$tools/generate_appcast" --ed-key-file - \
     --versions "$build" --maximum-versions 1 --maximum-deltas 5 \
-    --delta-compression lzfse --embed-release-notes \
+    --delta-compression lzma --embed-release-notes \
     --download-url-prefix "$prefix" -o "$output/$feed" "$staged"
 # Bind each patch to the signed target executable and write architecture-specific URLs.
 printf '%s\n' "$signing_key" | python3 "$root/scripts/lib/prepare-appcast.py" \

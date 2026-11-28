@@ -82,8 +82,13 @@ func verify() throws {
             targetDigest == digest, "delta has an incorrect target executable digest for \(name)")
         try FileManager.default.copyItem(at: patch, to: output.appendingPathComponent(name))
     }
+    let expected = Set(try String(contentsOf: staging.appendingPathComponent("delta-baselines.txt"), encoding: .utf8)
+        .split(whereSeparator: \.isNewline).map(String.init))
     let zervoBuilds: Set<String> = ["0.6.102", "0.6.103"]
-    try require(zervoBuilds.isSubset(of: baselines), "missing a Zervo migration delta")
+    try require(zervoBuilds.isSubset(of: expected), "missing a staged Zervo migration baseline")
+    let missing = expected.subtracting(baselines)
+    try require(missing.isEmpty, "Sparkle omitted required deltas from \(missing.sorted().joined(separator: ", "))")
+    try require(baselines.isSubset(of: expected), "appcast includes an unstaged delta baseline")
     print("Verified signed feed and \(baselines.count) incremental update(s).")
 }
 
