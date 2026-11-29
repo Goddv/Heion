@@ -1,125 +1,126 @@
-# Browser roadmap
+# Browser feature parity roadmap
 
-The first milestone is a daily-use browser on Apple Silicon and Intel Macs.
-A user should be able to install and update Heion, open links from other apps,
-recover their Spaces and tabs after an interruption, use common sites with a
-keyboard or VoiceOver, and understand what happened when a page fails.
-[PARITY.md](PARITY.md) records the gaps in the current source.
-[TESTING.md](TESTING.md) is the starting point for verifying a build.
+Start with a daily-use browser on Apple Silicon and Intel Macs. Heion 0.1.3
+is the baseline. Compare user workflows with Safari on the same macOS version
+and use Firefox as a second reference for web compatibility when behavior
+differs. [PARITY.md](PARITY.md) records current gaps.
+[TESTING.md](TESTING.md) is the smoke checklist.
 
-Nothing here is assigned. If you want to take an item, coordinate in an issue
-first.
+For each item, record the Heion build, macOS version, architecture, and exact
+Servo revisions from `servo-revisions.txt`. Check an item off after its
+acceptance checks pass in packaged Heion. For web compatibility issues,
+reproduce with the same user-agent setting and viewport in servoshell,
+then add a small regression fixture and run the affected
+[Servo Web Platform Tests](https://book.servo.org/contributing/testing.html#web-platform-tests-testswpt).
 
-## Next
+## 1. Daily browsing on macOS
 
-1. **Improve web rendering compatibility.** Start with YouTube and GitHub
-   and use the [rendering checklist](TESTING.md#page-rendering) to compare
-   each affected page with a reference browser at the same viewport width.
-   Reproduce engine failures in servoshell at the recorded Servo revision.
-   Add a minimized regression fixture for each fix so later engine updates
-   can be tested against it.
-   The signed-out YouTube search for `servo browser engine` is a starting
-   point. Servo creates the result elements, but the results container keeps
-   its `hidden` attribute when `hideContents` is absent. Clearing the attribute
-   in the test reveals the results. With the same user agent, a traced binding
-   assigned the sanitizer fallback `zClosurez` in Servo and `undefined` in
-   WebKit. Isolate the condition that selects the fallback.
-2. **Tie page prompts to the requesting tab.** In
-   [`AppState::request_permission`](../src/app.rs), Heion names the requesting
-   view's top-level host. Bind each prompt to its requester in
-   [`Controls`](../src/controls.rs), handle tab switches and navigation, and
-   dismiss requests when their page goes away.
-   Check which callbacks carry the requesting origin, including for iframes,
-   before persisting grants. Cover background-tab requests and concurrent
-   requests in a regression test.
-3. **Exercise the installed macOS builds.** Keep the [fast core
-   checks](../.github/workflows/check.yml) and make browser lint and tests
-   report failures independently in the [macOS
-   workflow](../.github/workflows/macos.yml). Add a packaged-app smoke test
-   with a disposable profile and local fixtures for navigation, tab restore,
-   downloads (including Cancel and Retry), and progressive and adaptive media.
-   Verify the installed app and Sparkle update paths on both architectures.
-   Use the existing [Developer ID and notarization
-   path](PACKAGING.md#signing-and-notarizing-if-you-ever-want-to) when signing
-   credentials are available, and verify a clean download opens through
-   Gatekeeper.
-4. **Implement page fullscreen.** Use Servo's fullscreen callback and
-   `WebView::exit_fullscreen` to update the winit window and restore previous
-   chrome and window state. Test entry from a video and an iframe, Escape,
-   switching or closing the fullscreen tab, and returning to a window that
-   was already fullscreen.
-5. **Open links and files from macOS.** The bundle registers HTTP(S) and HTML
-   types, and [startup](../src/main.rs) handles a command-line URL. Wire OS
-   open events for both cold start and a running app. Test opening a link from
-   another app and opening or dropping a local HTML file with spaces or
-   non-ASCII characters in its name. Keep browser-scheme registration
-   (`navigator.registerProtocolHandler`) as a separate follow-up with
-   user consent and removal controls.
-6. **Make web content reachable with VoiceOver.** Use Servo's tree updates,
-   accessibility activation, and action forwarding with Heion's AccessKit
-   chrome. Test moving focus from the address field into a page and back,
-   reading headings, following links, and editing forms. Verify switching
-   tabs drops the previous page from the accessible tree.
+- [ ] **Fix YouTube search and verify core site rendering.** Search for
+  `servo browser engine` while signed out. Results arrive, but YouTube's
+  component leaves the list hidden. The binding receives the sanitizer
+  fallback `zClosurez` in Servo and `undefined` in WebKit with the same
+  user agent. Isolate the condition that selects the fallback. Pass when
+  results display and open normally and GitHub repository lists, file
+  pages, and dark-mode icons pass the [rendering checks](TESTING.md#page-rendering).
+- [ ] **Run packaged-app smoke tests on both Mac architectures.** Use a
+  disposable profile to check navigation, session restore, download
+  Cancel and Retry, and progressive and adaptive playback. Run browser
+  lint and tests as separate steps so each reports its own result. Verify
+  a fresh install and a Sparkle upgrade from the previous public build,
+  including profile continuity. Test Gatekeeper with the
+  [notarized installer](PACKAGING.md#signing-and-notarizing-if-you-ever-want-to)
+  when Developer ID credentials are available.
+- [ ] **Attribute prompts to the requesting document.** Bind each prompt
+  to its `WebView` and document, show the verified requesting origin,
+  and dismiss it on navigation or tab close. Test a cross-origin iframe,
+  simultaneous requests in separate tabs, and switching tabs before
+  answering. Verify the decision reaches the original document.
+- [ ] **Open links and files from macOS.** Handle a cold start and a
+  running window. Open an HTTPS link from another app and open or drop a
+  local HTML file with spaces and non-ASCII characters in its name.
+- [ ] **Complete tab and crash recovery.** Reopen closed tabs with ⌘⇧T in
+  their original Space and folder when these still exist. Retry a crashed tab
+  with its original URL, including its path and query. Verify pinned tabs,
+  session restore, and the unsaved-form prompt on tab and window close.
+- [ ] **Implement page fullscreen.** Enter from a video and an iframe.
+  Exit via Escape, switch or close the fullscreen tab, and restore the
+  previous chrome and window state, including macOS fullscreen.
+- [ ] **Connect web content to keyboard focus and VoiceOver.** Move from
+  the address field into a page and back, follow links, navigate headings,
+  and edit forms. On tab switch, verify that VoiceOver tracks the visible
+  document and returns focus to the right place.
+- [ ] **Show useful connection and load errors.** Wire Servo's failure
+  reporting to the existing Heion error pages. Test offline, DNS, timeout,
+  and certificate failures while preserving a site's own HTTP error page.
+  Drive the connection indicator from the verified connection. Check that
+  retry preserves the full URL and invalid certificates remain blocked.
 
-## Then
+## 2. Common browser workflows
 
-- **Recover from everyday mistakes.** Add ⌘⇧T to reopen a closed tab in its
-  Space and folder where possible. Improve crash recovery so Retry keeps the
-  original URL, including its path and query. Test pinned tabs and check that
-  closing a tab or window respects a page's unsaved-form prompt.
-- **Make site data manageable.** Build a per-site view for cookies and storage
-  from Servo's site-data manager. Add cache clearing through the network
-  manager and a way to inspect and revoke origin-scoped permissions after
-  permission attribution is reliable. Confirm that clearing one site leaves
-  unrelated sessions intact.
-- **Show connection status and complete HTTP authentication.** The address
-  badge currently reads the URL scheme. Drive secure and failed connection
-  indicators from engine state as it becomes available. On a secure HTTP auth
-  challenge, offer manual credential entry when no saved login matches.
-- **Check real browsing workflows.** Record pass/fail by build and
-  architecture for representative sign-in, docs, webmail, maps, media and
-  conferencing flows. Use local fixtures for repeatable regressions and file
-  engine failures against the tested Servo revision. Include keyboard and
-  IME input, redirects, file uploads, and cross-origin sign-in.
-- **Round out the desktop experience.** Add bookmark import/export, a native
-  menu and multiple windows once window and tab ownership are explicit. Plan
-  system notifications with activation back to the requesting tab and
-  correct attribution. Keep the in-window notification history.
-- **Validate isolated browsing.** Heion uses one persistent profile. Check
-  whether a public Servo API can create a top-level private context and
-  measure process isolation and sandbox support on both Mac architectures.
-  Before shipping a private window, test separation of cookies, storage and
-  permissions and verify that private history, tabs, favicons and recovery
-  state stay off disk.
-- **Revisit Linux and Windows after the Mac baseline.** The release workflows
-  are [paused](../.github/paused-workflows/). Verify launch and navigation from
-  packaged builds, using the [Linux Xvfb
-  smoke test](../scripts/smoke-linux-package.sh) after checking its legacy
-  window-title match. Exercise ANGLE on Windows.
-  Check downloads, input and accessibility on each platform before resuming
-  releases. Windows executable icon and `longPathAware` resources and manual
-  AUR publication belong to that effort.
+- [ ] **Measure real-site compatibility.** In disposable profiles, exercise
+  sign-in, docs, webmail, maps, media, and conferencing. Cover redirects,
+  cross-origin sign-in, file upload, clipboard, IME, and keyboard navigation.
+  Track each blocked flow with a reproducible URL or fixture, reference
+  browser, and issue. Verify the entire flow after its fix.
+- [ ] **Add find in page.** Open it with ⌘F, find text across frames, report
+  match counts, and highlight matches. Verify next and previous shortcuts.
+- [ ] **Add print and Save as PDF.** Verify print styles, usable page breaks
+  in a multi-page document, and that the exported PDF opens in Preview.
+- [ ] **Manage site data and permissions.** Inspect and clear cookies,
+  storage, and cache for a single site and revoke its grants. First
+  complete requesting-origin attribution. Check that unrelated sessions
+  survive and that the cleared origin asks again.
+- [ ] **Complete login and HTTP authentication.** Offer to save an HTTPS
+  login after successful submission, require a user action to fill it,
+  and support manual entry on an HTTP-auth challenge. Test rejected
+  credentials, cancellation, cross-origin frames, and Keychain persistence.
+- [ ] **Complete media playback and downloads.** Check seeking, buffering
+  recovery, adaptive quality, and audio/video sync on representative sites.
+  Add download pause and resume across restarts. Test servers with and
+  without byte-range support, a failed write, cancellation, and duplicate
+  filenames.
+- [ ] **Support video and audio calls.** Ship origin-scoped camera and
+  microphone prompts and capture indicators. Verify one real call, device
+  switching, permission denial, and cleanup when the requesting tab closes.
+- [ ] **Provide location with consent.** Connect Servo's geolocation delegate
+  to a native provider. Verify site and OS denial, a one-time position,
+  stopping a position watch, and cleanup on navigation.
+- [ ] **Add a native menu and multiple windows.** Verify keyboard commands,
+  moving tabs between windows, independent fullscreen, and multi-window
+  recovery.
+- [ ] **Add bookmark transfer.** Import and export bookmark HTML with nested
+  folders and duplicate entries. Verify the result by reimporting it into a
+  clean profile.
+- [ ] **Integrate notifications and protocol handlers with macOS.** Reopen
+  the correct tab from a system notification and preserve the in-window
+  history. Ask before registering a web handler, verify the requested
+  scheme, and provide a way to remove it.
 
-## Engine work and larger projects
+## 3. Advanced capabilities
 
-- **Find in page and actionable load errors.** The current Servo baseline
-  exposes no find API or typed top-level network and certificate failure
-  callback. Find needs highlights and next/previous across frames. Load errors
-  need to feed Heion's existing native error pages without replacing normal
-  HTTP error responses. See [Parity](PARITY.md#engine-integration).
-- **Location and calls.** Servo has a geolocation delegate that Heion can
-  connect to a native location provider once permission attribution works.
-  Camera and microphone need more engine work for consent and capture
-  lifecycle before enabling the WebRTC preference in a general release.
-- **Media and transfer follow-through.** The `media-source` build adds
-  adaptive playback. Test seeking, refill and quality changes across sites
-  and architectures. DRM playback, broader MSE coverage and resumable
-  downloads need separate work. See [Media and downloads](PARITY.md#media-and-downloads).
-- **Login capture, printing and devtools.** Investigate a reliable
-  form-submission hook for saving logins and a usable page-to-print/PDF path.
-  Connect Servo's devtools server to a developer workflow before building an
-  integrated inspector. Sync, multiple persistent profiles and extensions
-  are future product decisions.
+- [ ] **Private windows and process isolation.** Establish separate browser
+  contexts and validate sandbox support on both Mac targets. Verify that a
+  private session cannot read the regular profile's cookies, permissions,
+  or storage, and leaves no tabs, history, favicons, or recovery state on disk.
+- [ ] **Developer tools.** Connect a supported inspector to Servo and
+  verify the console, element inspection, CSS editing, and network requests
+  on a local fixture. Make the connection explicit and local by default.
+- [ ] **Evaluate extensions, profiles, and sync.** Define the supported
+  extension API surface, per-profile storage and permissions, and the sync
+  data model before implementing them. Verify that installing an extension
+  requires consent, profiles keep logins and site data separate, and sync
+  handles conflicting edits and deletion.
+- [ ] **Track remaining engine and media gaps.** Prioritize missing APIs
+  against the blocked workflows they affect, including broader MSE coverage,
+  screen sharing, and DRM playback. Record the Servo issue or dependency
+  and a playback or API regression test for each supported case. Use
+  [PARITY.md](PARITY.md#engine-integration) for the current engine inventory.
+- [ ] **Revalidate Linux and Windows after the macOS baseline.** Exercise
+  packaged launch, navigation, downloads, input, and accessibility before
+  resuming the [paused workflows](../.github/paused-workflows/). Check the
+  [Linux Xvfb smoke test](../scripts/smoke-linux-package.sh) against the current
+  window title, test ANGLE and executable resources on Windows, and validate
+  the AUR packaging path.
 
 ## Polish and maintenance
 

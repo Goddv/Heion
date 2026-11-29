@@ -4,7 +4,7 @@ This inventory describes the Heion source and the Servo baseline recorded in
 [`patches/servo/upstream-revision`](../patches/servo/upstream-revision).
 Release builds can resolve newer revisions and record the exact sources in
 `servo-revisions.txt`. See [SERVO.md](SERVO.md) for build features and downstream
-patches and [TODO.md](TODO.md) for the proposed order of work.
+patches and [TODO.md](TODO.md) for priorities and acceptance checks.
 
 ## Available today
 
