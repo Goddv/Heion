@@ -69,7 +69,7 @@ workspace = true
 # ── The engine ────────────────────────────────────────────────────────────
 # The version follows Servo's published release. .cargo/config.toml pins the
 # corresponding source with Heion's patches. See docs/SERVO.md.
-servo = { version = "=0.8.0", default-features = false, features = [
+servo = { version = "=0.9.0", default-features = false, features = [
     "background_hang_monitor",
     "baked-in-resources",
     "bundled_freetype",
@@ -133,7 +133,7 @@ webpki-roots = "1.0"
 # default-features = false has to be repeated: Cargo takes the union of the
 # two declarations, so leaving it off here would switch Servo's defaults back
 # on for this target alone.
-servo = { version = "=0.8.0", default-features = false, features = ["no-wgl"] }
+servo = { version = "=0.9.0", default-features = false, features = ["no-wgl"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libloading = "0.8"

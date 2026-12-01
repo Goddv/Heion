@@ -224,7 +224,7 @@ index 6a98c85e4..68a17cf7e 100644
 +                    // The rasterizer expects the SVG spelling. Keep the
 +                    // keyword so descendants can still change their color.
 +                    style
-+                        .RemoveProperty(cx, property.to_string().into())
++                        .upcast::<crate::dom::css::cssstyledeclaration::CSSStyleDeclaration>().RemoveProperty(cx, property.to_string().into())
 +                        .map_err(|_| ())?;
 +                    svg.upcast::<Element>().set_attribute(
 +                        cx,
@@ -236,7 +236,7 @@ index 6a98c85e4..68a17cf7e 100644
 +                SvgPaint::UseSource => continue,
 +            };
 +            style
-+                .SetProperty(
++                .upcast::<crate::dom::css::cssstyledeclaration::CSSStyleDeclaration>().SetProperty(
 +                    cx,
 +                    property.to_string().into(),
 +                    css_value.into(),

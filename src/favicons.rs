@@ -49,7 +49,7 @@ impl SiteIcon {
         {
             painter.rect_filled(rect.expand(1.0), 4, backing.gamma_multiply(opacity));
         }
-        let native_size = self.texture.size_vec2();
+        let native_size = self.texture.resolution_vec2();
         let scale = (rect.width() / native_size.x).min(rect.height() / native_size.y);
         painter.image(
             self.texture.id(),

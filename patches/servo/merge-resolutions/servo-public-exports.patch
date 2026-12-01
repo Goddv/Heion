@@ -1,0 +1,16 @@
+diff --git a/components/servo/lib.rs b/components/servo/lib.rs
+--- a/components/servo/lib.rs
++++ b/components/servo/lib.rs
+@@ -126,11 +126,8 @@
+ pub use crate::webview::{WebView, WebViewBuilder};
++pub use crate::webview_delegate::TooltipControl;
+ pub use crate::webview_delegate::{
+     AlertDialog, AllowOrDenyRequest, AuthenticationRequest, BluetoothDeviceSelectionRequest,
+     ColorPicker, ConfirmDialog, ContextMenu, CreateNewWebViewRequest, EmbedderControl, FilePicker,
+     InputMethodControl, NavigationRequest, PermissionRequest, PromptDialog, SelectElement,
+-<<<<<<< refs/heion/upstream
+-    SimpleDialog, TooltipControl, WebResourceLoad, WebViewDelegate,
+-=======
+     SimpleDialog, UnsupportedResponse, WebResourceLoad, WebViewDelegate,
+->>>>>>> refs/heion/fork
+ };

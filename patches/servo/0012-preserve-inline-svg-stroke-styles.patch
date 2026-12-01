@@ -1,0 +1,371 @@
+diff --git a/components/layout/context.rs b/components/layout/context.rs
+index d2134ed85..d17bd27e4 100644
+--- a/components/layout/context.rs
++++ b/components/layout/context.rs
+@@ -11,3 +11,3 @@ use layout_api::{
+     AnimatingImages, IFrameSizes, LayoutImageDestination, LayoutNode, PendingImage,
+-    PendingImageState, PendingRasterizationImage, PendingSvgSerialization, SvgRootPaint,
++    PendingImageState, PendingRasterizationImage, PendingSvgSerialization, SvgPaintSnapshot,
+ };
+@@ -299,3 +299,3 @@ impl ImageResolver {
+         element: ServoLayoutNode<'_>,
+-        paint: SvgRootPaint,
++        paint: Arc<SvgPaintSnapshot>,
+     ) {
+diff --git a/components/layout/dom.rs b/components/layout/dom.rs
+index 22fe8cea9..251ffe775 100644
+--- a/components/layout/dom.rs
++++ b/components/layout/dom.rs
+@@ -11,3 +11,4 @@ use layout_api::{
+     GenericLayoutDataTrait, LayoutDataTrait, LayoutElement, LayoutElementType, LayoutNode,
+-    LayoutNodeType as ScriptLayoutNodeType, NodeRenderingType, SVGElementData,
++    LayoutNodeType as ScriptLayoutNodeType, NodeRenderingType, SVGElementData, SvgPaintSnapshot,
++    SvgRootPaint, SvgStrokeOverrides,
+ };
+@@ -45,2 +46,45 @@ use crate::taffy::{TaffyItemBox, TaffyItemBoxInner};
+
++pub(crate) fn svg_paint_snapshot(
++    root: ServoLayoutNode<'_>,
++    style: &ComputedValues,
++) -> SvgPaintSnapshot {
++    let mut strokes = Vec::new();
++    if let Some(overrides) = SvgStrokeOverrides::from_style(root.opaque(), style, None) {
++        strokes.push(overrides);
++    }
++
++    // Walk DOM children in the same order used when serializing the clone. Leave
++    // inherited stroke properties to the rasterizer so <use> can supply its own.
++    let mut pending: Vec<(_, Option<ServoArc<ComputedValues>>)> = Vec::new();
++    pending.extend(root.dom_children().map(|child| (child, None)));
++    pending.reverse();
++    while let Some((node, parent_style)) = pending.pop() {
++        let Some(data) = node.as_element().and_then(LayoutElement::style_data) else {
++            continue;
++        };
++        let data = data.element_data.borrow();
++        let Some(node_style) = data.styles.get_primary() else {
++            continue;
++        };
++        let parent_style = parent_style.as_deref().unwrap_or(style);
++        if let Some(overrides) =
++            SvgStrokeOverrides::from_style(node.opaque(), node_style, Some(parent_style))
++        {
++            strokes.push(overrides);
++        }
++
++        let previous_level_size = pending.len();
++        pending.extend(
++            node.dom_children()
++                .map(|child| (child, Some(node_style.clone()))),
++        );
++        pending[previous_level_size..].reverse();
++    }
++
++    SvgPaintSnapshot {
++        root: SvgRootPaint::from_style(style),
++        strokes,
++    }
++}
++
+ #[derive(MallocSizeOf)]
+diff --git a/components/layout/replaced.rs b/components/layout/replaced.rs
+index c3fb8b05c..81f89199b 100644
+--- a/components/layout/replaced.rs
++++ b/components/layout/replaced.rs
+@@ -38,3 +38,3 @@ use crate::containing_block::{ConstraintSpace, ContainingBlock};
+ use crate::context::{LayoutContext, LayoutImageCacheResult};
+-use crate::dom::NodeExt;
++use crate::dom::{NodeExt, svg_paint_snapshot};
+ use crate::fragment_tree::{
+@@ -287,6 +287,6 @@ impl ReplacedContents {
+
+-        let paint = layout_api::SvgRootPaint::from_style(&node.style(&context.style_context));
++        let paint = svg_paint_snapshot(node, &node.style(&context.style_context));
+         let svg_source = match svg_data
+             .source
+-            .filter(|_| svg_data.serialized_paint == Some(paint))
++            .filter(|_| svg_data.serialized_paint.as_deref() == Some(&paint))
+         {
+@@ -297,3 +297,3 @@ impl ReplacedContents {
+                     .image_resolver
+-                    .queue_svg_element_for_serialization(node, paint);
++                    .queue_svg_element_for_serialization(node, Arc::new(paint));
+                 None
+diff --git a/components/layout/traversal.rs b/components/layout/traversal.rs
+index cff3c2a3c..385e0deee 100644
+--- a/components/layout/traversal.rs
++++ b/components/layout/traversal.rs
+@@ -17,3 +17,3 @@ use crate::BoxTree;
+ use crate::context::LayoutContext;
+-use crate::dom::{DOMLayoutData, NodeExt};
++use crate::dom::{DOMLayoutData, NodeExt, svg_paint_snapshot};
+ use crate::layout_root::LayoutRoot;
+@@ -145,6 +145,5 @@ pub(crate) fn compute_damage_and_rebuild_box_tree_above_dirty_root<'dom>(
+     //
+-    // In every other case, just return early.
+-    let needs_fragment_tree_rebuild = layout_damage.contains(LayoutDamage::Relayout);
+-    let needs_overflow_recalculation = layout_damage.contains(LayoutDamage::RecalculateOverflow);
+-    if !needs_fragment_tree_rebuild && !needs_overflow_recalculation {
++    // Repaint damage also needs to reach any enclosing inline SVG, since its
++    // descendants are rasterized into a single image.
++    if !layout_damage.intersects(LayoutDamage::Repaint | LayoutDamage::RecalculateOverflow) {
+         assert!(!layout_damage.contains(LayoutDamage::DescendantCollectedAsLayoutRoot));
+@@ -156,2 +155,7 @@ pub(crate) fn compute_damage_and_rebuild_box_tree_above_dirty_root<'dom>(
+     while let Some(parent_node) = maybe_parent_node {
++        maybe_parent_node = unsafe { parent_node.dangerous_flat_tree_parent() };
++        let svg_damage = svg_paint_damage(parent_node);
++        if svg_damage.is_empty() && !damage_for_parent.contains(LayoutDamage::RecalculateOverflow) {
++            continue;
++        }
+         let damage_set = ElementDamageSet {
+@@ -159,3 +163,3 @@ pub(crate) fn compute_damage_and_rebuild_box_tree_above_dirty_root<'dom>(
+             from_parent: LayoutDamage::empty(),
+-            on_element: LayoutDamage::empty(),
++            on_element: svg_damage,
+             from_children: damage_for_parent,
+@@ -168,3 +172,2 @@ pub(crate) fn compute_damage_and_rebuild_box_tree_above_dirty_root<'dom>(
+         damage_for_parent = damage_set.apply_damage(layout_context, layout_roots);
+-        maybe_parent_node = unsafe { parent_node.dangerous_flat_tree_parent() };
+     }
+@@ -174,2 +177,21 @@ pub(crate) fn compute_damage_and_rebuild_box_tree_above_dirty_root<'dom>(
+
++fn svg_paint_damage(node: ServoLayoutNode<'_>) -> LayoutDamage {
++    let Some(old_paint) = node.as_svg().and_then(|svg| svg.serialized_paint) else {
++        return LayoutDamage::empty();
++    };
++    let Some(data) = node.as_element().and_then(|element| element.style_data()) else {
++        return LayoutDamage::empty();
++    };
++    let data = data.element_data.borrow();
++    if data
++        .styles
++        .get_primary()
++        .is_some_and(|style| *old_paint != svg_paint_snapshot(node, style))
++    {
++        LayoutDamage::BoxDamage
++    } else {
++        LayoutDamage::empty()
++    }
++}
++
+ pub(crate) fn compute_damage_and_rebuild_box_tree_below_dirty_root<'dom>(
+@@ -186,13 +208,6 @@ pub(crate) fn compute_damage_and_rebuild_box_tree_below_dirty_root<'dom>(
+
+-    let (element_damage, is_display_none) = {
++    let (mut element_damage, is_display_none) = {
+         let mut element_data = element.element_data_mut();
+-        let mut damage = LayoutDamage::from(std::mem::take(&mut element_data.damage));
++        let damage = LayoutDamage::from(std::mem::take(&mut element_data.damage));
+         let is_display_none = element_data.styles.is_display_none();
+-        if !is_display_none &&
+-            let Some(svg) = node.as_svg() &&
+-            let Some(old_paint) = svg.serialized_paint &&
+-            old_paint != layout_api::SvgRootPaint::from_style(element_data.styles.primary())
+-        {
+-            damage.insert(LayoutDamage::BoxDamage);
+-        }
+         (damage, is_display_none)
+@@ -213,2 +228,3 @@ pub(crate) fn compute_damage_and_rebuild_box_tree_below_dirty_root<'dom>(
+
++    element_damage.insert(svg_paint_damage(node));
+     let mut damage_set = ElementDamageSet {
+diff --git a/components/script/dom/svg/svgsvgelement.rs b/components/script/dom/svg/svgsvgelement.rs
+index 49d620439..7a5ebaad1 100644
+--- a/components/script/dom/svg/svgsvgelement.rs
++++ b/components/script/dom/svg/svgsvgelement.rs
+@@ -6,2 +6,3 @@ use std::cell::Cell;
+ use std::rc::Rc;
++use std::sync::Arc;
+
+@@ -14,3 +15,3 @@ use js::context::{JSContext, NoGC};
+ use js::rust::HandleObject;
+-use layout_api::{SVGElementData, SvgPaint, SvgRootPaint};
++use layout_api::{SVGElementData, SvgPaint, SvgPaintSnapshot, SvgRootPaint};
+ use servo_url::ServoUrl;
+@@ -28,2 +29,3 @@ use crate::dom::bindings::codegen::Bindings::CSSStyleDeclarationBinding::CSSStyl
+ use crate::dom::bindings::codegen::Bindings::DocumentBinding::DocumentMethods;
++use crate::dom::bindings::codegen::Bindings::ElementBinding::ElementMethods;
+ use crate::dom::bindings::codegen::Bindings::NodeBinding::NodeMethods;
+@@ -70,4 +72,4 @@ pub(crate) struct SVGSVGElement {
+     #[no_trace]
+-    #[ignore_malloc_size_of = "SVG paint properties are stored inline"]
+-    serialized_paint: Cell<Option<SvgRootPaint>>,
++    #[ignore_malloc_size_of = "SVG paint snapshot is shared with layout"]
++    serialized_paint: AtomicRefCell<Option<Arc<SvgPaintSnapshot>>>,
+ }
+@@ -105,7 +107,11 @@ impl SVGSVGElement {
+
+-    pub(crate) fn serialize_and_cache_subtree(&self, cx: &mut JSContext, paint: SvgRootPaint) {
+-        if self.serialized_paint.get().is_some() {
++    pub(crate) fn serialize_and_cache_subtree(
++        &self,
++        cx: &mut JSContext,
++        paint: Arc<SvgPaintSnapshot>,
++    ) {
++        if self.serialized_paint.borrow().is_some() {
+             self.invalidate_cached_serialized_subtree_and_rasterization_result(cx.no_gc());
+         }
+-        self.serialized_paint.set(Some(paint));
++        *self.serialized_paint.borrow_mut() = Some(paint.clone());
+
+@@ -129,4 +135,2 @@ impl SVGSVGElement {
+
+-        self.process_use_elements(cx, &cloned_node);
+-
+         let svg = cloned_node
+@@ -134,3 +138,3 @@ impl SVGSVGElement {
+             .expect("cloned SVG root");
+-        if Self::copy_root_paint(cx, svg, paint).is_err() {
++        if Self::copy_root_paint(cx, svg, paint.root).is_err() {
+             *self.cached_serialized_data_url.borrow_mut() = Some(Err(()));
+@@ -138,2 +142,4 @@ impl SVGSVGElement {
+         }
++        self.copy_stroke_overrides(cx, &cloned_node, &paint);
++        self.process_use_elements(cx, &cloned_node);
+
+@@ -156,2 +162,47 @@ impl SVGSVGElement {
+
++    fn copy_stroke_overrides(&self, cx: &mut JSContext, clone: &Node, paint: &SvgPaintSnapshot) {
++        let mut overrides = paint.strokes.iter().peekable();
++        if overrides.peek().is_none() {
++            return;
++        }
++
++        let original = self.upcast::<Node>().traverse_preorder(ShadowIncluding::No);
++        let clones = clone.traverse_preorder(ShadowIncluding::No);
++        for (original, clone) in original.zip(clones) {
++            let Some(next) = overrides.peek() else {
++                break;
++            };
++            if original.to_opaque() != next.node {
++                continue;
++            }
++            let Some(svg) = clone.downcast::<SVGElement>() else {
++                overrides.next();
++                continue;
++            };
++            let stroke = match next.stroke {
++                Some(SvgPaint::None) => Some("none".to_owned()),
++                Some(SvgPaint::CurrentColor) => Some("currentColor".to_owned()),
++                Some(SvgPaint::Color(color)) => Some(svg_color_to_css(color)),
++                _ => None,
++            };
++            let mut style = String::new();
++            for (name, value) in [
++                ("stroke", stroke.as_deref()),
++                ("stroke-width", next.width.as_deref()),
++                ("stroke-dasharray", next.dash_array.as_deref()),
++                ("stroke-dashoffset", next.dash_offset.as_deref()),
++            ] {
++                if let Some(value) = value {
++                    style.push_str(&format!("{name}:{value} !important;"));
++                }
++            }
++            let element = svg.upcast::<Element>();
++            if let Some(source_style) = element.GetAttribute("style".into()) {
++                style.push_str(&source_style.str());
++            }
++            element.set_attribute(cx, &local_name!("style"), AttrValue::String(style));
++            overrides.next();
++        }
++    }
++
+     fn copy_root_paint(
+@@ -266,3 +317,3 @@ impl SVGSVGElement {
+         // Further changes before serialization will be captured by that redraw.
+-        if self.serialized_paint.get().is_some() {
++        if self.serialized_paint.borrow().is_some() {
+             self.invalidate_cached_serialized_subtree_and_rasterization_result(no_gc);
+@@ -286,3 +337,3 @@ impl SVGSVGElement {
+         *self.cached_serialized_data_url.borrow_mut() = None;
+-        self.serialized_paint.set(None);
++        *self.serialized_paint.borrow_mut() = None;
+         self.upcast::<Node>().dirty(no_gc, NodeDamage::Other);
+@@ -338,3 +389,3 @@ impl<'dom> LayoutDom<'dom, SVGSVGElement> {
+                 .clone(),
+-            serialized_paint: self.unsafe_get().serialized_paint.get(),
++            serialized_paint: self.unsafe_get().serialized_paint.borrow().clone(),
+             width,
+diff --git a/components/shared/layout/lib.rs b/components/shared/layout/lib.rs
+index b15ea8adc..11652ed61 100644
+--- a/components/shared/layout/lib.rs
++++ b/components/shared/layout/lib.rs
+@@ -87,4 +87,4 @@ use style::values::computed::Overflow;
+ use style::values::computed::color::Color;
+-use style::values::computed::svg::SVGPaintKind;
+-use style_traits::CSSPixel;
++use style::values::computed::svg::{SVGLength, SVGPaintKind, SVGWidth};
++use style_traits::{CSSPixel, ToCss};
+ use uuid::Uuid;
+@@ -181,4 +181,4 @@ pub struct SVGElementData<'dom> {
+     pub source: Option<Result<ServoUrl, ()>>,
+-    /// The root paint properties used when serializing the SVG.
+-    pub serialized_paint: Option<SvgRootPaint>,
++    /// The paint properties used when serializing the SVG.
++    pub serialized_paint: Option<Arc<SvgPaintSnapshot>>,
+     pub view_box_ratio: Option<f32>,
+@@ -196,2 +196,59 @@ pub struct SvgRootPaint {
+
++#[derive(PartialEq)]
++pub struct SvgPaintSnapshot {
++    pub root: SvgRootPaint,
++    pub strokes: Vec<SvgStrokeOverrides>,
++}
++
++#[derive(PartialEq)]
++pub struct SvgStrokeOverrides {
++    pub node: OpaqueNode,
++    pub stroke: Option<SvgPaint>,
++    pub width: Option<String>,
++    pub dash_array: Option<String>,
++    pub dash_offset: Option<String>,
++}
++
++impl SvgStrokeOverrides {
++    pub fn from_style(
++        node: OpaqueNode,
++        style: &ComputedValues,
++        parent: Option<&ComputedValues>,
++    ) -> Option<Self> {
++        let svg = style.get_inherited_svg();
++        let inherited = parent.map(|style| style.get_inherited_svg());
++        let stroke = inherited
++            .filter(|parent| parent.stroke != svg.stroke)
++            .map(|_| SvgPaint::from_style(&svg.stroke.kind, style.get_color()))
++            .filter(|paint| *paint != SvgPaint::UseSource);
++        let width = inherited
++            .map_or(svg.stroke_width != SVGWidth::one(), |parent| {
++                parent.stroke_width != svg.stroke_width
++            })
++            .then(|| svg.stroke_width.to_css_string());
++        let dash_array = inherited
++            .map_or(svg.stroke_dasharray != Default::default(), |parent| {
++                parent.stroke_dasharray != svg.stroke_dasharray
++            })
++            .then(|| svg.stroke_dasharray.to_css_string());
++        let dash_offset = inherited
++            .map_or(svg.stroke_dashoffset != SVGLength::zero(), |parent| {
++                parent.stroke_dashoffset != svg.stroke_dashoffset
++            })
++            .then(|| svg.stroke_dashoffset.to_css_string());
++
++        if stroke.is_none() && width.is_none() && dash_array.is_none() && dash_offset.is_none() {
++            return None;
++        }
++
++        Some(Self {
++            node,
++            stroke,
++            width,
++            dash_array,
++            dash_offset,
++        })
++    }
++}
++
+ impl SvgRootPaint {
+@@ -232,3 +289,3 @@ pub struct PendingSvgSerialization {
+     pub node: UntrustedNodeAddress,
+-    pub paint: SvgRootPaint,
++    pub paint: Arc<SvgPaintSnapshot>,
+ }

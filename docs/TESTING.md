@@ -36,9 +36,10 @@ clear site data or terminate the app.
       suggested filename.
 - [ ] Allow notifications from a test page. A notification with only a title
       and body appears in the window and in the notification tray.
-- [ ] On a long page, pull down at the top and release after the indicator
-      fills. The page reloads once. Repeat partway down the page and with a
-      short pull. Normal scrolling continues.
+- [ ] On a long page, pull down at the top, hold until the indicator fills,
+      then release. The page reloads once. Release immediately in a second
+      attempt after reaching the distance threshold. Repeat partway down the
+      page and with a short pull. None of these attempts should reload.
 
 ## Page rendering
 
@@ -48,10 +49,36 @@ clear site data or terminate the app.
       Verify the API checks and the absence of device access.
 - [ ] Open [the responsive card fixture](../tests/rendering/aspect-ratio.html)
       in Heion. Expect `PASS` and two matching boxes in each row.
+- [ ] Open [the legacy document collection fixture](../tests/rendering/legacy-document-collection.html).
+      Expect `PASS` and a visible panel. The test exercises the JavaScript
+      behavior sites rely on when passing unset values through compatibility guards.
+- [ ] Open [the text overflow fixture](http://127.0.0.1:8000/tests/rendering/text-overflow-ellipsis.html)
+      and compare it with [its reference](http://127.0.0.1:8000/tests/rendering/text-overflow-ellipsis.html?reference).
+      Expect `PASS` and matching left-to-right and right-to-left ellipses.
+- [ ] Open [the non-wrapping float fixture](../tests/rendering/nowrap-float.html).
+      Expect `PASS`. A non-wrapping preview stays beside its leading float.
 - [ ] Open [the inline SVG color fixture](../tests/rendering/svg-current-color.html).
       Toggle the inherited color. Verify that the first two samples in the top
       row and the first three in the bottom row turn green. The remaining
       samples keep their original colors.
+- [ ] Open [the inline SVG updates fixture](http://127.0.0.1:8000/tests/rendering/inline-svg-updates.html)
+      and compare it with [its reference](http://127.0.0.1:8000/tests/rendering/inline-svg-updates.html?reference).
+      After the update, all four shapes should show green on the right.
+- [ ] Open [the inline SVG stroke fixture](http://127.0.0.1:8000/tests/rendering/inline-svg-strokes.html)
+      and compare it with [its reference](http://127.0.0.1:8000/tests/rendering/inline-svg-strokes.html?reference).
+      After the update, the first two squares show white checkmarks.
+- [ ] Open [the SVG paint fixture](http://127.0.0.1:8000/tests/rendering/inline-svg-paint-variables.html)
+      and compare it with [its reference](http://127.0.0.1:8000/tests/rendering/inline-svg-paint-variables.html?reference).
+      Expect `PASS`, a green square, a purple border, and an unchanged blue
+      square. The SVG paint should match the reference.
+- [ ] Open [the Web Animations playback fixture](../tests/rendering/web-animation-playback.html).
+      Expect `PASS` after the animation pauses, resumes, and cancels.
+- [ ] Open [GitHub's public homepage](https://github.com/) in a clean profile.
+      Verify that the introductory headline and sign-up form appear.
+      Focus the email field, enter a sample address without submitting, then
+      blur and clear the field. The label must stay clear of the placeholder
+      and typed text. Move the pointer across the page in Full Page mode and
+      check for flashes.
 - [ ] On YouTube, check thumbnail alignment across two viewport widths. On
       GitHub, open a repository and inspect the file list and a source file at
       the same widths. Record the page URL, viewport width, and what differs
@@ -306,6 +333,9 @@ holds permission. Any local file with a few buttons on it does.
       fresh transfer. A file already saved with that name is unchanged.
 
 ## Media
+
+- [ ] On YouTube, click Pause and Play. Check that the video and the button
+      icon switch state together after each click.
 - [ ] A local or progressive `.mp4` plays, with sound.
 - [ ] The player widgets on the shelf show what is playing and drive it.
 - [ ] In a packaged `media-source` build, play a non-DRM adaptive stream from a

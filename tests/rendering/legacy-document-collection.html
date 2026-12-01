@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Legacy document collection</title>
+<h1>Legacy document collection</h1>
+<div id="panel" hidden>Content with an unset hidden state should be visible.</div>
+<input name="duplicate">
+<input name="duplicate">
+<div name="ineligible"></div>
+<div id="日本語"></div>
+<svg><g id="svg-item"></g></svg>
+<pre id="result">Running checks</pre>
+<script>
+  const panel = document.getElementById("panel");
+  const all = document.all;
+  const checks = [
+    ["undefined emulation", () => !all && typeof all === "undefined" &&
+      all == null && all == undefined && all !== undefined && all !== null],
+    ["stable collection", () => all instanceof HTMLAllCollection && all === document.all],
+    ["indexed lookup", () => all[0] === document.documentElement &&
+      all.length === document.querySelectorAll("*").length],
+    ["named lookup", () => all.namedItem("svg-item") === document.getElementById("svg-item") &&
+      all.panel === panel && !Object.keys(all).includes("panel") &&
+      all.namedItem("ineligible") === null],
+    ["Unicode property names", () => {
+      const allTags = document.getElementsByTagName("*");
+      const element = document.getElementById("日本語");
+      return [all, allTags].every(collection =>
+        Reflect.ownKeys(collection).includes("日本語") && collection["日本語"] === element);
+    }],
+    ["call ignores its receiver", () =>
+      Function.prototype.call.call(all, null, "panel") === panel && all() === null],
+    ["live collections", () => {
+      const matches = all.namedItem("duplicate");
+      const length = all.length;
+      if (!(matches instanceof HTMLCollection) || matches.length !== 2) return false;
+      matches[0].remove();
+      return matches.length === 1 && all.length === length - 1;
+    }],
+    ["unset boolean property passes through a legacy guard", () => {
+      const value = undefined;
+      const guarded = value || value === document.all ? "fallback" : value;
+      panel.hidden = guarded;
+      return !panel.hidden && panel.getBoundingClientRect().height > 0;
+    }],
+  ];
+  const failures = checks.filter(([, check]) => {
+    try {
+      return !check();
+    } catch {
+      return true;
+    }
+  }).map(([name]) => name);
+  document.getElementById("result").textContent = failures.length
+    ? "FAIL\n" + failures.join("\n")
+    : "PASS";
+</script>

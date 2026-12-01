@@ -47,6 +47,9 @@ const MIN_SPEED: f32 = 320.0;
 /// Inertia begins this soon after the fingers lift, and nothing else does.
 const MOMENTUM_GAP: Duration = Duration::from_millis(160);
 const PULL_TRAVEL: f32 = 92.0;
+/// Distinguish a held pull from a quick overscroll at the top of a page.
+const PULL_HOLD: Duration = Duration::from_millis(200);
+const PULL_DISTANCE_PROGRESS: f32 = 0.9;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Direction {
@@ -166,6 +169,7 @@ pub struct Recognizer {
     inertia: bool,
     /// When the last stroke that actually moved ended.
     settled: Option<Instant>,
+    pull_threshold_since: Option<Instant>,
 }
 
 impl Recognizer {
@@ -174,7 +178,25 @@ impl Recognizer {
     }
 
     /// Progress while a direct downward scroll is still held.
-    pub fn pull_progress(&self) -> f32 {
+    pub fn pull_progress(&self, now: Instant) -> f32 {
+        let distance = self.pull_distance();
+        if distance < 1.0 {
+            return PULL_DISTANCE_PROGRESS * distance;
+        }
+        self.pull_hold_remaining(now).map_or(1.0, |remaining| {
+            1.0 - (1.0 - PULL_DISTANCE_PROGRESS)
+                * (remaining.as_secs_f32() / PULL_HOLD.as_secs_f32())
+        })
+    }
+
+    pub fn pull_hold_remaining(&self, now: Instant) -> Option<Duration> {
+        let elapsed = now.saturating_duration_since(self.pull_threshold_since?);
+        PULL_HOLD
+            .checked_sub(elapsed)
+            .filter(|delay| !delay.is_zero())
+    }
+
+    fn pull_distance(&self) -> f32 {
         if !self.open
             || self.inertia
             || self.started.is_none()
@@ -210,6 +232,7 @@ impl Recognizer {
                     self.open = true;
                     self.started = None;
                     self.travel = Vec2::ZERO;
+                    self.pull_threshold_since = None;
                     self.inertia = self
                         .settled
                         .is_some_and(|end| now.saturating_duration_since(end) < MOMENTUM_GAP);
@@ -231,6 +254,7 @@ impl Recognizer {
                     .and_then(|start| self.recognise(now.saturating_duration_since(start)));
                 self.open = false;
                 self.travel = Vec2::ZERO;
+                self.pull_threshold_since = None;
                 return direction.map(|direction| (direction, self.origin));
             },
         }
@@ -241,6 +265,11 @@ impl Recognizer {
             self.origin = region;
         }
         self.travel += delta;
+        if self.pull_distance() >= 1.0 {
+            self.pull_threshold_since.get_or_insert(now);
+        } else {
+            self.pull_threshold_since = None;
+        }
         None
     }
 
@@ -342,20 +371,46 @@ mod tests {
         let region = Region::Content;
         swipe.feed(Vec2::ZERO, TouchPhase::Started, now, region);
         swipe.feed(Vec2::new(0.0, 8.0), TouchPhase::Started, now, region);
-        assert!(swipe.pull_progress() > 0.0);
+        assert!(swipe.pull_progress(now) > 0.0);
         swipe.feed(Vec2::new(1.0, 35.0), TouchPhase::Moved, now, region);
-        assert!(swipe.pull_progress() < 1.0);
+        assert!(swipe.pull_progress(now) < 1.0);
         let later = now + Duration::from_millis(700);
         swipe.feed(Vec2::new(2.0, 65.0), TouchPhase::Moved, later, region);
-        assert_eq!(swipe.pull_progress(), 1.0);
+        assert!(swipe.pull_progress(later) < 1.0);
+        let held = later + PULL_HOLD;
+        assert_eq!(swipe.pull_progress(held), 1.0);
         assert_eq!(
-            swipe.feed(Vec2::ZERO, TouchPhase::Ended, later, region),
+            swipe.feed(Vec2::ZERO, TouchPhase::Ended, held, region),
             None
         );
-        let inertia = later + Duration::from_millis(20);
+        let inertia = held + Duration::from_millis(20);
         swipe.feed(Vec2::ZERO, TouchPhase::Started, inertia, region);
         swipe.feed(Vec2::new(0.0, 120.0), TouchPhase::Moved, inertia, region);
-        assert_eq!(swipe.pull_progress(), 0.0);
+        assert_eq!(swipe.pull_progress(inertia + PULL_HOLD), 0.0);
+    }
+
+    #[test]
+    fn lifting_or_reversing_a_quick_pull_clears_the_hold() {
+        let mut swipe = Recognizer::default();
+        let now = Instant::now();
+        let region = Region::Content;
+        let downward = Vec2::new(0.0, PULL_TRAVEL + 8.0);
+        let brief = Duration::from_millis(20);
+        swipe.feed(downward, TouchPhase::Started, now, region);
+        assert!(swipe.pull_progress(now + brief) < 1.0);
+
+        swipe.feed(-downward, TouchPhase::Moved, now + brief, region);
+        assert_eq!(swipe.pull_progress(now + PULL_HOLD), 0.0);
+
+        swipe.feed(downward, TouchPhase::Moved, now + PULL_HOLD, region);
+        assert!(swipe.pull_progress(now + PULL_HOLD + brief) < 1.0);
+        swipe.feed(
+            Vec2::ZERO,
+            TouchPhase::Ended,
+            now + PULL_HOLD + brief,
+            region,
+        );
+        assert_eq!(swipe.pull_progress(now + PULL_HOLD * 2), 0.0);
     }
 
     #[test]

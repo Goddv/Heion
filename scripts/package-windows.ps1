@@ -134,6 +134,7 @@ Say 'staging'
 Copy-Item $Exe (Join-Path $Stage 'Zervo.exe')
 Copy-Item LICENSE   (Join-Path $Stage 'LICENSE.txt')
 Copy-Item assets/licenses/NotoSansJP-OFL.txt $Stage
+Copy-Item assets/licenses/web-animations-APACHE-2.0.txt $Stage
 Copy-Item README.md (Join-Path $Stage 'README.md')
 
 # Anything the build already dropped beside the binary. Most of the engine

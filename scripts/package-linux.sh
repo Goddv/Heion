@@ -317,6 +317,7 @@ appstream-util validate-relax --nonet \\
 %license %{_datadir}/doc/zervo/copyright
 %license %{_datadir}/licenses/zervo/LICENSE
 %license %{_datadir}/licenses/zervo/NotoSansJP-OFL.txt
+%license %{_datadir}/licenses/zervo/web-animations-APACHE-2.0.txt
 
 %changelog
 * $CHANGELOG_DATE $ZERVO_MAINTAINER - $VERSION-1

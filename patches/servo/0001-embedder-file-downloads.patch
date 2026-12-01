@@ -2223,7 +2223,7 @@ diff --git a/ports/servoshell/desktop/headed_window.rs b/ports/servoshell/deskto
 index 6ae05f16ca9..05a3df2595c 100644
 --- a/ports/servoshell/desktop/headed_window.rs
 +++ b/ports/servoshell/desktop/headed_window.rs
-@@ -8,7 +8,9 @@
+@@ -8,5 +8,7 @@
  #![deny(clippy::unwrap_used)]
 
  use std::cell::{Cell, RefCell};
@@ -2232,8 +2232,6 @@ index 6ae05f16ca9..05a3df2595c 100644
 +use std::sync::Arc;
 +use std::task::Waker;
  use std::rc::Rc;
-
- use euclid::{Angle, Length, Point2D, Rect, Rotation3D, Scale, Size2D, UnknownUnit, Vector3D};
 @@ -47,6 +49,7 @@ use super::geometry::{winit_position_to_euclid_point, winit_size_to_euclid_size}
  use super::keyutils::{CMD_OR_ALT, keyboard_event_from_winit};
  use crate::desktop::accelerated_gl_media::setup_gl_accelerated_media;
@@ -2250,14 +2248,13 @@ index 6ae05f16ca9..05a3df2595c 100644
      /// The [`EmbedderControlId`] of the currently showing [`InputMethod`] interfaces,
      /// if one is showing.
      visible_input_method: Cell<Option<EmbedderControlId>>,
-@@ -216,6 +220,7 @@ impl HeadedWindow {
+@@ -216,5 +220,6 @@ impl HeadedWindow {
              rendering_context,
              last_title: RefCell::new(String::from(INITIAL_WINDOW_TITLE)),
              dialogs: Default::default(),
 +            download_dialogs: Default::default(),
              visible_input_method: Default::default(),
              last_mouse_position: Default::default(),
-         })
 @@ -482,6 +487,19 @@ impl HeadedWindow {
          dialogs.retain_mut(callback);
      }
@@ -2287,7 +2284,7 @@ index 6ae05f16ca9..05a3df2595c 100644
      }
 
      fn toolbar_height(&self) -> Length<f32, DeviceIndependentPixel> {
-@@ -1138,6 +1156,11 @@ impl PlatformWindow for HeadedWindow {
+@@ -1138,5 +1156,10 @@ impl PlatformWindow for HeadedWindow {
          );
      }
 
@@ -2298,7 +2295,6 @@ index 6ae05f16ca9..05a3df2595c 100644
 +
      fn dismiss_embedder_controls_for_webview(&self, webview_id: WebViewId) {
          self.dialogs.borrow_mut().remove(&webview_id);
-     }
 diff --git a/ports/servoshell/desktop/mod.rs b/ports/servoshell/desktop/mod.rs
 index 703f55f30d4..b2214dc5bca 100644
 --- a/ports/servoshell/desktop/mod.rs

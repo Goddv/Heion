@@ -23,6 +23,7 @@ impl RunningApp {
     pub(crate) fn update_pull_refresh(
         &mut self,
         phase: TouchPhase,
+        now: Instant,
         previous_stroke: Option<Instant>,
         previous_progress: f32,
         eligible: bool,
@@ -36,7 +37,7 @@ impl RunningApp {
         match phase {
             TouchPhase::Started if stroke.is_none() => self.cancel_pull_refresh(),
             TouchPhase::Started | TouchPhase::Moved => {
-                let progress = self.swipe.pull_progress();
+                let progress = self.swipe.pull_progress(now);
                 if let Some(stroke) = stroke
                     && Some(stroke) != previous_stroke
                     && progress > 0.0
@@ -52,7 +53,7 @@ impl RunningApp {
                     && Some(pull.stroke) == previous_stroke
                     && previous_progress >= 1.0
                 {
-                    pull.released = Some(Instant::now());
+                    pull.released = Some(now);
                     self.reload_if_pulled();
                     self.state.window.request_redraw();
                 } else {
@@ -145,7 +146,7 @@ impl RunningApp {
         }
     }
 
-    pub(crate) fn visible_pull_progress(&self) -> f32 {
+    pub(crate) fn visible_pull_progress(&self, now: Instant) -> f32 {
         let Some(pull) = &self.pull_refresh else {
             return 0.0;
         };
@@ -159,7 +160,12 @@ impl RunningApp {
                 view.id() == pull.page && view.url().as_ref() == Some(&pull.url)
             })
         {
-            self.swipe.pull_progress()
+            if let Some(remaining) = self.swipe.pull_hold_remaining(now) {
+                self.egui_glow
+                    .egui_ctx
+                    .request_repaint_after(remaining.min(Duration::from_millis(16)));
+            }
+            self.swipe.pull_progress(now)
         } else {
             0.0
         }

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Non-wrapping text beside a float</title>
+<style>
+  body { font: 16px/20px monospace; }
+  .row { display: flex; align-items: center; }
+  .subject { width: 12ch; }
+  .preview { min-width: 0; width: 12ch; overflow: hidden; text-overflow: ellipsis; }
+  .nowrap { white-space: nowrap; }
+  .pre { white-space: pre; }
+  .wide { width: 45ch; }
+  .narrow { width: 1ch; }
+  .dash { float: left; width: 2ch; }
+  .right { float: right; }
+</style>
+<div class="row"><span class="subject">Subject</span><div class="preview nowrap" data-height="20"><span class="dash">-</span><span class="text">A long preview that does not fit</span></div></div>
+<div class="row"><span class="subject">Subject</span><div class="preview pre" data-height="20"><span class="dash right">-</span><span class="text">A long preview that does not fit</span></div></div>
+<div class="row"><span class="subject">Subject</span><div class="preview nowrap wide" data-height="20"><span class="dash">-</span><span class="text">A long preview that fits</span></div></div>
+<div class="row"><span class="subject">Subject</span><div class="preview" data-height="40"><span class="dash">-</span><span class="text">abcdefghijklm</span></div></div>
+<div class="row"><span class="subject">Subject</span><div class="preview nowrap" data-height="40"><span class="text">12345678901</span><span class="dash">-</span></div></div>
+<div class="row"><span class="subject">Subject</span><div class="preview nowrap" data-height="20" data-shrink><span class="dash">-</span><span class="text">A preview squeezed by row actions</span></div></div>
+<div class="row"><span class="subject">Subject</span><div class="preview pre" data-height="20" data-shrink><span class="dash right">-</span><span class="text">A preview squeezed by row actions</span></div></div>
+<p id="result">Waiting for layout</p>
+<script>
+  const failures = [];
+  function checkPreview(preview, label) {
+    const bounds = preview.getBoundingClientRect();
+    if (bounds.height !== Number(preview.dataset.height)) {
+      failures.push(`${label} height ${bounds.height}`);
+    }
+    if (preview.dataset.height === '20') {
+      const dash = preview.querySelector('.dash').getBoundingClientRect();
+      const text = preview.querySelector('.text').getBoundingClientRect();
+      if (text.top < dash.top || text.top >= dash.bottom) {
+        failures.push(`${label} text is outside the float's line`);
+      }
+    }
+  }
+  for (const [index, preview] of Array.from(document.querySelectorAll('.preview')).entries()) {
+    const label = `row ${index + 1}`;
+    checkPreview(preview, label);
+    if (preview.hasAttribute('data-shrink')) {
+      preview.classList.add('narrow');
+      checkPreview(preview, `${label} after shrinking`);
+    }
+  }
+  document.getElementById('result').textContent = failures.length ? failures.join(', ') : 'PASS';
+</script>

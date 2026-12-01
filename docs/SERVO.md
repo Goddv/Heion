@@ -3,8 +3,10 @@
 The macOS build refreshes [Goddv/servo main](https://github.com/Goddv/servo/tree/main)
 and [Servo upstream main](https://github.com/servo/servo/tree/main) before
 applying the patches below. It uses upstream directly when the fork is behind
-and merges in fork commits when the branches have diverged. A merge or patch
-conflict stops the build. The build keeps its managed checkout beside the main
+and merges in fork commits when the branches have diverged. The build can
+[preserve both public exports](../patches/servo/merge-resolutions/servo-public-exports.patch)
+when the tooltip and download exports overlap. Other conflicts stop the build.
+The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
@@ -36,6 +38,30 @@ Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 - [WebRTC data channels](../patches/servo/0006-recover-webrtc-data-channel-errors.patch)
   loads the SCTP and SRTP plugins and turns backend data channel creation
   failures into JavaScript errors.
+- [Legacy document collection](../patches/servo/0007-support-document-all.patch)
+  implements `document.all` as a live, callable collection with the JavaScript
+  behavior specified for legacy compatibility.
+- [DOM collection property names](../patches/servo/0008-preserve-dom-collection-property-names.patch)
+  preserves Unicode names when enumerating named properties on DOM collections.
+- [CSS text overflow](../patches/servo/0009-render-text-overflow-ellipsis.patch)
+  draws single-value `text-overflow: ellipsis` in horizontal text with hidden
+  or clipped overflow. It retains the original text and geometry for selection
+  and DOM queries. Vertical text, scrollable overflow, and other marker values
+  still need layout support.
+- [Inline SVG updates](../patches/servo/0010-refresh-inline-svg-after-dom-mutations.patch)
+  redraws rasterized SVGs when their descendants change. This covers controls
+  that update a path or retarget a `use` element as their state changes.
+- [Non-wrapping text beside floats](../patches/servo/0011-align-nowrap-text-beside-floats.patch)
+  keeps text on the same line as a leading float when wrapping is disabled,
+  including when the float is wider than the available space.
+- [Inline SVG strokes](../patches/servo/0012-preserve-inline-svg-stroke-styles.patch)
+  preserves CSS stroke paint, width, and dashes when inline SVG is rasterized.
+  A CSS state change can update these properties on an existing path.
+- [Mouse click events](../patches/servo/0013-dispatch-mouse-clicks-as-pointer-events.patch)
+  exposes `click` and `auxclick` from mouse input as `PointerEvent` instances.
+- [Inline SVG paint variables](../patches/servo/0014-resolve-inline-svg-paint-variables.patch)
+  resolves CSS variables in SVG fill and stroke attributes before rasterizing
+  inline SVG.
 - The [larger HTTP/2 header limit](https://github.com/servo/servo/pull/49981)
   comes from upstream.
 
@@ -43,6 +69,15 @@ Heion includes Servo's default web feature group and enables its experimental
 web preferences for layout, storage, workers, and other implemented APIs.
 WebRTC peer connections are available in GStreamer builds. For current
 implementation and platform gaps, see [browser parity](PARITY.md).
+
+Heion bundles the Apache-2.0 [Web Animations polyfill v2.3.2](https://github.com/web-animations/web-animations-js/tree/2.3.2).
+It supplies playback controls for `Element.animate()` on Servo builds that
+lack `Animation.pause()`, `play()`, or `cancel()`. Heion uses the native
+implementation once those methods are available.
+
+GitHub's public homepage gets a floating-label fallback for its sign-up form
+when the engine cannot parse the page's `:has()` selector. The original styles
+take over when the selector is supported.
 
 ## Build from a recorded revision
 
@@ -57,11 +92,9 @@ HEION_SERVO_UPSTREAM='<upstream commit>' HEION_SERVO_FORK='<fork commit>' ZERVO_
   ./scripts/bundle-macos.sh --dmg --features engine-downloads,media-source
 ```
 
-For routine dependency checks, use the upstream baseline recorded in
-[`upstream-revision`](../patches/servo/upstream-revision). Run
-`scripts/prepare-servo.sh --pinned ../servo` if that sibling path is available,
-or use `HEION_SERVO_MODE=pinned` with the macOS bundler to use its managed
-checkout.
+For engine development and new builds, use the default latest mode. It
+resolves Servo upstream `main` and the Heion fork's `main` before applying
+patches. Adapt patches that need changes against the current engine.
 
 ## Build the macOS streaming package
 

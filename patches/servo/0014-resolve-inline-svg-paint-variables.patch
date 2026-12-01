@@ -1,0 +1,212 @@
+diff --git a/components/layout/dom.rs b/components/layout/dom.rs
+index 71bb904ee..dc121a303 100644
+--- a/components/layout/dom.rs
++++ b/components/layout/dom.rs
+@@ -10,6 +10,6 @@ use atomic_refcell::{AtomicRef, AtomicRefCell, AtomicRefMut};
+ use layout_api::{
+     GenericLayoutDataTrait, LayoutDataTrait, LayoutElement, LayoutElementType, LayoutNode,
+-    LayoutNodeType as ScriptLayoutNodeType, NodeRenderingType, SVGElementData, SvgPaintSnapshot,
+-    SvgRootPaint, SvgStrokeOverrides,
++    LayoutNodeType as ScriptLayoutNodeType, NodeRenderingType, SVGElementData, SvgPaintOverrides,
++    SvgPaintSnapshot, SvgRootPaint,
+ };
+ use malloc_size_of_derive::MallocSizeOf;
+@@ -49,11 +49,11 @@ pub(crate) fn svg_paint_snapshot(
+     style: &ComputedValues,
+ ) -> SvgPaintSnapshot {
+-    let mut strokes = Vec::new();
+-    if let Some(overrides) = SvgStrokeOverrides::from_style(root.opaque(), style, None) {
+-        strokes.push(overrides);
++    let mut elements = Vec::new();
++    if let Some(overrides) = SvgPaintOverrides::from_style(root.opaque(), style, None) {
++        elements.push(overrides);
+     }
+
+     // Walk DOM children in the same order used when serializing the clone. Leave
+-    // inherited stroke properties to the rasterizer so <use> can supply its own.
++    // inherited paint properties to the rasterizer so <use> can supply its own.
+     let mut pending: Vec<(_, Option<ServoArc<ComputedValues>>)> = Vec::new();
+     pending.extend(root.dom_children().map(|child| (child, None)));
+@@ -69,7 +69,7 @@ pub(crate) fn svg_paint_snapshot(
+         let parent_style = parent_style.as_deref().unwrap_or(style);
+         if let Some(overrides) =
+-            SvgStrokeOverrides::from_style(node.opaque(), node_style, Some(parent_style))
++            SvgPaintOverrides::from_style(node.opaque(), node_style, Some(parent_style))
+         {
+-            strokes.push(overrides);
++            elements.push(overrides);
+         }
+
+@@ -84,5 +84,5 @@ pub(crate) fn svg_paint_snapshot(
+     SvgPaintSnapshot {
+         root: SvgRootPaint::from_style(style),
+-        strokes,
++        elements,
+     }
+ }
+diff --git a/components/script/dom/svg/svgelement.rs b/components/script/dom/svg/svgelement.rs
+index 9460b5a25..6190b68a3 100644
+--- a/components/script/dom/svg/svgelement.rs
++++ b/components/script/dom/svg/svgelement.rs
+@@ -14,5 +14,7 @@ use script_bindings::str::DOMString;
+ use style::attr::AttrValue;
+ use style::parser::ParserContext;
+-use style::properties::{PropertyDeclaration, longhands};
++use style::properties::{
++    LonghandId, PropertyDeclaration, PropertyId, SourcePropertyDeclaration, longhands,
++};
+ use style::stylesheets::{CssRuleType, Origin, UrlExtraData};
+ use style::values::generics::NonNegative;
+@@ -315,5 +317,5 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
+         let parsing_mode =
+             ParsingMode::ALLOW_UNITLESS_LENGTH | ParsingMode::ALLOW_ALL_NUMERIC_VALUES;
+-        let parser_context = ParserContext::new(
++        let mut parser_context = ParserContext::new(
+             Origin::Author,
+             &url_data,
+@@ -327,10 +329,5 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
+         );
+
+-        self.parse_svg_attribute(
+-            &parser_context,
+-            "fill",
+-            longhands::fill::parse_declared,
+-            push,
+-        );
++        self.parse_paint_attribute(&mut parser_context, LonghandId::Fill, push);
+         self.parse_svg_attribute(
+             &parser_context,
+@@ -346,10 +343,5 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
+         );
+
+-        self.parse_svg_attribute(
+-            &parser_context,
+-            "stroke",
+-            longhands::stroke::parse_declared,
+-            push,
+-        );
++        self.parse_paint_attribute(&mut parser_context, LonghandId::Stroke, push);
+         self.parse_svg_attribute(
+             &parser_context,
+@@ -489,4 +481,32 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
+     }
+
++    fn parse_paint_attribute(
++        self,
++        context: &mut ParserContext,
++        property: LonghandId,
++        push: &mut impl FnMut(PropertyDeclaration),
++    ) {
++        let id = PropertyId::NonCustom(property.into());
++        let element = self.upcast::<Element>();
++        let Some(value) =
++            element.get_attr_val_for_layout(&ns!(), &LocalName::from(property.name()))
++        else {
++            return;
++        };
++
++        // Use the declaration parser so var() is resolved by the cascade,
++        // including inherited custom properties and fallback values.
++        let mut declarations = SourcePropertyDeclaration::default();
++        let mut parser = cssparser::Parser::new(value);
++        if parser
++            .parse_entirely(|input| {
++                PropertyDeclaration::parse_into(&mut declarations, id, context, input)
++            })
++            .is_ok()
++        {
++            declarations.drain().declarations.for_each(push);
++        }
++    }
++
+     fn parse_svg_attribute<F>(
+         self,
+diff --git a/components/script/dom/svg/svgsvgelement.rs b/components/script/dom/svg/svgsvgelement.rs
+index 7a5ebaad1..06effd4ec 100644
+--- a/components/script/dom/svg/svgsvgelement.rs
++++ b/components/script/dom/svg/svgsvgelement.rs
+@@ -141,5 +141,5 @@ impl SVGSVGElement {
+             return;
+         }
+-        self.copy_stroke_overrides(cx, &cloned_node, &paint);
++        self.copy_paint_overrides(cx, &cloned_node, &paint);
+         self.process_use_elements(cx, &cloned_node);
+
+@@ -161,6 +161,6 @@ impl SVGSVGElement {
+     }
+
+-    fn copy_stroke_overrides(&self, cx: &mut JSContext, clone: &Node, paint: &SvgPaintSnapshot) {
+-        let mut overrides = paint.strokes.iter().peekable();
++    fn copy_paint_overrides(&self, cx: &mut JSContext, clone: &Node, paint: &SvgPaintSnapshot) {
++        let mut overrides = paint.elements.iter().peekable();
+         if overrides.peek().is_none() {
+             return;
+@@ -180,5 +180,5 @@ impl SVGSVGElement {
+                 continue;
+             };
+-            let stroke = match next.stroke {
++            let paint_value = |paint| match paint {
+                 Some(SvgPaint::None) => Some("none".to_owned()),
+                 Some(SvgPaint::CurrentColor) => Some("currentColor".to_owned()),
+@@ -186,6 +186,9 @@ impl SVGSVGElement {
+                 _ => None,
+             };
++            let fill = paint_value(next.fill);
++            let stroke = paint_value(next.stroke);
+             let mut style = String::new();
+             for (name, value) in [
++                ("fill", fill.as_deref()),
+                 ("stroke", stroke.as_deref()),
+                 ("stroke-width", next.width.as_deref()),
+diff --git a/components/shared/layout/lib.rs b/components/shared/layout/lib.rs
+index 350793708..e7bfb2aa7 100644
+--- a/components/shared/layout/lib.rs
++++ b/components/shared/layout/lib.rs
+@@ -198,10 +198,11 @@ pub struct SvgRootPaint {
+ pub struct SvgPaintSnapshot {
+     pub root: SvgRootPaint,
+-    pub strokes: Vec<SvgStrokeOverrides>,
++    pub elements: Vec<SvgPaintOverrides>,
+ }
+
+ #[derive(PartialEq)]
+-pub struct SvgStrokeOverrides {
++pub struct SvgPaintOverrides {
+     pub node: OpaqueNode,
++    pub fill: Option<SvgPaint>,
+     pub stroke: Option<SvgPaint>,
+     pub width: Option<String>,
+@@ -210,5 +211,5 @@ pub struct SvgStrokeOverrides {
+ }
+
+-impl SvgStrokeOverrides {
++impl SvgPaintOverrides {
+     pub fn from_style(
+         node: OpaqueNode,
+@@ -218,4 +219,8 @@ impl SvgStrokeOverrides {
+         let svg = style.get_inherited_svg();
+         let inherited = parent.map(|style| style.get_inherited_svg());
++        let fill = inherited
++            .filter(|parent| parent.fill != svg.fill)
++            .map(|_| SvgPaint::from_style(&svg.fill.kind, style.get_color()))
++            .filter(|paint| *paint != SvgPaint::UseSource);
+         let stroke = inherited
+             .filter(|parent| parent.stroke != svg.stroke)
+@@ -238,5 +243,10 @@ impl SvgStrokeOverrides {
+             .then(|| svg.stroke_dashoffset.to_css_string());
+
+-        if stroke.is_none() && width.is_none() && dash_array.is_none() && dash_offset.is_none() {
++        if fill.is_none()
++            && stroke.is_none()
++            && width.is_none()
++            && dash_array.is_none()
++            && dash_offset.is_none()
++        {
+             return None;
+         }
+@@ -244,4 +254,5 @@ impl SvgStrokeOverrides {
+         Some(Self {
+             node,
++            fill,
+             stroke,
+             width,

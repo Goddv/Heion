@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Container query variants</title>
+<style>
+  body { font: 15px system-ui; margin: 16px; }
+  .host { width: 600px; border: 1px dashed #999; margin: 6px 0; padding: 4px; }
+  .box { width: 40px; height: 20px; background: #c00; }
+  /* Each case turns its box green only when its container query matches. */
+  .a { container-type: inline-size; }
+  @container (width >= 300px) { .a .box { background: #080; } }
+
+  .b { container: named-b / inline-size; }
+  @container named-b (width >= 300px) { .b .box { background: #080; } }
+
+  .c { container: named-c / inline-size; }
+  @container named-c (width >= 18.75rem) { .c .box { background: #080; } }
+
+  .d { container: named-d / inline-size; }
+  @media (width >= 300px) {
+    @container named-d (width >= 300px) { .d .box { background: #080; } }
+  }
+
+  .e { container: named-e / inline-size; display: flex; flex-direction: column; align-items: center; }
+  @container named-e (width >= 300px) { .e .box { background: #080; } }
+
+  .f { container: named-f / inline-size; display: flex; flex-direction: column; align-items: center; }
+  @media (width >= 300px) {
+    @container named-f (width >= 18.75rem) { .f .box { background: #080; } }
+  }
+</style>
+<p>Every box should be green. A red box marks a container query that did not match.</p>
+<div class="host a">A unnamed <div class="box" id="a"></div></div>
+<div class="host b">B named <div class="box" id="b"></div></div>
+<div class="host c">C rem <div class="box" id="c"></div></div>
+<div class="host d">D nested in @media <div class="box" id="d"></div></div>
+<div class="host e">E flex column <div class="box" id="e"></div></div>
+<div class="host f">F GitHub shape <div class="box" id="f"></div></div>
+<p id="result">Testing…</p>
+<p>Paused video with preload=metadata. It should show its first frame, not black:</p>
+<video id="v" muted playsinline preload="metadata" width="320"
+       src="https://github.githubassets.com/assets/hero-light-402fcc3b21efb4cd.mp4"></video>
+<script>
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const failed = [..."abcdef"].filter(id =>
+      getComputedStyle(document.getElementById(id)).backgroundColor !== "rgb(0, 136, 0)");
+    document.getElementById("result").textContent =
+      failed.length ? "FAIL: " + failed.join(", ") : "PASS";
+  }));
+</script>

@@ -53,16 +53,19 @@ jobs:
           persist-credentials: false
 
       # No sccache: this compiles a few dozen small crates, and the wrapper
-      # would cost more than it saves. The cargo cache is worth having, though
-      # — the engine is a pinned revision of a git repository, and cargo has to
-      # fetch it to resolve the workspace even though nothing here builds it.
+      # would cost more than it saves. Cargo still resolves the engine's Git
+      # dependencies even though nothing in this job compiles Servo.
       - uses: ./.github/actions/setup-build
         with:
           key: core
           sccache: "false"
 
-      - name: Prepare pinned Servo
-        run: scripts/prepare-servo.sh --pinned ../servo
+      - name: Prepare current Servo and resolve dependencies
+        run: |
+          # shellcheck source=scripts/lib/common.sh
+          source scripts/lib/common.sh
+          scripts/prepare-servo.sh ../servo
+          zervo_resolve_servo ../servo x86_64-unknown-linux-gnu
 
       - name: Clippy
         # `-D warnings` is the point: the lint policy lives in the workspace's
@@ -81,7 +84,10 @@ jobs:
           persist-credentials: false
       - name: Prepare Servo for the dependency audit
         run: |
-          scripts/prepare-servo.sh --pinned ../servo
+          # shellcheck source=scripts/lib/common.sh
+          source scripts/lib/common.sh
+          scripts/prepare-servo.sh ../servo
+          zervo_resolve_servo ../servo x86_64-unknown-linux-gnu
           # Give cargo-deny version constraints for inherited Git dependencies
           # in the audit checkout. Cargo still uses the same locked revisions.
           python3 - <<'PY'

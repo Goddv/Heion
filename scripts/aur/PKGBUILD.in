@@ -150,4 +150,6 @@ package() {
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     install -Dm644 assets/licenses/NotoSansJP-OFL.txt \
         "$pkgdir/usr/share/licenses/$pkgname/NotoSansJP-OFL.txt"
+    install -Dm644 assets/licenses/web-animations-APACHE-2.0.txt \
+        "$pkgdir/usr/share/licenses/$pkgname/web-animations-APACHE-2.0.txt"
 }

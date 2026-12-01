@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Inline SVG stroke styles</title>
+<style>
+  body { margin: 16px; color: #171717; background: white; }
+  .row { display: flex; gap: 12px; }
+  input { display: none; }
+  svg { width: 80px; height: 80px; background: #005ac1; color: white; }
+  .mark { stroke: currentColor; stroke-width: 3px; stroke-dasharray: 30px; stroke-dashoffset: 30px; }
+  input:checked + svg .mark { stroke-dashoffset: 0; }
+</style>
+<h1>Inline SVG stroke styles</h1>
+<p>The first and second squares should have a white checkmark.</p>
+<div class="row">
+  <label><input type="checkbox" checked><svg viewBox="0 0 40 40"><path class="mark" fill="none" d="M10 20l7 7 13-13"/></svg></label>
+  <label><input type="checkbox"><svg viewBox="0 0 40 40"><path class="mark" fill="none" d="M10 20l7 7 13-13"/></svg></label>
+  <label><input type="checkbox" checked><svg viewBox="0 0 40 40"><path class="mark" fill="none" d="M10 20l7 7 13-13"/></svg></label>
+</div>
+<p id="result">Waiting for update</p>
+<script>
+  const [, second, third] = document.querySelectorAll('input');
+  if (location.search === '?reference') {
+    for (const [index, path] of Array.from(document.querySelectorAll('path')).entries()) {
+      path.removeAttribute('class');
+      path.setAttribute('stroke', 'white');
+      path.setAttribute('stroke-width', '3');
+      path.setAttribute('stroke-dasharray', '30');
+      path.setAttribute('stroke-dashoffset', index === 2 ? '30' : '0');
+    }
+    document.getElementById('result').textContent = 'Updated';
+  } else {
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+      second.checked = true;
+      third.checked = false;
+      document.getElementById('result').textContent = 'Updated';
+    }, 350)));
+  }
+</script>

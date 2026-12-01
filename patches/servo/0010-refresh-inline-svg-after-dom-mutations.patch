@@ -1,0 +1,88 @@
+diff --git a/components/script/dom/svg/svgelement.rs b/components/script/dom/svg/svgelement.rs
+index a96d4844d..9460b5a25 100644
+--- a/components/script/dom/svg/svgelement.rs
++++ b/components/script/dom/svg/svgelement.rs
+@@ -7,5 +7,5 @@ use std::rc::Rc;
+ use dom_struct::dom_struct;
+ use html5ever::{LocalName, Prefix, local_name, ns};
+-use js::context::JSContext;
++use js::context::{JSContext, NoGC};
+ use js::rust::HandleObject;
+ use script_bindings::codegen::GenericBindings::ElementBinding::ScrollLogicalPosition;
+@@ -35,5 +35,5 @@ use crate::dom::element::{AttributeMutation, Element};
+ use crate::dom::node::focus::FocusTrigger;
+ use crate::dom::node::virtualmethods::VirtualMethods;
+-use crate::dom::node::{Node, NodeTraits};
++use crate::dom::node::{ChildrenMutation, Node, NodeTraits};
+ use crate::dom::svg::svgcircleelement::SVGCircleElement;
+ use crate::dom::svg::svgellipseelement::SVGEllipseElement;
+@@ -91,4 +91,16 @@ impl SVGElement {
+         self.upcast::<Element>()
+     }
++
++    fn invalidate_ancestor_svg_images(&self, no_gc: &NoGC) {
++        let node = self.upcast::<Node>();
++        if !node.is_connected() {
++            return;
++        }
++        for ancestor in node.ancestors_unrooted(no_gc) {
++            if let Some(svg) = ancestor.downcast::<SVGSVGElement>() {
++                svg.invalidate_after_descendant_mutation(no_gc);
++            }
++        }
++    }
+ }
+
+@@ -107,4 +119,6 @@ impl VirtualMethods for SVGElement {
+             .unwrap()
+             .attribute_mutated(cx, attr, mutation);
++        self.invalidate_ancestor_svg_images(cx.no_gc());
++
+         let element = self.as_element();
+         if let (&local_name!("nonce"), mutation) = (attr.local_name(), mutation) {
+@@ -121,4 +135,9 @@ impl VirtualMethods for SVGElement {
+     }
+
++    fn children_changed(&self, cx: &mut JSContext, mutation: &ChildrenMutation) {
++        self.super_type().unwrap().children_changed(cx, mutation);
++        self.invalidate_ancestor_svg_images(cx.no_gc());
++    }
++
+     fn attribute_affects_presentational_hints(&self, attr: AttrRef<'_>) -> bool {
+         matches!(
+diff --git a/components/script/dom/svg/svgsvgelement.rs b/components/script/dom/svg/svgsvgelement.rs
+index 68a17cf7e..49d620439 100644
+--- a/components/script/dom/svg/svgsvgelement.rs
++++ b/components/script/dom/svg/svgsvgelement.rs
+@@ -213,5 +213,17 @@ impl SVGSVGElement {
+         root_node: &Node,
+     ) {
+-        let href = use_element.get_string_attribute(&local_name!("href"));
++        let href_name = local_name!("href");
++        let href = use_element.with_attribute(&ns!(), &href_name, |attr| attr.to_dom_string());
++        let legacy_href =
++            use_element.with_attribute(&ns!(xlink), &href_name, |attr| attr.to_dom_string());
++        if let Some(legacy_href) = legacy_href {
++            // Serialize the SVG 2 value once. The detached clone may contain
++            // a namespaced attribute without a prefix from setAttributeNS().
++            use_element.remove_attribute(cx, &ns!(xlink), &href_name);
++            if href.is_none() {
++                use_element.set_attribute(cx, &href_name, AttrValue::String(legacy_href.into()));
++            }
++        }
++        let href = use_element.get_string_attribute(&href_name);
+         let Some(id_string) = href.str().strip_prefix("#").map(DOMString::from) else {
+             return;
+@@ -250,4 +262,12 @@ impl SVGSVGElement {
+     }
+
++    pub(super) fn invalidate_after_descendant_mutation(&self, no_gc: &NoGC) {
++        // The first change clears the cached image and dirties the SVG root.
++        // Further changes before serialization will be captured by that redraw.
++        if self.serialized_paint.get().is_some() {
++            self.invalidate_cached_serialized_subtree_and_rasterization_result(no_gc);
++        }
++    }
++
+     fn invalidate_cached_serialized_subtree_and_rasterization_result(&self, no_gc: &NoGC) {
+         let owner_window = self.owner_window();

@@ -327,21 +327,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Lint and test the engine build
-        # The half of the tree that needs the engine, checked where the engine
-        # is already compiled. `zervo-core` is linted and tested on every pull
-        # request (see check.yml); this covers everything that is not in it,
-        # including the `engine-downloads` paths, which cannot be type-checked
-        # at all against the published Servo crate.
-        #
-        # Clippy re-checks the dependency graph rather than reusing the build's
-        # artefacts — sccache keys on the rustc invocation, and `--emit=metadata`
-        # is not `--emit=link` — so this is not free. On a job already budgeted
-        # in hours, for something that runs on release tags, it is worth knowing
-        # before the release rather than after it.
+      - name: Configure engine checks
         if: inputs.checks
-        continue-on-error: true
-        timeout-minutes: 90
         env:
           FEATURES_ENGINE_DOWNLOADS: ${{ inputs.engine-downloads }}
           FEATURES_MEDIA: ${{ inputs.media }}
@@ -351,14 +338,25 @@ jobs:
           if [ "$FEATURES_MEDIA" = "true" ]; then
             FEATURES="${FEATURES:+$FEATURES,}media-source"
             GSTREAMER_ROOT=/Library/Frameworks/GStreamer.framework/Versions/1.0
-            export PATH="$GSTREAMER_ROOT/bin:$PATH"
-            export PKG_CONFIG_PATH="$GSTREAMER_ROOT/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-            export DYLD_LIBRARY_PATH="$GSTREAMER_ROOT/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+            echo "$GSTREAMER_ROOT/bin" >> "$GITHUB_PATH"
+            echo "PKG_CONFIG_PATH=$GSTREAMER_ROOT/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
+            echo "DYLD_LIBRARY_PATH=$GSTREAMER_ROOT/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" >> "$GITHUB_ENV"
           fi
-          ARGS=(--locked)
-          if [ -n "$FEATURES" ]; then ARGS+=(--features "$FEATURES"); fi
-          cargo clippy --all-targets "${ARGS[@]}" -- -D warnings
-          cargo test "${ARGS[@]}"
+          echo "HEION_CHECK_FEATURES=$FEATURES" >> "$GITHUB_ENV"
+
+      # Both steps use the packaged build's engine and cache. Keep them
+      # separate so Cargo tests run even when Clippy reports a failure.
+      - name: Lint the engine build
+        if: inputs.checks
+        continue-on-error: true
+        timeout-minutes: 90
+        run: cargo clippy --all-targets --locked --features "$HEION_CHECK_FEATURES" -- -D warnings
+
+      - name: Test the engine build
+        if: inputs.checks
+        continue-on-error: true
+        timeout-minutes: 90
+        run: cargo test --locked --features "$HEION_CHECK_FEATURES"
 
       - name: sccache stats
         run: ${SCCACHE_PATH:-sccache} --show-stats

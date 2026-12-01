@@ -53,6 +53,7 @@ fetch_revision() {
     fi
 }
 
+merge_resolution=
 if [ "$mode" = pinned ]; then
     revision="$(cat patches/servo/upstream-revision)"
     if ! servo cat-file -e "$revision^{commit}" 2>/dev/null; then
@@ -86,10 +87,15 @@ else
     elif servo merge-base --is-ancestor "$base" "$fork_main"; then
         source_tree="$fork_main"
     else
-        if ! source_tree="$(servo merge-tree --write-tree "$base" "$fork_main")"; then
-            printf '%s\n' "$source_tree" >&2
-            die "could not merge Servo fork main with upstream main"
+        if ! merge_result="$(servo -c merge.conflictStyle=merge merge-tree --write-tree --name-only refs/heion/upstream refs/heion/fork)"; then
+            conflicts="$(printf '%s\n' "$merge_result" | awk 'NR == 1 { next } /^$/ { exit } { print }')"
+            if [ "$conflicts" != components/servo/lib.rs ]; then
+                printf '%s\n' "$merge_result" >&2
+                die "could not merge Servo fork main with upstream main"
+            fi
+            merge_resolution="$PWD/patches/servo/merge-resolutions/servo-public-exports.patch"
         fi
+        source_tree="${merge_result%%$'\n'*}"
     fi
 fi
 
@@ -98,6 +104,13 @@ fi
 patched_tree="$(
     export GIT_INDEX_FILE="$scratch/index"
     servo read-tree "$source_tree"
+    if [ -n "$merge_resolution" ]; then
+        servo apply --cached "$merge_resolution" >&2 || die "could not resolve Servo public exports"
+        if servo show :components/servo/lib.rs | grep -E '^(<<<<<<<|=======|>>>>>>>)' >&2; then
+            die "unresolved conflict in Servo public exports"
+        fi
+        note "resolved overlapping Servo tooltip and download exports"
+    fi
     for patch in "$PWD"/patches/servo/*.patch; do
         if servo apply --cached --reverse --check "$patch" 2>/dev/null; then
             note "already applied: ${patch##*/}"

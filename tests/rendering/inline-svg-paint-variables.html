@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Inline SVG paint variables</title>
+<style>
+  body { font: 16px system-ui; margin: 24px; }
+  .swatches { --shape-fill: #b00020; --shape-stroke: #2060bc; display: flex; gap: 16px; }
+  svg { background: #f4f4f4; }
+  .updated { --shape-fill: #006f3c; --shape-stroke: #7038b0; }
+  .override { fill: #2060bc; }
+</style>
+<p>The first square and second border change after the update. The last square stays blue.</p>
+<div class="swatches" id="swatches">
+  <svg width="80" height="80" viewBox="0 0 80 80" aria-label="Inherited fill">
+    <rect id="fill" x="6" y="6" width="68" height="68" fill="var(--shape-fill)" />
+  </svg>
+  <svg width="80" height="80" viewBox="0 0 80 80" aria-label="Stroke with fallback">
+    <rect id="stroke" x="8" y="8" width="64" height="64" fill="none"
+          stroke="var(--missing, var(--shape-stroke))" stroke-width="8" />
+  </svg>
+  <svg width="80" height="80" viewBox="0 0 80 80" aria-label="CSS override">
+    <rect id="override" class="override" x="6" y="6" width="68" height="68" fill="var(--shape-fill)" />
+  </svg>
+</div>
+<p id="result">Testing…</p>
+<script>
+  const swatches = document.querySelector("#swatches");
+  const fill = document.querySelector("#fill");
+  const stroke = document.querySelector("#stroke");
+  const override = document.querySelector("#override");
+  const result = document.querySelector("#result");
+  const reference = new URLSearchParams(location.search).has("reference");
+
+  function colorsMatch(expectedFill, expectedStroke) {
+    return getComputedStyle(fill).fill === expectedFill &&
+           getComputedStyle(stroke).stroke === expectedStroke &&
+           getComputedStyle(override).fill === "rgb(32, 96, 188)";
+  }
+
+  if (reference) {
+    fill.setAttribute("fill", "#006f3c");
+    stroke.setAttribute("stroke", "#7038b0");
+    override.setAttribute("fill", "#2060bc");
+    result.textContent = "Reference";
+  } else {
+    const initial = colorsMatch("rgb(176, 0, 32)", "rgb(32, 96, 188)");
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      swatches.classList.add("updated");
+      const updated = colorsMatch("rgb(0, 111, 60)", "rgb(112, 56, 176)");
+      result.textContent = initial && updated ? "PASS" : "FAIL";
+    }));
+  }
+</script>

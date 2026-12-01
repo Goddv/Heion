@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Inline SVG updates</title>
+<style>
+  body { margin: 16px; color: #171717; background: white; }
+  .row { display: flex; gap: 12px; }
+  svg { width: 80px; height: 80px; background: #edf2f7; }
+  path { stroke: none; }
+</style>
+<h1>Inline SVG updates</h1>
+<p>All four squares should be green on the right.</p>
+<div class="row">
+  <svg viewBox="0 0 40 40"><g><path id="direct" fill="green" d="M0 0H20V40H0Z"/></g></svg>
+  <svg viewBox="0 0 40 40">
+    <defs><path id="old-icon" d="M0 0H20V40H0Z"/></defs>
+    <use id="legacy-use" xlink:href="#old-icon" fill="green"/>
+  </svg>
+  <svg viewBox="0 0 40 40">
+    <defs>
+      <path id="href-fallback" d="M0 0H20V40H0Z"/>
+      <path id="href-preferred" d="M20 0H40V40H20Z"/>
+    </defs>
+    <use href="#href-preferred" xlink:href="#href-fallback" fill="green"/>
+  </svg>
+  <svg viewBox="0 0 40 40"><g id="replace-group"><path fill="green" d="M0 0H20V40H0Z"/></g></svg>
+</div>
+<p id="result">Waiting for update</p>
+<script>
+  const rightHalf = "M20 0H40V40H20Z";
+  const direct = document.getElementById("direct");
+  const icon = document.getElementById("old-icon");
+  const use = document.getElementById("legacy-use");
+  const group = document.getElementById("replace-group");
+  const xlink = "http://www.w3.org/1999/xlink";
+
+  function update() {
+    direct.setAttribute("d", rightHalf);
+    use.setAttributeNS(xlink, "xlink:href", "#new-icon");
+    icon.id = "new-icon";
+    icon.setAttribute("d", rightHalf);
+    group.innerHTML = '<path fill="green" d="' + rightHalf + '"/>';
+    document.getElementById("result").textContent = "Check the four shapes above.";
+  }
+
+  if (location.search === "?reference") {
+    for (const svg of document.querySelectorAll("svg")) {
+      svg.replaceChildren();
+      const path = document.createElementNS(svg.namespaceURI, "path");
+      path.setAttribute("d", rightHalf);
+      path.setAttribute("fill", "green");
+      svg.append(path);
+    }
+    document.getElementById("result").textContent = "Check the four shapes above.";
+  } else {
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(update, 350)));
+  }
+</script>

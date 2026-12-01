@@ -6,12 +6,13 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use euclid::Scale;
 use servo::{
     InputEventId, InputEventResult, KeyboardEvent, LoadStatus, OffscreenRenderingContext, Servo,
-    UrlRequest, WebView, WebViewBuilder, WindowRenderingContext,
+    UrlRequest, UserContentManager, UserScript, WebView, WebViewBuilder, WindowRenderingContext,
 };
 use url::Url;
 use winit::window::Window;
@@ -41,6 +42,7 @@ fn engine_theme(dark: bool) -> servo::Theme {
 
 pub struct AppState {
     pub servo: Servo,
+    pub web_compatibility: Rc<UserContentManager>,
     /// Renders to the OS window; egui paints into this.
     pub window_rendering_context: Rc<WindowRenderingContext>,
     /// Webviews render here, sized to the content rect; blitted under the chrome.
@@ -89,6 +91,27 @@ pub struct AppState {
 }
 
 impl AppState {
+    pub fn web_compatibility(servo: &Servo) -> Rc<UserContentManager> {
+        const ANIMATIONS: &str = include_str!("../assets/web/web-animations-2.3.2.min.js");
+        let manager = Rc::new(UserContentManager::new(servo));
+        // Servo exposes Element.animate before implementing playback controls.
+        // Keep a complete native implementation when one becomes available.
+        let script = format!(
+            "if (typeof globalThis.Animation?.prototype.pause !== 'function' || \
+             typeof globalThis.Animation?.prototype.play !== 'function' || \
+             typeof globalThis.Animation?.prototype.cancel !== 'function') {{\n{ANIMATIONS}\n}}"
+        );
+        manager.add_script(Rc::new(UserScript::new(
+            script,
+            Some(PathBuf::from("heion-web-animations.js")),
+        )));
+        manager.add_script(Rc::new(UserScript::new(
+            include_str!("../assets/web/github-signup.js").to_owned(),
+            Some(PathBuf::from("heion-github-signup.js")),
+        )));
+        manager
+    }
+
     pub fn hidpi_scale_factor(
         &self,
     ) -> Scale<f32, servo::DeviceIndependentPixel, servo::DevicePixel> {
@@ -209,6 +232,7 @@ impl AppState {
         log::debug!("ZERVO open_tab tab={tab_id} url={address}");
         let webview = WebViewBuilder::new(&self.servo, self.rendering_context.clone())
             .url_request(request)
+            .user_content_manager(self.web_compatibility.clone())
             .hidpi_scale_factor(self.hidpi_scale_factor())
             .delegate(self.clone())
             .build();
@@ -708,6 +732,7 @@ impl servo::WebViewDelegate for AppState {
         );
         let webview = request
             .builder(self.rendering_context.clone())
+            .user_content_manager(self.web_compatibility.clone())
             .hidpi_scale_factor(parent_webview.hidpi_scale_factor())
             .delegate(parent_webview.delegate())
             .build();
@@ -786,6 +811,12 @@ impl servo::WebViewDelegate for AppState {
             // Nothing to draw for an input method: it asks the OS for one, and
             // the composition comes back as winit `Ime` events.
             servo::EmbedderControl::InputMethod(control) => self.show_input_method(control),
+            #[cfg(servo_tooltip)]
+            servo::EmbedderControl::Tooltip(tooltip) => {
+                self.controls
+                    .borrow_mut()
+                    .show_tooltip(_webview.id(), tooltip);
+            },
             control => self.controls.borrow_mut().push(control),
         }
         self.window.request_redraw();

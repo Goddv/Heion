@@ -1,4 +1,4 @@
-use std::fs;
+use std::{env, fs, path::PathBuf};
 
 fn version<'a>(lock: &'a str, name: &str) -> &'a str {
     let header = format!("name = \"{name}\"\nversion = \"");
@@ -9,6 +9,18 @@ fn version<'a>(lock: &'a str, name: &str) -> &'a str {
 }
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(servo_tooltip)");
+    println!("cargo:rerun-if-env-changed=HEION_SERVO_CHECKOUT");
+    if let Some(checkout) = env::var_os("HEION_SERVO_CHECKOUT") {
+        let delegate = PathBuf::from(checkout).join("components/servo/webview_delegate.rs");
+        println!("cargo:rerun-if-changed={}", delegate.display());
+        if fs::read_to_string(delegate)
+            .is_ok_and(|source| source.contains("Tooltip(TooltipControl)"))
+        {
+            println!("cargo:rustc-cfg=servo_tooltip");
+        }
+    }
+
     println!("cargo:rerun-if-changed=Cargo.lock");
     let lock = fs::read_to_string("Cargo.lock").expect("read Cargo.lock");
     for (name, variable) in [

@@ -75,6 +75,10 @@ pub struct PageCoordinates {
     pub bounds: Rect,
     pub points_per_device_pixel: f32,
     pub points_per_css_pixel: f32,
+    #[cfg(servo_tooltip)]
+    pub webview: Option<servo::WebViewId>,
+    #[cfg(servo_tooltip)]
+    pub pointer: Option<egui::Pos2>,
 }
 
 impl PageCoordinates {
@@ -90,6 +94,8 @@ impl PageCoordinates {
 #[derive(Default)]
 pub struct Controls {
     pending: Vec<EmbedderControl>,
+    #[cfg(servo_tooltip)]
+    tooltip: Option<PageTooltip>,
     /// An authentication challenge on screen. One at a time.
     auth: Option<Auth>,
     /// A `beforeunload` confirmation.
@@ -107,6 +113,13 @@ pub struct Controls {
     /// egui's input when the menu first appears, and would dismiss it as a
     /// click outside on the very frame it opened.
     drawn: Option<EmbedderControlId>,
+}
+
+#[cfg(servo_tooltip)]
+struct PageTooltip {
+    webview: servo::WebViewId,
+    control: servo::TooltipControl,
+    shown_at: std::time::Instant,
 }
 
 /// What the user did with the control on screen.
@@ -148,6 +161,64 @@ impl Controls {
     /// withdrawing means.
     pub fn hide(&mut self, id: EmbedderControlId) {
         self.pending.retain(|control| control.id() != id);
+        #[cfg(servo_tooltip)]
+        if self
+            .tooltip
+            .as_ref()
+            .is_some_and(|tooltip| tooltip.control.id == id)
+        {
+            self.tooltip = None;
+        }
+    }
+
+    #[cfg(servo_tooltip)]
+    pub fn show_tooltip(&mut self, webview: servo::WebViewId, control: servo::TooltipControl) {
+        self.tooltip = Some(PageTooltip {
+            webview,
+            control,
+            shown_at: std::time::Instant::now(),
+        });
+    }
+
+    #[cfg(servo_tooltip)]
+    fn draw_tooltip(&self, root: &Ui, palette: &Palette, page: &PageCoordinates) {
+        let Some(tooltip) = self
+            .tooltip
+            .as_ref()
+            .filter(|tip| Some(tip.webview) == page.webview)
+        else {
+            return;
+        };
+        let Some(pointer) = page.pointer.filter(|point| page.bounds.contains(*point)) else {
+            return;
+        };
+        let delay = std::time::Duration::from_millis(500);
+        if let Some(remaining) = delay.checked_sub(tooltip.shown_at.elapsed()) {
+            root.ctx().request_repaint_after(remaining);
+            return;
+        }
+
+        let painter = root
+            .ctx()
+            .layer_painter(egui::LayerId::new(
+                egui::Order::Tooltip,
+                Id::unique("page_tooltip"),
+            ))
+            .with_clip_rect(page.bounds);
+        let inset = vec2(7.0, 5.0);
+        let max_width = (page.bounds.width() - 2.0 * inset.x).clamp(1.0, 320.0);
+        let text = painter.layout(
+            tooltip.control.text.clone(),
+            FontId::proportional(12.0),
+            palette.text,
+            max_width,
+        );
+        let size = text.size() + inset * 2.0;
+        let min = (pointer + vec2(12.0, 18.0))
+            .min(page.bounds.max - size)
+            .max(page.bounds.min);
+        painter.rect_filled(Rect::from_min_size(min, size), 5.0, palette.surface);
+        painter.galley(min + inset, text, palette.text);
     }
 
     /// Offer a download. Nothing is accepted and nothing is written until the
@@ -546,6 +617,8 @@ impl Controls {
             return;
         }
         let Some(index) = self.pending.len().checked_sub(1) else {
+            #[cfg(servo_tooltip)]
+            self.draw_tooltip(root, palette, &page);
             return;
         };
 
@@ -652,9 +725,8 @@ impl Controls {
                     resolution = Some(Resolution::Cancel);
                 }
             },
-            // The file picker is a native panel, answered before it ever gets
-            // here, and the IME control drives winit rather than being drawn.
-            EmbedderControl::FilePicker(_) | EmbedderControl::InputMethod(_) => {
+            // Native controls are handled by the embedder before reaching this queue.
+            _ => {
                 resolution = Some(Resolution::Cancel);
             },
         }

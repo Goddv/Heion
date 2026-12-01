@@ -243,6 +243,8 @@ pub struct UiOutput {
 }
 
 pub struct ChromeContext<'a> {
+    #[cfg(servo_tooltip)]
+    pub page_pointer: Option<egui::Pos2>,
     pub browser: &'a mut BrowserState,
     /// Page-initiated dialogs, pickers and context menus awaiting an answer.
     pub controls: &'a mut crate::controls::Controls,
@@ -640,6 +642,14 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             bounds: content_rect,
             points_per_device_pixel: scale.recip(),
             points_per_css_pixel: chrome.device_pixels_per_css_pixel / scale,
+            #[cfg(servo_tooltip)]
+            webview: chrome
+                .browser
+                .active_tab()
+                .and_then(|tab| tab.webview.as_ref())
+                .map(|view| view.id()),
+            #[cfg(servo_tooltip)]
+            pointer: chrome.page_pointer,
         },
         &origin,
         chrome.vault,

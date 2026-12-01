@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>CSS text-overflow ellipsis</title>
+<style>
+  body { margin: 16px; color: #171717; background: white; }
+  .row { margin-block: 14px; }
+  .sample {
+    background: #e5f2ff;
+    font: 26px/1.4 Menlo, monospace;
+    inline-size: 5ch;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .clip { overflow: clip; }
+  .visible { overflow: visible; }
+  .first-item { display: inline-block; inline-size: 7ch; background: #6388ad; }
+  .reference .sample { text-overflow: clip; }
+</style>
+<h1>CSS text-overflow ellipsis</h1>
+<div class="row">Overflow with hidden clipping<div id="hidden" class="sample">ABCDEFG</div></div>
+<div class="row">Overflow across inline elements<div id="clip" class="sample clip">AB<span>CD</span><span>EFG</span></div></div>
+<div class="row">Right-to-left direction<div id="rtl" class="sample" dir="rtl">ABCDEFG</div></div>
+<div class="row">Text that fits<div class="sample">ABCD</div></div>
+<div class="row">Oversized first inline box<div class="sample"><span class="first-item">ABCDEFG</span></div></div>
+<div class="row">Visible overflow<div class="sample visible">ABCDEFG</div></div>
+<p id="result"></p>
+<script>
+  const hidden = document.getElementById("hidden");
+  const clip = document.getElementById("clip");
+  const rtl = document.getElementById("rtl");
+  const result = document.getElementById("result");
+
+  if (location.search === "?reference") {
+    document.body.classList.add("reference");
+    hidden.textContent = "ABCD…";
+    clip.innerHTML = "AB<span>CD</span>…";
+    rtl.innerHTML = '<bdi dir="ltr">…DEFG</bdi>';
+    result.textContent = "PASS";
+  } else {
+    const range = document.createRange();
+    range.selectNodeContents(hidden);
+    result.textContent =
+      CSS.supports("text-overflow", "ellipsis") &&
+      getComputedStyle(hidden).textOverflow === "ellipsis" &&
+      hidden.scrollWidth > hidden.clientWidth &&
+      range.getBoundingClientRect().width > hidden.clientWidth &&
+      range.toString() === "ABCDEFG"
+        ? "PASS"
+        : "FAIL";
+  }
+</script>

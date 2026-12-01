@@ -212,6 +212,7 @@ say "icon"
 ./scripts/make-icns.sh
 cp assets/icon/Zervo.icns "$RES_DIR/Zervo.icns"
 cp assets/licenses/NotoSansJP-OFL.txt "$RES_DIR/"
+cp assets/licenses/web-animations-APACHE-2.0.txt "$RES_DIR/"
 
 if [ "$WITH_MEDIA" = 1 ]; then
     say "bundling GStreamer"

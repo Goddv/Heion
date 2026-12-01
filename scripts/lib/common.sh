@@ -321,6 +321,8 @@ zervo_stage_tree() {
     install -Dm644 LICENSE "$stage$prefix/share/licenses/zervo/LICENSE"
     install -Dm644 assets/licenses/NotoSansJP-OFL.txt \
         "$stage$prefix/share/licenses/zervo/NotoSansJP-OFL.txt"
+    install -Dm644 assets/licenses/web-animations-APACHE-2.0.txt \
+        "$stage$prefix/share/licenses/zervo/web-animations-APACHE-2.0.txt"
     # Debian looks for the licence at a different path, and a package without
     # one is a policy violation lintian reports at error level. Same file,
     # both places — the .rpm ignores the second and the .deb ignores the first.

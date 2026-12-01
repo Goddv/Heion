@@ -15,13 +15,25 @@ then add a small regression fixture and run the affected
 
 ## 1. Daily browsing on macOS
 
-- [ ] **Fix YouTube search and verify core site rendering.** Search for
-  `servo browser engine` while signed out. Results arrive, but YouTube's
-  component leaves the list hidden. The binding receives the sanitizer
-  fallback `zClosurez` in Servo and `undefined` in WebKit with the same
-  user agent. Isolate the condition that selects the fallback. Pass when
-  results display and open normally and GitHub repository lists, file
-  pages, and dark-mode icons pass the [rendering checks](TESTING.md#page-rendering).
+- [ ] **Improve web compatibility across sites.** Reduce failures to small
+  fixtures and fix the shared DOM, CSS, JavaScript, or embedder behavior.
+  Verify YouTube search results, GitHub repository lists and file pages,
+  and text and navigation on reference and documentation sites. Use the
+  [rendering checks](TESTING.md#page-rendering) at narrow and wide viewports.
+  GitHub's repository list shows ellipses on long commit titles in the local
+  Apple Silicon build with Servo `f4bc574b8089`.
+  Track the [Servo layout change](https://github.com/servo/servo/pull/42394)
+  for upstream support and remaining CSS Overflow cases.
+  In Gmail, verify that long subjects and previews share a baseline and that
+  clicking a message in a signed-in inbox opens the thread.
+- [ ] **Support CSS container queries.** Stylo only parses `@container` for
+  Gecko, and Servo's `query_container_size` is unimplemented, so every
+  `@container` rule is dropped and `cq*` units fall back to the viewport.
+  GitHub's homepage stacks its sign-up form and misplaces its hero media as a
+  result. Parse the rule in Servo builds, report container sizes from layout,
+  and restyle when a container's size changes. All cases in the
+  [container query fixture](../tests/rendering/container-query-variants.html)
+  must turn green.
 - [ ] **Run packaged-app smoke tests on both Mac architectures.** Use a
   disposable profile to check navigation, session restore, download
   Cancel and Retry, and progressive and adaptive playback. Run browser

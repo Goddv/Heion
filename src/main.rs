@@ -590,6 +590,7 @@ impl ApplicationHandler<WakerEvent> for App {
 
         let resolved_dark = start.dark;
         let state = Rc::new(AppState {
+            web_compatibility: AppState::web_compatibility(&servo),
             servo,
             window_rendering_context,
             rendering_context,
@@ -1090,13 +1091,13 @@ impl RunningApp {
                 Some(_) => gestures::Region::Content,
                 None => gestures::Region::Blocked,
             };
+            let now = std::time::Instant::now();
             let previous_stroke = self.swipe.stroke_start();
-            let previous_progress = self.swipe.pull_progress();
-            let flick = self
-                .swipe
-                .feed(step / scale, *phase, std::time::Instant::now(), region);
+            let previous_progress = self.swipe.pull_progress(now);
+            let flick = self.swipe.feed(step / scale, *phase, now, region);
             self.update_pull_refresh(
                 *phase,
+                now,
                 previous_stroke,
                 previous_progress,
                 pointer_on_page
@@ -1222,25 +1223,24 @@ impl RunningApp {
                 self.leave_webview();
             },
             WindowEvent::Ime(ime) => {
-                use servo::{CompositionEvent, CompositionState, ImeEvent};
+                use servo::ImeEvent;
                 use winit::event::Ime;
 
                 if let Some(webview) = state.active_webview() {
-                    let composition = |state, data| {
-                        InputEvent::Ime(ImeEvent::Composition(CompositionEvent { state, data }))
-                    };
                     match ime {
-                        Ime::Enabled => {
-                            webview.notify_input_event(composition(
-                                CompositionState::Start,
-                                String::new(),
-                            ));
-                        },
-                        Ime::Preedit(text, _) => {
-                            webview.notify_input_event(composition(CompositionState::Update, text));
+                        Ime::Enabled => {},
+                        // winit sends an empty preedit just before each
+                        // commit. Forwarding it would clear the composition
+                        // the commit is about to insert.
+                        Ime::Preedit(text, range) => {
+                            if !text.is_empty() {
+                                webview.notify_input_event(InputEvent::Ime(ImeEvent::Update(
+                                    text, range,
+                                )));
+                            }
                         },
                         Ime::Commit(text) => {
-                            webview.notify_input_event(composition(CompositionState::End, text));
+                            webview.notify_input_event(InputEvent::Ime(ImeEvent::Commit(text)));
                         },
                         // Either the user dismissed the input method, or we
                         // withdrew it ourselves because focus moved. Only the
@@ -1647,8 +1647,13 @@ impl RunningApp {
         {
             self.close_widget_composer();
         }
-        let pull_progress = self.visible_pull_progress();
+        let pull_progress = self.visible_pull_progress(frame_now);
+        #[cfg(servo_tooltip)]
+        let page_cursor = self.cursor;
         self.egui_glow.run(&state.window, |root| {
+            #[cfg(servo_tooltip)]
+            let page_pointer = page_cursor
+                .map(|point| egui::pos2(point.x as f32, point.y as f32) / root.pixels_per_point());
             let settings = &mut self.settings;
             let mut browser = state.browser.borrow_mut();
             let mut controls = state.controls.borrow_mut();
@@ -1683,6 +1688,8 @@ impl RunningApp {
                 window_controls,
                 sidebar_presence: 0.0,
                 device_pixels_per_css_pixel,
+                #[cfg(servo_tooltip)]
+                page_pointer,
                 native_glass: ui::NativeGlass {
                     vibrancy_available: native_available,
                     reduce_transparency,

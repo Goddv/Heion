@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Web Animations playback</title>
+<style>
+  #sample { width: 100px; height: 100px; background: green; }
+</style>
+<div id="sample"></div>
+<p id="result">Waiting for playback</p>
+<script type="module">
+  const sample = document.getElementById('sample');
+  const result = document.getElementById('result');
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  const check = (condition, message) => { if (!condition) throw new Error(message); };
+
+  try {
+    const animation = sample.animate([{opacity: 0}, {opacity: 1}], {
+      duration: 500,
+      fill: 'both',
+    });
+    animation.pause();
+    animation.currentTime = 125;
+    await frame();
+    const pausedAt = animation.currentTime;
+    await wait(50);
+    check(animation.playState === 'paused' && animation.currentTime === pausedAt, 'pause did not hold');
+    check(Math.abs(Number(getComputedStyle(sample).opacity) - 0.25) < 0.05, 'keyframes did not apply');
+
+    animation.play();
+    for (let i = 0; i < 30 && animation.currentTime <= pausedAt; i++) await frame();
+    check(animation.currentTime > pausedAt, 'play did not advance');
+    animation.cancel();
+    await frame();
+    check(animation.playState === 'idle', 'cancel did not reset playback');
+    check(getComputedStyle(sample).opacity === '1', 'cancel did not restore the underlying style');
+    result.textContent = 'PASS';
+  } catch (error) {
+    result.textContent = 'FAIL ' + error.message;
+  }
+</script>
