@@ -130,18 +130,10 @@ then add a small regression fixture and run the affected
 
 ## Polish and maintenance
 
-- **Animate more browser interactions.** Tab rows already grow in and slide
-  when tabs open, close or move, and Settings fades between categories.
-  Still to do: collapse a closing tab's row instead of removing it at once,
-  ease the pinned sidebar in and out, and give the Downloads and History
-  lists the same row motion. Follow Reduce Motion and the Settle time
-  setting, and keep each animation short enough not to delay input.
-- Keep the app icon legible at small sizes. In light appearance the H's
-  crossbar fades out in the New Tab header and on the About page, so the
-  mark reads as two bars. This needs a small-size variant of the artwork.
-- Let named Appearance presets define their light and dark base colours.
-  Apply semantic corner tiers consistently and rename `Palette` to reflect
-  its role as the resolved style. See [Theming](THEMING.md).
+- Rename `Palette` to reflect its role as the resolved style, together
+  with the `palette` bindings that hold it. Do it with the
+  `src/ui/mod.rs` split below, as one mechanical change. See
+  [Theming](THEMING.md).
 - Add UI coverage for sidebar drag-and-drop and cross-Space moves before
   splitting [`src/ui/mod.rs`](../src/ui/mod.rs). Move pure model actions out
   of `RunningApp::apply_action` and give tab and download IDs distinct types.

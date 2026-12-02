@@ -49,7 +49,7 @@ pub(super) fn draw(
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        if let Some(icon) = application_icon(ui, palette.dark) {
+                        if let Some(icon) = application_icon(ui, palette.dark, 48.0) {
                             ui.image((icon.id(), egui::vec2(48.0, 48.0)));
                         }
                         ui.add_space(5.0);

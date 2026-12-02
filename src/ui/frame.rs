@@ -10,7 +10,7 @@ use egui::epaint::Mesh;
 use egui::{Color32, CornerRadius, Frame, Margin, Rect, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use crate::glass::{self};
-use crate::theme::{self, Palette};
+use crate::theme::{self, Palette, Tier};
 
 pub(crate) const BUILTIN_COLUMN: f32 = 680.0;
 pub(crate) const BUILTIN_HEADING: f32 = 23.0;
@@ -35,7 +35,7 @@ pub(crate) fn builtin_card(palette: &Palette) -> Frame {
     Frame::NONE
         .fill(colour)
         .stroke(Stroke::new(1.0, palette.border.gamma_multiply(0.72)))
-        .corner_radius(13)
+        .corner_radius(palette.corner(Tier::Panel))
         .inner_margin(Margin::same(18))
 }
 

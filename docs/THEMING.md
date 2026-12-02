@@ -225,6 +225,27 @@ not glass any more. `every_preset_can_be_frosted` is the test.
 
 [`Material`]: ../heion-core/src/theme.rs
 
+### Grounds
+
+Each arrangement carries a `Ground`: the light and dark colours the two
+palettes are built up from. `resolve` takes the window background from it and
+steps the surface, hover and border rungs away from it by the same amounts
+the neutral greys always used, so a tinted ground tints the whole ladder
+evenly. `Ground::NEUTRAL` gives back the shipped greys exactly, which is what
+keeps `the_classic_arrangement_resolves_to_what_shipped` passing.
+
+| Preset | Ground |
+| --- | --- |
+| Heion, Candy | Neutral |
+| Flat | Crisp: lighter light, deeper dark |
+| Liquid Glass | Cool |
+| Material | Lavender |
+
+The Theme card offers the named grounds on every platform as **Base
+colour**. On macOS the arrangement is rebuilt from Liquid Glass at launch;
+the ground is carried across like the accent, and a new install starts on
+Neutral, so nobody's greys move until they choose.
+
 ## Beyond the material
 
 `Appearance` also carries the handful of chrome decisions that are not about
@@ -265,13 +286,9 @@ same place, so nothing jumps when the kind of page changes.
 
 ## What is not there yet
 
-- **Palettes are not themeable.** `resolve` builds the two palettes from
-  hardcoded colours plus the accent and the candy ratio. An arrangement can
-  change how surfaces are *built*, and how far the accent reaches into them,
-  but not what colour they start from.
-- **Themes for the *palette*.** An arrangement decides how a surface is built
-  and how far the accent reaches into it. The two base palettes are still
-  built from hardcoded colours.
+- **Only the ground is themeable.** An arrangement chooses the colour each
+  palette starts from, but the steps up the ladder, the status colours and
+  the inks are still fixed.
 - **Some numbers are still literals.** `LIGHT_INK`/`DARK_INK`, the tint targets
   and the flip margin belong to the material and are constants in `theme.rs`.
 - **Platform backdrops are macOS only.** `SystemBackdrop::Frosted` maps to

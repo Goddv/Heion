@@ -328,6 +328,10 @@ fn sidebar_default_appearance() -> crate::theme::Appearance {
             0.8
         },
         candy: DEFAULT_ACCENT_STRENGTH,
+        // The greys Heion has always opened on. A ground is a choice on the
+        // Appearance page, not something a new install should spring on
+        // anyone.
+        ground: crate::theme::Ground::NEUTRAL,
         workspace_accent: false,
         spine: Spine::Nothing,
         ..preset.appearance()
@@ -348,6 +352,9 @@ fn use_native_material(appearance: &mut crate::theme::Appearance) {
         motion: appearance.motion,
         pill_progress: appearance.pill_progress,
         candy: appearance.candy,
+        // The reader's own ground, not Liquid Glass's: this runs on every
+        // launch, and a choice made on the Appearance page has to survive it.
+        ground: appearance.ground,
         workspace_accent: appearance.workspace_accent,
         spine: appearance.spine,
         align_nav: appearance.align_nav,

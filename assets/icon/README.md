@@ -23,3 +23,15 @@ default ICNS as a fallback. Heion shows the dark icon in the Dock and in its own
 pages whenever it is dark, unless a different macOS icon style is selected.
 
 The [scalable light icon](heion-icon-default.svg) is used by Linux launchers.
+
+At small sizes the frosted bridge disappears against the pale tile, and the
+mark reads as two bars. The [small-size variant](heion-icon-small.svg) gives
+the bridge the rails' colours and a little more height. Heion draws it for the
+light icon below 96 points (the New Tab header, About and Updates), and the
+Windows ICO uses it up to 64 pixels. Render it after editing:
+
+```sh
+rsvg-convert -w 256 -h 256 assets/icon/heion-icon-small.svg \
+    -o assets/icon/heion-small-256.png
+./scripts/make-icons.py
+```

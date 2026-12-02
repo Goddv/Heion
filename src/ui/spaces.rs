@@ -38,35 +38,123 @@ pub(super) fn tab_list_origin_id() -> Id {
     Id::unique("tab_list_origin")
 }
 
-pub(super) fn tab_intro_id(tab: crate::state::TabId) -> Id {
-    Id::unique(("tab_intro", tab))
+/// The list every tab in every Space belongs to, for [`motion::note_items`].
+pub(super) fn tab_list_id() -> Id {
+    Id::unique("tab_list")
 }
 
-/// Mark tabs that have appeared since the last frame, so their rows grow in.
-///
-/// Every tab already open on the first frame counts as seen, so a restored
-/// session appears at once rather than unfolding row by row.
-fn note_new_tabs(ctx: &egui::Context, spaces: &[crate::state::Workspace]) {
-    use std::collections::HashSet;
-    let known_id = Id::unique("known_tabs");
-    let now = ctx.input(|input| input.time);
-    let current: HashSet<crate::state::TabId> = spaces
+/// Where a tab's row was last drawn and what it said, so the row can fade out
+/// in place once the tab closes.
+#[derive(Clone)]
+pub(super) struct TabTrace {
+    pub rect: Rect,
+    pub title: std::sync::Arc<str>,
+    pub frame: u64,
+    pub space: usize,
+}
+
+pub(super) fn tab_trace_id(tab: crate::state::TabId) -> Id {
+    Id::unique(("tab_trace", tab))
+}
+
+#[derive(Clone)]
+struct ClosingTab {
+    trace: TabTrace,
+    started: f64,
+}
+
+fn closing_tabs_id() -> Id {
+    Id::unique("closing_tabs")
+}
+
+/// Mark tabs that have appeared since the last frame, so their rows grow in,
+/// and keep the rows of tabs that have just closed so they can fade out.
+fn note_tab_changes(ctx: &egui::Context, spaces: &[crate::state::Workspace], active: usize) {
+    let current = spaces
         .iter()
         .flat_map(|space| space.tabs.iter().map(|tab| tab.id))
         .collect();
-    let known =
-        ctx.data(|data| data.get_temp::<std::sync::Arc<HashSet<crate::state::TabId>>>(known_id));
-    if let Some(known) = known {
-        if *known == current {
-            return;
-        }
-        ctx.data_mut(|data| {
-            for tab in current.difference(&known) {
-                data.insert_temp(tab_intro_id(*tab), now);
-            }
-        });
+    let gone = motion::note_items(ctx, tab_list_id(), current);
+    if gone.is_empty() {
+        return;
     }
-    ctx.data_mut(|data| data.insert_temp(known_id, std::sync::Arc::new(current)));
+    let frame = ctx.cumulative_frame_nr();
+    let now = ctx.input(|input| input.time);
+    ctx.data_mut(|data| {
+        let mut closing: Vec<ClosingTab> = data
+            .get_temp::<std::sync::Arc<Vec<ClosingTab>>>(closing_tabs_id())
+            .map(|closing| closing.as_ref().clone())
+            .unwrap_or_default();
+        for tab in gone {
+            let Some(trace) = data.get_temp::<TabTrace>(tab_trace_id(tab)) else {
+                continue;
+            };
+            data.remove::<TabTrace>(tab_trace_id(tab));
+            // Only a row that was on screen a moment ago, in the Space still
+            // shown. Closing a Space or a tab inside a collapsed folder has
+            // no row to fade.
+            if trace.frame + 1 >= frame && trace.space == active {
+                closing.push(ClosingTab {
+                    trace,
+                    started: now,
+                });
+            }
+        }
+        data.insert_temp(closing_tabs_id(), std::sync::Arc::new(closing));
+    });
+}
+
+/// Fade out the rows of tabs that have just closed, where they were, while the
+/// rows below slide up over them. Painted before the rows themselves.
+fn paint_closing_tabs(ui: &Ui, palette: &Palette) {
+    let ctx = ui.ctx();
+    let Some(closing) =
+        ctx.data(|data| data.get_temp::<std::sync::Arc<Vec<ClosingTab>>>(closing_tabs_id()))
+    else {
+        return;
+    };
+    let duration = palette.material.animation;
+    let painter = ui.painter();
+    let mut left = Vec::with_capacity(closing.len());
+    for tab in closing.iter() {
+        let Some(t) = motion::outro(ctx, tab.started, duration) else {
+            continue;
+        };
+        left.push(tab.clone());
+        let fade = 1.0 - t;
+        let full = tab.trace.rect;
+        let rect = Rect::from_center_size(
+            full.center(),
+            vec2(full.width(), full.height() * (1.0 - 0.35 * t)),
+        );
+        painter.rect_filled(
+            rect,
+            palette.corner(Tier::Row),
+            palette.surface_hover.gamma_multiply(fade),
+        );
+        let mut title = egui::text::LayoutJob::simple_singleline(
+            tab.trace.title.to_string(),
+            FontId::proportional(13.5),
+            palette.text_muted.gamma_multiply(fade),
+        );
+        title.wrap = egui::text::TextWrapping::truncate_at_width((full.width() - 72.0).max(0.0));
+        let title = painter.layout_job(title);
+        painter.galley(
+            pos2(
+                full.min.x + 34.0 + 6.0 * t,
+                rect.center().y - title.size().y / 2.0,
+            ),
+            title,
+            palette.text_muted,
+        );
+    }
+    ctx.data_mut(|data| {
+        if left.is_empty() {
+            data.remove::<std::sync::Arc<Vec<ClosingTab>>>(closing_tabs_id());
+        } else if left.len() != closing.len() {
+            data.insert_temp(closing_tabs_id(), std::sync::Arc::new(left));
+        }
+    });
 }
 
 fn folder_intro_id(id: FolderId) -> Id {
@@ -639,10 +727,11 @@ pub(super) fn favourites(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<
                 } else {
                     palette.surface
                 };
-                ui.painter().rect_filled(rect, 8, fill);
+                ui.painter()
+                    .rect_filled(rect, palette.corner(Tier::Row), fill);
                 ui.painter().rect_stroke(
                     rect,
-                    8,
+                    palette.corner(Tier::Row),
                     Stroke::new(1.0_f32, palette.border),
                     StrokeKind::Inside,
                 );
@@ -709,7 +798,7 @@ pub(super) fn body(
 ) {
     let active = chrome.browser.active_workspace;
     let palette = chrome.palette;
-    note_new_tabs(ui.ctx(), &chrome.browser.workspaces);
+    note_tab_changes(ui.ctx(), &chrome.browser.workspaces, active);
     header(ui, chrome, actions);
     ui.add_space(7.0);
     let space = &chrome.browser.workspaces[active];
@@ -784,6 +873,7 @@ pub(super) fn body(
             // Rows measure their slide from the top of the list's content,
             // which moves with scrolling, so scrolling never reads as motion.
             ctx.data_mut(|data| data.insert_temp(tab_list_origin_id(), ui.max_rect().top()));
+            paint_closing_tabs(ui, &palette);
             let mut target = None;
             let mut pins = space
                 .tabs

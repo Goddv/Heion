@@ -150,7 +150,7 @@ fn heading(ui: &mut Ui, palette: &Palette, accent: Color32, kicker: &str, title:
 fn welcome(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, body: Rect) {
     let palette = chrome.palette;
     ui.add_space((body.height() - 345.0).max(0.0) * 0.5);
-    if let Some(icon) = super::application_icon(ui, palette.dark) {
+    if let Some(icon) = super::application_icon(ui, palette.dark, 112.0) {
         ui.image((icon.id(), vec2(112.0, 112.0)));
     }
     ui.add_space(30.0);

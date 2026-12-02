@@ -911,6 +911,7 @@ impl Preset {
                 corners: 1.0,
                 glow: 0.0,
                 motion: 0.14,
+                ground: Ground::NEUTRAL,
                 candy: 0.045,
                 workspace_accent: true,
                 pill_progress: true,
@@ -929,6 +930,7 @@ impl Preset {
                 corners: 1.35,
                 glow: 0.55,
                 motion: 0.18,
+                ground: Ground::NEUTRAL,
                 candy: 0.3,
                 // Turn 5's whole argument, on the preset that makes it: "let
                 // the *workspace* pick the colour instead of a global setting.
@@ -951,6 +953,7 @@ impl Preset {
                 corners: 0.3,
                 glow: 0.0,
                 motion: 0.06,
+                ground: Ground::CRISP,
                 candy: 0.02,
                 workspace_accent: false,
                 pill_progress: false,
@@ -969,6 +972,7 @@ impl Preset {
                 corners: 1.2,
                 glow: 0.0,
                 motion: 0.14,
+                ground: Ground::COOL,
                 candy: 0.045,
                 workspace_accent: false,
                 pill_progress: true,
@@ -987,6 +991,7 @@ impl Preset {
                 corners: 1.8,
                 glow: 0.3,
                 motion: 0.2,
+                ground: Ground::LAVENDER,
                 candy: 0.1,
                 workspace_accent: false,
                 pill_progress: false,
@@ -995,6 +1000,69 @@ impl Preset {
             },
         }
     }
+}
+
+/// The colour a palette is built up from in each mode: the window's
+/// background. The surface, hover and border steps keep their distance from
+/// it, so a tinted ground tints the whole ladder evenly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ground {
+    pub light: [u8; 3],
+    pub dark: [u8; 3],
+}
+
+impl Ground {
+    /// The greys Heion has always shipped.
+    pub const NEUTRAL: Ground = Ground {
+        light: [235, 235, 235],
+        dark: [27, 27, 27],
+    };
+    /// Paper and graphite, a little warm.
+    pub const WARM: Ground = Ground {
+        light: [238, 235, 229],
+        dark: [30, 28, 26],
+    };
+    /// A blue-grey, the colour of glass.
+    pub const COOL: Ground = Ground {
+        light: [232, 236, 242],
+        dark: [24, 27, 32],
+    };
+    /// Lighter in the light theme and deeper in the dark one, for a flat
+    /// toolkit that leans on contrast rather than material.
+    pub const CRISP: Ground = Ground {
+        light: [244, 244, 245],
+        dark: [20, 20, 21],
+    };
+    /// A violet tint, from Material's surface tones.
+    pub const LAVENDER: Ground = Ground {
+        light: [239, 235, 243],
+        dark: [28, 26, 32],
+    };
+
+    /// The grounds the Appearance page offers, with their message ids.
+    pub const NAMED: [(Ground, &'static str); 5] = [
+        (Ground::NEUTRAL, "ground-neutral"),
+        (Ground::WARM, "ground-warm"),
+        (Ground::COOL, "ground-cool"),
+        (Ground::CRISP, "ground-crisp"),
+        (Ground::LAVENDER, "ground-lavender"),
+    ];
+
+    pub fn for_mode(self, dark: bool) -> [u8; 3] {
+        if dark { self.dark } else { self.light }
+    }
+}
+
+impl Default for Ground {
+    fn default() -> Self {
+        Ground::NEUTRAL
+    }
+}
+
+/// `base` moved by `by` in each channel, clamped at black and white.
+fn step(base: [u8; 3], by: [i16; 3]) -> Color32 {
+    let channel = |index: usize| (i16::from(base[index]) + by[index]).clamp(0, 255) as u8;
+    Color32::from_rgb(channel(0), channel(1), channel(2))
 }
 
 /// Every value the reader can set about how Heion is built, in one place.
@@ -1044,6 +1112,8 @@ pub struct Appearance {
     pub pill_progress: bool,
 
     // ── What colour it is
+    /// What the light and dark palettes are built up from.
+    pub ground: Ground,
     /// How far the accent is mixed into the chrome.
     pub candy: f32,
     /// Take the accent from the active workspace instead of one global choice,
@@ -2085,21 +2155,22 @@ pub fn resolve(
     // ratio every one of these comes out at the byte the chrome has always
     // been; at the study's, at the ratio the study names.
     let candy = appearance.candy;
+    let ground = appearance.ground.for_mode(dark);
     let mut palette = if dark {
         Palette {
             dark: true,
             bg: mix(
-                Color32::from_rgb(27, 27, 27),
+                step(ground, [0, 0, 0]),
                 accent_color,
                 rung(candy, 0.045, 0.16),
             ),
             surface: mix(
-                Color32::from_rgb(38, 38, 38),
+                step(ground, [11, 11, 11]),
                 accent_color,
                 rung(candy, 0.06, 0.24),
             ),
             surface_hover: mix(
-                Color32::from_rgb(51, 51, 51),
+                step(ground, [24, 24, 24]),
                 accent_color,
                 rung(candy, 0.07, 0.28),
             ),
@@ -2112,7 +2183,7 @@ pub fn resolve(
             text: LIGHT_INK.0,
             text_muted: LIGHT_INK.1,
             border: mix(
-                Color32::from_rgb(60, 60, 62),
+                step(ground, [33, 33, 35]),
                 accent_color,
                 rung(candy, 0.08, 0.32),
             ),
@@ -2127,17 +2198,17 @@ pub fn resolve(
         Palette {
             dark: false,
             bg: mix(
-                Color32::from_rgb(235, 235, 235),
+                step(ground, [0, 0, 0]),
                 accent_color,
                 rung(candy, 0.03, 0.10),
             ),
             surface: mix(
-                Color32::from_rgb(226, 226, 226),
+                step(ground, [-9, -9, -9]),
                 accent_color,
                 rung(candy, 0.04, 0.16),
             ),
             surface_hover: mix(
-                Color32::from_rgb(213, 213, 213),
+                step(ground, [-22, -22, -22]),
                 accent_color,
                 rung(candy, 0.05, 0.19),
             ),
@@ -2155,7 +2226,7 @@ pub fn resolve(
             // always has. It only picks the accent up once the reader asks for
             // more candy than shipped.
             border: mix(
-                Color32::from_rgb(204, 204, 204),
+                step(ground, [-31, -31, -31]),
                 accent_color,
                 rung(candy, 0.0, 0.18),
             ),
@@ -2850,6 +2921,50 @@ mod tests {
 
     /// The corner scale has to move the whole ladder and keep its order, or a
     /// pill ends up rounder than the window it is in.
+    #[test]
+    fn a_ground_tints_the_whole_ladder() {
+        for dark in [false, true] {
+            let palette = |ground| {
+                let appearance = Appearance {
+                    ground,
+                    ..Appearance::default()
+                };
+                resolve(ThemeMode::Auto, dark, AccentColor::Graphite, &appearance)
+            };
+            let (warm, cool) = (palette(Ground::WARM), palette(Ground::COOL));
+            for (warm, cool) in [
+                (warm.bg, cool.bg),
+                (warm.surface, cool.surface),
+                (warm.surface_hover, cool.surface_hover),
+                (warm.border, cool.border),
+            ] {
+                let lean = |c: Color32| i16::from(c.r()) - i16::from(c.b());
+                assert!(lean(warm) > lean(cool), "dark={dark} {warm:?} {cool:?}");
+            }
+            // And the steps keep their direction: surfaces lighten in the
+            // dark theme and darken in the light one.
+            let ladder = palette(Ground::NEUTRAL);
+            assert_eq!(ladder.surface.r() > ladder.bg.r(), dark);
+            assert_eq!(ladder.surface_hover.r() > ladder.surface.r(), dark);
+        }
+    }
+
+    #[test]
+    fn an_arrangement_saved_before_grounds_opens_neutral() {
+        let mut saved = serde_json::to_value(Preset::Flat.appearance()).unwrap();
+        saved.as_object_mut().unwrap().remove("ground");
+        let appearance: Appearance = serde_json::from_value(saved).unwrap();
+        assert_eq!(appearance.ground, Ground::NEUTRAL);
+    }
+
+    #[test]
+    fn presets_define_their_own_grounds() {
+        assert_eq!(Preset::Heion.appearance().ground, Ground::NEUTRAL);
+        assert_eq!(Preset::Flat.appearance().ground, Ground::CRISP);
+        assert_eq!(Preset::LiquidGlass.appearance().ground, Ground::COOL);
+        assert_eq!(Preset::Material.appearance().ground, Ground::LAVENDER);
+    }
+
     #[test]
     fn the_corner_scale_keeps_the_ladder_in_order() {
         for scale in [0.0_f32, 0.3, 1.0, 1.35, 1.8, 2.0] {

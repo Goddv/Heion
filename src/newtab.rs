@@ -1652,8 +1652,11 @@ fn edit_widget(
     );
     for response in [&drag, &corner] {
         if response.hovered() || response.is_pointer_button_down_on() {
-            ui.painter()
-                .rect_filled(response.rect, 7, palette.surface_hover);
+            ui.painter().rect_filled(
+                response.rect,
+                palette.corner(Tier::Control),
+                palette.surface_hover,
+            );
         }
     }
     draw(controls.grip, Icon::DragHandle);
@@ -1807,7 +1810,7 @@ fn paint_widget_preview(ui: &Ui, palette: &Palette, grid: Metrics, widget: Widge
         );
         let center = outline.center_bottom() - vec2(0.0, 16.0);
         let chip = Rect::from_center_size(center, vec2(45.0_f32.min(outline.width() - 8.0), 20.0));
-        painter.rect_filled(chip, 8, palette.surface);
+        painter.rect_filled(chip, palette.corner(Tier::Row), palette.surface);
         centered_text(ui, chip.shrink2(vec2(2.0, 0.0)), &size, 11.0, palette.text);
     }
     preview.finish(ui, outline, Role::DashboardDragPreview);
@@ -2068,8 +2071,11 @@ fn pinned(
             rect.min + vec2((width + 8.0) * x as f32, 37.0 + 55.0 * y as f32),
             vec2(width, 49.0),
         );
-        ui.painter()
-            .rect_filled(tile, 11, palette.surface_hover.gamma_multiply(0.45));
+        ui.painter().rect_filled(
+            tile,
+            palette.corner(Tier::Card),
+            palette.surface_hover.gamma_multiply(0.45),
+        );
         let title = crate::ui::display_name(&tab.title, &tab.url);
         if button(ui, tile, ("newtab_pinned", tab.id), title, palette)
             .on_hover_text(title)
@@ -2252,8 +2258,11 @@ fn pulse(ui: &Ui, chrome: &ChromeContext, palette: &Palette, rect: Rect) {
             rect.min + vec2((width + 7.0) * index as f32, 52.0),
             vec2(width, height),
         );
-        ui.painter()
-            .rect_filled(box_rect, 12, palette.surface_hover.gamma_multiply(0.44));
+        ui.painter().rect_filled(
+            box_rect,
+            palette.corner(Tier::Panel),
+            palette.surface_hover.gamma_multiply(0.44),
+        );
         let body = box_rect.shrink2(vec2(8.0, 0.0));
         text(
             ui,

@@ -864,6 +864,20 @@ pub(crate) fn settings_appearance(
             palette,
             tr("settings-auto-follows-the-system-appearance-and-day"),
         );
+        ui.add_space(12.0);
+        subhead(ui, palette, tr("settings-base-colour"));
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            for (ground, message) in theme::Ground::NAMED {
+                let selected = chrome.settings.appearance.ground == ground;
+                let response = ground_button(ui, palette, ground, tr(message), selected);
+                if response.clicked() && !selected {
+                    chrome.settings.appearance.ground = ground;
+                    actions.push(UiAction::SettingsChanged);
+                }
+            }
+        });
+        note(ui, palette, tr("settings-base-colour-note"));
         #[cfg(target_os = "macos")]
         {
             ui.add_space(12.0);
@@ -1118,6 +1132,82 @@ pub(crate) fn settings_appearance(
 /// Lifted out of the section that used to hold it so the Accent section can
 /// also carry the workspace switch and the strength slider without becoming a
 /// hundred lines of closure.
+/// A base colour to choose: its light and dark grounds side by side, then
+/// its name.
+fn ground_button(
+    ui: &mut Ui,
+    palette: &Palette,
+    ground: theme::Ground,
+    label: &str,
+    selected: bool,
+) -> egui::Response {
+    let text =
+        ui.painter()
+            .layout_no_wrap(label.to_owned(), FontId::proportional(12.5), palette.text);
+    let size = vec2(text.size().x + 48.0, 30.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let t = ui.ctx().animate_bool_with_time(
+        response.id.with("selected"),
+        selected,
+        palette.material.animation,
+    );
+    let hover = ui.ctx().animate_bool_with_time(
+        response.id.with("hover"),
+        response.hovered(),
+        palette.material.animation,
+    );
+    let painter = ui.painter();
+    let corner = palette.corner(Tier::Control);
+    painter.rect_filled(
+        rect,
+        corner,
+        palette.surface_hover.gamma_multiply(0.5 + 0.5 * hover),
+    );
+    painter.rect_stroke(
+        rect,
+        corner,
+        Stroke::new(1.0 + t, theme::mix(palette.border, palette.accent, t)),
+        StrokeKind::Inside,
+    );
+    let chip = Rect::from_center_size(pos2(rect.min.x + 18.0, rect.center().y), vec2(18.0, 18.0));
+    let [lr, lg, lb] = ground.light;
+    let [dr, dg, db] = ground.dark;
+    painter.rect_filled(
+        chip.with_max_x(chip.center().x),
+        egui::CornerRadius {
+            nw: 4,
+            sw: 4,
+            ne: 0,
+            se: 0,
+        },
+        egui::Color32::from_rgb(lr, lg, lb),
+    );
+    painter.rect_filled(
+        chip.with_min_x(chip.center().x),
+        egui::CornerRadius {
+            nw: 0,
+            sw: 0,
+            ne: 4,
+            se: 4,
+        },
+        egui::Color32::from_rgb(dr, dg, db),
+    );
+    painter.rect_stroke(
+        chip,
+        4,
+        Stroke::new(1.0_f32, palette.border),
+        StrokeKind::Inside,
+    );
+    painter.galley(
+        pos2(rect.min.x + 34.0, rect.center().y - text.size().y / 2.0),
+        text,
+        palette.text,
+    );
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, label));
+    response
+}
+
 fn accent_swatches(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
@@ -2034,7 +2124,7 @@ fn settings_about(
     actions: &mut Vec<UiAction>,
 ) {
     settings_section(ui, palette, tr("settings-build-and-engine"), |ui| {
-        let icon = application_icon(ui, palette.dark);
+        let icon = application_icon(ui, palette.dark, 50.0);
         ui.horizontal(|ui| {
             if let Some(icon) = icon.as_ref() {
                 ui.image((icon.id(), vec2(50.0, 50.0)));

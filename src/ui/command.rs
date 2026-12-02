@@ -139,7 +139,12 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 frame = frame
                     .fill(palette.surface)
                     .stroke(Stroke::new(1.0_f32, palette.border))
-                    .corner_radius(12 + (8.0 * eased).round() as u8)
+                    // Opens at a panel's corner and rounds out as it settles.
+                    .corner_radius(
+                        palette
+                            .radius(Tier::Panel)
+                            .saturating_add((8.0 * eased).round() as u8),
+                    )
                     .shadow(egui::epaint::Shadow {
                         offset: [0, 14],
                         blur: 38,
@@ -435,7 +440,8 @@ fn result_row(ui: &mut Ui, row: &ResultRow, selected: bool, palette: &Palette) -
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
     if selected || response.hovered() {
-        ui.painter().rect_filled(rect, 8, palette.surface_hover);
+        ui.painter()
+            .rect_filled(rect, palette.corner(Tier::Row), palette.surface_hover);
     }
     if selected {
         ui.painter().rect_filled(

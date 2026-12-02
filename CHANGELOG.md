@@ -12,11 +12,21 @@
 - **Settings → General → Reset Heion** restores the default settings while
   keeping your Spaces, tabs, history, logins and site data, or erases
   everything Heion keeps, saved passwords included, and reopens at setup.
+- Settings → Appearance → Theme offers a base colour: Neutral, Warm, Cool,
+  Crisp or Lavender, used for the window and its surfaces in both light and
+  dark. Each Appearance preset now brings its own on Linux and Windows.
+- Settings cards, New Tab tiles and command results take their corners from
+  the material, so the corner scale reaches them too.
+- The Heion icon keeps its crossbar at small sizes in light appearance, in
+  the New Tab header, About, Updates and the Windows icon, where it used to
+  read as two bars.
 - Settings search finds individual options, choices and notes, not only
   section headings. Try "shadow" or "forward".
-- Tabs grow into the sidebar when they open, and the rows around them slide
-  when tabs open, close or move. Settings fades between categories, and its
-  navigation highlight eases instead of jumping.
+- Tabs grow into the sidebar when they open and fade out where they were
+  when they close, and the rows around them slide when tabs open, close or
+  move. Downloads grow in at the top of the Downloads page, and History rows
+  slide into the place of one you forget. Settings fades between
+  categories, and its navigation highlight eases instead of jumping.
 
 ## 0.2.0
 

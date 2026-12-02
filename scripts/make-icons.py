@@ -14,7 +14,13 @@ Produces, all committed so a release needs no image tooling:
 uses stock macOS tools and so cannot run anywhere else.
 
 Export the Default appearance of assets/icon/Heion.icon to
-assets/icon/heion-1024.png after editing the artwork.
+assets/icon/heion-1024.png after editing the artwork. The small-size variant,
+assets/icon/heion-small-256.png, is rendered from heion-icon-small.svg:
+
+    rsvg-convert -w 256 -h 256 assets/icon/heion-icon-small.svg \
+        -o assets/icon/heion-small-256.png
+
+It gives the ICO's sizes up to 64 pixels a crossbar that still reads.
 
 Needs Pillow. This is the one script in the tree with a dependency outside the
 standard library, which is why its output is committed rather than generated at
@@ -31,6 +37,9 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parent.parent
 MASTER = ROOT / "assets" / "icon" / "heion-1024.png"
+SMALL = ROOT / "assets" / "icon" / "heion-small-256.png"
+# Sizes drawn from the small-size artwork rather than the master.
+SMALL_UP_TO = 64
 
 # The sizes the .deb, .rpm, tarball and AppDir install into
 # /usr/share/icons/hicolor/<size>x<size>/apps/. 1024 is the master itself.
@@ -55,8 +64,17 @@ def main() -> int:
         master.resize((size, size), Image.LANCZOS).save(out, optimize=True)
         print(f"wrote {out.relative_to(ROOT)}")
 
+    if not SMALL.exists():
+        raise SystemExit(f"missing {SMALL}")
+    small = Image.open(SMALL).convert("RGBA")
+    # Each size from the artwork drawn for it, resized here so the ICO
+    # encoder keeps the frames as they are.
+    frames = [
+        (small if size[0] <= SMALL_UP_TO else master).resize(size, Image.LANCZOS)
+        for size in ICO
+    ]
     ico = MASTER.with_name("heion.ico")
-    master.save(ico, format="ICO", sizes=ICO)
+    frames[-1].save(ico, format="ICO", sizes=ICO, append_images=frames[:-1])
     print(f"wrote {ico.relative_to(ROOT)}")
     return 0
 

@@ -24,6 +24,7 @@ use crate::theme::{self, Palette, Surface, Tier};
 mod command;
 mod frame;
 mod layout_editor;
+mod motion;
 mod settings_page;
 mod setup;
 mod spaces;
@@ -47,14 +48,26 @@ pub use text::{
     anchored_popup, clamp_into, display_name, ellipsize, host_of, initial, normalize_url,
 };
 
-pub(crate) fn application_icon(ui: &Ui, dark: bool) -> Option<TextureHandle> {
-    let icon_id = Id::unique(("application_icon", dark));
+/// Below this size, in points, the light icon uses its small-size artwork.
+const SMALL_ICON: f32 = 96.0;
+
+/// Heion's icon, for drawing at `size` points.
+///
+/// The light artwork's frosted crossbar all but disappears against its pale
+/// tile when the icon is small, and the mark reads as two bars. Small light
+/// icons use a variant whose crossbar takes the rails' colours instead. The
+/// dark tile already gives the crossbar the contrast it needs.
+pub(crate) fn application_icon(ui: &Ui, dark: bool, size: f32) -> Option<TextureHandle> {
+    let small = !dark && size < SMALL_ICON;
+    let icon_id = Id::unique(("application_icon", dark, small));
     let icon = ui
         .ctx()
         .data(|data| data.get_temp::<TextureHandle>(icon_id));
     icon.or_else(|| {
         let png = if dark {
             include_bytes!("../../assets/icon/heion-macos-dark-512.png").as_slice()
+        } else if small {
+            include_bytes!("../../assets/icon/heion-small-256.png").as_slice()
         } else {
             include_bytes!("../../assets/icon/heion-512.png").as_slice()
         };
@@ -66,7 +79,7 @@ pub(crate) fn application_icon(ui: &Ui, dark: bool) -> Option<TextureHandle> {
         let texture = ui.ctx().load_texture(
             "Heion icon",
             color,
-            // Mipmaps keep the 512-pixel artwork smooth at badge sizes.
+            // Mipmaps keep the artwork smooth at badge sizes.
             egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear)),
         );
         ui.ctx()
@@ -76,7 +89,7 @@ pub(crate) fn application_icon(ui: &Ui, dark: bool) -> Option<TextureHandle> {
 }
 
 pub(crate) fn paint_application_icon(ui: &Ui, rect: Rect, dark: bool) {
-    if let Some(icon) = application_icon(ui, dark) {
+    if let Some(icon) = application_icon(ui, dark, rect.width()) {
         ui.painter().image(
             icon.id(),
             rect,
@@ -1181,6 +1194,10 @@ fn draw_history_page(
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(&mut ui, |ui| {
+            // Rows slide up into the place of one that was forgotten, and
+            // around one another as the search narrows.
+            let origin = ui.max_rect().top();
+            let duration = palette.material.animation;
             for (bucket, rows) in groups {
                 builtin_card(&palette).show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -1194,6 +1211,11 @@ fn draw_history_page(
                     for (index, visit) in rows {
                         let (row, response) =
                             ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                        let place = Id::unique(("history_place", visit.at, visit.url.as_str()));
+                        let row = row.translate(vec2(
+                            0.0,
+                            motion::slide(ui.ctx(), place, row.min.y - origin, duration),
+                        ));
                         // A list row, not a button: it fills only under
                         // the pointer, like the sidebar's tab rows.
                         let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
@@ -3190,6 +3212,27 @@ fn paint_tab_ghost(
 /// A custom-painted tab row with animated hover/selection fills, favicon or
 /// loading spinner, a close button, and a pin/close context menu. Returns
 /// (row clicked, close clicked).
+/// Remember where this tab's row was drawn, for the fade when it closes.
+fn note_tab_trace(ctx: &egui::Context, style: &TabRowStyle, rect: Rect) {
+    let id = spaces::tab_trace_id(style.tab_id);
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|data| {
+        let title = match data.get_temp::<spaces::TabTrace>(id) {
+            Some(trace) if *trace.title == *style.title => trace.title,
+            _ => style.title.into(),
+        };
+        data.insert_temp(
+            id,
+            spaces::TabTrace {
+                rect,
+                title,
+                frame,
+                space: style.workspace,
+            },
+        );
+    });
+}
+
 fn tab_row(
     ui: &mut Ui,
     style: TabRowStyle,
@@ -3199,47 +3242,33 @@ fn tab_row(
 ) -> TabRowOut {
     let row_height = if style.compact { 28.0 } else { 34.0 };
     let scope = ui.scope_id();
-    let motion = palette.material.animation;
+    let duration = palette.material.animation;
     let ctx = ui.ctx().clone();
 
     // A new tab grows into its place and fades in.
-    let intro = ctx
-        .data(|data| data.get_temp::<f64>(spaces::tab_intro_id(style.tab_id)))
-        .map_or(1.0, |started| {
-            let duration = f64::from(motion * 1.2);
-            let t = if duration > 0.0 {
-                ((ctx.input(|input| input.time) - started) / duration).clamp(0.0, 1.0)
-            } else {
-                1.0
-            };
-            if t >= 1.0 {
-                ctx.data_mut(|data| data.remove::<f64>(spaces::tab_intro_id(style.tab_id)));
-            } else {
-                ctx.request_repaint();
-            }
-            glass::ease_out(t as f32)
-        });
+    let intro = motion::intro(
+        &ctx,
+        motion::intro_id(spaces::tab_list_id(), style.tab_id),
+        duration * 1.2,
+    );
     let (_, slot) = ui.allocate_space(vec2(ui.available_width(), row_height * intro));
     let mut rect = Rect::from_min_size(slot.min, vec2(slot.width(), row_height));
 
     // Rows slide to a new place when a tab above them opens, closes or moves,
     // instead of jumping there.
     if let Some(origin) = ctx.data(|data| data.get_temp::<f32>(spaces::tab_list_origin_id())) {
-        let place = rect.min.y - origin;
-        let shown = ctx.animate_value_with_time(
-            // By tab alone, so a tab moved into a folder or another Space
-            // still slides from where it was.
-            Id::unique(("tab_place", style.tab_id)),
-            place,
-            motion,
-        );
-        if (shown - place).abs() > 0.5 {
-            rect = rect.translate(vec2(0.0, shown - place));
-        }
+        // By tab alone, so a tab moved into a folder or another Space still
+        // slides from where it was.
+        let id = Id::unique(("tab_place", style.tab_id));
+        rect = rect.translate(vec2(
+            0.0,
+            motion::slide(&ctx, id, rect.min.y - origin, duration),
+        ));
     }
     if style.folder.is_some() {
         rect.min.x += 14.0;
     }
+    note_tab_trace(&ctx, &style, rect);
     let mut row_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     if intro < 1.0 {
         row_ui.set_clip_rect(ui.clip_rect().intersect(slot.expand2(vec2(0.0, 1.0))));
@@ -3642,10 +3671,36 @@ fn draw_downloads_page(
                 return;
             }
 
+            // A new download grows in at the top and pushes the others down.
+            let list = Id::unique("downloads_list");
+            let duration = palette.material.animation;
+            motion::note_items(
+                ui.ctx(),
+                list,
+                chrome.downloads.items.iter().map(|item| item.id).collect(),
+            );
+            let origin = ui.max_rect().top();
             for item in chrome.downloads.items.iter().rev() {
                 let height = 62.0;
-                let (rect, _) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+                let intro =
+                    motion::intro(ui.ctx(), motion::intro_id(list, item.id), duration * 1.2);
+                // The gap below each card is part of what grows in.
+                let (slot, _) = ui.allocate_exact_size(
+                    vec2(ui.available_width(), (height + 8.0) * intro),
+                    Sense::hover(),
+                );
+                let place = list.with(("place", item.id));
+                let rect =
+                    Rect::from_min_size(slot.min, vec2(slot.width(), height)).translate(vec2(
+                        0.0,
+                        motion::slide(ui.ctx(), place, slot.min.y - origin, duration),
+                    ));
+                let mut row_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+                if intro < 1.0 {
+                    row_ui.set_clip_rect(ui.clip_rect().intersect(slot.expand2(vec2(0.0, 1.0))));
+                    row_ui.multiply_opacity(intro);
+                }
+                let ui = &mut row_ui;
                 let card = builtin_card(&palette);
                 ui.painter().rect(
                     rect,
@@ -3799,7 +3854,6 @@ fn draw_downloads_page(
                         }
                     },
                 }
-                ui.add_space(8.0);
             }
         });
 }
