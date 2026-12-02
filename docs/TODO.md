@@ -130,24 +130,15 @@ then add a small regression fixture and run the affected
 
 ## Polish and maintenance
 
-- **Animate more browser interactions.** Grow and collapse tab rows when
-  tabs open and close, slide rows when tabs are reordered or moved between
-  Spaces and folders, slide content when switching Spaces, morph the
-  address pill into the command bar and back, and ease the pinned sidebar
-  in and out. Follow Reduce Motion and the Settle time setting, and keep
-  each animation short enough not to delay input.
-- Make Settings search match individual options, not only card headings.
-  Searching "forward" or "shadow" should find the toolbar and frame
-  switches.
+- **Animate more browser interactions.** Tab rows already grow in and slide
+  when tabs open, close or move, and Settings fades between categories.
+  Still to do: collapse a closing tab's row instead of removing it at once,
+  ease the pinned sidebar in and out, and give the Downloads and History
+  lists the same row motion. Follow Reduce Motion and the Settle time
+  setting, and keep each animation short enough not to delay input.
 - Keep the app icon legible at small sizes. In light appearance the H's
   crossbar fades out in the New Tab header and on the About page, so the
-  mark reads as two bars.
-- Stop a push to `main` and a release tag on the same commit from building
-  twice. The preview build takes the Apple Silicon runner, and the release
-  job waits until it is free.
-- Fix the 13 clippy warnings in the app and enforce `-D warnings` for the
-  app in CI. Remove unused translation messages such as
-  `newtab-add-a-city-in-settings-layout`.
+  mark reads as two bars. This needs a small-size variant of the artwork.
 - Let named Appearance presets define their light and dark base colours.
   Apply semantic corner tiers consistently and rename `Palette` to reflect
   its role as the resolved style. See [Theming](THEMING.md).

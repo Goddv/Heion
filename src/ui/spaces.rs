@@ -34,6 +34,41 @@ fn workspace_motion(ui: &Ui, palette: &Palette) -> (f32, f32) {
     (direction * 28.0 * (1.0 - t), 0.55 + 0.45 * t)
 }
 
+pub(super) fn tab_list_origin_id() -> Id {
+    Id::unique("tab_list_origin")
+}
+
+pub(super) fn tab_intro_id(tab: crate::state::TabId) -> Id {
+    Id::unique(("tab_intro", tab))
+}
+
+/// Mark tabs that have appeared since the last frame, so their rows grow in.
+///
+/// Every tab already open on the first frame counts as seen, so a restored
+/// session appears at once rather than unfolding row by row.
+fn note_new_tabs(ctx: &egui::Context, spaces: &[crate::state::Workspace]) {
+    use std::collections::HashSet;
+    let known_id = Id::unique("known_tabs");
+    let now = ctx.input(|input| input.time);
+    let current: HashSet<crate::state::TabId> = spaces
+        .iter()
+        .flat_map(|space| space.tabs.iter().map(|tab| tab.id))
+        .collect();
+    let known =
+        ctx.data(|data| data.get_temp::<std::sync::Arc<HashSet<crate::state::TabId>>>(known_id));
+    if let Some(known) = known {
+        if *known == current {
+            return;
+        }
+        ctx.data_mut(|data| {
+            for tab in current.difference(&known) {
+                data.insert_temp(tab_intro_id(*tab), now);
+            }
+        });
+    }
+    ctx.data_mut(|data| data.insert_temp(known_id, std::sync::Arc::new(current)));
+}
+
 fn folder_intro_id(id: FolderId) -> Id {
     Id::unique(("folder_intro", id))
 }
@@ -674,6 +709,7 @@ pub(super) fn body(
 ) {
     let active = chrome.browser.active_workspace;
     let palette = chrome.palette;
+    note_new_tabs(ui.ctx(), &chrome.browser.workspaces);
     header(ui, chrome, actions);
     ui.add_space(7.0);
     let space = &chrome.browser.workspaces[active];
@@ -745,6 +781,9 @@ pub(super) fn body(
         .auto_shrink([false, false])
         .show(&mut list, |ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
+            // Rows measure their slide from the top of the list's content,
+            // which moves with scrolling, so scrolling never reads as motion.
+            ctx.data_mut(|data| data.insert_temp(tab_list_origin_id(), ui.max_rect().top()));
             let mut target = None;
             let mut pins = space
                 .tabs

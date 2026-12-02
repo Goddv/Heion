@@ -348,10 +348,10 @@ impl BrowserState {
                 let mut selected = None;
                 for (position, saved) in tabs.into_iter().enumerate() {
                     let folder = saved.folder.and_then(|index| folders.get(index).copied());
-                    if let Some(id) = state.restore_tab(index, folder, saved) {
-                        if Some(position) == space.selected {
-                            selected = Some(id);
-                        }
+                    if let Some(id) = state.restore_tab(index, folder, saved)
+                        && Some(position) == space.selected
+                    {
+                        selected = Some(id);
                     }
                 }
                 state.workspaces[index].last_active = selected;

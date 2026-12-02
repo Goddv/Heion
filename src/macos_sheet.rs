@@ -45,8 +45,9 @@ fn bridge(
                     *library.get::<Available>(available_symbol).ok()?,
                 )
             };
-            // AppKit and Swift retain class metadata for the process lifetime.
-            std::mem::forget(library);
+            // AppKit and Swift retain class metadata for the process lifetime,
+            // so the library stays loaded.
+            let _loaded = std::mem::ManuallyDrop::new(library);
             Some(Bridge { open, available })
         })
         .as_ref()
@@ -88,6 +89,8 @@ fn widget_bridge() -> Option<&'static WidgetBridge> {
             // SAFETY: The bundled library declares these C functions in
             // HeionWidgetPlayground.swift and remains loaded for its callbacks.
             let library = unsafe { libloading::Library::new(path).ok()? };
+            // SAFETY: Each symbol is declared with exactly this C signature in
+            // HeionWidgetPlayground.swift, and the library is never unloaded.
             let bridge = unsafe {
                 WidgetBridge {
                     available: *library.get(b"heion_widget_playground_available\0").ok()?,
@@ -98,7 +101,7 @@ fn widget_bridge() -> Option<&'static WidgetBridge> {
                     cancel_dictation: *library.get(b"heion_widget_speech_cancel\0").ok()?,
                 }
             };
-            std::mem::forget(library);
+            let _loaded = std::mem::ManuallyDrop::new(library);
             Some(bridge)
         })
         .as_ref()
@@ -298,9 +301,13 @@ extern "C" fn complete(context: *mut c_void, bytes: *const u8, length: isize) {
     let pending = unsafe { Box::from_raw(context.cast::<Pending>()) };
     let result = match length {
         0 => Ok(None),
-        length if length > 0 && length as usize <= pending.byte_limit && !bytes.is_null() => Ok(
-            Some(unsafe { std::slice::from_raw_parts(bytes, length as usize) }.to_vec()),
-        ),
+        length if length > 0 && length as usize <= pending.byte_limit && !bytes.is_null() => {
+            // SAFETY: Swift passes `length` readable bytes at a non-null
+            // `bytes`, valid for the duration of this callback.
+            Ok(Some(
+                unsafe { std::slice::from_raw_parts(bytes, length as usize) }.to_vec(),
+            ))
+        },
         _ => Err(()),
     };
     let _ = pending.proxy.send_event((pending.event)(result));

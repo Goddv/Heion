@@ -539,11 +539,15 @@ impl Preview {
         &mut self,
         mut used: std::collections::HashSet<String>,
     ) -> Result<(), String> {
-        let mut found = 0;
-        for photo in self.blocks.iter_mut().filter_map(|block| match block {
-            Block::Image(photo) => Some(photo),
-            _ => None,
-        }) {
+        for (found, photo) in self
+            .blocks
+            .iter_mut()
+            .filter_map(|block| match block {
+                Block::Image(photo) => Some(photo),
+                _ => None,
+            })
+            .enumerate()
+        {
             if found >= 3 {
                 return Err("A card can load at most three photos".into());
             }
@@ -551,7 +555,6 @@ impl Preview {
             if let Some(asset) = &photo.asset {
                 used.insert(asset.source_page.clone());
             }
-            found += 1;
         }
         if self.automatic {
             self.span = preferred_span(&self.title, &self.blocks);

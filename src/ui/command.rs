@@ -67,7 +67,7 @@ impl CommandBar {
         }
     }
 
-    pub(crate) fn from_home(&self) -> bool {
+    pub(crate) fn opened_from_home(&self) -> bool {
         self.transition.is_some()
     }
 }
@@ -116,7 +116,7 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
     let padding = (f32::from(PADDING) * eased).round() as i8;
     let caption_height = CAPTION_HEIGHT * eased;
     let spacing = ROW_GAP * eased;
-    if bar.from_home() {
+    if bar.opened_from_home() {
         let margin = f32::from(padding);
         area = egui::Area::new(id)
             .kind(egui::UiKind::Modal)

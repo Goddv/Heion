@@ -345,15 +345,15 @@ jobs:
           echo "HEION_CHECK_FEATURES=$FEATURES" >> "$GITHUB_ENV"
 
       # Both steps use the packaged build's engine and cache. Keep them
-      # separate so Cargo tests run even when Clippy reports a failure.
+      # separate so Cargo tests run even when Clippy reports a failure. Lint
+      # failures fail the build: the app is kept free of Clippy warnings.
       - name: Lint the engine build
         if: inputs.checks
-        continue-on-error: true
         timeout-minutes: 90
         run: cargo clippy --all-targets --locked --features "$HEION_CHECK_FEATURES" -- -D warnings
 
       - name: Test the engine build
-        if: inputs.checks
+        if: ${{ !cancelled() && inputs.checks }}
         continue-on-error: true
         timeout-minutes: 90
         run: cargo test --locked --features "$HEION_CHECK_FEATURES"

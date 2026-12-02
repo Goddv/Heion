@@ -676,8 +676,8 @@ fn wrap(
         .layout(text.to_owned(), font.clone(), colour, width)
 }
 
-/// The proceed line under the certificate card, hoisted so the measure and the
-/// draw cannot read two different strings.
+// The proceed line under the certificate card is hoisted so the measure and
+// the draw cannot read two different strings.
 
 /// Where everything on the message card goes.
 ///

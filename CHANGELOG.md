@@ -7,6 +7,16 @@
   mix your own, or leave a Space on Automatic to take the next colour in
   turn. The colour marks the Space and becomes the accent when the accent
   follows the active Space.
+- Choose which colour automatic Spaces start from in the same place, not
+  only during setup.
+- **Settings → General → Reset Heion** restores the default settings while
+  keeping your Spaces, tabs, history, logins and site data, or erases
+  everything Heion keeps, saved passwords included, and reopens at setup.
+- Settings search finds individual options, choices and notes, not only
+  section headings. Try "shadow" or "forward".
+- Tabs grow into the sidebar when they open, and the rows around them slide
+  when tabs open, close or move. Settings fades between categories, and its
+  navigation highlight eases instead of jumping.
 
 ## 0.2.0
 

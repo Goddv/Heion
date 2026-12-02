@@ -36,6 +36,8 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: write
+      # To cancel a preview build of the same commit, below.
+      actions: write
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
@@ -75,6 +77,27 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$TAGGED" >> "$GITHUB_OUTPUT"
+
+      - name: Cancel the preview build of this commit
+        # A release is usually tagged on the commit just pushed to main, which
+        # starts a preview build of the same code. Both want the Apple Silicon
+        # runner, so the release would wait for a build nobody needs.
+        if: steps.meta.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          SELF: ${{ github.run_id }}
+        run: |
+          gh run list --workflow release.yml --commit "$SHA" --limit 20 \
+            --json databaseId,event,headBranch,status \
+            --jq '.[] | select(.headBranch == "main" and .status != "completed") | .databaseId' |
+          while read -r run; do
+            if [ "$run" != "$SELF" ]; then
+              echo "Cancelling preview run $run"
+              gh run cancel "$run" || true
+            fi
+          done
 
       - name: Create the draft
         if: steps.meta.outputs.tag != ''

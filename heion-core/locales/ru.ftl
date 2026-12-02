@@ -13,14 +13,9 @@ common-most-visited = Часто посещаемые
 common-search-hint = Поиск…
 common-theme = Тема
 common-done = Готово
-common-window = Окно
 common-search = Поиск
 common-downloads = Загрузки
 common-sidebar = Боковая панель
-common-world-clocks = Мировое время
-common-wallpaper = Обои
-common-another-picture = Другое изображение
-common-choose-file = Выбрать файл…
 common-history = История
 common-favourites = Избранное
 common-save = Сохранить
@@ -36,8 +31,6 @@ common-cancel = Отменить
 common-now-playing = Сейчас воспроизводится
 common-appearance = Оформление
 common-general = Основные
-common-layout = Компоновка
-common-passwords = Пароли
 common-about = О Heion
 common-custom = Свои настройки
 common-liquid-glass = Liquid Glass
@@ -112,9 +105,19 @@ space-colour-automatic = Автоматически
 space-colour-custom = Свой цвет
 settings-spaces = Пространства
 settings-spaces-note = Цвет пространства отмечает его на боковой панели и становится акцентом, когда акцент зависит от активного пространства. Автоматические пространства берут следующий цвет по очереди.
+settings-space-default-colour = Первый автоматический цвет
+settings-space-default-colour-note = Пространства с автоматическим цветом берут цвета по очереди, начиная с этого.
+settings-reset-heion = Сброс Heion
+settings-restore-defaults = Восстановить настройки по умолчанию…
+settings-restore-defaults-note = Возвращает все настройки к состоянию новой установки. Пространства, вкладки, история, сохранённые входы и данные сайтов остаются.
+settings-restore-defaults-confirm = Все настройки вернутся к значениям по умолчанию. Ваши пространства, вкладки, история, сохранённые входы и данные сайтов сохранятся.
+settings-restore-defaults-button = Восстановить
+settings-erase-everything = Стереть всё…
+settings-erase-everything-note = Удаляет настройки, пространства и вкладки, историю, избранное, сохранённые входы, файлы cookie и хранилище сайтов, а затем снова открывает Heion на начальной настройке.
+settings-erase-everything-confirm = Будет удалено всё, что Heion хранит на этом Mac, включая сохранённые пароли. Отменить это нельзя. Heion закроется и откроется снова на начальной настройке.
+settings-erase-everything-button = Стереть и перезапустить
 settings-gap-around-the-content = Отступ вокруг содержимого
 settings-material = Материал
-settings-native-docked-sidebar = macOS управляет размытием и оттенком закреплённой боковой панели.
 settings-liquid-glass-native = Heion использует оформление Liquid Glass, выбранное в Системных настройках macOS.
 settings-open-macos-appearance = Открыть настройки оформления macOS
 settings-heion-s-frosted-material-is-used-here = Здесь Heion использует собственный матовый материал. Для системного Liquid Glass нужна macOS 26 или новее.
@@ -138,7 +141,6 @@ settings-slow-enough-to-notice-you-are-waiting = Достаточно медле
 settings-what-shipped-is-0-14-hovers-selections = Значение по умолчанию — 0,14 секунды. Оно применяется при наведении, выборе, изменении формы и плавном появлении или исчезновении.
 settings-load-in-the-address-pill-not-a = Показывать ход загрузки в адресном поле
 settings-gives-the-pill-back-the-width-it = Показывает ход загрузки страницы в адресном поле.
-settings-chrome = Интерфейс браузера
 settings-what-a-hidden-sidebar-leaves-at-the = Край боковой панели в режиме «Вся страница»
 settings-centre-the-nav-row-on-the-window = Выровнять навигацию по кнопкам окна
 settings-native-window-control-alignment = Размещает кнопки навигации рядом с кнопками окна, если боковая панель достаточно широкая.
@@ -165,24 +167,9 @@ settings-heion-page = Страница Heion
 settings-toolbar = Навигация в боковой панели
 settings-show-forward-button = Показывать кнопку «Вперёд»
 settings-show-reload-button = Показывать кнопку перезагрузки страницы
-settings-show-pinned-essentials-grid = Показывать сетку закреплённых важных вкладок
 settings-show-workspace-tab-counts = Показывать число вкладок в пространствах
 settings-always-show-tab-close-buttons = Всегда показывать кнопки закрытия вкладок
 settings-compact-rows = Компактные строки
-settings-new-tab-page = Страница новой вкладки
-settings-custom-greeting = Своё приветствие
-settings-take-this-city-off = Удалить этот город
-settings-no-cities-the-card-says-so-rather = Если городов нет, карточка показывает сообщение.
-settings-add-a-city = Добавить город…
-settings-each-clock-reads-the-zone-from-the = Каждые часы используют встроенную базу IANA для определения часового пояса и автоматического перехода на летнее время.
-settings-show-a-photograph = Показывать фотографию
-settings-pictures-come-from-wikimedia-commons-and-openverse = Изображения поступают из Wikimedia Commons и Openverse. Их лицензии разрешают такое использование, а учётная запись не нужна. По условиям лицензии сведения об авторстве всегда показываются под страницей.
-settings-source = Источник
-settings-commons-picture-of-the-day = Изображение дня из Wikimedia Commons
-settings-change-it = Изменить
-settings-veil = Затемнение
-settings-fetching-one = Получение изображения…
-settings-nothing-fetched-yet = Изображения ещё не получены.
 settings-trackpad = Трекпад
 settings-two-finger-swipes = Смахивание двумя пальцами
 settings-a-quick-straight-flick-a-slow-or = Сделайте быстрое прямое движение. Медленное или неровное движение работает как обычная прокрутка.
@@ -219,7 +206,6 @@ settings-graphics-adapter = Адаптер
 settings-graphics-driver = Драйвер
 
 settings-language = Язык
-settings-macos-reduce-transparency = В macOS включено уменьшение прозрачности. Поверхности отображаются непрозрачными.
 settings-download-location = Сохранено в { $path }
 settings-version = Версия { $version }
 
@@ -228,23 +214,13 @@ settings-version = Версия { $version }
 options-full-page = Вся страница
 options-everything-in-one-column = Всё в одном столбце.
 options-nothing-but-the-page-hover-the-edge = Видна только страница. Наведите указатель на край, чтобы показать боковую панель.
-options-the-clock-the-field-and-where-you = Часы, поле поиска и недавняя активность. Доска открывается одним нажатием.
-options-photo = Фото
-options-aurora = Полярное сияние
-options-waves = Волны
-options-particles = Частицы
-options-mesh = Сетчатое полотно
 options-grid = Сетка
-options-gradient = Градиент
-options-plain = Пустой
 
 ## Панель инструментов, боковая панель, история, загрузки и уведомления
 
 chrome-this-page = Эта страница
 chrome-new-workspace = Новое пространство
-chrome-leave-full-page-mode-s = Выйти из режима «Вся страница» (⌘S)
 chrome-hide-sidebar-s = Скрыть боковую панель (⌘S)
-chrome-show-sidebar-s = Показать боковую панель (⌘S)
 chrome-reload-r = Перезагрузить (⌘R)
 chrome-clear-all-history = Очистить всю историю
 chrome-search-history = Поиск по истории
@@ -279,7 +255,6 @@ chrome-hide-notifications = Скрыть уведомления
 chrome-search-or-enter-an-address = Поиск или ввод адреса
 chrome-search-or-url = Поиск или URL
 chrome-unpin = Открепить
-chrome-pin-as-essential = Закрепить как важную вкладку
 chrome-built-without-engine-downloads-responses-the-engine = Эта сборка создана без функции engine-downloads. Данные, которые движок не может отобразить, например архивы и установщики, нельзя сохранить, поэтому здесь они не появятся.
 chrome-no-downloads-yet = Загрузок пока нет
 chrome-files-you-download-will-appear-here = Здесь будут появляться загруженные файлы.
@@ -326,68 +301,19 @@ newtab-pinned-empty = Закреплённые вкладки появятся �
 newtab-workspace-pulse = Обзор пространств
 newtab-stat-tabs = Вкладки
 newtab-stat-pinned = Закреплено
-newtab-quick-links = Быстрые ссылки
 newtab-recent = Недавнее
-newtab-note = Заметка
-newtab-notes-and-tasks = Заметки и задачи
-newtab-to-do = Задачи
 newtab-workspaces = Пространства
-newtab-heion-icon = Значок Heion
-newtab-customise = Настроить
 newtab-backdrop = Фон
 newtab-add-card = Добавить карточку
 newtab-reset = Сбросить
-newtab-static = Статичные
-newtab-animated = Анимированные
-newtab-wallpaper-provider = Поставщик обоев
-newtab-commons-picture-of-the-day = Изображение дня из Wikimedia Commons
-newtab-now = Сейчас
 newtab-take-this-card-off = Удалить эту карточку
-newtab-pin-a-site = Закрепить сайт
 newtab-add-a-city-in-settings-layout = Добавьте город в разделе «Настройки › Компоновка».
-newtab-pin-a-tab-and-it-turns-up = Закрепите вкладку, чтобы она появилась здесь.
-newtab-nowhere-yet-this-fills-as-you-browse = Пока здесь пусто. Посещённые страницы будут появляться здесь по мере просмотра.
 newtab-nothing-visited-yet = Пока нет посещённых сайтов.
-newtab-nothing-saved-yet-the-star-adds-a = В избранном пока пусто. Нажмите на звёздочку, чтобы добавить страницу.
-newtab-nothing-playing = Ничего не воспроизводится.
-newtab-a-place-to-put-something-down = Место, чтобы что-нибудь записать.
-newtab-nothing-to-do-enviable = Дел нет. Можно позавидовать.
 newtab-add-something = Добавить что-нибудь…
 
-newtab-search-compact = Искать через { $engine } или ввести адрес…
 
 ## Активность на новой вкладке
 
-newtab-age-now = только что
-newtab-age-minutes =
-    { $count ->
-        [one] { $count } минуту назад
-        [few] { $count } минуты назад
-        [many] { $count } минут назад
-       *[other] { $count } минуты назад
-    }
-newtab-age-hours =
-    { $count ->
-        [one] { $count } час назад
-        [few] { $count } часа назад
-        [many] { $count } часов назад
-       *[other] { $count } часа назад
-    }
-newtab-age-yesterday = вчера
-newtab-age-days =
-    { $count ->
-        [one] { $count } день назад
-        [few] { $count } дня назад
-        [many] { $count } дней назад
-       *[other] { $count } дня назад
-    }
-newtab-open-tab-count =
-    { $count ->
-        [one] { $count } открытая вкладка
-        [few] { $count } открытые вкладки
-        [many] { $count } открытых вкладок
-       *[other] { $count } открытой вкладки
-    }
 
 ## Запросы браузера
 
@@ -585,9 +511,6 @@ theme-dark = Тёмная
 
 settings-frame-spread-default = Значение по умолчанию.
 settings-frame-spread-percent = { $percent }% от значения по умолчанию.
-settings-wallpaper-dim-description = Затемнение на { $percent }% сохраняет читаемость карточек на фоне изображения.
-settings-wallpaper-fetch-error = Не удалось загрузить обои. Попробуйте другое изображение или выберите другой файл.
-settings-wallpaper-credit = Изображение: { $credit }, источник: { $source }.
 
 ## Действия жестов
 
@@ -605,23 +528,6 @@ widgets-nothing-playing = Ничего не воспроизводится
 
 ## Варианты обоев
 
-wallpaper-a-file = Файл
-wallpaper-landscape = Пейзаж
-wallpaper-mountains = Горы
-wallpaper-coast = Побережье
-wallpaper-forest = Лес
-wallpaper-sky = Небо
-wallpaper-night = Ночь
-wallpaper-city = Город
-wallpaper-texture = Текстура
-wallpaper-manually = Вручную
-wallpaper-each-launch = При каждом запуске
-wallpaper-hourly = Каждый час
-wallpaper-daily = Ежедневно
-wallpaper-untitled = Без названия
-wallpaper-public-domain = Общественное достояние
-wallpaper-openverse-subject = Openverse — { $subject }
-wallpaper-local-source = Этот компьютер
 
 ## Боковая панель и панель команд
 
@@ -633,7 +539,6 @@ command-open-new-tab = Открыть пустую вкладку
 command-open-settings = Открыть настройки
 command-toggle-compact = Показать или скрыть боковую панель
 command-no-matches = Подходящих действий нет
-sidebar-spaces = Пространства
 sidebar-open-tabs = Открытые вкладки
 sidebar-pinned-tabs = Закреплённые вкладки
 sidebar-pin-tab = Закрепить вкладку
@@ -648,7 +553,6 @@ sidebar-remove-from-folder = Переместить из папки
 sidebar-remove-folder = Удалить папку и сохранить вкладки
 sidebar-expand-folder = Развернуть «{ $name }»
 sidebar-collapse-folder = Свернуть «{ $name }»
-sidebar-new-tab-options = Поле поиска и недавние сайты. Откройте доску, чтобы воспользоваться виджетами.
 sidebar-unload-pin = Выгрузить закреплённую вкладку
 sidebar-unload-pin-title = Выгрузить «{ $title }»
 
@@ -716,7 +620,6 @@ updates-download-size = Размер инкрементного обновлен
 # $day — день месяца. $zone — сокращение часового пояса, например UTC.
 clock-date = { $weekday }, { $day } { $month }
 clock-date-short = { $weekday } { $day } { $month }
-clock-zone-day = { $zone } · { $weekday }
 clock-weekday-monday = понедельник
 clock-weekday-monday-short = пн
 clock-weekday-tuesday = вторник
@@ -755,27 +658,3 @@ clock-month-november = ноября
 clock-month-november-short = нояб.
 clock-month-december = декабря
 clock-month-december-short = дек.
-clock-city-london = Лондон
-clock-city-paris = Париж
-clock-city-berlin = Берлин
-clock-city-belgrade = Белград
-clock-city-lisbon = Лиссабон
-clock-city-helsinki = Хельсинки
-clock-city-moscow = Москва
-clock-city-reykjavik = Рейкьявик
-clock-city-new-york = Нью-Йорк
-clock-city-chicago = Чикаго
-clock-city-denver = Денвер
-clock-city-los-angeles = Лос-Анджелес
-clock-city-sao-paulo = Сан-Паулу
-clock-city-mexico-city = Мехико
-clock-city-lagos = Лагос
-clock-city-nairobi = Найроби
-clock-city-johannesburg = Йоханнесбург
-clock-city-dubai = Дубай
-clock-city-mumbai = Мумбаи
-clock-city-singapore = Сингапур
-clock-city-shanghai = Шанхай
-clock-city-tokyo = Токио
-clock-city-sydney = Сидней
-clock-city-auckland = Окленд

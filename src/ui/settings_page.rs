@@ -95,12 +95,36 @@ pub(crate) fn draw_settings_page(
     }
 
     let column = centre_builtin_column(pane);
+    // A new category, or a new search, rises a few points into place and
+    // fades in, rather than replacing the page in a single frame.
+    let (rise, opacity) = {
+        let id = Id::unique("settings_page_switch");
+        let shown = (*selection, query.is_empty());
+        let now = ctx.input(|input| input.time);
+        let (last, started) = ctx
+            .data(|data| data.get_temp::<((crate::state::SettingsSection, bool), f64)>(id))
+            .unwrap_or((shown, f64::NEG_INFINITY));
+        let started = if last == shown { started } else { now };
+        ctx.data_mut(|data| data.insert_temp(id, (shown, started)));
+        let duration = f64::from(palette.material.animation * 1.3);
+        let t = if duration > 0.0 {
+            ((now - started) / duration).clamp(0.0, 1.0) as f32
+        } else {
+            1.0
+        };
+        if t < 1.0 {
+            ctx.request_repaint();
+        }
+        let eased = glass::ease_out(t);
+        (10.0 * (1.0 - eased), 0.35 + 0.65 * eased)
+    };
     let mut body = area.new_child(
         egui::UiBuilder::new()
-            .max_rect(column)
+            .max_rect(column.translate(vec2(0.0, rise)))
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     body.set_clip_rect(body.clip_rect().intersect(column));
+    body.multiply_opacity(opacity);
     builtin_search(
         &mut body,
         &palette,
@@ -224,20 +248,37 @@ fn settings_nav(
         label.size().x + 45.0
     };
     let (row, response) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
-    if selected || response.hovered() {
-        let fill = if selected {
-            palette.active
-        } else {
-            palette.surface_hover
-        };
-        ui.painter()
-            .rect_filled(row, palette.corner(Tier::Row), fill);
-    }
-    if selected {
+    let motion = palette.material.animation;
+    let select_t = glass::ease_out(ui.ctx().animate_bool_with_time(
+        response.id.with("selected"),
+        selected,
+        motion,
+    ));
+    let hover_t = glass::ease_out(ui.ctx().animate_bool_with_time(
+        response.id.with("hovered"),
+        response.hovered() && !selected,
+        motion,
+    ));
+    if hover_t > 0.0 {
         ui.painter().rect_filled(
-            Rect::from_center_size(pos2(row.left() + 3.0, row.center().y), vec2(2.5, 14.0)),
+            row,
+            palette.corner(Tier::Row),
+            palette.surface_hover.gamma_multiply(hover_t),
+        );
+    }
+    if select_t > 0.0 {
+        ui.painter().rect_filled(
+            row,
+            palette.corner(Tier::Row),
+            palette.active.gamma_multiply(select_t),
+        );
+        ui.painter().rect_filled(
+            Rect::from_center_size(
+                pos2(row.left() + 3.0, row.center().y),
+                vec2(2.5, 14.0 * select_t),
+            ),
             1,
-            palette.accent,
+            palette.accent.gamma_multiply(select_t),
         );
     }
     icons::draw_icon(
@@ -1237,6 +1278,80 @@ pub(crate) fn settings_general(
     });
 
     trackpad_settings(ui, chrome, palette, actions);
+    reset_settings(ui, palette, actions);
+}
+
+/// Restore the default settings, or erase everything and start again. Each
+/// asks first, and says what it keeps and what it removes.
+fn reset_settings(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Confirm {
+        Defaults,
+        Erase,
+    }
+    let confirm_id = Id::unique("reset_heion_confirmation");
+    let ctx = ui.ctx().clone();
+    let mut confirm = ctx
+        .data(|data| data.get_temp::<Option<Confirm>>(confirm_id))
+        .flatten();
+    settings_section(ui, palette, tr("settings-reset-heion"), |ui| {
+        if ui.button(tr("settings-restore-defaults")).clicked() {
+            confirm = Some(Confirm::Defaults);
+        }
+        note(ui, palette, tr("settings-restore-defaults-note"));
+        ui.add_space(10.0);
+        if ui
+            .button(RichText::new(tr("settings-erase-everything")).color(palette.danger))
+            .clicked()
+        {
+            confirm = Some(Confirm::Erase);
+        }
+        note(ui, palette, tr("settings-erase-everything-note"));
+    });
+
+    if let Some(which) = confirm {
+        let (title, body, button) = match which {
+            Confirm::Defaults => (
+                tr("settings-restore-defaults"),
+                tr("settings-restore-defaults-confirm"),
+                tr("settings-restore-defaults-button"),
+            ),
+            Confirm::Erase => (
+                tr("settings-erase-everything"),
+                tr("settings-erase-everything-confirm"),
+                tr("settings-erase-everything-button"),
+            ),
+        };
+        let modal = egui::Modal::new(confirm_id.with("modal")).show(&ctx, |ui| {
+            ui.set_max_width(360.0);
+            ui.heading(title.trim_end_matches('…'));
+            ui.add_space(4.0);
+            note(ui, palette, body);
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                if ui.button(tr("common-cancel")).clicked() {
+                    ui.close();
+                }
+                let text = RichText::new(button);
+                let text = if which == Confirm::Erase {
+                    text.color(palette.danger)
+                } else {
+                    text
+                };
+                if ui.button(text).clicked() {
+                    actions.push(match which {
+                        Confirm::Defaults => UiAction::RestoreDefaultSettings,
+                        Confirm::Erase => UiAction::EraseEverything,
+                    });
+                    ui.close();
+                }
+            });
+        });
+        if modal.should_close() {
+            confirm = None;
+        }
+    }
+    ctx.data_mut(|data| data.insert_temp(confirm_id, confirm));
 }
 
 fn browsing_data_settings(
@@ -1470,24 +1585,55 @@ fn space_colour_settings(
             )
         })
         .collect();
+    let mut first_colour = first;
     settings_section(ui, palette, tr("settings-spaces"), |ui| {
         note(ui, palette, tr("settings-spaces-note"));
-        for (index, (name, chosen, shown)) in spaces.into_iter().enumerate() {
+        ui.add_space(8.0);
+        ui.label(
+            RichText::new(tr("settings-space-default-colour"))
+                .size(12.0)
+                .color(palette.text_muted),
+        );
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+            for (index, colour) in theme::WORKSPACE_COLORS.into_iter().enumerate() {
+                let (rect, response) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::click());
+                let selected = first_colour % theme::WORKSPACE_COLORS.len() == index;
+                let t = ui.ctx().animate_bool(response.id, selected);
+                ui.painter().circle_filled(rect.center(), 8.0 + t, colour);
+                if t > 0.0 {
+                    ui.painter().circle_stroke(
+                        rect.center(),
+                        11.0,
+                        Stroke::new(1.5 * t, palette.text),
+                    );
+                }
+                if response.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                    first_colour = index;
+                }
+            }
+        });
+        note(ui, palette, tr("settings-space-default-colour-note"));
+        for (index, (name, chosen, shown)) in spaces.iter().enumerate() {
             ui.add_space(8.0);
             ui.push_id(("space_colour", index), |ui| {
                 ui.horizontal(|ui| {
                     let (dot, _) = ui.allocate_exact_size(vec2(14.0, 18.0), Sense::hover());
-                    ui.painter().circle_filled(dot.center(), 5.0, shown);
-                    ui.label(RichText::new(&name).size(13.0).color(palette.text));
+                    ui.painter().circle_filled(dot.center(), 5.0, *shown);
+                    ui.label(RichText::new(name).size(13.0).color(palette.text));
                 });
                 if let Some(colour) =
-                    super::spaces::space_colour_swatches(ui, palette, shown, chosen, true)
+                    super::spaces::space_colour_swatches(ui, palette, *shown, *chosen, true)
                 {
                     actions.push(UiAction::SetSpaceColour(index, colour));
                 }
             });
         }
     });
+    if first_colour != first {
+        chrome.settings.space_colour = first_colour;
+        actions.push(UiAction::SettingsChanged);
+    }
 }
 
 /// How the page sits in the window: the card or edge-to-edge frame, the gap,
@@ -2041,23 +2187,34 @@ pub(crate) fn settings_section(
     ui: &mut Ui,
     palette: &Palette,
     title: &str,
-    add_contents: impl FnOnce(&mut Ui),
+    mut add_contents: impl FnMut(&mut Ui),
 ) {
-    let visible = ui.ctx().data_mut(|data| {
-        let Some(mut filter) = data.get_temp::<CardSearch>(settings_search_id()) else {
-            return true;
-        };
-        let title = title.to_lowercase();
-        let visible = filter
-            .words
-            .iter()
-            .all(|word| title.contains(word) || filter.category.contains(word));
-        if visible {
-            filter.matches += 1;
-            data.insert_temp(settings_search_id(), filter);
-        }
-        visible
-    });
+    let filter = ui
+        .ctx()
+        .data(|data| data.get_temp::<CardSearch>(settings_search_id()));
+    let visible = match filter {
+        None => true,
+        Some(mut filter) => {
+            let title = title.to_lowercase();
+            // A word can name the card, its category, or anything written in
+            // it: an option, a choice, or a note. Words the heading and the
+            // category already cover never need the card drawn to look.
+            let heading = |word: &String| title.contains(word) || filter.category.contains(word);
+            let visible = filter.words.iter().all(heading) || {
+                let contents = card_text(ui, title.as_str(), &mut add_contents);
+                filter
+                    .words
+                    .iter()
+                    .all(|word| heading(word) || contents.contains(word.as_str()))
+            };
+            if visible {
+                filter.matches += 1;
+                ui.ctx()
+                    .data_mut(|data| data.insert_temp(settings_search_id(), filter));
+            }
+            visible
+        },
+    };
     if !visible {
         return;
     }
@@ -2081,6 +2238,54 @@ pub(crate) fn settings_section(
         ui.push_id(title, add_contents);
     });
     ui.add_space(18.0);
+}
+
+/// Everything a card would write, lowercased, for search.
+///
+/// The card is drawn once far outside the window, where nothing can hover or
+/// click it, under its own id so its widgets never clash with the card drawn
+/// for real. Its shapes are read for their text and then blanked, so nothing
+/// of it reaches the screen.
+fn card_text(ui: &mut Ui, title: &str, add_contents: &mut dyn FnMut(&mut Ui)) -> String {
+    let layer = ui.layer_id();
+    let start = ui
+        .ctx()
+        .graphics_mut(|graphics| graphics.entry(layer).next_idx());
+    let far = Rect::from_min_size(
+        pos2(-1.0e6, -1.0e6),
+        vec2(ui.available_width().max(200.0), 1.0e5),
+    );
+    let mut probe = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(far)
+            .id_salt(("settings_search_probe", title))
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    probe.set_clip_rect(far);
+    add_contents(&mut probe);
+
+    let mut text = String::new();
+    fn collect(shape: &Shape, text: &mut String) {
+        match shape {
+            Shape::Text(shape) => {
+                text.push_str(shape.galley.text());
+                text.push('\n');
+            },
+            Shape::Vec(shapes) => shapes.iter().for_each(|shape| collect(shape, text)),
+            _ => {},
+        }
+    }
+    ui.ctx().graphics_mut(|graphics| {
+        let list = graphics.entry(layer);
+        let end = list.next_idx().0;
+        for clipped in list.all_entries().skip(start.0) {
+            collect(&clipped.shape, &mut text);
+        }
+        for index in start.0..end {
+            list.reset_shape(egui::layers::ShapeIdx(index));
+        }
+    });
+    text.to_lowercase()
 }
 
 /// A path as Finder users read it: inside the home folder, starting with `~`.

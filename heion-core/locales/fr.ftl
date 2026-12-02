@@ -13,14 +13,9 @@ common-most-visited = Les plus visités
 common-search-hint = Rechercher…
 common-theme = Thème
 common-done = Terminé
-common-window = Fenêtre
 common-search = Rechercher
 common-downloads = Téléchargements
 common-sidebar = Barre latérale
-common-world-clocks = Horloges mondiales
-common-wallpaper = Fond d’écran
-common-another-picture = Autre image
-common-choose-file = Choisir un fichier…
 common-history = Historique
 common-favourites = Favoris
 common-save = Enregistrer
@@ -36,8 +31,6 @@ common-cancel = Annuler
 common-now-playing = Lecture en cours
 common-appearance = Apparence
 common-general = Général
-common-layout = Disposition
-common-passwords = Mots de passe
 common-about = À propos
 common-custom = Personnalisé
 common-liquid-glass = Liquid Glass
@@ -112,9 +105,19 @@ space-colour-automatic = Automatique
 space-colour-custom = Couleur personnalisée
 settings-spaces = Espaces
 settings-spaces-note = La couleur d’un espace le signale dans la barre latérale et devient l’accent lorsque l’accent suit l’espace actif. Les espaces automatiques prennent la couleur suivante à tour de rôle.
+settings-space-default-colour = Première couleur automatique
+settings-space-default-colour-note = Les espaces en mode automatique prennent les couleurs à tour de rôle, à partir de celle-ci.
+settings-reset-heion = Réinitialiser Heion
+settings-restore-defaults = Rétablir les réglages par défaut…
+settings-restore-defaults-note = Remet chaque réglage tel qu’il est après une nouvelle installation. Les espaces, onglets, l’historique, les identifiants enregistrés et les données des sites sont conservés.
+settings-restore-defaults-confirm = Chaque réglage revient à sa valeur par défaut. Vos espaces, onglets, historique, identifiants enregistrés et données des sites sont conservés.
+settings-restore-defaults-button = Rétablir
+settings-erase-everything = Tout effacer…
+settings-erase-everything-note = Supprime les réglages, les espaces et onglets, l’historique, les favoris, les identifiants enregistrés, les cookies et le stockage des sites, puis rouvre Heion à sa configuration initiale.
+settings-erase-everything-confirm = Cette action supprime tout ce que Heion conserve sur ce Mac, y compris les mots de passe enregistrés, et ne peut pas être annulée. Heion se ferme puis se rouvre à sa configuration initiale.
+settings-erase-everything-button = Effacer et redémarrer
 settings-gap-around-the-content = Marge autour du contenu
 settings-material = Matériau
-settings-native-docked-sidebar = macOS contrôle le flou et la teinte de la barre latérale ancrée.
 settings-liquid-glass-native = Heion reprend l’apparence de Liquid Glass choisie dans Réglages Système de macOS.
 settings-open-macos-appearance = Ouvrir les réglages d’apparence de macOS
 settings-heion-s-frosted-material-is-used-here = Heion utilise ici son matériau dépoli. Le mode Liquid Glass natif nécessite macOS 26 ou une version ultérieure.
@@ -138,7 +141,6 @@ settings-slow-enough-to-notice-you-are-waiting = Les transitions sont assez lent
 settings-what-shipped-is-0-14-hovers-selections = La valeur par défaut est de 0,14 seconde. Elle s’applique aux survols, aux sélections, aux changements de forme et aux fondus.
 settings-load-in-the-address-pill-not-a = Afficher la progression du chargement dans le champ d’adresse
 settings-gives-the-pill-back-the-width-it = Affiche la progression du chargement de la page dans le champ d’adresse.
-settings-chrome = Interface du navigateur
 settings-what-a-hidden-sidebar-leaves-at-the = Bord de la barre latérale en mode Page entière
 settings-centre-the-nav-row-on-the-window = Aligner la navigation sur les commandes de la fenêtre
 settings-native-window-control-alignment = Place les boutons de navigation à côté des commandes de la fenêtre si la barre latérale est assez large.
@@ -165,24 +167,9 @@ settings-heion-page = Page Heion
 settings-toolbar = Navigation dans la barre latérale
 settings-show-forward-button = Afficher le bouton Suivant
 settings-show-reload-button = Afficher le bouton Recharger
-settings-show-pinned-essentials-grid = Afficher la grille des essentiels épinglés
 settings-show-workspace-tab-counts = Afficher le nombre d’onglets par espace
 settings-always-show-tab-close-buttons = Toujours afficher les boutons de fermeture des onglets
 settings-compact-rows = Lignes compactes
-settings-new-tab-page = Page de nouvel onglet
-settings-custom-greeting = Message d’accueil personnalisé
-settings-take-this-city-off = Retirer cette ville
-settings-no-cities-the-card-says-so-rather = La carte affiche un message si aucune ville n’est sélectionnée.
-settings-add-a-city = Ajouter une ville…
-settings-each-clock-reads-the-zone-from-the = Chaque horloge utilise la base IANA intégrée pour afficher le bon fuseau et gérer automatiquement l’heure d’été.
-settings-show-a-photograph = Afficher une photo
-settings-pictures-come-from-wikimedia-commons-and-openverse = Les images proviennent de Wikimedia Commons et d’Openverse. Leurs licences autorisent cet usage et aucun compte n’est requis. La licence exige de toujours afficher le crédit sous la page.
-settings-source = Source
-settings-commons-picture-of-the-day = Image du jour de Wikimedia Commons
-settings-change-it = Changer
-settings-veil = Voile
-settings-fetching-one = Récupération d’une image…
-settings-nothing-fetched-yet = Aucune image récupérée pour l’instant.
 settings-trackpad = Trackpad
 settings-two-finger-swipes = Balayages à deux doigts
 settings-a-quick-straight-flick-a-slow-or = Faites un geste rapide et droit. Un geste lent ou irrégulier reste un défilement.
@@ -219,7 +206,6 @@ settings-graphics-adapter = Adaptateur
 settings-graphics-driver = Pilote
 
 settings-language = Langue
-settings-macos-reduce-transparency = Réduire la transparence est activé dans macOS. Les surfaces sont opaques.
 settings-download-location = Enregistré dans { $path }
 settings-version = Version { $version }
 
@@ -228,23 +214,13 @@ settings-version = Version { $version }
 options-full-page = Page entière
 options-everything-in-one-column = Tout dans une seule colonne.
 options-nothing-but-the-page-hover-the-edge = Seule la page est visible. Survolez le bord pour afficher la barre latérale.
-options-the-clock-the-field-and-where-you = L’horloge, le champ de recherche et votre activité récente. Le tableau est à un clic.
-options-photo = Photo
-options-aurora = Aurore
-options-waves = Vagues
-options-particles = Particules
-options-mesh = Maillage
 options-grid = Grille
-options-gradient = Dégradé
-options-plain = Vide
 
 ## Barre d’outils, barre latérale, historique, téléchargements et notifications
 
 chrome-this-page = Cette page
 chrome-new-workspace = Nouvel espace
-chrome-leave-full-page-mode-s = Quitter le mode Page entière (⌘S)
 chrome-hide-sidebar-s = Masquer la barre latérale (⌘S)
-chrome-show-sidebar-s = Afficher la barre latérale (⌘S)
 chrome-reload-r = Recharger (⌘R)
 chrome-clear-all-history = Effacer tout l’historique
 chrome-search-history = Rechercher dans l’historique
@@ -279,7 +255,6 @@ chrome-hide-notifications = Masquer les notifications
 chrome-search-or-enter-an-address = Rechercher ou saisir une adresse
 chrome-search-or-url = Recherche ou URL
 chrome-unpin = Désépingler
-chrome-pin-as-essential = Épingler dans les essentiels
 chrome-built-without-engine-downloads-responses-the-engine = Cette version a été compilée sans la fonctionnalité engine-downloads. Les réponses que le moteur ne peut pas afficher, comme les archives et les programmes d’installation, ne peuvent donc pas être enregistrées et n’apparaîtront pas ici.
 chrome-no-downloads-yet = Aucun téléchargement pour l’instant
 chrome-files-you-download-will-appear-here = Les fichiers téléchargés apparaîtront ici.
@@ -324,60 +299,19 @@ newtab-pinned-empty = Épinglez des onglets pour les retrouver ici.
 newtab-workspace-pulse = Aperçu des espaces
 newtab-stat-tabs = Onglets
 newtab-stat-pinned = Épinglés
-newtab-quick-links = Raccourcis
 newtab-recent = Activité récente
-newtab-note = Note
-newtab-notes-and-tasks = Notes et tâches
-newtab-to-do = Tâches
 newtab-workspaces = Espaces
-newtab-heion-icon = Icône de Heion
-newtab-customise = Personnaliser
 newtab-backdrop = Arrière-plan
 newtab-add-card = Ajouter une carte
 newtab-reset = Réinitialiser
-newtab-static = Fixe
-newtab-animated = Animé
-newtab-wallpaper-provider = Fournisseur de fonds d’écran
-newtab-commons-picture-of-the-day = Image du jour de Wikimedia Commons
-newtab-now = Maintenant
 newtab-take-this-card-off = Retirer cette carte
-newtab-pin-a-site = Épingler un site
 newtab-add-a-city-in-settings-layout = Ajoutez une ville dans Réglages › Disposition.
-newtab-pin-a-tab-and-it-turns-up = Épinglez un onglet pour le retrouver ici.
-newtab-nowhere-yet-this-fills-as-you-browse = Pour l’instant, c’est vide. Vos visites apparaîtront au fil de la navigation.
 newtab-nothing-visited-yet = Aucun site visité pour l’instant.
-newtab-nothing-saved-yet-the-star-adds-a = Aucun favori pour l’instant. Cliquez sur l’étoile pour ajouter une page.
-newtab-nothing-playing = Aucune lecture en cours.
-newtab-a-place-to-put-something-down = Un endroit où noter une idée.
-newtab-nothing-to-do-enviable = Rien à faire. Quelle chance.
 newtab-add-something = Ajouter quelque chose…
 
-newtab-search-compact = Rechercher avec { $engine } ou saisir une adresse…
 
 ## Activité dans le nouvel onglet
 
-newtab-age-now = à l’instant
-newtab-age-minutes =
-    { $count ->
-        [one] il y a { $count } minute
-       *[other] il y a { $count } minutes
-    }
-newtab-age-hours =
-    { $count ->
-        [one] il y a une heure
-       *[other] il y a { $count } heures
-    }
-newtab-age-yesterday = hier
-newtab-age-days =
-    { $count ->
-        [one] il y a { $count } jour
-       *[other] il y a { $count } jours
-    }
-newtab-open-tab-count =
-    { $count ->
-        [one] { $count } onglet ouvert
-       *[other] { $count } onglets ouverts
-    }
 
 ## Demandes du navigateur
 
@@ -565,9 +499,6 @@ theme-dark = Sombre
 
 settings-frame-spread-default = Valeur par défaut.
 settings-frame-spread-percent = { $percent } % de la valeur par défaut.
-settings-wallpaper-dim-description = Un assombrissement de { $percent } % préserve la lisibilité des cartes sur l’image.
-settings-wallpaper-fetch-error = Impossible de charger le fond d’écran. Essayez une autre image ou choisissez un autre fichier.
-settings-wallpaper-credit = Image de { $credit }, provenant de { $source }.
 
 ## Actions des gestes
 
@@ -585,23 +516,6 @@ widgets-nothing-playing = Aucune lecture en cours
 
 ## Options de fond d’écran
 
-wallpaper-a-file = Un fichier
-wallpaper-landscape = Paysage
-wallpaper-mountains = Montagnes
-wallpaper-coast = Littoral
-wallpaper-forest = Forêt
-wallpaper-sky = Ciel
-wallpaper-night = Nuit
-wallpaper-city = Ville
-wallpaper-texture = Texture
-wallpaper-manually = Manuellement
-wallpaper-each-launch = À chaque lancement
-wallpaper-hourly = Toutes les heures
-wallpaper-daily = Tous les jours
-wallpaper-untitled = Sans titre
-wallpaper-public-domain = Domaine public
-wallpaper-openverse-subject = Openverse — { $subject }
-wallpaper-local-source = Cet ordinateur
 
 ## Barre latérale et barre de commandes
 
@@ -613,7 +527,6 @@ command-open-new-tab = Ouvrir un onglet vide
 command-open-settings = Ouvrir les réglages
 command-toggle-compact = Afficher ou masquer la barre latérale
 command-no-matches = Aucune action correspondante
-sidebar-spaces = Espaces
 sidebar-open-tabs = Onglets ouverts
 sidebar-pinned-tabs = Onglets épinglés
 sidebar-pin-tab = Épingler l’onglet
@@ -628,7 +541,6 @@ sidebar-remove-from-folder = Sortir du dossier
 sidebar-remove-folder = Supprimer le dossier et conserver les onglets
 sidebar-expand-folder = Développer « { $name } »
 sidebar-collapse-folder = Réduire « { $name } »
-sidebar-new-tab-options = Un champ de recherche et les sites récents. Ouvrez le tableau pour utiliser les widgets.
 sidebar-unload-pin = Décharger l’onglet épinglé
 sidebar-unload-pin-title = Décharger « { $title } »
 
@@ -694,7 +606,6 @@ updates-download-size = Mise à jour incrémentielle de { $size }
 # $day est le jour du mois. $zone est une abréviation de fuseau horaire telle que UTC.
 clock-date = { $weekday } { $day } { $month }
 clock-date-short = { $weekday } { $day } { $month }
-clock-zone-day = { $zone } · { $weekday }
 clock-weekday-monday = lundi
 clock-weekday-monday-short = lun.
 clock-weekday-tuesday = mardi
@@ -733,27 +644,3 @@ clock-month-november = novembre
 clock-month-november-short = nov.
 clock-month-december = décembre
 clock-month-december-short = déc.
-clock-city-london = Londres
-clock-city-paris = Paris
-clock-city-berlin = Berlin
-clock-city-belgrade = Belgrade
-clock-city-lisbon = Lisbonne
-clock-city-helsinki = Helsinki
-clock-city-moscow = Moscou
-clock-city-reykjavik = Reykjavik
-clock-city-new-york = New York
-clock-city-chicago = Chicago
-clock-city-denver = Denver
-clock-city-los-angeles = Los Angeles
-clock-city-sao-paulo = São Paulo
-clock-city-mexico-city = Mexico
-clock-city-lagos = Lagos
-clock-city-nairobi = Nairobi
-clock-city-johannesburg = Johannesbourg
-clock-city-dubai = Dubaï
-clock-city-mumbai = Mumbai
-clock-city-singapore = Singapour
-clock-city-shanghai = Shanghai
-clock-city-tokyo = Tokyo
-clock-city-sydney = Sydney
-clock-city-auckland = Auckland

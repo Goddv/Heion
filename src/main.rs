@@ -66,6 +66,7 @@ mod overlay_glass;
 mod passwords;
 mod phosphor;
 mod pull_refresh;
+mod reset;
 mod transition;
 mod trouble;
 mod updates;
@@ -172,8 +173,10 @@ const COMPAT_USER_AGENT: &str =
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0";
 
 fn main() -> Result<(), Box<dyn Error>> {
-    // A profile saved before the rename moves to its current folder before
-    // anything, the engine included, opens a file in it.
+    // An erase asked for in the last session happens before anything opens
+    // the profile, and a profile saved before the rename moves to its current
+    // folder before anything, the engine included, opens a file in it.
+    reset::erase_if_scheduled();
     settings::adopt_legacy_profile();
 
     rustls::crypto::aws_lc_rs::default_provider()
@@ -2894,6 +2897,22 @@ impl RunningApp {
                 }
                 browser.mark_session_dirty();
                 state.window.request_redraw();
+            },
+            UiAction::RestoreDefaultSettings => {
+                let language = self.settings.language.clone();
+                self.settings = settings::defaults();
+                self.apply_action(UiAction::ResetLayout);
+                self.apply_action(UiAction::SettingsChanged);
+                if self.settings.language != language {
+                    self.apply_action(UiAction::ChangeLanguage);
+                }
+            },
+            UiAction::EraseEverything => {
+                if reset::schedule() {
+                    reset::relaunch();
+                    state.quit_requested.set(true);
+                    state.window.request_redraw();
+                }
             },
             UiAction::SetSpaceColour(index, colour) => {
                 if state.browser.borrow_mut().set_space_colour(index, colour) {

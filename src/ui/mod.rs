@@ -120,6 +120,12 @@ pub enum UiAction {
     RenameWorkspace(usize, String),
     NewWorkspace,
     RemoveWorkspace(usize),
+    /// Put every setting back to what a new install starts with, keeping
+    /// tabs, history, logins and site data.
+    RestoreDefaultSettings,
+    /// Erase every setting, tab, history entry, login and piece of site data,
+    /// then reopen Heion at its first-run setup.
+    EraseEverything,
     /// Choose a Space's colour; `None` goes back to the automatic one.
     SetSpaceColour(usize, Option<[u8; 3]>),
     SelectWorkspace(usize),
@@ -3192,11 +3198,54 @@ fn tab_row(
     actions: &mut Vec<UiAction>,
 ) -> TabRowOut {
     let row_height = if style.compact { 28.0 } else { 34.0 };
-    let desired = vec2(ui.available_width(), row_height);
-    let (_, mut rect) = ui.allocate_space(desired);
+    let scope = ui.scope_id();
+    let motion = palette.material.animation;
+    let ctx = ui.ctx().clone();
+
+    // A new tab grows into its place and fades in.
+    let intro = ctx
+        .data(|data| data.get_temp::<f64>(spaces::tab_intro_id(style.tab_id)))
+        .map_or(1.0, |started| {
+            let duration = f64::from(motion * 1.2);
+            let t = if duration > 0.0 {
+                ((ctx.input(|input| input.time) - started) / duration).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            if t >= 1.0 {
+                ctx.data_mut(|data| data.remove::<f64>(spaces::tab_intro_id(style.tab_id)));
+            } else {
+                ctx.request_repaint();
+            }
+            glass::ease_out(t as f32)
+        });
+    let (_, slot) = ui.allocate_space(vec2(ui.available_width(), row_height * intro));
+    let mut rect = Rect::from_min_size(slot.min, vec2(slot.width(), row_height));
+
+    // Rows slide to a new place when a tab above them opens, closes or moves,
+    // instead of jumping there.
+    if let Some(origin) = ctx.data(|data| data.get_temp::<f32>(spaces::tab_list_origin_id())) {
+        let place = rect.min.y - origin;
+        let shown = ctx.animate_value_with_time(
+            // By tab alone, so a tab moved into a folder or another Space
+            // still slides from where it was.
+            Id::unique(("tab_place", style.tab_id)),
+            place,
+            motion,
+        );
+        if (shown - place).abs() > 0.5 {
+            rect = rect.translate(vec2(0.0, shown - place));
+        }
+    }
     if style.folder.is_some() {
         rect.min.x += 14.0;
     }
+    let mut row_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    if intro < 1.0 {
+        row_ui.set_clip_rect(ui.clip_rect().intersect(slot.expand2(vec2(0.0, 1.0))));
+        row_ui.multiply_opacity(intro);
+    }
+    let ui = &mut row_ui;
     // Sensing drag as well as click is the whole feature. egui decides between
     // the two itself — a press only becomes a drag past 6 points of travel or
     // 0.8 seconds held — so an ordinary click still reports as a click and no
@@ -3205,7 +3254,7 @@ fn tab_row(
     // closing a tab above must not hand this one's interaction state over.
     let response = ui.interact(
         rect,
-        ui.scope_id().with(("tab_row", style.tab_id)),
+        scope.with(("tab_row", style.tab_id)),
         Sense::click_and_drag(),
     );
     let pointer = ui.ctx().input(|input| input.pointer.latest_pos());
@@ -3246,7 +3295,7 @@ fn tab_row(
         Rect::from_center_size(pos2(rect.max.x - 17.0, rect.center().y), vec2(20.0, 20.0));
     let close_response = ui.interact(
         close_rect,
-        ui.scope_id().with(("tab_close", style.tab_id)),
+        scope.with(("tab_close", style.tab_id)),
         Sense::click(),
     );
     response.widget_info(|| {
@@ -3276,12 +3325,12 @@ fn tab_row(
     // Keyed by tab identity, not layout position, so closing a tab doesn't
     // shift animation state onto its neighbor.
     let hover_t = glass::ease_out(ui.ctx().animate_bool_with_time(
-        ui.scope_id().with(("tab_hover", style.tab_id)),
+        scope.with(("tab_hover", style.tab_id)),
         hovered && !style.selected,
         palette.material.animation,
     ));
     let select_t = glass::ease_out(ui.ctx().animate_bool_with_time(
-        ui.scope_id().with(("tab_sel", style.tab_id)),
+        scope.with(("tab_sel", style.tab_id)),
         style.selected,
         palette.material.animation,
     ));

@@ -245,6 +245,10 @@ fn download_failed() -> DownloadState {
 }
 
 #[cfg(feature = "engine-downloads")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one transfer's stream, file, destination, size, cancel flag and progress"
+)]
 fn write_download(
     mut stream: servo::DownloadStream,
     mut file: tempfile::NamedTempFile,
@@ -312,7 +316,7 @@ fn persist_download(
         match file.persist_noclobber(&path) {
             Ok(_) => return Ok(path),
             Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
-                file = error.file
+                file = error.file;
             },
             Err(error) => return Err(error.error),
         }

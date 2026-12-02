@@ -470,6 +470,17 @@ pub fn adopt_legacy_profile() {
     }
 }
 
+/// The settings a new install starts with, for **Restore Default Settings**.
+/// The setup has already been seen, so it is not shown again.
+pub fn defaults() -> Settings {
+    let mut settings = Settings::new_install();
+    settings.seen_setup = true;
+    migrate(&mut settings);
+    #[cfg(target_os = "macos")]
+    use_native_material(&mut settings.appearance);
+    settings
+}
+
 pub fn load() -> Settings {
     let path = settings_path();
     let mut settings: Settings = if path.as_ref().is_some_and(|file| file.exists()) {

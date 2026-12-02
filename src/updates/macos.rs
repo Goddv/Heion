@@ -56,6 +56,7 @@ extern "C" fn translate(key: *const c_char, version: *const c_char) -> *mut c_ch
     let text = match unsafe { CStr::from_ptr(key) }.to_bytes() {
         b"updates-notification-title" => crate::l10n::text("updates-notification-title").into(),
         b"updates-notification-body" if !version.is_null() => {
+            // SAFETY: Checked non-null above; see the note on `key`.
             let version = unsafe { CStr::from_ptr(version) }.to_string_lossy();
             crate::l10n::message(
                 "updates-notification-body",
@@ -95,6 +96,7 @@ impl Updater {
             if let Some(error) = NonNull::new(unsafe { dlerror() }.cast_mut()) {
                 log::warn!(
                     "Unable to load the updater: {}",
+                    // SAFETY: Non-null, and live until the next loader call.
                     unsafe { CStr::from_ptr(error.as_ptr()) }.to_string_lossy()
                 );
             }

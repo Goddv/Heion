@@ -13,14 +13,9 @@ common-most-visited = Most visited
 common-search-hint = Search…
 common-theme = Theme
 common-done = Done
-common-window = Window
 common-search = Search
 common-downloads = Downloads
 common-sidebar = Sidebar
-common-world-clocks = World clocks
-common-wallpaper = Wallpaper
-common-another-picture = Another picture
-common-choose-file = Choose a file…
 common-history = History
 common-favourites = Favourites
 common-save = Save
@@ -36,8 +31,6 @@ common-cancel = Cancel
 common-now-playing = Now playing
 common-appearance = Appearance
 common-general = General
-common-layout = Layout
-common-passwords = Passwords
 common-about = About
 common-custom = Custom
 common-liquid-glass = Liquid Glass
@@ -112,9 +105,19 @@ space-colour-automatic = Automatic
 space-colour-custom = Custom colour
 settings-spaces = Spaces
 settings-spaces-note = A Space’s colour marks it in the sidebar and becomes the accent when the accent follows the active Space. Automatic Spaces take the next colour in turn.
+settings-space-default-colour = First automatic colour
+settings-space-default-colour-note = Spaces on Automatic take colours in turn, starting from this one.
+settings-reset-heion = Reset Heion
+settings-restore-defaults = Restore Default Settings…
+settings-restore-defaults-note = Puts every setting back to how a new install starts. Spaces, tabs, history, saved logins and site data stay.
+settings-restore-defaults-confirm = Every setting goes back to its default. Your Spaces, tabs, history, saved logins and site data are kept.
+settings-restore-defaults-button = Restore Defaults
+settings-erase-everything = Erase Everything…
+settings-erase-everything-note = Deletes settings, Spaces and tabs, history, favourites, saved logins, cookies and website storage, then opens Heion again at its setup.
+settings-erase-everything-confirm = This deletes everything Heion keeps on this Mac, including saved passwords, and cannot be undone. Heion quits and opens again at its setup.
+settings-erase-everything-button = Erase and Restart
 settings-gap-around-the-content = Gap around the content
 settings-material = Material
-settings-native-docked-sidebar = macOS controls the docked sidebar’s blur and tint.
 settings-liquid-glass-native = Heion follows the Liquid Glass appearance you choose in macOS System Settings.
 settings-open-macos-appearance = Open macOS Appearance
 settings-heion-s-frosted-material-is-used-here = Heion’s frosted material is used here. Native Liquid Glass requires macOS 26 or later.
@@ -138,7 +141,6 @@ settings-slow-enough-to-notice-you-are-waiting = Slow enough to notice you are w
 settings-what-shipped-is-0-14-hovers-selections = What shipped is 0.14. Hovers, selections, morphs and fades all take it.
 settings-load-in-the-address-pill-not-a = Show loading progress in the address field
 settings-gives-the-pill-back-the-width-it = Displays page loading progress inside the address field.
-settings-chrome = Chrome
 settings-what-a-hidden-sidebar-leaves-at-the = Sidebar edge in Full Page mode
 settings-centre-the-nav-row-on-the-window = Align navigation with window controls
 settings-native-window-control-alignment = Place navigation beside the window buttons when the sidebar is wide enough.
@@ -165,24 +167,9 @@ settings-heion-page = Heion page
 settings-toolbar = Sidebar navigation
 settings-show-forward-button = Show forward button
 settings-show-reload-button = Show reload button
-settings-show-pinned-essentials-grid = Show pinned essentials grid
 settings-show-workspace-tab-counts = Show tab counts for Spaces
 settings-always-show-tab-close-buttons = Always show tab close buttons
 settings-compact-rows = Compact rows
-settings-new-tab-page = New tab page
-settings-custom-greeting = Custom greeting
-settings-take-this-city-off = Take this city off
-settings-no-cities-the-card-says-so-rather = No cities — the card says so rather than showing nothing.
-settings-add-a-city = Add a city…
-settings-each-clock-reads-the-zone-from-the = Each clock reads the zone from the compiled-in IANA table, so daylight saving is right without anyone maintaining it.
-settings-show-a-photograph = Show a photograph
-settings-pictures-come-from-wikimedia-commons-and-openverse = Pictures come from Wikimedia Commons and Openverse, which publish under licences that allow this. Neither needs an account. The credit line under the page is part of the licence, so it is always drawn.
-settings-source = Source
-settings-commons-picture-of-the-day = Commons picture of the day
-settings-change-it = Change it
-settings-veil = Veil
-settings-fetching-one = Fetching one…
-settings-nothing-fetched-yet = Nothing fetched yet.
 settings-trackpad = Trackpad
 settings-two-finger-swipes = Two-finger swipes
 settings-a-quick-straight-flick-a-slow-or = Use a quick, straight flick for navigation.
@@ -219,7 +206,6 @@ settings-graphics-adapter = Adapter
 settings-graphics-driver = Driver
 
 settings-language = Language
-settings-macos-reduce-transparency = macOS Reduce Transparency is on. Surfaces are shown as solid.
 settings-download-location = Saved to { $path }
 settings-version = Version { $version }
 
@@ -228,23 +214,13 @@ settings-version = Version { $version }
 options-full-page = Full Page
 options-everything-in-one-column = Everything in one column.
 options-nothing-but-the-page-hover-the-edge = Nothing but the page; hover the edge.
-options-the-clock-the-field-and-where-you = The clock, the field, and where you left off. The board is one press away.
-options-photo = Photo
-options-aurora = Aurora
-options-waves = Waves
-options-particles = Particles
-options-mesh = Mesh
 options-grid = Grid
-options-gradient = Gradient
-options-plain = Empty
 
 ## Toolbar, sidebar, history, downloads, and notifications
 
 chrome-this-page = This page
 chrome-new-workspace = New Space
-chrome-leave-full-page-mode-s = Leave full-page mode (⌘S)
 chrome-hide-sidebar-s = Hide sidebar (⌘S)
-chrome-show-sidebar-s = Show sidebar (⌘S)
 chrome-reload-r = Reload (⌘R)
 chrome-clear-all-history = Clear all history
 chrome-search-history = Search history
@@ -279,7 +255,6 @@ chrome-hide-notifications = Hide notifications
 chrome-search-or-enter-an-address = Search or enter an address
 chrome-search-or-url = Search or URL
 chrome-unpin = Unpin
-chrome-pin-as-essential = Pin as Essential
 chrome-built-without-engine-downloads-responses-the-engine = Built without engine-downloads. Responses the engine cannot render — an archive, an installer — are not offered for saving, so they will not appear here.
 chrome-no-downloads-yet = No downloads yet
 chrome-files-you-download-will-appear-here = Files you download will appear here.
@@ -324,16 +299,9 @@ newtab-pinned-empty = Pin tabs to keep them here.
 newtab-workspace-pulse = Workspace pulse
 newtab-stat-tabs = Tabs
 newtab-stat-pinned = Pinned
-newtab-quick-links = Quick links
 newtab-recent = Recent
-newtab-note = Note
-newtab-notes-and-tasks = Notes and tasks
-newtab-to-do = To-do
 newtab-workspaces = Spaces
-newtab-heion-icon = Heion icon
-newtab-customise = Customise
 newtab-backdrop = Backdrop
-newtab-backdrop-material = Backdrop material
 newtab-add-card = Add card
 newtab-created-widget = Custom widget
 newtab-widget-creation-failed = Heion couldn’t add the widget. Try a shorter prompt or free up space on the grid.
@@ -381,45 +349,14 @@ newtab-move-left = Move left
 newtab-move-right = Move right
 newtab-move-up = Move up
 newtab-move-down = Move down
-newtab-narrower = Make narrower
-newtab-wider = Make wider
-newtab-shorter = Make shorter
-newtab-taller = Make taller
-newtab-static = Static
-newtab-animated = Animated
-newtab-wallpaper-provider = Wallpaper provider
-newtab-commons-picture-of-the-day = Commons picture of the day
-newtab-now = Now
 newtab-take-this-card-off = Take this card off
-newtab-pin-a-site = Pin a site
 newtab-add-a-city-in-settings-layout = Add a city in Settings › Layout.
-newtab-pin-a-tab-and-it-turns-up = Pin a tab and it turns up here.
-newtab-nowhere-yet-this-fills-as-you-browse = Nowhere yet — this fills as you browse.
 newtab-nothing-visited-yet = Nothing visited yet.
-newtab-nothing-saved-yet-the-star-adds-a = Nothing saved yet — the star adds a page.
-newtab-nothing-playing = Nothing playing.
-newtab-a-place-to-put-something-down = A place to put something down.
-newtab-nothing-to-do-enviable = Nothing to do. Enviable.
 newtab-add-something = Add something…
 
-newtab-search-compact = Search with { $engine } or enter an address…
 
 ## New tab activity
 
-newtab-age-now = just now
-newtab-age-minutes = { $count } minutes ago
-newtab-age-hours =
-    { $count ->
-        [one] an hour ago
-       *[other] { $count } hours ago
-    }
-newtab-age-yesterday = yesterday
-newtab-age-days = { $count } days ago
-newtab-open-tab-count =
-    { $count ->
-        [one] { $count } open tab
-       *[other] { $count } open tabs
-    }
 
 ## Browser prompts
 
@@ -607,9 +544,6 @@ theme-dark = Dark
 
 settings-frame-spread-default = Default.
 settings-frame-spread-percent = { $percent }% of default.
-settings-wallpaper-dim-description = { $percent }% dimming keeps the cards readable over the picture.
-settings-wallpaper-fetch-error = Could not load the wallpaper. Try another picture or choose a different file.
-settings-wallpaper-credit = Showing { $credit } from { $source }.
 
 ## Gesture actions
 
@@ -627,23 +561,6 @@ widgets-nothing-playing = Nothing playing
 
 ## Wallpaper choices
 
-wallpaper-a-file = A file
-wallpaper-landscape = Landscape
-wallpaper-mountains = Mountains
-wallpaper-coast = Coast
-wallpaper-forest = Forest
-wallpaper-sky = Sky
-wallpaper-night = Night
-wallpaper-city = City
-wallpaper-texture = Texture
-wallpaper-manually = Manually
-wallpaper-each-launch = Each launch
-wallpaper-hourly = Hourly
-wallpaper-daily = Daily
-wallpaper-untitled = Untitled
-wallpaper-public-domain = Public domain
-wallpaper-openverse-subject = Openverse — { $subject }
-wallpaper-local-source = This machine
 
 ## Sidebar and command bar
 
@@ -655,7 +572,6 @@ command-open-new-tab = Open a blank tab
 command-open-settings = Open Settings
 command-toggle-compact = Toggle sidebar
 command-no-matches = No matching actions
-sidebar-spaces = Spaces
 sidebar-open-tabs = Open tabs
 sidebar-pinned-tabs = Pinned tabs
 sidebar-pin-tab = Pin tab
@@ -670,7 +586,6 @@ sidebar-remove-from-folder = Move out of folder
 sidebar-remove-folder = Remove folder and keep tabs
 sidebar-expand-folder = Expand { $name }
 sidebar-collapse-folder = Collapse { $name }
-sidebar-new-tab-options = A search launcher and recent sites. Open the board to use widgets.
 sidebar-unload-pin = Unload pinned tab
 sidebar-unload-pin-title = Unload { $title }
 
@@ -737,7 +652,6 @@ updates-download-size = { $size } incremental download
 # $day is the day of the month. $zone is a time-zone abbreviation such as UTC.
 clock-date = { $weekday }, { $day } { $month }
 clock-date-short = { $weekday } { $day } { $month }
-clock-zone-day = { $zone } · { $weekday }
 clock-weekday-monday = Monday
 clock-weekday-monday-short = Mon
 clock-weekday-tuesday = Tuesday
@@ -776,30 +690,6 @@ clock-month-november = November
 clock-month-november-short = Nov
 clock-month-december = December
 clock-month-december-short = Dec
-clock-city-london = London
-clock-city-paris = Paris
-clock-city-berlin = Berlin
-clock-city-belgrade = Belgrade
-clock-city-lisbon = Lisbon
-clock-city-helsinki = Helsinki
-clock-city-moscow = Moscow
-clock-city-reykjavik = Reykjavík
-clock-city-new-york = New York
-clock-city-chicago = Chicago
-clock-city-denver = Denver
-clock-city-los-angeles = Los Angeles
-clock-city-sao-paulo = São Paulo
-clock-city-mexico-city = Mexico City
-clock-city-lagos = Lagos
-clock-city-nairobi = Nairobi
-clock-city-johannesburg = Johannesburg
-clock-city-dubai = Dubai
-clock-city-mumbai = Mumbai
-clock-city-singapore = Singapore
-clock-city-shanghai = Shanghai
-clock-city-tokyo = Tokyo
-clock-city-sydney = Sydney
-clock-city-auckland = Auckland
 
 # Browsing data
 browsing-data-title = Browsing data

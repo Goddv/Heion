@@ -699,7 +699,7 @@ fn header(
             .max_height(max_height)
             .auto_shrink([false, true])
             .show(ui, |ui| {
-                wallpaper_settings(ui, chrome, palette, label, actions)
+                wallpaper_settings(ui, chrome, palette, label, actions);
             });
     });
 }
@@ -895,7 +895,7 @@ fn search(
         .browser
         .command_bar
         .as_ref()
-        .is_some_and(crate::ui::CommandBar::from_home)
+        .is_some_and(crate::ui::CommandBar::opened_from_home)
         || !ui.is_rect_visible(bounds)
     {
         return;

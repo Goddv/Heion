@@ -884,45 +884,6 @@ pub fn draw_grabber(painter: &egui::Painter, palette: &Palette, edge: Rect, emph
     );
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn horizontal_widgets_move_to_sidebar_rows_in_reading_order() {
-        let mut widgets = Placed::defaults();
-        for (index, widget) in widgets.iter_mut().enumerate() {
-            widget.legacy_column = [3, 0, 1][index];
-            widget.row = 0;
-        }
-        normalize_layout(&mut widgets);
-        assert_eq!(
-            widgets.iter().map(|widget| widget.row).collect::<Vec<_>>(),
-            [2, 0, 1]
-        );
-        assert!(widgets.iter().all(|widget| widget.legacy_column == 0));
-    }
-
-    #[test]
-    fn sidebar_widgets_swap_rows_and_cannot_resize_into_each_other() {
-        let mut widgets = Placed::defaults();
-        assert!(swap_widgets(&mut widgets, 0, 1));
-        assert_eq!((widgets[0].row, widgets[1].row), (1, 0));
-        assert!(!resize_widget(&mut widgets, 0, Size::rows(2)));
-        assert!(resize_widget(&mut widgets, 2, Size::rows(2)));
-        assert_eq!(free_row(&widgets), None);
-    }
-
-    #[test]
-    fn valid_sidebar_positions_survive_migration() {
-        let widgets = Placed::defaults();
-        let mut migrated = widgets.clone();
-        normalize_layout(&mut migrated);
-        assert_eq!(migrated, widgets);
-        assert_eq!(free_row(&migrated), Some(3));
-    }
-}
-
 fn weekday(date: &jiff::ZonedDateTime, short: bool) -> &'static str {
     const LONG: [&str; 7] = [
         "clock-weekday-monday",
@@ -988,4 +949,43 @@ pub(crate) fn calendar_date(date: &jiff::ZonedDateTime, short: bool) -> String {
             ("month", tr(labels[(date.month() - 1) as usize]).into()),
         ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn horizontal_widgets_move_to_sidebar_rows_in_reading_order() {
+        let mut widgets = Placed::defaults();
+        for (index, widget) in widgets.iter_mut().enumerate() {
+            widget.legacy_column = [3, 0, 1][index];
+            widget.row = 0;
+        }
+        normalize_layout(&mut widgets);
+        assert_eq!(
+            widgets.iter().map(|widget| widget.row).collect::<Vec<_>>(),
+            [2, 0, 1]
+        );
+        assert!(widgets.iter().all(|widget| widget.legacy_column == 0));
+    }
+
+    #[test]
+    fn sidebar_widgets_swap_rows_and_cannot_resize_into_each_other() {
+        let mut widgets = Placed::defaults();
+        assert!(swap_widgets(&mut widgets, 0, 1));
+        assert_eq!((widgets[0].row, widgets[1].row), (1, 0));
+        assert!(!resize_widget(&mut widgets, 0, Size::rows(2)));
+        assert!(resize_widget(&mut widgets, 2, Size::rows(2)));
+        assert_eq!(free_row(&widgets), None);
+    }
+
+    #[test]
+    fn valid_sidebar_positions_survive_migration() {
+        let widgets = Placed::defaults();
+        let mut migrated = widgets.clone();
+        normalize_layout(&mut migrated);
+        assert_eq!(migrated, widgets);
+        assert_eq!(free_row(&migrated), Some(3));
+    }
 }
