@@ -1,5 +1,5 @@
 diff --git a/components/config/prefs.rs b/components/config/prefs.rs
-index e32d7c691..a89b5b341 100644
+index f1672c0d4..b190bed1b 100644
 --- a/components/config/prefs.rs
 +++ b/components/config/prefs.rs
 @@ -68,6 +68,7 @@ pub fn set(preferences: Preferences) {
@@ -11,13 +11,13 @@ index e32d7c691..a89b5b341 100644
          "layout.css.webkit-text-fill-color.enabled",
          preferences.layout_css_webkit_text_fill_color_enabled
 diff --git a/components/layout/display_list/mod.rs b/components/layout/display_list/mod.rs
-index 2a4a53615..3e575fc4a 100644
+index 5f864810f..64dac2902 100644
 --- a/components/layout/display_list/mod.rs
 +++ b/components/layout/display_list/mod.rs
 @@ -1048,6 +1048,40 @@ impl PaintTraversalHandler for DisplayListBuilder<'_> {
          fragment.base.visit_fragment(self);
      }
-
+ 
 +    fn visit_line_ellipsis(&mut self, state: &TraversalState, fragment: &PositioningFragment) {
 +        let Some(ellipsis) = &fragment.line_ellipsis else {
 +            return;
@@ -87,14 +87,14 @@ index f5d750fe8..051c30fea 100644
      fn visit_positioning(&mut self, _state: &TraversalState, _fragment: &Arc<PositioningFragment>) {
      }
 +    fn visit_line_ellipsis(&mut self, _state: &TraversalState, _fragment: &PositioningFragment) {}
-
+ 
      fn visit_box_for_root_background(&mut self, _state: &TraversalState) {}
      fn visit_box_for_outline(&mut self, _state: &TraversalState, _fragment: &Arc<BoxFragment>) {}
 diff --git a/components/layout/display_list/stacking_context.rs b/components/layout/display_list/stacking_context.rs
-index 7f67c1191..d8e8b302b 100644
+index 3bb69925e..64df28821 100644
 --- a/components/layout/display_list/stacking_context.rs
 +++ b/components/layout/display_list/stacking_context.rs
-@@ -1538,7 +1538,24 @@ impl PositioningFragment {
+@@ -1545,7 +1545,24 @@ impl PositioningFragment {
              .base
              .rect()
              .translate(containing_block.rect.origin.to_vector());
@@ -119,13 +119,13 @@ index 7f67c1191..d8e8b302b 100644
 +        }
          let new_containing_block_info =
              containing_block_info.new_for_non_absolute_descendants(&new_containing_block);
-
+ 
 diff --git a/components/layout/flow/inline/line.rs b/components/layout/flow/inline/line.rs
-index f91bfe2ba..712f04cb4 100644
+index 81c9eddcb..af45d3701 100644
 --- a/components/layout/flow/inline/line.rs
 +++ b/components/layout/flow/inline/line.rs
 @@ -8,15 +8,18 @@ use std::sync::Arc;
-
+ 
  use app_units::Au;
  use bitflags::bitflags;
 -use fonts::{ShapedTextSlice, TrailingWhiteSpace};
@@ -142,24 +142,26 @@ index f91bfe2ba..712f04cb4 100644
  use style::values::specified::box_::DisplayOutside;
 +use style::values::specified::text::TextOverflowSide;
  use unicode_bidi::{BidiInfo, Level};
-
+ 
  use super::inline_box::{InlineBoxContainerState, InlineBoxIdentifier, InlineBoxTreePathToken};
-@@ -26,9 +29,9 @@ use crate::containing_block::ContainingBlock;
+@@ -26,9 +29,11 @@ use crate::containing_block::ContainingBlock;
  use crate::flow::inline::text_run::{FontAndScriptInfo, SharedTextRunData};
  use crate::fragment_tree::{
      BaseFragment, BaseFragmentInfo, BoxFragment, Fragment, FragmentAndLogicalRect,
 -    FragmentChildren, FragmentFlags, PhysicalBoxSides, TextFragment, WithLogicalRect,
 +    FragmentChildren, FragmentFlags, LineEllipsis, PhysicalBoxSides, TextFragment, WithLogicalRect,
++};
++use crate::geom::{
++    LogicalRect, LogicalSides, LogicalVec2, PhysicalPoint, PhysicalRect, PhysicalSize,
  };
--use crate::geom::{LogicalRect, LogicalSides, LogicalVec2, PhysicalRect};
-+use crate::geom::{LogicalRect, LogicalSides, LogicalVec2, PhysicalPoint, PhysicalRect};
+-use crate::geom::{LogicalRect, LogicalSides, LogicalVec2, PhysicalSize};
  use crate::positioned::{
      AbsolutelyPositionedBox, PositioningContext, PositioningContextLength, StaticPositionRect,
      relative_adjustement,
-@@ -46,6 +49,125 @@ pub(super) struct LineMetrics {
+@@ -47,6 +52,125 @@ pub(super) struct LineMetrics {
      pub baseline_block_offset: Au,
  }
-
+ 
 +struct EllipsisLayout {
 +    marker: LineEllipsis,
 +    inline_size: Au,
@@ -282,20 +284,20 @@ index f91bfe2ba..712f04cb4 100644
  bitflags! {
      struct LineLayoutInlineContainerFlags: u8 {
          /// The containing block's inline-start padding, border, and margin of this inline
-@@ -165,9 +287,12 @@ pub(super) struct LineItemLayout<'layout_data, 'layout> {
-
+@@ -166,9 +290,12 @@ pub(super) struct LineItemLayout<'layout_data, 'layout> {
+ 
      /// The cumulative relative offset of all the current inline boxes due to relative positioning.
      cumulative_relative_offset: LogicalVec2<Au>,
 +
 +    ellipsis: Option<EllipsisLayout>,
  }
-
+ 
  impl LineItemLayout<'_, '_> {
 +    #[expect(clippy::too_many_arguments)]
      pub(super) fn layout_line_items(
          layout: &mut InlineFormattingContextLayout,
          line_items: Vec<LineItem>,
-@@ -176,9 +301,15 @@ impl LineItemLayout<'_, '_> {
+@@ -177,9 +304,15 @@ impl LineItemLayout<'_, '_> {
          justification_adjustment: Au,
          is_phantom_line: bool,
          for_block_level: bool,
@@ -313,7 +315,7 @@ index f91bfe2ba..712f04cb4 100644
              layout,
              state_stack: Vec::new(),
              current_state: LineItemLayoutInlineContainerState::root(
-@@ -194,8 +325,10 @@ impl LineItemLayout<'_, '_> {
+@@ -195,8 +328,10 @@ impl LineItemLayout<'_, '_> {
              is_phantom_line,
              for_block_level,
              cumulative_relative_offset: LogicalVec2::zero(),
@@ -324,12 +326,12 @@ index f91bfe2ba..712f04cb4 100644
 +        let fragments = line.layout(line_items);
 +        (fragments, line.ellipsis.and_then(EllipsisLayout::finish))
      }
-
+ 
      /// Start and end inline boxes in tree order, so that it reflects the given inline box.
-@@ -588,6 +721,17 @@ impl LineItemLayout<'_, '_> {
+@@ -597,6 +732,17 @@ impl LineItemLayout<'_, '_> {
              &self.layout.layout_context.font_context,
          );
-
+ 
 +        if let Some(ellipsis) = &mut self.ellipsis {
 +            let start = start_corner.inline +
 +                self.current_state.parent_offset.inline +
@@ -344,10 +346,10 @@ index f91bfe2ba..712f04cb4 100644
          self.current_state.inline_advance += inline_advance;
          self.current_state
              .fragments_and_logical_rect
-@@ -653,6 +797,13 @@ impl LineItemLayout<'_, '_> {
+@@ -662,6 +808,13 @@ impl LineItemLayout<'_, '_> {
          self.current_positioning_context_mut()
              .append(positioning_context);
-
+ 
 +        if let Some(ellipsis) = &mut self.ellipsis {
 +            let end = self.current_state.inline_advance +
 +                self.current_state.parent_offset.inline +
@@ -356,14 +358,14 @@ index f91bfe2ba..712f04cb4 100644
 +            ellipsis.retain_through(end);
 +        }
          self.current_state.inline_advance += atomic.size.inline;
-
+ 
          self.current_state
 diff --git a/components/layout/flow/inline/mod.rs b/components/layout/flow/inline/mod.rs
-index 4d978bc26..637754ed3 100644
+index e922bd194..b76b58af7 100644
 --- a/components/layout/flow/inline/mod.rs
 +++ b/components/layout/flow/inline/mod.rs
 @@ -1354,7 +1354,10 @@ impl InlineFormattingContextLayout<'_> {
-
+ 
          let baseline_offset = effective_block_advance.find_baseline_offset();
          let start_positioning_context_length = self.positioning_context.len();
 -        let fragments = LineItemLayout::layout_line_items(
@@ -380,17 +382,17 @@ index 4d978bc26..637754ed3 100644
              line_to_layout.for_block_level,
 +            inline_end,
          );
-
+ 
          if !is_phantom_line {
 @@ -1406,14 +1410,17 @@ impl InlineFormattingContextLayout<'_> {
                  start_positioning_context_length,
              );
-
+ 
 -        let fragment = Fragment::Positioning(PositioningFragment::new_anonymous(
 +        let fragment = PositioningFragment::new_anonymous(
              self.root_nesting_level.style.clone(),
-             physical_line_rect,
-             FragmentChildren::Logical(fragments),
+             line_size.to_physical_size(containing_block_writing_mode),
+             FragmentChildren(fragments),
              true, /* is_line_box */
 +        )
 +        .with_line_ellipsis(ellipsis);
@@ -401,19 +403,19 @@ index 4d978bc26..637754ed3 100644
 -        self.fragments
 -            .push(WithLogicalRect::new(fragment, logical_line_rect));
      }
-
+ 
      fn available_line_space(&self) -> Au {
 diff --git a/components/layout/fragment_tree/positioning_fragment.rs b/components/layout/fragment_tree/positioning_fragment.rs
-index 1a67c8a74..f2655b50c 100644
+index 748f63408..c46d70ee9 100644
 --- a/components/layout/fragment_tree/positioning_fragment.rs
 +++ b/components/layout/fragment_tree/positioning_fragment.rs
 @@ -3,21 +3,36 @@
   * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
+ 
  use std::sync::Arc;
 -use std::sync::atomic::{AtomicBool, Ordering};
 +use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-
+ 
  use app_units::Au;
 +use fonts::ShapedTextSlice;
  use malloc_size_of_derive::MallocSizeOf;
@@ -423,14 +425,14 @@ index 1a67c8a74..f2655b50c 100644
  use style::logical_geometry::WritingMode;
  use style::properties::ComputedValues;
 +use webrender_api::FontInstanceKey;
-
+ 
  use super::{BaseFragment, BaseFragmentInfo, Fragment};
  use crate::SharedStyle;
 +use crate::display_list::ClipId;
  use crate::fragment_tree::debug::PrintableRect;
  use crate::fragment_tree::{CumulativeContentRectCalculation, FragmentChildren};
--use crate::geom::{LogicalVec2, PhysicalRect, SyncPhysicalRectAu};
-+use crate::geom::{LogicalVec2, PhysicalPoint, PhysicalRect, SyncPhysicalRectAu};
+-use crate::geom::{LogicalVec2, PhysicalRect, PhysicalSize, SyncPhysicalRectAu};
++use crate::geom::{LogicalVec2, PhysicalPoint, PhysicalRect, PhysicalSize, SyncPhysicalRectAu};
 +
 +/// A marker painted at the edge of the visible part of an overflowing line.
 +/// The original inline fragments are kept intact for layout and DOM queries.
@@ -443,20 +445,20 @@ index 1a67c8a74..f2655b50c 100644
 +    pub retained_edge: Au,
 +    pub left_to_right: bool,
 +}
-
+ 
  /// Can contain child fragments with relative coordinates, but does not contribute to painting
  /// itself. [`PositioningFragment`]s may be completely anonymous, or just non-painting Fragments
 @@ -43,6 +58,9 @@ pub(crate) struct PositioningFragment {
      /// Whether or not this [`PositioningFragment`] is a line box.
      is_line_box: bool,
-
+ 
 +    pub line_ellipsis: Option<Box<LineEllipsis>>,
 +    line_ellipsis_clip: AtomicUsize,
 +
      /// The containing spatial tree node of this [`PositioningFragment`]. This is assigned
      /// during `StackingContextTree` construction, so isn't available before that time.
      /// This is used to for determining final viewport size and position of this node and
-@@ -110,10 +128,30 @@ impl PositioningFragment {
+@@ -116,10 +134,30 @@ impl PositioningFragment {
              scrollable_overflow_is_up_to_date: AtomicBool::new(false),
              cumulative_parent_content_rect: Default::default(),
              is_line_box,
@@ -465,7 +467,7 @@ index 1a67c8a74..f2655b50c 100644
              spatial_tree_node: Default::default(),
          })
      }
-
+ 
 +    pub(crate) fn with_line_ellipsis(
 +        mut self: Arc<Self>,
 +        ellipsis: Option<LineEllipsis>,
