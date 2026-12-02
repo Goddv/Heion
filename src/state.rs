@@ -203,28 +203,31 @@ impl Tab {
 /// Categories in the settings page's left-hand navigation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SettingsSection {
-    Appearance,
     General,
-    Layout,
-    Passwords,
+    Appearance,
+    Sidebar,
+    NewTab,
+    Privacy,
     About,
 }
 
 impl SettingsSection {
-    pub const ALL: [SettingsSection; 5] = [
-        SettingsSection::Appearance,
+    pub const ALL: [SettingsSection; 6] = [
         SettingsSection::General,
-        SettingsSection::Layout,
-        SettingsSection::Passwords,
+        SettingsSection::Appearance,
+        SettingsSection::Sidebar,
+        SettingsSection::NewTab,
+        SettingsSection::Privacy,
         SettingsSection::About,
     ];
 
     pub fn label(&self) -> &'static str {
         match self {
-            SettingsSection::Appearance => tr("common-appearance"),
             SettingsSection::General => tr("common-general"),
-            SettingsSection::Layout => tr("common-layout"),
-            SettingsSection::Passwords => tr("common-passwords"),
+            SettingsSection::Appearance => tr("common-appearance"),
+            SettingsSection::Sidebar => tr("settings-nav-sidebar"),
+            SettingsSection::NewTab => tr("common-new-tab"),
+            SettingsSection::Privacy => tr("settings-nav-privacy"),
             SettingsSection::About => tr("common-about"),
         }
     }
@@ -296,7 +299,7 @@ impl BrowserState {
             password_draft: (String::new(), String::new(), String::new()),
             password_notice: String::new(),
             command_bar: None,
-            settings_section: SettingsSection::Appearance,
+            settings_section: SettingsSection::General,
             settings_query: String::new(),
             session_dirty: true,
             next_tab_id: 0,

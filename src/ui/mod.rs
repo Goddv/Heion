@@ -300,9 +300,12 @@ impl ChromeContext<'_> {
     }
 
     fn uses_native_sidebar(&self) -> bool {
+        // Liquid Glass keeps the sidebar on its native layer in both
+        // materials, so the tab rows stay frosted over the solid backdrop.
         self.native_glass.vibrancy_available
             && self.palette.translucency.is_translucent()
             && self.settings.layout.is_sidebar()
+            && (self.native_glass.window_backdrop || self.settings.sidebar_material.is_glass())
     }
 
     pub(crate) fn window_controls_room(&self) -> f32 {
@@ -410,7 +413,11 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         && matches!(active_kind, Some(TabKind::NewTab));
     let native_sidebar = chrome.uses_native_sidebar() && present >= 1.0;
     let new_tab_native_backdrop = chrome.native_glass.new_tab_backdrop;
-    let chrome_tint = window_chrome_tint(&chrome.palette, chrome.native_glass.window_backdrop);
+    let chrome_tint = window_chrome_tint(
+        &chrome.palette,
+        chrome.native_glass.window_backdrop,
+        chrome.settings.sidebar_material,
+    );
     if !new_tab_native_backdrop && (!native_sidebar || chrome.native_glass.window_backdrop) {
         paint_chrome_base(root, &chrome.palette, chrome_tint, None);
     }
@@ -1179,13 +1186,37 @@ fn draw_history_page(
                     for (index, visit) in rows {
                         let (row, response) =
                             ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-                        let ink = crate::widgets::button_ink(ui, &response, row, &palette, false);
+                        // A list row, not a button: it fills only under
+                        // the pointer, like the sidebar's tab rows.
+                        let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
+                            response.id.with("hover"),
+                            response.hovered(),
+                            palette.material.animation,
+                        ));
+                        if response.is_pointer_button_down_on() {
+                            ui.painter().rect_filled(
+                                row,
+                                palette.corner(Tier::Row),
+                                palette.active,
+                            );
+                        } else if hover > 0.0 {
+                            ui.painter().rect_filled(
+                                row,
+                                palette.corner(Tier::Row),
+                                palette.surface_hover.gamma_multiply(hover),
+                            );
+                        }
+                        if response.has_focus() {
+                            icons::paint_focus(ui, &palette, row, Tier::Row);
+                        }
+                        let ink = palette.text;
+                        let muted = palette.text_muted;
                         let icon_rect = Rect::from_center_size(
                             pos2(row.min.x + 16.0, row.center().y),
                             vec2(15.0, 15.0),
                         );
                         if !paint_site_icon(ui, chrome.saved_favicons, &visit.url, icon_rect) {
-                            icons::draw_icon(ui.painter(), icon_rect, Icon::Globe, ink);
+                            icons::draw_icon(ui.painter(), icon_rect, Icon::Globe, muted);
                         }
                         let title = if visit.title.is_empty() {
                             visit.url.as_str()
@@ -1207,14 +1238,14 @@ fn draw_history_page(
                             labels.translate(vec2(0.0, 8.0)),
                             &visit.url,
                             FontId::proportional(11.5),
-                            ink,
+                            muted,
                         );
                         ui.painter().text(
                             pos2(row.max.x - 34.0, row.center().y),
                             Align2::RIGHT_CENTER,
                             visit.local_time().strftime("%H:%M").to_string(),
                             FontId::proportional(11.5),
-                            ink,
+                            muted,
                         );
                         let forget = Rect::from_center_size(
                             pos2(row.max.x - 14.0, row.center().y),
@@ -2862,10 +2893,19 @@ fn draw_address_pill(
     };
     let width = (inner.available_width() - right_inset).max(1.0);
     let address = &chrome.browser.address_bar;
+    // A built-in page reads by its name, the way the sidebar already shows
+    // it, rather than as a `heion://` address nobody typed.
+    let site = pill_site(address).or_else(|| {
+        address
+            .starts_with("heion://")
+            .then(|| chrome.browser.active_tab().map(|tab| tab.title.clone()))
+            .flatten()
+            .filter(|title| !title.is_empty())
+    });
     let label = if address.is_empty() {
         tr("chrome-search-or-url")
     } else {
-        address.as_str()
+        site.as_deref().unwrap_or(address)
     };
     let result = inner.add_sized(
         vec2(width, height - 4.0),
@@ -2913,6 +2953,19 @@ fn draw_address_pill(
     if let Some(material) = material {
         material.finish(ui, pill_rect, crate::overlay_glass::Role::Field);
     }
+}
+
+/// The site a web address belongs to, for the address pill at rest.
+///
+/// The command bar still edits the full address, and the pill's tooltip
+/// shows it.
+fn pill_site(address: &str) -> Option<String> {
+    let url = url::Url::parse(address).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    let host = url.host_str()?;
+    Some(host.strip_prefix("www.").unwrap_or(host).to_owned())
 }
 
 struct TabRowStyle<'a> {
@@ -3001,16 +3054,14 @@ pub(crate) fn limitation(ui: &mut Ui, palette: &Palette, icon: Icon, text: &str)
 /// Share the tab selection between the static row and the travelling highlight.
 fn selection_shapes(rect: Rect, palette: &Palette, strength: f32) -> Vec<Shape> {
     if palette.translucency == theme::Translucency::LiquidGlass {
-        let marker =
-            Rect::from_center_size(pos2(rect.left() + 4.0, rect.center().y), vec2(2.0, 14.0));
-        return vec![
-            Shape::rect_filled(
-                rect,
-                palette.corner(Tier::Row),
-                palette.text.gamma_multiply(strength * 0.16),
-            ),
-            Shape::rect_filled(marker, 1, palette.accent.gamma_multiply(strength)),
-        ];
+        // The row is already frosted by AppKit. A slight accent tint over
+        // that material marks the active tab.
+        let tint = if palette.dark { 0.26 } else { 0.18 };
+        return vec![Shape::rect_filled(
+            rect,
+            palette.corner(Tier::Row),
+            palette.accent.gamma_multiply(strength * tint),
+        )];
     }
     glass::shapes(
         rect,
@@ -3026,6 +3077,9 @@ fn selection_shapes(rect: Rect, palette: &Palette, strength: f32) -> Vec<Shape> 
 fn paint_tab_selection(ui: &Ui, rect: Rect, palette: &Palette, strength: f32) {
     ui.painter()
         .extend(selection_shapes(rect, palette, strength));
+    if palette.translucency == theme::Translucency::LiquidGlass {
+        return;
+    }
     ui.painter().rect_filled(
         Rect::from_center_size(pos2(rect.left() + 2.0, rect.center().y), vec2(3.0, 16.0)),
         1,
@@ -3045,7 +3099,8 @@ fn internal_glyph(kind: TabKind) -> Option<Icon> {
         TabKind::Downloads => Some(Icon::Download),
         TabKind::Updates => Some(Icon::Reload),
         TabKind::Trouble(trouble) => Some(trouble.icon()),
-        TabKind::Web | TabKind::NewTab => None,
+        TabKind::NewTab => Some(Icon::Apps),
+        TabKind::Web => None,
     }
 }
 
@@ -3490,15 +3545,16 @@ fn draw_downloads_page(
                     }
                 });
             });
-            ui.label(
-                RichText::new(
-                    crate::downloads::downloads_dir()
-                        .to_string_lossy()
-                        .to_string(),
+            let folder = crate::downloads::downloads_dir();
+            ui.add(
+                egui::Label::new(
+                    RichText::new(settings_page::home_relative(&folder))
+                        .size(11.5)
+                        .color(palette.text_muted),
                 )
-                .size(11.5)
-                .color(palette.text_muted),
-            );
+                .truncate(),
+            )
+            .on_hover_text(folder.display().to_string());
             ui.add_space(14.0);
 
             if !cfg!(feature = "engine-downloads") {

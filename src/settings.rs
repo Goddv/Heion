@@ -50,6 +50,39 @@ impl SearchEngine {
     }
 }
 
+/// What the pinned sidebar and the frame around the page are made of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SidebarMaterial {
+    /// The window's own opaque background.
+    Solid,
+    /// The system material: Liquid Glass on macOS 26 and later, and the
+    /// frosted sidebar material on earlier versions.
+    #[default]
+    Glass,
+}
+
+impl SidebarMaterial {
+    pub const ALL: [SidebarMaterial; 2] = [SidebarMaterial::Solid, SidebarMaterial::Glass];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SidebarMaterial::Solid => tr("theme-solid"),
+            SidebarMaterial::Glass => tr("settings-sidebar-material-glass"),
+        }
+    }
+
+    pub fn note(self) -> &'static str {
+        match self {
+            SidebarMaterial::Solid => tr("settings-sidebar-material-solid-note"),
+            SidebarMaterial::Glass => tr("settings-sidebar-material-glass-note"),
+        }
+    }
+
+    pub fn is_glass(self) -> bool {
+        self == SidebarMaterial::Glass
+    }
+}
+
 /// Where the sidebar lives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Layout {
@@ -198,6 +231,8 @@ pub struct Settings {
     /// Where the chrome lives. Persisted, unlike the session-scoped flag it
     /// replaced: first run asks for it, so it has to outlive first run.
     pub layout: Layout,
+    /// The material behind the pinned sidebar and around the page.
+    pub sidebar_material: SidebarMaterial,
     /// Whether the setup has been through once.
     ///
     /// Defaults to *true*, which reads backwards until you see what asks the
@@ -347,6 +382,7 @@ impl Default for Settings {
             show_tab_counts: true,
             compact_sidebar: false,
             layout: Layout::Sidebar,
+            sidebar_material: SidebarMaterial::Glass,
             seen_setup: true,
             first_space: String::new(),
             space_colour: 0,

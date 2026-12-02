@@ -1838,7 +1838,11 @@ impl RunningApp {
                     ui::Corners::Masked
                 },
                 ui::CardFrame {
-                    backdrop_tint: ui::window_chrome_tint(&palette, window_glass),
+                    backdrop_tint: ui::window_chrome_tint(
+                        &palette,
+                        window_glass,
+                        settings.sidebar_material,
+                    ),
                     border: settings.content_border && !new_tab_without_frame,
                     shadow: (settings.content_shadow && !new_tab_without_frame)
                         .then_some(settings.content_shadow_amount),
@@ -2094,7 +2098,12 @@ impl RunningApp {
                 backdrop.update_address(native.address, zoom);
             }
             if let Some(backdrop) = &self._vibrancy {
-                backdrop.update_window_backdrop(window_glass, new_tab_native_backdrop, palette);
+                backdrop.update_window_backdrop(
+                    window_glass,
+                    new_tab_native_backdrop,
+                    self.settings.sidebar_material.is_glass(),
+                    palette,
+                );
             }
             if let Some(overlays) = &mut self.glass_overlays {
                 overlays.present(&self.egui_glow.egui_ctx);
@@ -2745,7 +2754,8 @@ impl RunningApp {
                 state.window.request_redraw();
             },
             UiAction::CustomizeChrome => {
-                state.browser.borrow_mut().settings_section = crate::state::SettingsSection::Layout;
+                state.browser.borrow_mut().settings_section =
+                    crate::state::SettingsSection::Sidebar;
                 self.apply_action(UiAction::OpenSettings);
             },
             #[cfg(target_os = "macos")]
@@ -3174,56 +3184,81 @@ fn system_is_dark(window: &Window) -> bool {
     window.theme() == Some(winit::window::Theme::Dark)
 }
 
-/// Use the macOS system font (SF Pro) for all proportional text, falling back
-/// to egui's bundled fonts when unavailable.
+/// Use the macOS system fonts — SF Pro for text, SF Mono for readings —
+/// falling back to egui's bundled fonts where they are unavailable.
+///
+/// Families are assembled in order: the text faces first, then the Phosphor
+/// icon font, then Noto Sans JP for CJK. Since egui 0.38 the default
+/// definitions can start empty, and an icon font at the head of a family
+/// answers for Latin letters with blank glyphs.
 fn install_fonts(ctx: &egui::Context) {
+    use egui::FontFamily::{Monospace, Proportional};
+
     let mut fonts = egui::FontDefinitions::default();
-
-    // Phosphor icon set, vendored — registered as its own family so icons are
-    // drawn as text (crisp at any DPI) rather than hand-traced paths.
-    fonts.font_data.insert(
-        "phosphor".to_owned(),
-        Arc::new(egui::FontData::from_static(include_bytes!(
-            "../assets/fonts/Phosphor.ttf"
-        ))),
-    );
-    fonts.families.insert(
-        egui::FontFamily::Name(icons::PHOSPHOR_FAMILY.into()),
-        vec!["phosphor".to_owned()],
-    );
-    // Also as a fallback on the text families, so an icon glyph inline in a
-    // label still resolves.
-    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-        fonts
-            .families
-            .entry(family)
-            .or_default()
-            .push("phosphor".to_owned());
-    }
-
-    #[cfg(target_os = "macos")]
-    if let Ok(bytes) = std::fs::read("/System/Library/Fonts/SFNS.ttf") {
-        fonts.font_data.insert(
-            "SF Pro".to_owned(),
-            Arc::new(egui::FontData::from_owned(bytes)),
-        );
-        if let Some(proportional) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
-            proportional.insert(0, "SF Pro".to_owned());
+    // Register a face and place it in each family, first or last.
+    fn add(
+        fonts: &mut egui::FontDefinitions,
+        name: &str,
+        data: egui::FontData,
+        families: &[(egui::FontFamily, bool)],
+    ) {
+        fonts.font_data.insert(name.to_owned(), Arc::new(data));
+        for (family, front) in families {
+            let list = fonts.families.entry(family.clone()).or_default();
+            list.retain(|existing| existing != name);
+            if *front {
+                list.insert(0, name.to_owned());
+            } else {
+                list.push(name.to_owned());
+            }
         }
     }
 
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(bytes) = std::fs::read("/System/Library/Fonts/SFNS.ttf") {
+            // A reading in a face that is missing a letter falls back to the
+            // text face rather than to an icon.
+            add(
+                &mut fonts,
+                "SF Pro",
+                egui::FontData::from_owned(bytes),
+                &[(Proportional, true), (Monospace, false)],
+            );
+        }
+        if let Ok(bytes) = std::fs::read("/System/Library/Fonts/SFNSMono.ttf") {
+            add(
+                &mut fonts,
+                "SF Mono",
+                egui::FontData::from_owned(bytes),
+                &[(Monospace, true)],
+            );
+        }
+    }
+
+    // Phosphor icon set, vendored — registered as its own family so icons are
+    // drawn as text (crisp at any DPI) rather than hand-traced paths, and as a
+    // fallback on the text families, after the text faces, so an icon glyph
+    // inline in a label still resolves.
+    add(
+        &mut fonts,
+        "phosphor",
+        egui::FontData::from_static(include_bytes!("../assets/fonts/Phosphor.ttf")),
+        &[
+            (egui::FontFamily::Name(icons::PHOSPHOR_FAMILY.into()), true),
+            (Proportional, false),
+            (Monospace, false),
+        ],
+    );
+
     // Egui supplies no CJK glyphs in its default fonts. Register a fallback
     // for Japanese translations and page titles on all three platforms.
-    let noto = "Noto Sans JP".to_owned();
-    fonts.font_data.insert(
-        noto.clone(),
-        Arc::new(egui::FontData::from_static(include_bytes!(
-            "../assets/fonts/NotoSansJP.ttf"
-        ))),
+    add(
+        &mut fonts,
+        "Noto Sans JP",
+        egui::FontData::from_static(include_bytes!("../assets/fonts/NotoSansJP.ttf")),
+        &[(Proportional, false), (Monospace, false)],
     );
-    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-        fonts.families.entry(family).or_default().push(noto.clone());
-    }
 
     ctx.set_fonts(fonts);
 }

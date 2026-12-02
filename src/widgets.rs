@@ -111,7 +111,8 @@ pub fn toggle(ui: &mut Ui, value: &mut bool, label: &str, palette: &Palette) -> 
         Align2::LEFT_CENTER,
         label,
         FontId::proportional(13.0),
-        theme::mix(palette.text_muted, palette.text, hover.max(on)),
+        // The switch shows the state. The label stays readable either way.
+        palette.text,
     );
 
     // Track.

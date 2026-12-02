@@ -40,15 +40,15 @@ See [Installation and updates](docs/UPDATES.md).
 - **Command bar.** Press ⌘L to search or edit the address. Press ⌘T for a new
   tab. Type `>` to find browser actions.
 - **Sidebar.** Press ⌘S to dock or hide it. In Full Page mode, reveal it by
-  moving the pointer to the left edge. **Settings → Layout** controls its
+  moving the pointer to the left edge. **Settings → Sidebar & Window** controls its
   sections, tools, and widget shelf.
 - **Favourites and History.** Star a page to save it just below the sidebar
   address field. Search History by title or address. Restored tabs, favourites,
   and history reuse locally cached website icons.
 - **Pull to refresh.** At the top of a web page, pull down with two fingers
   and release when the indicator fills. Change the gesture in
-  **Settings → Layout → Trackpad**.
-- **Browsing data.** **Settings → General → Browsing data** clears cookies,
+  **Settings → General → Trackpad**.
+- **Browsing data.** **Settings → Privacy & Passwords → Browsing data** clears cookies,
   session cookies, or cookies and website storage. Use History to clear visits.
 
 ## Make New Tab yours
@@ -73,7 +73,8 @@ left, or use the sliders in the upper right to open **Customize New Tab**.
   Widget generation requires macOS 26 or later on an Apple Silicon Mac with
   Apple Intelligence enabled.
 
-**Settings → Appearance** controls the window theme, accent, and page frame.
+**Settings → Appearance** controls the window theme and accent.
+**Settings → Sidebar & Window** controls the sidebar material and page frame.
 AppKit Liquid Glass is available on macOS 26 and later. See the
 [material guide](docs/THEMING.md).
 

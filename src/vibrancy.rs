@@ -37,6 +37,9 @@ pub struct Vibrancy {
     sidebar: Retained<NSVisualEffectView>,
     address: Retained<NSVisualEffectView>,
     fullscreen_controls: Option<FullscreenControls>,
+    /// The appearance last given to the window, so native materials follow
+    /// Heion's theme rather than the system's.
+    dark: std::cell::Cell<Option<bool>>,
 }
 
 impl Vibrancy {
@@ -44,16 +47,22 @@ impl Vibrancy {
         self.glass.is_some()
     }
 
+    /// Show the window's own backdrop.
+    ///
+    /// `see_through` asks for the chrome to show the desktop through Liquid
+    /// Glass, as a transparent New Tab does.
     pub fn update_window_backdrop(
         &self,
         visible: bool,
         new_tab_backdrop: bool,
+        see_through: bool,
         palette: crate::theme::Palette,
     ) {
         use crate::theme::SystemBackdrop;
+        self.sync_appearance(palette.dark);
         // One system material samples the desktop on a transparent New Tab.
         // A visual-effect view under Liquid Glass would blur its input twice.
-        let native_liquid = new_tab_backdrop && visible;
+        let native_liquid = (new_tab_backdrop || see_through) && visible;
         if self.view.isHidden() != native_liquid {
             self.view.setHidden(native_liquid);
         }
@@ -72,6 +81,27 @@ impl Vibrancy {
         {
             glass.setHidden(!visible);
         }
+    }
+
+    /// Give the window Heion's light or dark appearance. Every AppKit
+    /// material in it, the glass overlays included, follows the window.
+    fn sync_appearance(&self, dark: bool) {
+        if self.dark.replace(Some(dark)) == Some(dark) {
+            return;
+        }
+        let Some(window) = self.content.window() else {
+            return;
+        };
+        // SAFETY: Both appearance names are immutable AppKit constants.
+        let name = unsafe {
+            if dark {
+                objc2_app_kit::NSAppearanceNameDarkAqua
+            } else {
+                objc2_app_kit::NSAppearanceNameAqua
+            }
+        };
+        let appearance = objc2_app_kit::NSAppearance::appearanceNamed(name);
+        objc2_app_kit::NSAppearanceCustomization::setAppearance(&*window, appearance.as_deref());
     }
 
     pub fn update_sidebar(&self, rect: Option<egui::Rect>, zoom: f32) {
@@ -401,6 +431,7 @@ pub fn install(
         sidebar,
         address,
         fullscreen_controls: FullscreenControls::new(&ns_window, mtm),
+        dark: std::cell::Cell::new(None),
     })
 }
 

@@ -226,7 +226,11 @@ jobs:
             for arch in arm64 x86_64; do
               dir="incoming/heion-updates-$arch"
               cp "$dir"/*-appcast-"$arch".xml release/
-              cp "$dir"/*-"$arch".delta release/
+              # The first release under a name has no earlier build to
+              # patch from, so Sparkle produces no delta for it.
+              for delta in "$dir"/*-"$arch".delta; do
+                if [ -e "$delta" ]; then cp "$delta" release/; fi
+              done
             done
           fi
 

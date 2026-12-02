@@ -83,7 +83,7 @@ servo = { version = "=0.9.0", default-features = false, features = [
 heion-core = { package = "heion-core", path = "heion-core", version = "0.2.0" }
 
 # ── Chrome ────────────────────────────────────────────────────────────────
-egui = "0.38.0"
+egui = { version = "0.38.0", features = ["default_fonts"] }
 # `accesskit` is *not* one of egui-winit's default features, so asking for it
 # by name is what puts the platform adapter in the build — without it egui
 # builds an accessibility tree every frame and has nowhere to hand it, and the

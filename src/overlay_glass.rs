@@ -374,6 +374,9 @@ mod macos {
         fn frost(self) -> Option<NSVisualEffectMaterial> {
             match self {
                 Self::Field | Self::Tab => Some(NSVisualEffectMaterial::Popover),
+                // Menus take AppKit's own menu material. Clear glass let a
+                // busy page behind a short menu compete with its items.
+                Self::Menu => Some(NSVisualEffectMaterial::Menu),
                 _ => None,
             }
         }

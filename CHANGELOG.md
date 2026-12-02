@@ -25,6 +25,29 @@
 - Require macOS 15 or later, the oldest release Apple still updates.
 - Update egui to 0.38, Rust to 1.100.1, and other dependencies to their
   latest releases.
+- Settings is regrouped into General, Appearance, Sidebar & Window, New Tab,
+  Privacy & Passwords, and About. Each group of options sits in its own card
+  under a heading, and General opens first.
+- Choose what the pinned sidebar is made of in **Settings → Sidebar &
+  Window → Sidebar material**. Glass, the default, shows the desktop
+  through the sidebar and the frame around the page. It uses Liquid Glass on macOS 26
+  and later and the frosted sidebar material on earlier versions. Solid
+  keeps the opaque background.
+- Sidebar tabs sit on light or dark frosted glass that follows Heion's
+  theme. The active tab takes a slight accent tint instead of a second
+  marker.
+- Native materials follow Heion's light or dark theme even when it differs
+  from the system appearance.
+- Menus use the macOS menu material, so a busy page no longer shows through
+  them.
+- The address field shows the site's name, or the page's name for Settings,
+  History and the other built-in pages. The full address appears in its
+  tooltip and when you edit it. The Downloads page shortens its folder path.
+- New Tab has its own icon in the sidebar. History rows read as a list, with
+  muted addresses and times.
+- Settings keeps its navigation beside the options on wide windows, and the
+  search field stands out on light pages. Switch labels no longer dim when
+  the switch is off.
 
 ## 0.1.3
 

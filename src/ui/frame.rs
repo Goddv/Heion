@@ -100,11 +100,17 @@ pub(crate) fn eased_gradient(painter: &egui::Painter, rect: Rect, top: Color32, 
 
 /// Tint left over the window's native glass. Keep only a small workspace
 /// wash so the system's material is visible along the inset.
-pub fn window_chrome_tint(palette: &Palette, window_glass: bool) -> f32 {
-    if window_glass {
-        0.12
-    } else {
-        palette.chrome_tint().clamp(0.2, 1.0)
+pub fn window_chrome_tint(
+    palette: &Palette,
+    window_glass: bool,
+    material: crate::settings::SidebarMaterial,
+) -> f32 {
+    match (window_glass, material.is_glass()) {
+        // Liquid Glass carries the chrome. Paint only a trace of the theme.
+        (true, true) => 0.04,
+        (true, false) => 0.12,
+        (false, true) => palette.chrome_tint().clamp(0.2, 1.0),
+        (false, false) => 1.0,
     }
 }
 

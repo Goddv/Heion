@@ -169,7 +169,7 @@ matter of having the pointer in the right place at the right moment.
 ## Between two pages
 
 Each seam has its own transition, and the point is that they are four different
-motions rather than one. Settings → Appearance → Seam, then navigate.
+motions rather than one. Settings → Sidebar & Window → Page frame, then navigate.
 
 - [ ] **Card** — the page recedes, drops a little and dims; the one arriving is
       already there behind it.
@@ -238,7 +238,7 @@ other screens still need failure reporting from the engine. See
 
 ## Sidebar and Full Page
 
-- [ ] Onboarding and Settings → Layout offer Sidebar and Full Page.
+- [ ] Onboarding and Settings → Sidebar & Window offer Sidebar and Full Page.
 - [ ] Toggle Full Page and hover the left edge. The sidebar reveals with its
       controls and optional shelf. Hovering the edge leaves the page size alone.
 - [ ] Open the sidebar shelf, add a widget, move it to a free row, resize it
@@ -259,7 +259,7 @@ other screens still need failure reporting from the engine. See
 
 ## History and logins
 - [ ] History (sidebar or ⌘Y): search filters; rows group by day, week and month.
-- [ ] Settings → Passwords: add, reveal, delete, export, import. Secrets live in
+- [ ] Settings → Privacy & Passwords: add, reveal, delete, export, import. Secrets live in
       the system keychain, not in `passwords.json` — check the file. Both it and
       the export are `rw-------`; check that too, since the export is every
       password in plaintext.

@@ -39,7 +39,13 @@ pub(crate) fn draw_settings_page(
     let query = &mut chrome.browser.settings_query;
     let mut pane = page;
     if wide {
-        let nav = Rect::from_min_size(page.min, vec2(174.0, page.height()));
+        // The navigation and the cards are one group. Centre the group so
+        // the cards never drift away from the navigation on a wide window.
+        const NAV_WIDTH: f32 = 174.0;
+        const NAV_GAP: f32 = 24.0;
+        let group = NAV_WIDTH + NAV_GAP + BUILTIN_COLUMN;
+        let left = page.left() + ((page.width() - group) * 0.5).max(0.0);
+        let nav = Rect::from_min_size(pos2(left, page.top()), vec2(NAV_WIDTH, page.height()));
         let mut nav_area = area.new_child(egui::UiBuilder::new().max_rect(nav));
         nav_area.label(
             RichText::new(tr("common-settings"))
@@ -60,7 +66,8 @@ pub(crate) fn draw_settings_page(
                 query.clear();
             }
         }
-        pane.min.x = nav.right() + 24.0;
+        pane.min.x = nav.right() + NAV_GAP;
+        pane.max.x = (pane.min.x + BUILTIN_COLUMN).min(page.right());
     } else {
         area.label(
             RichText::new(tr("common-settings"))
@@ -177,10 +184,11 @@ fn draw_settings_cards(
 ) {
     use crate::state::SettingsSection;
     ui.push_id(section, |ui| match section {
-        SettingsSection::Appearance => settings_appearance(ui, chrome, palette, actions),
         SettingsSection::General => settings_general(ui, chrome, palette, actions),
-        SettingsSection::Layout => settings_layout(ui, chrome, palette, actions),
-        SettingsSection::Passwords => settings_passwords(ui, chrome, actions),
+        SettingsSection::Appearance => settings_appearance(ui, chrome, palette, actions),
+        SettingsSection::Sidebar => settings_sidebar(ui, chrome, palette, actions),
+        SettingsSection::NewTab => settings_new_tab(ui, chrome, palette, actions),
+        SettingsSection::Privacy => settings_privacy(ui, chrome, palette, actions),
         SettingsSection::About => settings_about(ui, palette, chrome.updates, actions),
     });
 }
@@ -194,10 +202,11 @@ fn settings_nav(
 ) -> bool {
     use crate::state::SettingsSection;
     let icon = match section {
-        SettingsSection::Appearance => Icon::Palette,
         SettingsSection::General => Icon::Gear,
-        SettingsSection::Layout => Icon::Sidebar,
-        SettingsSection::Passwords => Icon::Lock,
+        SettingsSection::Appearance => Icon::Palette,
+        SettingsSection::Sidebar => Icon::Sidebar,
+        SettingsSection::NewTab => Icon::Apps,
+        SettingsSection::Privacy => Icon::Lock,
         SettingsSection::About => Icon::Info,
     };
     let font = FontId::proportional(13.5);
@@ -271,6 +280,13 @@ pub(super) fn builtin_search(
         field,
         role.radius(),
         fill.gamma_multiply(if surface.is_native() { 0.60 } else { 1.0 }),
+    );
+    // A light card on the light page needs an edge to read as a field.
+    ui.painter().rect_stroke(
+        field,
+        role.radius(),
+        Stroke::new(1.0_f32, palette.border),
+        StrokeKind::Inside,
     );
     icons::draw_icon(
         ui.painter(),
@@ -400,6 +416,11 @@ fn preset_button(ui: &mut Ui, palette: &Palette, label: &str, selected: bool) ->
 }
 
 /// The muted line that goes under a control and says what it does.
+/// A heading for a group of controls inside one card.
+fn subhead(ui: &mut Ui, palette: &Palette, text: &str) {
+    ui.label(RichText::new(text).size(13.0).strong().color(palette.text));
+}
+
 fn note(ui: &mut Ui, palette: &Palette, text: impl Into<String>) {
     ui.add_space(4.0);
     ui.label(
@@ -802,14 +823,15 @@ pub(crate) fn settings_appearance(
             palette,
             tr("settings-auto-follows-the-system-appearance-and-day"),
         );
-    });
-
-    #[cfg(target_os = "macos")]
-    settings_section(ui, palette, tr("common-liquid-glass"), |ui| {
-        note(ui, palette, tr("settings-liquid-glass-native"));
-        ui.add_space(6.0);
-        if ui.button(tr("settings-open-macos-appearance")).clicked() {
-            actions.push(UiAction::OpenSystemAppearance);
+        #[cfg(target_os = "macos")]
+        {
+            ui.add_space(12.0);
+            subhead(ui, palette, tr("common-liquid-glass"));
+            note(ui, palette, tr("settings-liquid-glass-native"));
+            ui.add_space(6.0);
+            if ui.button(tr("settings-open-macos-appearance")).clicked() {
+                actions.push(UiAction::OpenSystemAppearance);
+            }
         }
     });
 
@@ -847,50 +869,6 @@ pub(crate) fn settings_appearance(
         }
         note(ui, palette, tr("settings-accent-strength-help"));
     });
-
-    if chrome.settings.layout.is_sidebar() {
-        use theme::Seam;
-
-        let frame_options: &[Seam] = if cfg!(target_os = "macos") {
-            &[Seam::Card, Seam::EdgeToEdge]
-        } else {
-            &Seam::ALL
-        };
-        settings_section(ui, palette, tr("settings-page-frame"), |ui| {
-            if choose(
-                ui,
-                palette,
-                &mut chrome.settings.appearance.seam,
-                frame_options,
-                Seam::label,
-            ) {
-                actions.push(UiAction::SettingsChanged);
-            }
-            let seam = chrome.settings.appearance.seam;
-            let detail = match seam {
-                Seam::Card => tr("settings-page-frame-card"),
-                Seam::EdgeToEdge => tr("settings-page-frame-edge-to-edge"),
-                _ => seam.note(),
-            };
-            note(ui, palette, detail);
-
-            if !seam.closes_gap() {
-                ui.add_space(10.0);
-                if tuning(
-                    ui,
-                    palette,
-                    tr("settings-gap-around-the-content"),
-                    &mut chrome.settings.appearance.gap,
-                    0.0..=20.0,
-                    |value| format!("{value:.0}pt"),
-                )
-                .settled
-                {
-                    actions.push(UiAction::SettingsChanged);
-                }
-            }
-        });
-    }
 
     #[cfg(not(target_os = "macos"))]
     settings_section(ui, palette, tr("settings-material"), |ui| {
@@ -1061,22 +1039,6 @@ pub(crate) fn settings_appearance(
         note(ui, palette, tr("settings-gives-the-pill-back-the-width-it"));
     });
 
-    settings_section(ui, palette, tr("settings-chrome"), |ui| {
-        if cfg!(target_os = "macos") {
-            if widgets::toggle(
-                ui,
-                &mut chrome.settings.appearance.align_nav,
-                tr("settings-centre-the-nav-row-on-the-window"),
-                palette,
-            ) {
-                actions.push(UiAction::SettingsChanged);
-            }
-            note(ui, palette, tr("settings-native-window-control-alignment"));
-        }
-    });
-
-    settings_window_section(ui, chrome, palette, actions);
-
     #[cfg(not(target_os = "macos"))]
     settings_section(ui, palette, tr("settings-this-arrangement"), |ui| {
         ui.horizontal_wrapped(|ui| {
@@ -1197,67 +1159,6 @@ fn accent_swatches(
     });
 }
 
-/// The Dock icon and the content card's own frame.
-///
-/// Not part of the material — these decide what the window wears rather than
-/// what a surface is made of — but they belong on the same page, and turn 7's
-/// rule holds here too: nothing was deleted.
-fn settings_window_section(
-    ui: &mut Ui,
-    chrome: &mut ChromeContext,
-    palette: &Palette,
-    actions: &mut Vec<UiAction>,
-) {
-    settings_section(ui, palette, tr("common-window"), |ui| {
-        if widgets::toggle(
-            ui,
-            &mut chrome.settings.content_border,
-            tr("settings-outline-around-content"),
-            palette,
-        ) {
-            actions.push(UiAction::SettingsChanged);
-        }
-        ui.label(
-            RichText::new(tr("settings-accent-tinted-edge-framing-the-web-page"))
-                .size(11.5)
-                .color(palette.text_muted),
-        );
-        ui.add_space(10.0);
-
-        if widgets::toggle(
-            ui,
-            &mut chrome.settings.content_shadow,
-            tr("settings-shadow-around-content"),
-            palette,
-        ) {
-            actions.push(UiAction::SettingsChanged);
-        }
-        ui.label(
-            RichText::new(tr("settings-depth-under-the-card-on-a-window"))
-                .size(11.5)
-                .color(palette.text_muted),
-        );
-        if chrome.settings.content_shadow {
-            ui.add_space(6.0);
-            if widgets::slider(
-                ui,
-                &mut chrome.settings.content_shadow_amount,
-                0.2..=2.0,
-                palette,
-            )
-            .settled
-            {
-                actions.push(UiAction::SettingsChanged);
-            }
-            ui.label(
-                RichText::new(spread_note(chrome.settings.content_shadow_amount))
-                    .size(11.5)
-                    .color(palette.text_muted),
-            );
-        }
-    });
-}
-
 pub(crate) fn settings_general(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
@@ -1335,46 +1236,7 @@ pub(crate) fn settings_general(
         );
     });
 
-    browsing_data_settings(ui, chrome, palette, actions);
-
-    settings_section(ui, palette, tr("settings-compatibility"), |ui| {
-        if widgets::toggle(
-            ui,
-            &mut chrome.settings.user_agent_compat,
-            tr("settings-present-as-plain-firefox"),
-            palette,
-        ) {
-            actions.push(UiAction::SettingsChanged);
-        }
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new(tr("settings-servo-s-own-user-agent-already-claims"))
-                .size(11.5)
-                .color(palette.text_muted),
-        );
-    });
-
-    settings_section(ui, palette, tr("settings-new-tabs"), |ui| {
-        ui.label(
-            RichText::new(tr("settings-open-with"))
-                .size(12.0)
-                .color(palette.text_muted),
-        );
-        let pages = [NewTabPage::HeionPage, NewTabPage::Homepage];
-        let current = pages
-            .iter()
-            .position(|page| *page == chrome.settings.new_tab_page)
-            .unwrap_or(0);
-        if let Some(index) = widgets::segmented(
-            ui,
-            current,
-            &[tr("settings-heion-page"), tr("settings-homepage")],
-            palette,
-        ) {
-            chrome.settings.new_tab_page = pages[index];
-            actions.push(UiAction::SettingsChanged);
-        }
-    });
+    trackpad_settings(ui, chrome, palette, actions);
 }
 
 fn browsing_data_settings(
@@ -1475,29 +1337,30 @@ pub(crate) fn gesture_row(
     changed
 }
 
-pub(crate) fn settings_layout(
+pub(crate) fn settings_sidebar(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
     super::layout_editor::draw(ui, chrome.settings, palette, actions);
-    settings_section(ui, palette, tr("settings-toolbar"), |ui| {
-        for (value, label) in [
-            (
-                &mut chrome.settings.show_forward_button,
-                tr("settings-show-forward-button"),
-            ),
-            (
-                &mut chrome.settings.show_reload_button,
-                tr("settings-show-reload-button"),
-            ),
-        ] {
-            if widgets::toggle(ui, value, label, palette) {
+    #[cfg(target_os = "macos")]
+    if chrome.settings.layout.is_sidebar() {
+        use crate::settings::SidebarMaterial;
+
+        settings_section(ui, palette, tr("settings-sidebar-material"), |ui| {
+            if choose(
+                ui,
+                palette,
+                &mut chrome.settings.sidebar_material,
+                &SidebarMaterial::ALL,
+                SidebarMaterial::label,
+            ) {
                 actions.push(UiAction::SettingsChanged);
             }
-        }
-    });
+            note(ui, palette, chrome.settings.sidebar_material.note());
+        });
+    }
 
     settings_section(ui, palette, tr("common-sidebar"), |ui| {
         for (value, label) in [
@@ -1523,48 +1386,171 @@ pub(crate) fn settings_layout(
             }
         }
     });
-    settings_section(
-        ui,
-        palette,
-        tr("settings-what-a-hidden-sidebar-leaves-at-the"),
-        |ui| {
-            if choose(
+    settings_section(ui, palette, tr("settings-toolbar"), |ui| {
+        for (value, label) in [
+            (
+                &mut chrome.settings.show_forward_button,
+                tr("settings-show-forward-button"),
+            ),
+            (
+                &mut chrome.settings.show_reload_button,
+                tr("settings-show-reload-button"),
+            ),
+        ] {
+            if widgets::toggle(ui, value, label, palette) {
+                actions.push(UiAction::SettingsChanged);
+            }
+        }
+        if cfg!(target_os = "macos") {
+            ui.add_space(6.0);
+            if widgets::toggle(
                 ui,
+                &mut chrome.settings.appearance.align_nav,
+                tr("settings-centre-the-nav-row-on-the-window"),
                 palette,
-                &mut chrome.settings.appearance.spine,
-                &theme::Spine::ALL,
-                theme::Spine::label,
             ) {
                 actions.push(UiAction::SettingsChanged);
             }
-            note(ui, palette, chrome.settings.appearance.spine.note());
-        },
-    );
-    settings_section(ui, palette, tr("settings-new-tab-page"), |ui| {
-        ui.label(tr("newtab-backdrop"));
-        egui::ComboBox::from_id_salt("layout-new-tab-background")
-            .selected_text(chrome.settings.new_tab_background.label())
-            .show_glass(ui, |ui| {
-                let photo = chrome
-                    .wallpaper
-                    .texture
-                    .is_some()
-                    .then_some(NewTabBackground::CustomImage);
-                for choice in NewTabBackground::ALL.into_iter().chain(photo) {
-                    if ui
-                        .selectable_value(
-                            &mut chrome.settings.new_tab_background,
-                            choice,
-                            choice.label(),
-                        )
-                        .changed()
-                    {
-                        actions.push(UiAction::PersistSettings);
-                    }
-                }
-            });
+            note(ui, palette, tr("settings-native-window-control-alignment"));
+        }
     });
+    if !chrome.settings.layout.is_sidebar() {
+        settings_section(
+            ui,
+            palette,
+            tr("settings-what-a-hidden-sidebar-leaves-at-the"),
+            |ui| {
+                if choose(
+                    ui,
+                    palette,
+                    &mut chrome.settings.appearance.spine,
+                    &theme::Spine::ALL,
+                    theme::Spine::label,
+                ) {
+                    actions.push(UiAction::SettingsChanged);
+                }
+                note(ui, palette, chrome.settings.appearance.spine.note());
+            },
+        );
+    }
+    page_frame_settings(ui, chrome, palette, actions);
+    settings_section(ui, palette, tr("settings-arrangement"), |ui| {
+        ui.label(
+            RichText::new(tr("settings-reset-sidebar-widgets-and-new-tab"))
+                .size(11.5)
+                .color(palette.text_muted),
+        );
+        ui.add_space(8.0);
+        if ui.button(tr("settings-reset-to-defaults")).clicked() {
+            actions.push(UiAction::ResetLayout);
+        }
+    });
+}
 
+/// How the page sits in the window: the card or edge-to-edge frame, the gap,
+/// and the outline and shadow around it.
+fn page_frame_settings(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    use theme::Seam;
+
+    let frame_options: &[Seam] = if cfg!(target_os = "macos") {
+        &[Seam::Card, Seam::EdgeToEdge]
+    } else {
+        &Seam::ALL
+    };
+    let sidebar = chrome.settings.layout.is_sidebar();
+    settings_section(ui, palette, tr("settings-page-frame"), |ui| {
+        if sidebar {
+            if choose(
+                ui,
+                palette,
+                &mut chrome.settings.appearance.seam,
+                frame_options,
+                Seam::label,
+            ) {
+                actions.push(UiAction::SettingsChanged);
+            }
+            let seam = chrome.settings.appearance.seam;
+            let detail = match seam {
+                Seam::Card => tr("settings-page-frame-card"),
+                Seam::EdgeToEdge => tr("settings-page-frame-edge-to-edge"),
+                _ => seam.note(),
+            };
+            note(ui, palette, detail);
+
+            if !seam.closes_gap() {
+                ui.add_space(10.0);
+                if tuning(
+                    ui,
+                    palette,
+                    tr("settings-gap-around-the-content"),
+                    &mut chrome.settings.appearance.gap,
+                    0.0..=20.0,
+                    |value| format!("{value:.0}pt"),
+                )
+                .settled
+                {
+                    actions.push(UiAction::SettingsChanged);
+                }
+            }
+            ui.add_space(12.0);
+        }
+
+        if widgets::toggle(
+            ui,
+            &mut chrome.settings.content_border,
+            tr("settings-outline-around-content"),
+            palette,
+        ) {
+            actions.push(UiAction::SettingsChanged);
+        }
+        note(
+            ui,
+            palette,
+            tr("settings-accent-tinted-edge-framing-the-web-page"),
+        );
+        ui.add_space(10.0);
+
+        if widgets::toggle(
+            ui,
+            &mut chrome.settings.content_shadow,
+            tr("settings-shadow-around-content"),
+            palette,
+        ) {
+            actions.push(UiAction::SettingsChanged);
+        }
+        note(ui, palette, tr("settings-depth-under-the-card-on-a-window"));
+        if chrome.settings.content_shadow {
+            ui.add_space(6.0);
+            if widgets::slider(
+                ui,
+                &mut chrome.settings.content_shadow_amount,
+                0.2..=2.0,
+                palette,
+            )
+            .settled
+            {
+                actions.push(UiAction::SettingsChanged);
+            }
+            note(
+                ui,
+                palette,
+                spread_note(chrome.settings.content_shadow_amount),
+            );
+        }
+    });
+}
+
+fn trackpad_settings(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
     settings_section(ui, palette, tr("settings-trackpad"), |ui| {
         if widgets::toggle(
             ui,
@@ -1626,17 +1612,87 @@ pub(crate) fn settings_layout(
             }
         }
     });
+}
 
-    settings_section(ui, palette, tr("settings-arrangement"), |ui| {
+fn settings_new_tab(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    settings_section(ui, palette, tr("settings-new-tabs"), |ui| {
         ui.label(
-            RichText::new(tr("settings-reset-sidebar-widgets-and-new-tab"))
+            RichText::new(tr("settings-open-with"))
+                .size(12.0)
+                .color(palette.text_muted),
+        );
+        let pages = [NewTabPage::HeionPage, NewTabPage::Homepage];
+        let current = pages
+            .iter()
+            .position(|page| *page == chrome.settings.new_tab_page)
+            .unwrap_or(0);
+        if let Some(index) = widgets::segmented(
+            ui,
+            current,
+            &[tr("settings-heion-page"), tr("settings-homepage")],
+            palette,
+        ) {
+            chrome.settings.new_tab_page = pages[index];
+            actions.push(UiAction::SettingsChanged);
+        }
+        ui.add_space(12.0);
+        ui.label(
+            RichText::new(tr("newtab-backdrop"))
+                .size(12.0)
+                .color(palette.text_muted),
+        );
+        egui::ComboBox::from_id_salt("layout-new-tab-background")
+            .selected_text(chrome.settings.new_tab_background.label())
+            .show_glass(ui, |ui| {
+                let photo = chrome
+                    .wallpaper
+                    .texture
+                    .is_some()
+                    .then_some(NewTabBackground::CustomImage);
+                for choice in NewTabBackground::ALL.into_iter().chain(photo) {
+                    if ui
+                        .selectable_value(
+                            &mut chrome.settings.new_tab_background,
+                            choice,
+                            choice.label(),
+                        )
+                        .changed()
+                    {
+                        actions.push(UiAction::PersistSettings);
+                    }
+                }
+            });
+    });
+}
+
+fn settings_privacy(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    browsing_data_settings(ui, chrome, palette, actions);
+    settings_passwords(ui, chrome, actions);
+    settings_section(ui, palette, tr("settings-compatibility"), |ui| {
+        if widgets::toggle(
+            ui,
+            &mut chrome.settings.user_agent_compat,
+            tr("settings-present-as-plain-firefox"),
+            palette,
+        ) {
+            actions.push(UiAction::SettingsChanged);
+        }
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(tr("settings-servo-s-own-user-agent-already-claims"))
                 .size(11.5)
                 .color(palette.text_muted),
         );
-        ui.add_space(8.0);
-        if ui.button(tr("settings-reset-to-defaults")).clicked() {
-            actions.push(UiAction::ResetLayout);
-        }
     });
 }
 
@@ -1729,7 +1785,6 @@ pub(crate) fn settings_passwords(
         }
     });
 
-    ui.add_space(14.0);
     settings_section(ui, &palette, tr("settings-add-a-login"), |ui| {
         let field = |ui: &mut Ui, label: &str, value: &mut String, secret: bool| {
             ui.horizontal(|ui| {
@@ -1964,17 +2019,29 @@ pub(crate) fn settings_section(
         return;
     }
 
-    Frame::NONE.inner_margin(Margin::same(18)).show(ui, |ui| {
+    // A heading above a grouped card, the way System Settings sets out a
+    // pane: the card holds the controls, the heading names the group.
+    ui.add_space(2.0);
+    ui.horizontal(|ui| {
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(title)
+                .size(13.0)
+                .strong()
+                .color(palette.text_muted),
+        );
+    });
+    ui.add_space(6.0);
+    builtin_card(palette).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new(title).size(16.0).strong().color(palette.text));
-        ui.add_space(7.0);
+        ui.spacing_mut().item_spacing.y = 6.0;
         ui.push_id(title, add_contents);
     });
-    ui.add_space(13.0);
+    ui.add_space(18.0);
 }
 
 /// A path as Finder users read it: inside the home folder, starting with `~`.
-fn home_relative(path: &std::path::Path) -> String {
+pub(super) fn home_relative(path: &std::path::Path) -> String {
     dirs::home_dir()
         .and_then(|home| path.strip_prefix(home).ok())
         .map(|rest| format!("~/{}", rest.display()))
