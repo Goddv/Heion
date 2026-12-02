@@ -1,6 +1,6 @@
 //! The handful of icons that are worth drawing as geometry.
 //!
-//! Every other icon in Zervo is a Phosphor codepoint rendered as text, and
+//! Every other icon in Heion is a Phosphor codepoint rendered as text, and
 //! that is right for them: they label a thing, and a label does not need to be
 //! able to move. These few report on state the reader is tracking — which
 //! layout they are in, whether something is playing — and for those a swap is

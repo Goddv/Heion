@@ -1,14 +1,18 @@
-# Patched Servo source for the local 0.6.1.2 build. See docs/SERVO.md.
+# Heion's patched Servo source. See docs/SERVO.md.
 [patch.crates-io]
 servo = { path = "../servo/components/servo" }
-# egui 0.37 glyph rasterization panics when Servo enables Vello's threading
-# feature. Use the upstream fix from egui#8641 until the next stable release.
-ecolor = { git = "https://github.com/emilk/egui", rev = "56c4cbe5f755e87f5e0643b1e7a2c0fda5640f27" }
-egui = { git = "https://github.com/emilk/egui", rev = "56c4cbe5f755e87f5e0643b1e7a2c0fda5640f27" }
-egui-winit = { git = "https://github.com/emilk/egui", rev = "56c4cbe5f755e87f5e0643b1e7a2c0fda5640f27" }
-egui_glow = { git = "https://github.com/emilk/egui", rev = "56c4cbe5f755e87f5e0643b1e7a2c0fda5640f27" }
-emath = { git = "https://github.com/emilk/egui", rev = "56c4cbe5f755e87f5e0643b1e7a2c0fda5640f27" }
-epaint = { git = "https://github.com/emilk/egui", rev = "56c4cbe5f755e87f5e0643b1e7a2c0fda5640f27" }
+
+# Stylo with Heion's patches, prepared by scripts/prepare-servo.sh beside the
+# Servo checkout. scripts/lib/common.sh lists the same crates.
+[patch."https://github.com/servo/stylo"]
+selectors = { path = "../servo-stylo/selectors" }
+servo_arc = { path = "../servo-stylo/servo_arc" }
+stylo = { path = "../servo-stylo/style" }
+stylo_atoms = { path = "../servo-stylo/stylo_atoms" }
+stylo_dom = { path = "../servo-stylo/stylo_dom" }
+stylo_malloc_size_of = { path = "../servo-stylo/malloc_size_of" }
+stylo_static_prefs = { path = "../servo-stylo/stylo_static_prefs" }
+stylo_traits = { path = "../servo-stylo/style_traits" }
 
 [env]
 # Match Servo 0.8's 8 MiB Stylo worker stack for deeply nested DOMs.
@@ -22,12 +26,10 @@ SERVO_STYLE_THREAD_STACK_SIZE_KB = "8192"
 # different floors without comment, so it stops being survivable the moment
 # both are shipped in one binary.
 #
-# 11.0 is the honest number rather than a chosen one: it is what the arm64
-# binary already records in its LC_BUILD_VERSION, and it is the floor of the
-# arm64 slice of the GStreamer framework Servo pins. The bundle's
-# `LSMinimumSystemVersion` used to say 13.0 — typed in beside the compiler
-# rather than derived from it — which turned macOS 11 and 12 away at launch
-# from a binary that would have run.
+# 15.0 is the oldest macOS Apple still ships security updates for: the current
+# release and the two before it. Heion follows that window rather than
+# supporting systems that no longer receive fixes. The bundle's
+# `LSMinimumSystemVersion` is derived from this value, never typed in beside it.
 #
 # Changing this invalidates every crate whose build script compiles C or C++,
 # which in this dependency graph is most of the expensive ones. It is a one-off
@@ -37,4 +39,4 @@ SERVO_STYLE_THREAD_STACK_SIZE_KB = "8192"
 # already in the environment — which would make this line do nothing on exactly
 # the machine where it matters, and produce a universal binary whose two halves
 # disagree, silently.
-MACOSX_DEPLOYMENT_TARGET = { value = "11.0", force = true }
+MACOSX_DEPLOYMENT_TARGET = { value = "15.0", force = true }

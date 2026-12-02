@@ -1,5 +1,5 @@
 //! User settings, persisted as JSON in the platform config directory
-//! (`~/Library/Application Support/Zervo/settings.json` on macOS).
+//! (`~/Library/Application Support/Heion/settings.json` on macOS).
 
 use crate::l10n::text as tr;
 use std::path::PathBuf;
@@ -92,13 +92,14 @@ impl Layout {
 /// What a freshly opened tab shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NewTabPage {
-    /// The internal zervo://newtab page.
+    /// The internal heion://newtab page.
     #[serde(alias = "Blank")]
-    ZervoPage,
+    #[serde(alias = "ZervoPage")]
+    HeionPage,
     Homepage,
 }
 
-/// Background treatment of the zervo://newtab page.
+/// Background treatment of the heion://newtab page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NewTabBackground {
     #[serde(alias = "Plain")]
@@ -245,7 +246,7 @@ pub struct Settings {
     pub content_shadow: bool,
     /// Shadow spread as a multiple of its standard size.
     pub content_shadow_amount: f32,
-    /// Everything about how Zervo is built: which preset, where the seam
+    /// Everything about how Heion is built: which preset, where the seam
     /// falls, what a surface is made of, how it moves, how far the accent
     /// reaches. See [`crate::theme::Appearance`].
     ///
@@ -327,7 +328,7 @@ impl Default for Settings {
             accent: AccentColor::Blue,
             homepage: "https://servo.org".to_owned(),
             search_engine: SearchEngine::DuckDuckGo,
-            new_tab_page: NewTabPage::ZervoPage,
+            new_tab_page: NewTabPage::HeionPage,
             new_tab_background: NewTabBackground::Grid,
             new_tab_animate_background: true,
             new_tab_show_widgets: true,
@@ -391,13 +392,13 @@ impl Settings {
     }
 }
 
-/// Where Zervo keeps its own files. Servo is pointed here too, for its cookie
+/// Where Heion keeps its own files. Servo is pointed here too, for its cookie
 /// jar, auth cache and HSTS list.
 pub fn data_dir() -> Option<PathBuf> {
     let profile = if cfg!(feature = "local-widget-test") {
         "Heion Widget Test"
     } else {
-        "Zervo"
+        "Heion"
     };
     Some(dirs::config_dir()?.join(profile))
 }
@@ -406,14 +407,32 @@ fn settings_path() -> Option<PathBuf> {
     Some(data_dir()?.join("settings.json"))
 }
 
-// There was a `legacy_settings_path` here, read as a fallback so preferences
-// written before a rename would carry over. It returned
-// `config_dir()/Zervo/settings.json` — which is what `settings_path()` returns,
-// because `data_dir()` above is `config_dir()?.join("Zervo")`. The two paths
-// became the same the moment `data_dir()` was pointed at the config directory,
-// and the fallback has been reading the file it had just failed to read ever
-// since. Removed rather than repaired: whatever it once migrated from is not
-// nameable from here any more.
+/// Move the profile saved before the rename into Heion's own folder.
+///
+/// Releases up to 0.1.3 kept everything under a `Zervo` folder in the
+/// platform's config directory. The first launch after the rename moves that
+/// folder in one step, cookies and site data included, so nothing has to be
+/// copied and an interrupted move leaves one complete profile behind. Call this
+/// before anything opens a file in [`data_dir`], the engine included.
+pub fn adopt_legacy_profile() {
+    if cfg!(feature = "local-widget-test") {
+        return;
+    }
+    let (Some(current), Some(config)) = (data_dir(), dirs::config_dir()) else {
+        return;
+    };
+    let legacy = config.join("Zervo");
+    if current.exists() || !legacy.is_dir() {
+        return;
+    }
+    if let Err(error) = std::fs::rename(&legacy, &current) {
+        log::warn!(
+            "could not move the profile from {} to {}: {error}",
+            legacy.display(),
+            current.display()
+        );
+    }
+}
 
 pub fn load() -> Settings {
     let path = settings_path();
@@ -456,7 +475,7 @@ fn migrate(settings: &mut Settings) {
     // Profiles with the legacy top-level field predate this branch's
     // material. Interpret it against the preset those profiles started with.
     if settings.appearance == sidebar_default_appearance() {
-        settings.appearance = Preset::Zervo.appearance();
+        settings.appearance = Preset::Heion.appearance();
     }
     if translucency != settings.appearance.translucency {
         settings.appearance.translucency = translucency;
@@ -562,7 +581,7 @@ mod tests {
                 Translucency::Solid
             }
         );
-        assert!(Preset::ALL.contains(&Preset::Zervo));
+        assert!(Preset::ALL.contains(&Preset::Heion));
     }
 
     #[test]

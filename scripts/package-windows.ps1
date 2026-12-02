@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-    Build and package Zervo for Windows.
+    Build and package Heion for Windows.
 
 .DESCRIPTION
-    Produces target/windows/Zervo-<version>-windows-<arch>/ containing the exe
+    Produces target/windows/Heion-<version>-windows-<arch>/ containing the exe
     and everything it needs beside it, plus a .zip of that directory and,
     with -Installer, an NSIS setup executable.
 
@@ -107,7 +107,7 @@ if (-not $Output) { $Output = Join-Path $TargetDir 'windows' }
 
 $what = "profile: $CargoProfile"
 if ($Features) { $what += ", features: $Features" }
-Say "Zervo $Version for windows-$Arch ($what)"
+Say "Heion $Version for windows-$Arch ($what)"
 
 # ── Build ─────────────────────────────────────────────────────────────────
 if (-not $NoBuild) {
@@ -125,13 +125,13 @@ $Exe = Join-Path $BuildDir 'heion.exe'
 if (-not (Test-Path $Exe)) { Die "no binary at $Exe" }
 
 # ── Stage ─────────────────────────────────────────────────────────────────
-$Name  = "Zervo-$Version-windows-$Arch"
+$Name  = "Heion-$Version-windows-$Arch"
 $Stage = Join-Path $Output $Name
 if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }
 New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 
 Say 'staging'
-Copy-Item $Exe (Join-Path $Stage 'Zervo.exe')
+Copy-Item $Exe (Join-Path $Stage 'Heion.exe')
 Copy-Item LICENSE   (Join-Path $Stage 'LICENSE.txt')
 Copy-Item assets/licenses/NotoSansJP-OFL.txt $Stage
 Copy-Item assets/licenses/web-animations-APACHE-2.0.txt $Stage
@@ -282,7 +282,7 @@ if ($Installer) {
         Die 'makensis not found: install NSIS, or drop -Installer'
     } else {
         Note "makensis at $makensisPath"
-        $SetupName = "Zervo-$Version-windows-$Arch-setup.exe"
+        $SetupName = "Heion-$Version-windows-$Arch-setup.exe"
         # /NOCD first, and it must come before the script name: makensis
         # otherwise changes directory to the .nsi file's own, and both the
         # staging directory and the output path handed to it are relative to
@@ -295,7 +295,7 @@ if ($Installer) {
             "/DARCH=$Arch" `
             "/DSTAGE=$Stage" `
             "/DOUTFILE=$(Join-Path $Output $SetupName)" `
-            "$RepoRoot\scripts\windows\zervo.nsi"
+            "$RepoRoot\scripts\windows\heion.nsi"
         if ($LASTEXITCODE -ne 0) { Die "makensis failed with $LASTEXITCODE" }
         $Setup = Join-Path $Output $SetupName
         (Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() + '  ' + $SetupName | Write-Host

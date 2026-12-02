@@ -63,7 +63,7 @@ index 101a1c8..6a13ff2 100644
 +// the reconstructed app's sealed executable independently of its ad-hoc ID.
 +- (BOOL)validateAdHocDeltaWithPublicKeys:(SUPublicKeys *)publicKeys error:(NSError * __autoreleasing *)error
 +{
-+    static const char marker[] = "ZERVOD01";
++    static const char marker[] = "HEIOND01";
 +    const NSUInteger markerLength = sizeof(marker) - 1;
 +    const NSUInteger trailerLength = markerLength + CC_SHA256_DIGEST_LENGTH;
 +    NSData *data = [NSData dataWithContentsOfFile:_downloadPath options:NSDataReadingMappedIfSafe error:error];
@@ -74,7 +74,7 @@ index 101a1c8..6a13ff2 100644
 +        publicKeys.ed25519PubKeyStatus != SUSigningInputStatusPresent ||
 +        memcmp((const unsigned char *)data.bytes + data.length - trailerLength, marker, markerLength) != 0) {
 +        if (error != NULL) {
-+            *error = [NSError errorWithDomain:SUSparkleErrorDomain code:SUValidationError userInfo:@{ NSLocalizedDescriptionKey: @"The update is missing the signed Zervo delta trailer." }];
++            *error = [NSError errorWithDomain:SUSparkleErrorDomain code:SUValidationError userInfo:@{ NSLocalizedDescriptionKey: @"The update is missing the signed Heion delta trailer." }];
 +        }
 +        return NO;
 +    }

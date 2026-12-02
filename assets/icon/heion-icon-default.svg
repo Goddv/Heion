@@ -3,8 +3,8 @@
 <defs>
   <clipPath id="icon-tile"><rect x="50" y="50" width="924" height="924" rx="211"/></clipPath>
   <linearGradient id="pearl" x1="10%" y1="0%" x2="85%" y2="100%">
-    <stop stop-color="#ffffff"/>
-    <stop offset="1" stop-color="#e8eff8"/>
+    <stop stop-color="#fafcff"/>
+    <stop offset="1" stop-color="#d4dff1"/>
   </linearGradient>
 </defs>
 <g clip-path="url(#icon-tile)">

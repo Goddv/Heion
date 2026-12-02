@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.2.0
+
+- **Copies installed before 0.2.0 cannot update themselves any more.**
+  Download Heion 0.2.0 from the release page once, drag it to Applications,
+  and replace the existing copy. Updates then continue as before. Tabs,
+  history, favourites, settings and saved passwords carry over. Delete any
+  copy still named Zervo afterwards.
+- Complete the move from Zervo to Heion. The app now has its own identifier
+  and update feed. On first launch, Heion moves the earlier profile and saved
+  passwords, and `zervo://` addresses keep working. Set Heion as the default
+  browser again and allow its notifications again if you use them.
+- Build on Servo 0.9 from the latest upstream and Heion fork.
+- Support CSS container queries, including `@container` rules, the
+  `container` property, and container units. GitHub's homepage and other
+  responsive layouts now match other browsers.
+- Fix pages that use `document.all`, text-overflow ellipsis, inline SVG
+  strokes and colour variables, text beside floats, and pointer clicks.
+  Pull-to-refresh needs a held pull, so a quick overscroll no longer reloads.
+- The app icon follows light and dark appearance in the Dock and inside
+  Heion, and the light icon stands out more on white backgrounds.
+- Refine the setup assistant with clearer layout previews, colour swatches,
+  progress dots, and notes on protected video and extensions.
+- Require macOS 15 or later, the oldest release Apple still updates.
+- Update egui to 0.38, Rust to 1.100.1, and other dependencies to their
+  latest releases.
+
 ## 0.1.3
 
 - Fix collapsed responsive cards and missing inline SVG icons on dark pages,

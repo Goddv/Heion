@@ -1,4 +1,4 @@
-//! `zervo://settings`.
+//! `heion://settings`.
 //!
 //! Every section of it — appearance, general, layout, passwords, about — and
 //! the navigation column down the left. This is where the great majority of
@@ -340,8 +340,8 @@ fn save_as_preset(
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    let open_id = Id::unique("zervo_preset_naming");
-    let draft_id = Id::unique("zervo_preset_name");
+    let open_id = Id::unique("heion_preset_naming");
+    let draft_id = Id::unique("heion_preset_name");
     if ghost_button(ui, palette, Icon::Plus, tr("settings-save-as-a-preset")).clicked() {
         let open = ui.ctx().data(|data| data.get_temp::<bool>(open_id)) == Some(true);
         ui.ctx().data_mut(|data| data.insert_temp(open_id, !open));
@@ -839,7 +839,7 @@ pub(crate) fn settings_appearance(
             tr("settings-accent-strength-in-the-chrome"),
             candy,
             0.0..=MAX_ACCENT_STRENGTH,
-            |value| format!("{value:.3}"),
+            |value| format!("{:.0}%", value * 100.0),
         )
         .settled
         {
@@ -905,7 +905,7 @@ pub(crate) fn settings_appearance(
         }
         let material_note = match chrome.settings.appearance.translucency {
             theme::Translucency::LiquidGlass => {
-                tr("settings-zervo-s-frosted-material-is-used-here")
+                tr("settings-heion-s-frosted-material-is-used-here")
             },
             translucency => translucency.note(),
         };
@@ -934,7 +934,7 @@ pub(crate) fn settings_appearance(
         note(
             ui,
             palette,
-            tr("settings-controls-the-blur-of-zervo-s-frosted"),
+            tr("settings-controls-the-blur-of-heion-s-frosted"),
         );
 
         ui.add_space(10.0);
@@ -1080,7 +1080,7 @@ pub(crate) fn settings_appearance(
     #[cfg(not(target_os = "macos"))]
     settings_section(ui, palette, tr("settings-this-arrangement"), |ui| {
         ui.horizontal_wrapped(|ui| {
-            if ghost_button(ui, palette, Icon::Reset, tr("settings-reset-to-zervo")).clicked() {
+            if ghost_button(ui, palette, Icon::Reset, tr("settings-reset-to-heion")).clicked() {
                 chrome.settings.appearance = theme::Appearance::classic();
                 chose_preset = true;
                 actions.push(UiAction::SettingsChanged);
@@ -1327,10 +1327,7 @@ pub(crate) fn settings_general(
                 "settings-download-location",
                 [(
                     "path",
-                    crate::downloads::downloads_dir()
-                        .display()
-                        .to_string()
-                        .into(),
+                    home_relative(&crate::downloads::downloads_dir()).into(),
                 )],
             ))
             .size(11.5)
@@ -1363,7 +1360,7 @@ pub(crate) fn settings_general(
                 .size(12.0)
                 .color(palette.text_muted),
         );
-        let pages = [NewTabPage::ZervoPage, NewTabPage::Homepage];
+        let pages = [NewTabPage::HeionPage, NewTabPage::Homepage];
         let current = pages
             .iter()
             .position(|page| *page == chrome.settings.new_tab_page)
@@ -1371,7 +1368,7 @@ pub(crate) fn settings_general(
         if let Some(index) = widgets::segmented(
             ui,
             current,
-            &[tr("settings-zervo-page"), tr("settings-homepage")],
+            &[tr("settings-heion-page"), tr("settings-homepage")],
             palette,
         ) {
             chrome.settings.new_tab_page = pages[index];
@@ -1671,7 +1668,7 @@ pub(crate) fn settings_passwords(
             ui,
             &palette,
             Icon::Info,
-            tr("settings-the-engine-gives-zervo-no-hook-for"),
+            tr("settings-the-engine-gives-heion-no-hook-for"),
         );
         ui.add_space(12.0);
 
@@ -1720,7 +1717,7 @@ pub(crate) fn settings_passwords(
             if ui
                 .interact(
                     remove,
-                    Id::unique("zervo_pw_remove").with((&site, &username)),
+                    Id::unique("heion_pw_remove").with((&site, &username)),
                     Sense::click(),
                 )
                 .on_hover_text(tr("settings-forget-this-login"))
@@ -1736,9 +1733,15 @@ pub(crate) fn settings_passwords(
     settings_section(ui, &palette, tr("settings-add-a-login"), |ui| {
         let field = |ui: &mut Ui, label: &str, value: &mut String, secret: bool| {
             ui.horizontal(|ui| {
-                ui.allocate_ui(vec2(90.0, 26.0), |ui| {
-                    ui.label(RichText::new(label).size(12.5).color(palette.text_muted));
-                });
+                // A fixed label column, so the three fields line up.
+                let (rect, _) = ui.allocate_exact_size(vec2(90.0, 26.0), Sense::hover());
+                ui.painter().text(
+                    rect.left_center(),
+                    egui::Align2::LEFT_CENTER,
+                    label,
+                    FontId::proportional(12.5),
+                    palette.text_muted,
+                );
                 crate::overlay_glass::text_field(
                     ui,
                     TextEdit::singleline(value)
@@ -1809,14 +1812,14 @@ fn settings_about(
             ui,
             palette,
             tr("settings-rendering-engine"),
-            concat!("Servo ", env!("ZERVO_SERVO_VERSION"), " · WebRender"),
+            concat!("Servo ", env!("HEION_SERVO_VERSION"), " · WebRender"),
         );
         ui.separator();
         let toolkit = concat!(
             "egui ",
-            env!("ZERVO_EGUI_VERSION"),
+            env!("HEION_EGUI_VERSION"),
             " · winit ",
-            env!("ZERVO_WINIT_VERSION")
+            env!("HEION_WINIT_VERSION")
         );
         let toolkit = if cfg!(target_os = "macos") {
             format!("{toolkit} · AppKit")
@@ -1968,4 +1971,12 @@ pub(crate) fn settings_section(
         ui.push_id(title, add_contents);
     });
     ui.add_space(13.0);
+}
+
+/// A path as Finder users read it: inside the home folder, starting with `~`.
+fn home_relative(path: &std::path::Path) -> String {
+    dirs::home_dir()
+        .and_then(|home| path.strip_prefix(home).ok())
+        .map(|rest| format!("~/{}", rest.display()))
+        .unwrap_or_else(|| path.display().to_string())
 }

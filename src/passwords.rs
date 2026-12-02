@@ -2,16 +2,16 @@
 //!
 //! Two things worth knowing before reading further.
 //!
-//! **Zervo cannot fill or capture web form logins.** Servo's embedder API has
+//! **Heion cannot fill or capture web form logins.** Servo's embedder API has
 //! no hook for a submitted form and no way to write into a page's fields, so
 //! there is nothing to hang autofill on. What this is, then, is a vault: you
-//! put logins in, Zervo keeps them, and it uses them for the one thing the
+//! put logins in, Heion keeps them, and it uses them for the one thing the
 //! engine *does* ask the embedder about — HTTP authentication. If Servo grows
 //! a credential API, this is where filling would attach.
 //!
-//! **Secrets go to the operating system, not into Zervo's own files.** The
+//! **Secrets go to the operating system, not into Heion's own files.** The
 //! keychain on macOS and the Secret Service on Linux are built for exactly this
-//! and are not worth reimplementing. What Zervo stores is an index: which site
+//! and are not worth reimplementing. What Heion stores is an index: which site
 //! and username it knows about, so it can list them without asking the keychain
 //! to unlock. Deleting `passwords.json` loses the index, not the secrets.
 //!
@@ -20,7 +20,7 @@
 //! back, so `store_secret` wraps the secret with DPAPI — per-user encryption,
 //! which is the property that matters — and writes the result beside the index.
 //! The file is useless to any other account on the machine, but it *is* a file
-//! Zervo wrote.
+//! Heion wrote.
 
 use crate::l10n::text as tr;
 use std::process::Command;
@@ -84,6 +84,7 @@ impl Vault {
 
     pub fn remove(&mut self, site: &str, username: &str) {
         let _ = delete_secret(site, username);
+        forget_legacy_secret(site, username);
         self.logins
             .retain(|login| !(login.site == site && login.username == username));
         self.save_index();
@@ -113,6 +114,7 @@ impl Vault {
     /// The secret behind a login, read at the moment it is wanted.
     pub fn secret(&self, login: &Login) -> Option<String> {
         read_secret(&login.site, &login.username)
+            .or_else(|| adopt_legacy_secret(&login.site, &login.username))
     }
 
     /// Write every login, passwords included, as JSON.
@@ -130,7 +132,7 @@ impl Vault {
             // originals, and the passwords it was supposed to carry are gone.
             // Refusing outright at least says so while the originals still
             // exist.
-            let Some(password) = read_secret(&login.site, &login.username) else {
+            let Some(password) = self.secret(login) else {
                 return Err(crate::l10n::message(
                     "password-export-secret-unavailable",
                     [
@@ -244,10 +246,44 @@ fn service(site: &str) -> String {
     let namespace = if cfg!(feature = "local-widget-test") {
         "Heion Widget Test"
     } else {
-        "Zervo"
+        "Heion"
     };
     format!("{namespace} — {site}")
 }
+
+/// The keychain service a login was filed under before the rename.
+#[cfg(not(target_os = "windows"))]
+fn legacy_service(site: &str) -> Option<String> {
+    (!cfg!(feature = "local-widget-test")).then(|| format!("Zervo — {site}"))
+}
+
+/// Move a login saved before the rename to its current keychain service, and
+/// return its secret. Windows keeps secrets inside the profile folder, which
+/// moves as a whole, so there is nothing to do there.
+#[cfg(not(target_os = "windows"))]
+fn adopt_legacy_secret(site: &str, username: &str) -> Option<String> {
+    let legacy = legacy_service(site)?;
+    let secret = read_secret_from(&legacy, username)?;
+    if store_secret(site, username, &secret).is_ok() {
+        let _ = delete_secret_from(&legacy, username);
+    }
+    Some(secret)
+}
+
+#[cfg(target_os = "windows")]
+fn adopt_legacy_secret(_site: &str, _username: &str) -> Option<String> {
+    None
+}
+
+#[cfg(not(target_os = "windows"))]
+fn forget_legacy_secret(site: &str, username: &str) {
+    if let Some(legacy) = legacy_service(site) {
+        let _ = delete_secret_from(&legacy, username);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn forget_legacy_secret(_site: &str, _username: &str) {}
 
 fn index_path() -> Option<std::path::PathBuf> {
     Some(crate::settings::data_dir()?.join("passwords.json"))
@@ -281,15 +317,13 @@ fn store_secret(site: &str, username: &str, password: &str) -> Result<(), Failur
 
 #[cfg(target_os = "macos")]
 fn read_secret(site: &str, username: &str) -> Option<String> {
+    read_secret_from(&service(site), username)
+}
+
+#[cfg(target_os = "macos")]
+fn read_secret_from(service: &str, username: &str) -> Option<String> {
     let output = Command::new("security")
-        .args([
-            "find-generic-password",
-            "-s",
-            &service(site),
-            "-a",
-            username,
-            "-w",
-        ])
+        .args(["find-generic-password", "-s", service, "-a", username, "-w"])
         .output()
         .ok()?;
     let stored = output.status.success().then(|| {
@@ -303,14 +337,13 @@ fn read_secret(site: &str, username: &str) -> Option<String> {
 
 #[cfg(target_os = "macos")]
 fn delete_secret(site: &str, username: &str) -> Result<(), Failure> {
+    delete_secret_from(&service(site), username)
+}
+
+#[cfg(target_os = "macos")]
+fn delete_secret_from(service: &str, username: &str) -> Result<(), Failure> {
     run(
-        Command::new("security").args([
-            "delete-generic-password",
-            "-s",
-            &service(site),
-            "-a",
-            username,
-        ]),
+        Command::new("security").args(["delete-generic-password", "-s", service, "-a", username]),
         "password-keychain-remove-error",
     )
 }
@@ -431,8 +464,13 @@ fn store_secret(site: &str, username: &str, password: &str) -> Result<(), Failur
 
 #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
 fn read_secret(site: &str, username: &str) -> Option<String> {
+    read_secret_from(&service(site), username)
+}
+
+#[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+fn read_secret_from(service: &str, username: &str) -> Option<String> {
     let output = Command::new("secret-tool")
-        .args(["lookup", "service", &service(site), "account", username])
+        .args(["lookup", "service", service, "account", username])
         .output()
         .ok()?;
     let stored = output.status.success().then(|| {
@@ -445,8 +483,13 @@ fn read_secret(site: &str, username: &str) -> Option<String> {
 
 #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
 fn delete_secret(site: &str, username: &str) -> Result<(), Failure> {
+    delete_secret_from(&service(site), username)
+}
+
+#[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+fn delete_secret_from(service: &str, username: &str) -> Result<(), Failure> {
     run(
-        Command::new("secret-tool").args(["clear", "service", &service(site), "account", username]),
+        Command::new("secret-tool").args(["clear", "service", service, "account", username]),
         "password-remove-error",
     )
 }

@@ -13,7 +13,7 @@ def main() -> None:
     digest_hex = (stage / "target-executable.sha256").read_text().strip()
     if not re.fullmatch(r"[0-9a-f]{64}", digest_hex):
         raise SystemExit("Missing or invalid target executable digest")
-    trailer = b"ZERVOD01" + bytes.fromhex(digest_hex)
+    trailer = b"HEIOND01" + bytes.fromhex(digest_hex)
     seed = sys.stdin.buffer.read()
     namespace = "http://www.andymatuschak.org/xml-namespaces/sparkle"
     ET.register_namespace("sparkle", namespace)
@@ -25,7 +25,7 @@ def main() -> None:
         display_version.text = version
         for delta in item.findall(f"{{{namespace}}}deltas/enclosure"):
             source = delta.attrib["url"].removeprefix(prefix)
-            if not re.fullmatch(r"(?:Heion|Zervo)[0-9.]+-[0-9.]+\.delta", source):
+            if not re.fullmatch(r"Heion[0-9.]+-[0-9.]+\.delta", source):
                 raise SystemExit(f"Unexpected Sparkle delta name: {source}")
             target = stage / f"{source.removesuffix('.delta')}-{arch}.delta"
             (stage / source).rename(target)

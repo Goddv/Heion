@@ -1,9 +1,9 @@
-id: app.zervo.Zervo
+id: app.heion.Heion
 runtime: org.gnome.Platform
 runtime-version: '50'
 sdk: org.gnome.Sdk
 separate-locales: false
-command: zervo
+command: heion
 finish-args:
   - --share=network
   - --share=ipc
@@ -25,7 +25,7 @@ modules:
       - type: archive
         url: https://download.gnome.org/sources/zenity/4.2/zenity-4.2.2.tar.xz
         sha256: 019186a996096ef4fc356e21577b5673f5baa3a29ac8e3d608b753371c18018d
-  - name: zervo
+  - name: heion
     buildsystem: simple
     build-commands:
       - cp -a . /app/

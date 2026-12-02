@@ -21,7 +21,7 @@ die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 # this with `sed -n '2,26p'`, which meant every edit above the cut silently
 # moved it — and which spilled `set -euo pipefail` into --help output more than
 # once.
-zervo_usage() {
+heion_usage() {
     # Takes no argument: the caller has already cd'd to the repository root, so
     # a path relative to wherever the user was standing no longer resolves.
     # BASH_SOURCE[1] is the script that called this, and every one of them
@@ -40,7 +40,7 @@ need() {
 # Every script cds to the repository root first, so paths below are relative to
 # it. Resolved from this file's own location rather than $0, so sourcing works
 # the same however the caller was invoked.
-zervo_repo_root() {
+heion_repo_root() {
     CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd
 }
 
@@ -52,7 +52,7 @@ zervo_repo_root() {
 # because nothing precedes [package]. Adding a [workspace.package] block — the
 # ordinary way to share a version across a workspace — would have silently
 # stamped the wrong number onto every package.
-zervo_version() {
+heion_version() {
     local version
     version="$(sed -n '/^\[package\]/,/^\[[a-z]/{
         s/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p
@@ -62,7 +62,7 @@ zervo_version() {
 }
 
 # Use the same versioned changelog text in GitHub and the signed update feed.
-zervo_release_notes() {
+heion_release_notes() {
     local version="$1" notes
     notes="$(awk -v version="$version" '
         /^## / {
@@ -72,7 +72,7 @@ zervo_release_notes() {
         }
         found { print }
         END { if (!found) exit 1 }
-    ' "$(zervo_repo_root)/CHANGELOG.md")" ||
+    ' "$(heion_repo_root)/CHANGELOG.md")" ||
         die "add a changelog section for $version before publishing"
     grep -q '[^[:space:]]' <<<"$notes" || die "release notes for $version are empty"
     printf '%s\n' "$notes"
@@ -80,15 +80,15 @@ zervo_release_notes() {
 
 # Where cargo puts its output. Honours CARGO_TARGET_DIR, which CI sets on
 # Windows to keep paths short.
-zervo_target_dir() {
+heion_target_dir() {
     printf '%s\n' "${CARGO_TARGET_DIR:-target}"
 }
 
 # Keep the Servo Cargo workspace outside the Heion workspace. Git worktrees
 # share the sibling checkout of the main Heion checkout.
-zervo_servo_checkout() {
+heion_servo_checkout() {
     local root common_dir
-    root="$(zervo_repo_root)"
+    root="$(heion_repo_root)"
     if common_dir="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
         root="$(dirname "$common_dir")"
     fi
@@ -103,7 +103,7 @@ zervo_servo_checkout() {
 # mattered less than it might have, but a packaging script that looks for a
 # binary in the wrong place fails with "no binary at ...", not with anything
 # that names the profile.
-zervo_profile_dir() {
+heion_profile_dir() {
     case "$1" in
         dev|test) printf 'debug\n' ;;
         release|bench) printf 'release\n' ;;
@@ -112,28 +112,39 @@ zervo_profile_dir() {
 }
 
 # The built binary for a profile, and optionally a --target triple.
-zervo_binary_path() {
+heion_binary_path() {
     local profile="$1" triple="${2:-}" dir
-    dir="$(zervo_target_dir)"
+    dir="$(heion_target_dir)"
     [ -n "$triple" ] && dir="$dir/$triple"
-    printf '%s/%s/heion%s\n' "$dir" "$(zervo_profile_dir "$profile")" "${3:-}"
+    printf '%s/%s/heion%s\n' "$dir" "$(heion_profile_dir "$profile")" "${3:-}"
 }
 
 # ── Building ──────────────────────────────────────────────────────────────
-zervo_cargo() {
+# The crates Servo takes from Stylo's Git repository, and their directories.
+# Keep in step with the Stylo [patch] in .cargo/config.toml.
+HEION_STYLO_CRATES="selectors:selectors servo_arc:servo_arc stylo:style stylo_atoms:stylo_atoms
+stylo_dom:stylo_dom stylo_malloc_size_of:malloc_size_of stylo_static_prefs:stylo_static_prefs
+stylo_traits:style_traits"
+
+heion_cargo() {
     if [ -n "${HEION_SERVO_CHECKOUT:-}" ]; then
-        local checkout="${HEION_SERVO_CHECKOUT//\\/\\\\}"
+        local checkout="${HEION_SERVO_CHECKOUT//\\/\\\\}" crate args
         checkout="${checkout//\"/\\\"}"
-        cargo --config "patch.crates-io.servo.path=\"$checkout/components/servo\"" "$@"
+        args=(--config "patch.crates-io.servo.path=\"$checkout/components/servo\"")
+        # prepare-servo.sh keeps the patched Stylo beside the Servo checkout.
+        for crate in $HEION_STYLO_CRATES; do
+            args+=(--config "patch.\"https://github.com/servo/stylo\".${crate%%:*}.path=\"$checkout-stylo/${crate#*:}\"")
+        done
+        cargo "${args[@]}" "$@"
     else
         cargo "$@"
     fi
 }
 
-zervo_resolve_servo() {
+heion_resolve_servo() {
     local checkout="$1" platform="$2"
     shift 2
-    zervo_cargo metadata --format-version 1 --filter-platform "$platform" "$@" | \
+    heion_cargo metadata --format-version 1 --filter-platform "$platform" "$@" | \
         python3 -c '
 import json
 import sys
@@ -148,26 +159,26 @@ if not any(p["name"] == "servo" and Path(p["manifest_path"]).resolve() == manife
 
 # Release builds use the shared Cargo.lock. Local builds following Servo can
 # opt into updating it when the engine dependency graph changes.
-zervo_cargo_build() {
+heion_cargo_build() {
     local profile="$1" features="$2" triple="${3:-}"
     local args
     args=(build --profile "$profile")
-    [ "${ZERVO_LOCKED:-1}" = "1" ] && args+=(--locked)
+    [ "${HEION_LOCKED:-1}" = "1" ] && args+=(--locked)
     [ -n "$features" ] && args+=(--features "$features")
     [ -n "$triple" ] && args+=(--target "$triple")
-    if [ -n "${ZERVO_CARGO_ARGS:-}" ]; then
+    if [ -n "${HEION_CARGO_ARGS:-}" ]; then
         # Deliberate word splitting: this is a caller-supplied argument list.
         # shellcheck disable=SC2206
-        local extra=(${ZERVO_CARGO_ARGS})
+        local extra=(${HEION_CARGO_ARGS})
         # bash 3.2 — the /bin/bash on every Mac — treats "${empty[@]}" as an
-        # unbound variable under `set -u`, and ZERVO_CARGO_ARGS=" " splits to
+        # unbound variable under `set -u`, and HEION_CARGO_ARGS=" " splits to
         # exactly that.
         if [ "${#extra[@]}" -gt 0 ]; then
             args+=("${extra[@]}")
         fi
     fi
     say "cargo ${args[*]}"
-    zervo_cargo "${args[@]}"
+    heion_cargo "${args[@]}"
 }
 
 # Remove a working directory when the script ends, however it ends.
@@ -178,9 +189,9 @@ zervo_cargo_build() {
 # it. Exiting from the signal handlers is what reaches the EXIT trap, which is
 # the one that actually cleans up. 130 and 143 are the conventional statuses
 # for SIGINT and SIGTERM.
-zervo_cleanup_on_exit() {
-    ZERVO_TMPDIR="$1"
-    trap 'rm -rf -- "$ZERVO_TMPDIR"' EXIT
+heion_cleanup_on_exit() {
+    HEION_TMPDIR="$1"
+    trap 'rm -rf -- "$HEION_TMPDIR"' EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
 }
@@ -190,7 +201,7 @@ zervo_cleanup_on_exit() {
 # stamp it instead of the wall clock, so two builds of the same commit produce
 # byte-identical archives. Derived from the commit itself; falls back to the
 # packaging script's own start time outside a git checkout.
-zervo_source_date_epoch() {
+heion_source_date_epoch() {
     if [ -n "${SOURCE_DATE_EPOCH:-}" ]; then
         printf '%s\n' "$SOURCE_DATE_EPOCH"
     elif git rev-parse --git-dir >/dev/null 2>&1; then
@@ -203,7 +214,7 @@ zervo_source_date_epoch() {
 # RFC-2822-ish date for an RPM %changelog entry, in the C locale rpm insists
 # on. rpmbuild checks the weekday against the date and fails the build if they
 # disagree, which is exactly what a hand-written changelog line drifts into.
-zervo_rpm_changelog_date() {
+heion_rpm_changelog_date() {
     local epoch="$1"
     if date -u -r "$epoch" '+%a %b %d %Y' 2>/dev/null; then :   # BSD
     else LC_ALL=C date -u -d "@$epoch" '+%a %b %d %Y'; fi       # GNU
@@ -215,7 +226,7 @@ zervo_rpm_changelog_date() {
 # field and rpmbuild is not much better, so passing an unrecognised name
 # straight through produced a package that built cleanly, exited zero, and
 # could not be installed anywhere.
-zervo_deb_arch() {
+heion_deb_arch() {
     case "${1:-$(uname -m)}" in
         x86_64|amd64) printf 'amd64\n' ;;
         aarch64|arm64) printf 'arm64\n' ;;
@@ -225,7 +236,7 @@ zervo_deb_arch() {
     esac
 }
 
-zervo_rpm_arch() {
+heion_rpm_arch() {
     case "${1:-$(uname -m)}" in
         x86_64|amd64) printf 'x86_64\n' ;;
         aarch64|arm64) printf 'aarch64\n' ;;
@@ -235,7 +246,7 @@ zervo_rpm_arch() {
 
 # The name AppImage's runtime is published under, which is uname's spelling.
 # Only these two are published for the runtime and for linuxdeploy.
-zervo_appimage_arch() {
+heion_appimage_arch() {
     case "${1:-$(uname -m)}" in
         x86_64|amd64) printf 'x86_64\n' ;;
         aarch64|arm64) printf 'aarch64\n' ;;
@@ -246,17 +257,40 @@ zervo_appimage_arch() {
 # ── Metadata every package repeats ────────────────────────────────────────
 # Read by the scripts that source this file, not by this file itself.
 # shellcheck disable=SC2034
-ZERVO_SUMMARY="A sidebar-first browser built on the Servo engine"
+HEION_SUMMARY="A sidebar-first browser built on the Servo engine"
 # shellcheck disable=SC2034
-ZERVO_HOMEPAGE="https://github.com/Goddv/Heion"
+HEION_HOMEPAGE="https://github.com/Goddv/Heion"
 # shellcheck disable=SC2034
-ZERVO_MAINTAINER="Goddv <habitat.cristal@gmail.com>"
+HEION_MAINTAINER="Goddv <habitat.cristal@gmail.com>"
 # shellcheck disable=SC2034
-ZERVO_LICENSE="MPL-2.0"
+HEION_LICENSE="MPL-2.0"
 # shellcheck disable=SC2034
-ZERVO_APPID="app.zervo.Zervo"
+HEION_APPID="app.heion.Heion"
 # shellcheck disable=SC2034
-ZERVO_DESCRIPTION="Zervo is a browser chrome — sidebar, workspaces, tabs, settings —
+HEION_MACOS_BUNDLE_ID="app.heion.browser"
+# Copies installed before 0.2.0 carry the earlier bundle identifier, which
+# their updater requires every update to match, so they cannot update to this
+# one. They still read the feed under its earlier file name. Each release
+# publishes a feed there that announces the release without a patch, which
+# those copies present as a manual download.
+# shellcheck disable=SC2034
+HEION_RETIRED_FEED_PREFIX="zervo-appcast"
+
+# The notice that leads the release notes in the retired feed.
+heion_retirement_notice() {
+    cat <<NOTICE
+IMPORTANT: Download Heion $1 to keep receiving updates.
+
+This copy of Heion was installed before version 0.2.0 and cannot update itself
+any more. Download Heion $1 from https://github.com/Goddv/Heion/releases/latest,
+drag it to Applications, replacing the existing copy if asked, and open it.
+Your tabs, history, favourites, settings and saved passwords carry over. If an
+older copy named Zervo remains in Applications, delete it afterwards.
+
+NOTICE
+}
+# shellcheck disable=SC2034
+HEION_DESCRIPTION="Heion is a browser chrome — sidebar, workspaces, tabs, settings —
 wrapped around Servo, the independent web engine written in Rust. There is no
 Chromium and no Gecko underneath.
 
@@ -266,7 +300,7 @@ experiment rather than a browser to depend on."
 # ── Checksums ─────────────────────────────────────────────────────────────
 # sha256sum is GNU, shasum is everywhere else. Prints the usual
 # "<digest>  <basename>" so the file can be verified from its own directory.
-zervo_sha256() {
+heion_sha256() {
     local file="$1" dir base
     dir="$(dirname -- "$file")"
     base="$(basename -- "$file")"
@@ -284,11 +318,11 @@ zervo_sha256() {
 #
 # GNU coreutils only (`install -D`), so Linux packaging only.
 #
-#   zervo_stage_tree <destdir> <binary> [prefix]
-zervo_stage_tree() {
+#   heion_stage_tree <destdir> <binary> [prefix]
+heion_stage_tree() {
     local stage="$1" binary="$2" prefix="${3:-/usr}"
 
-    install -Dm755 "$binary" "$stage$prefix/bin/zervo"
+    install -Dm755 "$binary" "$stage$prefix/bin/heion"
     # Stripped, because that is what a distribution package is. rpmbuild does
     # it already — brp-strip runs whenever __debug_package is undefined, which
     # `%global debug_package %{nil}` leaves it — so without this the .deb and
@@ -296,13 +330,13 @@ zervo_stage_tree() {
     # very little to remove either way: the release profile carries no debug
     # info, so this is a symbol table, not symbols.
     if command -v strip >/dev/null 2>&1; then
-        strip --strip-unneeded "$stage$prefix/bin/zervo" 2>/dev/null || true
+        strip --strip-unneeded "$stage$prefix/bin/heion" 2>/dev/null || true
     fi
-    install -Dm644 assets/linux/app.zervo.Zervo.desktop \
-        "$stage$prefix/share/applications/app.zervo.Zervo.desktop"
+    install -Dm644 assets/linux/app.heion.Heion.desktop \
+        "$stage$prefix/share/applications/app.heion.Heion.desktop"
     # Scalable, so there is nothing to resize and no image tooling to depend on.
-    install -Dm644 assets/icon/zervo-icon-default.svg \
-        "$stage$prefix/share/icons/hicolor/scalable/apps/zervo.svg"
+    install -Dm644 assets/icon/heion-icon-default.svg \
+        "$stage$prefix/share/icons/hicolor/scalable/apps/heion.svg"
     # ...but a software centre wants a raster it can show without a renderer,
     # and appimagetool wants one at 256x256. The directory names in hicolor are
     # contractual — every icon cache takes them at their word — so each of
@@ -311,31 +345,31 @@ zervo_stage_tree() {
     # 128, 256 and 512 only: hicolor's index.theme stops at 512, so a
     # 1024x1024 directory is one no package owns and no icon cache reads.
     for size in 128 256 512; do
-        install -Dm644 "assets/icon/zervo-$size.png" \
-            "$stage$prefix/share/icons/hicolor/${size}x${size}/apps/zervo.png"
+        install -Dm644 "assets/icon/heion-$size.png" \
+            "$stage$prefix/share/icons/hicolor/${size}x${size}/apps/heion.png"
     done
-    install -Dm644 assets/linux/app.zervo.Zervo.metainfo.xml \
-        "$stage$prefix/share/metainfo/app.zervo.Zervo.metainfo.xml"
-    install -Dm644 assets/linux/zervo.1 "$stage$prefix/share/man/man1/zervo.1"
-    gzip -9n -f "$stage$prefix/share/man/man1/zervo.1"
-    install -Dm644 LICENSE "$stage$prefix/share/licenses/zervo/LICENSE"
+    install -Dm644 assets/linux/app.heion.Heion.metainfo.xml \
+        "$stage$prefix/share/metainfo/app.heion.Heion.metainfo.xml"
+    install -Dm644 assets/linux/heion.1 "$stage$prefix/share/man/man1/heion.1"
+    gzip -9n -f "$stage$prefix/share/man/man1/heion.1"
+    install -Dm644 LICENSE "$stage$prefix/share/licenses/heion/LICENSE"
     install -Dm644 assets/licenses/NotoSansJP-OFL.txt \
-        "$stage$prefix/share/licenses/zervo/NotoSansJP-OFL.txt"
+        "$stage$prefix/share/licenses/heion/NotoSansJP-OFL.txt"
     install -Dm644 assets/licenses/web-animations-APACHE-2.0.txt \
-        "$stage$prefix/share/licenses/zervo/web-animations-APACHE-2.0.txt"
+        "$stage$prefix/share/licenses/heion/web-animations-APACHE-2.0.txt"
     # Debian looks for the licence at a different path, and a package without
     # one is a policy violation lintian reports at error level. Same file,
     # both places — the .rpm ignores the second and the .deb ignores the first.
-    install -Dm644 LICENSE "$stage$prefix/share/doc/zervo/copyright"
-    install -Dm644 README.md "$stage$prefix/share/doc/zervo/README.md"
-    install -Dm644 CHANGELOG.md "$stage$prefix/share/doc/zervo/CHANGELOG.md"
+    install -Dm644 LICENSE "$stage$prefix/share/doc/heion/copyright"
+    install -Dm644 README.md "$stage$prefix/share/doc/heion/README.md"
+    install -Dm644 CHANGELOG.md "$stage$prefix/share/doc/heion/CHANGELOG.md"
     # Debian requires a changelog at this exact name, gzipped, and reports its
     # absence as an error. Same content, spelled the way policy asks.
-    install -Dm644 CHANGELOG.md "$stage$prefix/share/doc/zervo/changelog"
-    gzip -9n -f "$stage$prefix/share/doc/zervo/changelog"
+    install -Dm644 CHANGELOG.md "$stage$prefix/share/doc/heion/changelog"
+    gzip -9n -f "$stage$prefix/share/doc/heion/changelog"
 }
 
-# What Zervo shells out to at runtime on Linux, per packaging system.
+# What Heion shells out to at runtime on Linux, per packaging system.
 #
 #   zenity      the file chooser for <input type=file>  (src/platform.rs)
 #   xdg-open    opening a finished download              (src/downloads.rs)
@@ -344,9 +378,9 @@ zervo_stage_tree() {
 # None of these are linked, so no dependency generator finds them; without them
 # the feature silently does nothing, which is the worst way to be missing.
 # shellcheck disable=SC2034
-ZERVO_DEB_RECOMMENDS="zenity, xdg-utils, libsecret-tools, hicolor-icon-theme, desktop-file-utils"
+HEION_DEB_RECOMMENDS="zenity, xdg-utils, libsecret-tools, hicolor-icon-theme, desktop-file-utils"
 # shellcheck disable=SC2034
-ZERVO_RPM_RECOMMENDS="zenity xdg-utils libsecret hicolor-icon-theme"
+HEION_RPM_RECOMMENDS="zenity xdg-utils libsecret hicolor-icon-theme"
 
 # And the GStreamer plugins, when the build has media in it. These are dlopened
 # by name at runtime, so nothing links them and neither dpkg-shlibdeps nor
@@ -355,9 +389,9 @@ ZERVO_RPM_RECOMMENDS="zenity xdg-utils libsecret hicolor-icon-theme"
 # own library does get picked up by both generators; only the plugins are
 # invisible.
 # shellcheck disable=SC2034
-ZERVO_DEB_MEDIA_RECOMMENDS="gstreamer1.0-gl, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-libav"
+HEION_DEB_MEDIA_RECOMMENDS="gstreamer1.0-gl, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-libav"
 # Fedora's free repositories only. gstreamer1-libav lives in RPM Fusion, and a
 # weak dependency on something no enabled repository provides is skipped in
 # silence, which is worse than not asking.
 # shellcheck disable=SC2034
-ZERVO_RPM_MEDIA_RECOMMENDS="gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugins-ugly-free"
+HEION_RPM_MEDIA_RECOMMENDS="gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugins-ugly-free"

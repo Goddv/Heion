@@ -2,7 +2,7 @@
 # nothing, so it is one of the very few whole-tree checks this project can
 # afford to gate a PR on.
 #
-# Almost everything in that tree is Servo's. Zervo's own dependency list is
+# Almost everything in that tree is Servo's. Heion's own dependency list is
 # two dozen crates; the lockfile is well over a thousand. So the policy below
 # distinguishes what this repository chooses from what it merely inherits: a
 # problem in something we picked should stop a pull request, and a problem
@@ -40,7 +40,7 @@ crate = "cookie:<0.18.3"
 deny = ["private", "secure"]
 
 [licenses]
-# Zervo is MPL-2.0. These are the licences its dependency graph actually uses;
+# Heion is MPL-2.0. These are the licences its dependency graph actually uses;
 # anything outside the list is a decision somebody should make deliberately.
 allow = [
     "Apache-2.0",

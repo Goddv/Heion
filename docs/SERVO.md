@@ -62,8 +62,29 @@ Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 - [Inline SVG paint variables](../patches/servo/0014-resolve-inline-svg-paint-variables.patch)
   resolves CSS variables in SVG fill and stroke attributes before rasterizing
   inline SVG.
+- [Container queries](../patches/servo/0015-container-queries.patch) report
+  each query container's content-box size from the previous layout to the
+  style system. When a container's size changes in an axis it contains, layout
+  restyles the container's subtree and lays out again, at most three extra
+  times per reflow. The patch also exposes `@container` rules to scripts as
+  `CSSContainerRule`. It needs the Stylo patch below.
 - The [larger HTTP/2 header limit](https://github.com/servo/servo/pull/49981)
   comes from upstream.
+
+## Stylo patches
+
+Servo takes Stylo from Git at the revision its `Cargo.toml` pins.
+`prepare-servo.sh` keeps a patched copy beside the Servo checkout, for example
+at `../Heion-servo-stylo`, and applies `patches/stylo/*.patch` to it. Cargo
+only honours `[patch]` from the workspace root, so Heion points the Stylo
+crates at that copy: `.cargo/config.toml` covers the `../servo` checkout that
+CI uses, and the build scripts pass the same override for
+`HEION_SERVO_CHECKOUT`.
+
+- [Container queries](../patches/stylo/0001-enable-container-queries.patch)
+  parse `@container` rules, the `container` shorthand, and the `cqw`, `cqh`,
+  `cqi`, `cqb`, `cqmin`, and `cqmax` units in Servo builds when
+  `layout.css.container-queries.enabled` is set. Heion enables it.
 
 Heion includes Servo's default web feature group and enables its experimental
 web preferences for layout, storage, workers, and other implemented APIs.
@@ -88,7 +109,7 @@ from its source tarball, copy that lockfile to `Cargo.lock` and use the two
 commit IDs from `servo-revisions.txt`.
 
 ```sh
-HEION_SERVO_UPSTREAM='<upstream commit>' HEION_SERVO_FORK='<fork commit>' ZERVO_LOCKED=1 \
+HEION_SERVO_UPSTREAM='<upstream commit>' HEION_SERVO_FORK='<fork commit>' HEION_LOCKED=1 \
   ./scripts/bundle-macos.sh --dmg --features engine-downloads,media-source
 ```
 

@@ -350,7 +350,7 @@ pub enum Translucency {
     /// No translucency at all. Surfaces are their own colour and nothing
     /// comes through them.
     Solid,
-    /// What Zervo has always looked like, now applied to everything the
+    /// What Heion has always looked like, now applied to everything the
     /// material draws rather than to the window alone.
     Frosted,
     /// AppKit glass for browser chrome, with frosted surfaces elsewhere.
@@ -463,7 +463,7 @@ pub enum Surface {
     Input,
 }
 
-/// The corner-radius tier every rounded thing in Zervo picks from.
+/// The corner-radius tier every rounded thing in Heion picks from.
 ///
 /// Sizes, not numbers. A card is a card whatever the material thinks a card's
 /// corners should look like, so a call site names the tier and the material
@@ -679,7 +679,7 @@ impl Spine {
     }
 }
 
-/// What Zervo's surfaces are made of.
+/// What Heion's surfaces are made of.
 ///
 /// A theme is a palette and a material: the palette says what colour things
 /// are, the material says how they are built. Every surface the chrome draws
@@ -765,7 +765,7 @@ pub struct Material {
 }
 
 impl Material {
-    /// Zervo's own, and what the browser opens on: layered translucency, a
+    /// Heion's own, and what the browser opens on: layered translucency, a
     /// hairline edge, a soft shadow, and a real blur of whatever is behind.
     ///
     /// It is the base every arrangement is built from as well as the shipped
@@ -773,7 +773,7 @@ impl Material {
     /// whichever preset is chosen. `glow` is zero: the accent lights a surface
     /// only where an arrangement asks it to, and asking is what `Candy` is
     /// for.
-    pub const ZERVO: Material = Material {
+    pub const HEION: Material = Material {
         name: crate::APP_NAME,
         fill: 0.55,
         fill_strength: 0.4,
@@ -814,19 +814,19 @@ impl Material {
 
 /// What Menu keeps to Card, and what Input keeps to it.
 ///
-/// Derived from [`Material::ZERVO`] rather than written out, so an arrangement
+/// Derived from [`Material::HEION`] rather than written out, so an arrangement
 /// at the shipped fill reproduces exactly the three numbers the material has
 /// always had. They come to about 0.62 and 1.13, which is what the settings
 /// page tells the reader.
-const MENU_OF_FILL: f32 = Material::ZERVO.menu_fill / Material::ZERVO.fill;
-const INPUT_OF_FILL: f32 = Material::ZERVO.input_fill / Material::ZERVO.fill;
+const MENU_OF_FILL: f32 = Material::HEION.menu_fill / Material::HEION.fill;
+const INPUT_OF_FILL: f32 = Material::HEION.input_fill / Material::HEION.fill;
 /// The frosted core against the same fill. A tint on a blur can be thinner
 /// than a tint standing in for one, and this is how much thinner.
-const FROSTED_OF_FILL: f32 = Material::ZERVO.frosted_fill / Material::ZERVO.fill;
+const FROSTED_OF_FILL: f32 = Material::HEION.frosted_fill / Material::HEION.fill;
 /// Light glass needs more lift than dark. The same wash that reads as a sheen
 /// over near-black is invisible over near-white, so one slider moves both and
 /// the ratio between them is the material's, not the reader's.
-const LIGHT_SHEEN_OF_DARK: f32 = Material::ZERVO.sheen_light / Material::ZERVO.sheen_dark;
+const LIGHT_SHEEN_OF_DARK: f32 = Material::HEION.sheen_light / Material::HEION.sheen_dark;
 
 /// A whole arrangement, under a name.
 ///
@@ -839,7 +839,8 @@ const LIGHT_SHEEN_OF_DARK: f32 = Material::ZERVO.sheen_light / Material::ZERVO.s
 pub enum Preset {
     /// What shipped before the study: a gap, a flat hairline, and an accent
     /// quiet enough that ten presets produced ten near-identical greys.
-    Zervo,
+    #[serde(alias = "Zervo")]
+    Heion,
     /// The study's own conclusion. The accent is a light source, the seam is
     /// gone, and the material glows.
     Candy,
@@ -850,7 +851,7 @@ pub enum Preset {
 
 impl Preset {
     pub const ALL: [Preset; 5] = [
-        Preset::Zervo,
+        Preset::Heion,
         Preset::Candy,
         Preset::Flat,
         Preset::LiquidGlass,
@@ -859,7 +860,7 @@ impl Preset {
 
     pub fn label(self) -> &'static str {
         match self {
-            Preset::Zervo => crate::APP_NAME,
+            Preset::Heion => crate::APP_NAME,
             Preset::Candy => tr("theme-candy"),
             Preset::Flat => tr("theme-flat"),
             Preset::LiquidGlass => tr("common-liquid-glass"),
@@ -869,7 +870,7 @@ impl Preset {
 
     pub fn note(self) -> &'static str {
         match self {
-            Preset::Zervo => tr("theme-the-one-that-is-finished-glass-laid"),
+            Preset::Heion => tr("theme-the-one-that-is-finished-glass-laid"),
             Preset::Candy => tr("theme-the-accent-is-the-light-source-the"),
             Preset::Flat => tr("theme-solid-a-small-radius-and-no-sheen"),
             Preset::LiquidGlass => tr("theme-apple-s-glass-for-docked-controls-on"),
@@ -885,7 +886,7 @@ impl Preset {
     /// either of them.
     pub fn appearance(self) -> Appearance {
         match self {
-            // Zervo's own, and the arrangement the rest of the browser is
+            // Heion's own, and the arrangement the rest of the browser is
             // drawn against. Not a reconstruction of what shipped before the
             // study: it is the one that was tuned by hand afterwards, saved,
             // lived in, and handed back — the chrome laid on the page rather
@@ -895,7 +896,7 @@ impl Preset {
             // The colours are still the shipped ones. `candy` is the only
             // field `resolve` reads for them and it has not moved, so every
             // rung of the ladder comes out at the byte it always did.
-            Preset::Zervo => Appearance {
+            Preset::Heion => Appearance {
                 preset: Some(self),
                 seam: Seam::OneSurface,
                 // Carried rather than zeroed: the seam ignores it, and a
@@ -996,7 +997,7 @@ impl Preset {
     }
 }
 
-/// Every value the reader can set about how Zervo is built, in one place.
+/// Every value the reader can set about how Heion is built, in one place.
 ///
 /// This is the answer to the open question THEMING.md has carried since it was
 /// written: a theme was a Rust constant with no file format and no loader. If
@@ -1062,7 +1063,7 @@ impl Default for Appearance {
         // Appearance page is one press away — but the arrangement that ships
         // is the one every other part of this design is drawn against, and a
         // browser should not open on an argument.
-        Preset::Zervo.appearance()
+        Preset::Heion.appearance()
     }
 }
 
@@ -1070,7 +1071,7 @@ impl Appearance {
     /// The arrangement that shipped before the study, for anyone who wants it
     /// back. Named rather than spelled out, so there is one copy of it.
     pub fn classic() -> Self {
-        Preset::Zervo.appearance()
+        Preset::Heion.appearance()
     }
 
     /// Mark the arrangement as the reader's own. Every control on the settings
@@ -1129,7 +1130,7 @@ impl Appearance {
 
     /// The material this arrangement comes to.
     ///
-    /// [`Material::ZERVO`] is the base rather than a blank one. The fields the
+    /// [`Material::HEION`] is the base rather than a blank one. The fields the
     /// settings page does not offer — how much heavier a surface gets at full
     /// strength, how far a shadow reaches, row height, control padding — were
     /// tuned against each other, and there is nothing to be gained by making
@@ -1164,16 +1165,16 @@ impl Appearance {
             // nothing at all. `frosts` is what asks for the expensive half.
             frosts: self.translucency.is_translucent() && blur > 0.0,
             blur,
-            radius: Material::ZERVO.radius.scaled(self.corners.max(0.0)),
+            radius: Material::HEION.radius.scaled(self.corners.max(0.0)),
             animation: self.motion.max(0.0),
-            ..Material::ZERVO
+            ..Material::HEION
         }
     }
 }
 
 impl Material {
     /// This material as the Rust constant somebody would paste into
-    /// `theme.rs`, beside [`Material::ZERVO`].
+    /// `theme.rs`, beside [`Material::HEION`].
     ///
     /// THEMING.md has carried one open question since it was written: a theme
     /// is a Rust constant, with no file format and no loader. Half the answer
@@ -1594,7 +1595,7 @@ impl Palette {
     ///
     /// Scaled by the same `glow` that lights the halo behind a surface, so the
     /// two arrive together: an arrangement that asked for no glow gets no
-    /// rings either, and Zervo and Flat are untouched by all of this.
+    /// rings either, and Heion and Flat are untouched by all of this.
     pub fn accent_ring(&self, alpha: f32) -> Option<Color32> {
         let glow = self.appearance.glow;
         // Measured against the study's own glow rather than against one, so
@@ -1828,7 +1829,7 @@ pub struct Palette {
     /// frost at all, and this is the thing they frost against.
     ///
     /// Here for the same reason the translucency setting is: frosted glass is
-    /// the material every surface in Zervo is made of, so what it frosts has
+    /// the material every surface in Heion is made of, so what it frosts has
     /// to reach every surface without nine call sites being edited to pass it.
     /// A caller draws something behind the chrome, hands the palette a blurred
     /// copy of it, and every card, pill and menu drawn on top is frosted
@@ -2205,7 +2206,7 @@ pub fn apply(ctx: &Context, palette: &Palette) {
     // Tooltips and context menus are drawn by egui itself, from these fields
     // rather than from the palette — so left alone they keep egui's defaults:
     // a 6pt radius, a flat gray border, and a shadow offset six points right
-    // and ten down whose linear ramp bands. Beside Zervo's own cards, which
+    // and ten down whose linear ramp bands. Beside Heion's own cards, which
     // are 10-12pt with an accent-tinted hairline and a symmetric halo, they
     // read as belonging to a different application.
     visuals.window_corner_radius = CornerRadius::same(12);
@@ -2379,7 +2380,7 @@ mod tests {
             });
             let card = Rect::from_min_max(pos2(300.0, 250.0), pos2(500.0, 400.0));
 
-            let thin = Material::ZERVO.frosted_fill;
+            let thin = Material::HEION.frosted_fill;
             let thick = palette.tint_over(card, thin);
             assert!(thick > thin, "{mode:?}: the tint has to thicken: {thick}");
             assert!(thick < 1.0, "{mode:?}: and stay glass: {thick}");
@@ -2404,7 +2405,7 @@ mod tests {
         palette.translucency = Translucency::Frosted;
         palette.backdrop.as_mut().unwrap().luma = [10; LUMA_CELLS * LUMA_CELLS];
         let card = Rect::from_min_max(pos2(300.0, 250.0), pos2(500.0, 400.0));
-        let thin = Material::ZERVO.frosted_fill;
+        let thin = Material::HEION.frosted_fill;
         assert_eq!(palette.tint_over(card, thin), thin);
     }
 
@@ -2435,7 +2436,7 @@ mod tests {
     #[test]
     fn a_surface_tint_counts_the_class_as_well_as_the_fill() {
         let palette = palette_with_backdrop().with_translucency(Translucency::Frosted);
-        let fill = Material::ZERVO.frosted_fill + Material::ZERVO.frosted_fill_strength;
+        let fill = Material::HEION.frosted_fill + Material::HEION.frosted_fill_strength;
         for surface in [Surface::Card, Surface::Menu, Surface::Input] {
             let nominal = palette.nominal_tint(surface);
             assert!(
@@ -2621,13 +2622,13 @@ mod tests {
         for (mode, dark) in [(ThemeMode::Dark, true), (ThemeMode::Light, false)] {
             let palette = resolve(mode, dark, AccentColor::Lavender, &classic);
             // And the material it builds is the one the constant describes.
-            assert_eq!(palette.material.fill, Material::ZERVO.fill);
-            assert!((palette.material.menu_fill - Material::ZERVO.menu_fill).abs() < 1e-6);
-            assert!((palette.material.input_fill - Material::ZERVO.input_fill).abs() < 1e-6);
-            assert_eq!(palette.material.blur, Material::ZERVO.blur);
-            assert_eq!(palette.material.animation, Material::ZERVO.animation);
+            assert_eq!(palette.material.fill, Material::HEION.fill);
+            assert!((palette.material.menu_fill - Material::HEION.menu_fill).abs() < 1e-6);
+            assert!((palette.material.input_fill - Material::HEION.input_fill).abs() < 1e-6);
+            assert_eq!(palette.material.blur, Material::HEION.blur);
+            assert_eq!(palette.material.animation, Material::HEION.animation);
             assert_eq!(palette.material.edge, Edge::Hairline);
-            assert_eq!(palette.radius(Tier::Card), Material::ZERVO.radius.card);
+            assert_eq!(palette.radius(Tier::Card), Material::HEION.radius.card);
         }
     }
 
@@ -2823,7 +2824,7 @@ mod tests {
         let mut widest = f32::NEG_INFINITY;
         let mut narrowest = f32::INFINITY;
         for scale in [0.3_f32, 1.0, 1.8] {
-            let mut appearance = Preset::Zervo.appearance();
+            let mut appearance = Preset::Heion.appearance();
             appearance.corners = scale;
             let palette = resolve(ThemeMode::Dark, true, AccentColor::Lavender, &appearance);
             let radius = window_radius(&palette);
@@ -2839,7 +2840,7 @@ mod tests {
     #[test]
     fn the_corner_scale_keeps_the_ladder_in_order() {
         for scale in [0.0_f32, 0.3, 1.0, 1.35, 1.8, 2.0] {
-            let radii = Material::ZERVO.radius.scaled(scale);
+            let radii = Material::HEION.radius.scaled(scale);
             let rungs = [
                 radii.hairline,
                 radii.control,
@@ -2857,8 +2858,8 @@ mod tests {
             }
         }
         assert_eq!(
-            Material::ZERVO.radius.scaled(1.0).card,
-            Material::ZERVO.radius.card
+            Material::HEION.radius.scaled(1.0).card,
+            Material::HEION.radius.card
         );
     }
 
@@ -2943,7 +2944,7 @@ mod tests {
     /// would give a surface square corners with no other sign.
     #[test]
     fn every_radius_tier_resolves() {
-        let radii = Material::ZERVO.radius;
+        let radii = Material::HEION.radius;
         for tier in [
             Tier::Hairline,
             Tier::Control,

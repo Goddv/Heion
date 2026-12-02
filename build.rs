@@ -24,9 +24,9 @@ fn main() {
     println!("cargo:rerun-if-changed=Cargo.lock");
     let lock = fs::read_to_string("Cargo.lock").expect("read Cargo.lock");
     for (name, variable) in [
-        ("servo", "ZERVO_SERVO_VERSION"),
-        ("egui", "ZERVO_EGUI_VERSION"),
-        ("winit", "ZERVO_WINIT_VERSION"),
+        ("servo", "HEION_SERVO_VERSION"),
+        ("egui", "HEION_EGUI_VERSION"),
+        ("winit", "HEION_WINIT_VERSION"),
     ] {
         println!("cargo:rustc-env={variable}={}", version(&lock, name));
     }

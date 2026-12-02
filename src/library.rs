@@ -136,7 +136,7 @@ impl Library {
     pub fn record(&mut self, url: &str, title: &str, now: i64) {
         if url.is_empty()
             || url.starts_with("heion://")
-            || url.starts_with("zervo://")
+            || url.starts_with("heion://")
             || url == "about:blank"
         {
             return;

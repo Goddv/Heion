@@ -6,7 +6,7 @@ name: Check
 # promise that CI enforces `cargo clippy` was simply not true: clippy ran in no
 # workflow at all, and neither did `cargo test`.
 #
-# The engine-independent half of the browser now lives in `zervo-core`, which
+# The engine-independent half of the browser now lives in `heion-core`, which
 # builds against nothing heavier than egui and rustls. The half that does need
 # the engine is checked in the release builds, where it is compiled anyway.
 #
@@ -31,7 +31,7 @@ env:
 jobs:
   fmt:
     name: Formatting
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,7 +46,7 @@ jobs:
 
   core:
     name: Lint and test heion-core
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -65,7 +65,7 @@ jobs:
           # shellcheck source=scripts/lib/common.sh
           source scripts/lib/common.sh
           scripts/prepare-servo.sh ../servo
-          zervo_resolve_servo ../servo x86_64-unknown-linux-gnu
+          heion_resolve_servo ../servo x86_64-unknown-linux-gnu
 
       - name: Clippy
         # `-D warnings` is the point: the lint policy lives in the workspace's
@@ -77,7 +77,7 @@ jobs:
 
   deny:
     name: Advisories and licences
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -87,7 +87,7 @@ jobs:
           # shellcheck source=scripts/lib/common.sh
           source scripts/lib/common.sh
           scripts/prepare-servo.sh ../servo
-          zervo_resolve_servo ../servo x86_64-unknown-linux-gnu
+          heion_resolve_servo ../servo x86_64-unknown-linux-gnu
           # Give cargo-deny version constraints for inherited Git dependencies
           # in the audit checkout. Cargo still uses the same locked revisions.
           python3 - <<'PY'
@@ -99,7 +99,9 @@ jobs:
           versions = {
               entry["name"]: entry["version"]
               for entry in locked
+              # Heion patches Stylo to a local path, which drops the source.
               if entry.get("source", "").startswith("git+https://github.com/servo/stylo?")
+              or "source" not in entry
           }
           manifest = Path("../servo/Cargo.toml")
           pattern = re.compile(r'(?m)^(\w+) = \{ git = "https://github\.com/servo/stylo"')
@@ -112,21 +114,21 @@ jobs:
       - name: Run cargo-deny
         # Keep Servo in its own workspace outside the Heion checkout.
         run: |
-          version=0.20.2
+          version=0.22.2
           archive="cargo-deny-$version-x86_64-unknown-linux-musl"
           curl --fail --location --silent --show-error --retry 3 \
             "https://github.com/EmbarkStudios/cargo-deny/releases/download/$version/$archive.tar.gz" \
             --output "$RUNNER_TEMP/$archive.tar.gz"
           (
             cd "$RUNNER_TEMP"
-            printf '%s  %s\n' 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f "$archive.tar.gz" | sha256sum --check
+            printf '%s  %s\n' 9f831cfb5d03a5093c0810091a7bd3b5e4724a1288cbe5718d8ce8cef2590adf "$archive.tar.gz" | sha256sum --check
             tar -xf "$archive.tar.gz" "$archive/cargo-deny"
           )
           "$RUNNER_TEMP/$archive/cargo-deny" --all-features --locked check advisories bans licenses sources
 
   scripts:
     name: Packaging scripts
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -157,7 +159,7 @@ jobs:
 
   workflows:
     name: Workflows
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:

@@ -106,7 +106,7 @@ jobs:
         shell: pwsh
         run: |
           $installer = Join-Path $env:RUNNER_TEMP 'llvm-installer.exe'
-          $root = Join-Path $env:RUNNER_TEMP 'zervo-llvm'
+          $root = Join-Path $env:RUNNER_TEMP 'heion-llvm'
           $url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe"
           Invoke-WebRequest -Uri $url -OutFile $installer
           $expected = '16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c'
@@ -215,7 +215,7 @@ jobs:
         # failure is a dialog rather than anything in a build log.
         run: |
           $stage = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Directory | Select-Object -First 1
-          foreach ($needed in @('Zervo.exe', 'libEGL.dll', 'libGLESv2.dll')) {
+          foreach ($needed in @('Heion.exe', 'libEGL.dll', 'libGLESv2.dll')) {
             if (-not (Test-Path (Join-Path $stage.FullName $needed))) {
               throw "$needed missing from the package"
             }
@@ -229,7 +229,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: zervo-windows-x64
+          name: heion-windows-x64
           path: |
             dist/*.zip
             dist/*setup.exe

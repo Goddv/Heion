@@ -80,7 +80,7 @@ impl Updater {
         let library = executable
             .parent()?
             .parent()?
-            .join("Frameworks/ZervoUpdater.dylib");
+            .join("Frameworks/HeionUpdater.dylib");
         if !library.is_file() {
             return None;
         }
@@ -100,22 +100,22 @@ impl Updater {
             }
             return None;
         };
-        // SAFETY: These names and ABIs are defined in platform/macos/ZervoUpdater.m.
+        // SAFETY: These names and ABIs are defined in platform/macos/HeionUpdater.m.
         // Resolve all functions before passing the event proxy to the library.
         let (start, stop, check, configure, read_snapshot) = unsafe {
             let symbol = |name: &CStr| NonNull::new(dlsym(handle.as_ptr(), name.as_ptr()));
             let start = std::mem::transmute::<*mut c_void, Start>(
-                symbol(c"zervo_updater_start_with_locale")?.as_ptr(),
+                symbol(c"heion_updater_start_with_locale")?.as_ptr(),
             );
             let stop =
-                std::mem::transmute::<*mut c_void, Stop>(symbol(c"zervo_updater_stop")?.as_ptr());
+                std::mem::transmute::<*mut c_void, Stop>(symbol(c"heion_updater_stop")?.as_ptr());
             let check =
-                std::mem::transmute::<*mut c_void, Check>(symbol(c"zervo_updater_check")?.as_ptr());
+                std::mem::transmute::<*mut c_void, Check>(symbol(c"heion_updater_check")?.as_ptr());
             let configure = std::mem::transmute::<*mut c_void, Configure>(
-                symbol(c"zervo_updater_configure")?.as_ptr(),
+                symbol(c"heion_updater_configure")?.as_ptr(),
             );
             let read_snapshot = std::mem::transmute::<*mut c_void, ReadSnapshot>(
-                symbol(c"zervo_updater_snapshot")?.as_ptr(),
+                symbol(c"heion_updater_snapshot")?.as_ptr(),
             );
             (start, stop, check, configure, read_snapshot)
         };
@@ -160,7 +160,7 @@ impl Updater {
             Preference::RemindTomorrow => (4, 0),
         };
         // SAFETY: The handle remains live on the main thread until Drop.
-        // The operation values match the switch in ZervoUpdater.m.
+        // The operation values match the switch in HeionUpdater.m.
         unsafe { (self.configure)(self.context.as_ptr(), operation, value) };
     }
 }

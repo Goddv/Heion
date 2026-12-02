@@ -10,7 +10,7 @@
   },
   "homepage": "https://servo.org",
   "search_engine": "Google",
-  "new_tab_page": "ZervoPage",
+  "new_tab_page": "HeionPage",
   "new_tab_background": "Grid",
   "always_show_tab_close": false,
   "show_forward_button": true,

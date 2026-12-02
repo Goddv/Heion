@@ -42,18 +42,16 @@ not, because the framework is universal.
 
 ### The minimum macOS version
 
-`.cargo/config.toml` sets `MACOSX_DEPLOYMENT_TARGET = "11.0"`, with
+`.cargo/config.toml` sets `MACOSX_DEPLOYMENT_TARGET = "15.0"`, with
 `force = true`, and `LSMinimumSystemVersion` in the bundle is derived from it.
+Both halves of a universal binary have to claim the same floor, because `lipo`
+fuses two that disagree without a warning.
 
-Both halves of a universal binary have to claim the same floor — `lipo` will
-fuse two that disagree without a word — and 11.0 is the honest number rather
-than a chosen one: it is what the arm64 binary already recorded before anyone
-set the variable, and it is the floor of the arm64 slice of the GStreamer
-framework. The plist used to say 13.0, typed in beside the compiler rather than
-derived from it, which turned away macOS 11 and 12 at launch from a binary that
-would have run.
+Heion supports the macOS releases Apple still ships security updates for: the
+current release and the two before it. Raise the floor when Apple stops
+updating the oldest of them.
 
-Updater-enabled bundles require macOS 12 or later and a Heion Ed25519 public
+Updater-enabled bundles require a Heion Ed25519 public
 key. The workflow can publish ad-hoc or notarized update-enabled releases.
 See [macOS updates](UPDATES.md) for release setup.
 
@@ -82,7 +80,7 @@ The bundler signs nested code explicitly with the right options for each
 component. It verifies the resulting signatures recursively.
 
 Gatekeeper's verdict turns entirely on one thing: whether the app carries
-`com.apple.quarantine`. Apple's own `gktool scan Zervo.app` says *"Scan
+`com.apple.quarantine`. Apple's own `gktool scan Heion.app` says *"Scan
 completed and software is allowed by system policy"* for an unquarantined build
 of Heion, and *"failed because the software is not signed by a distributor that
 meets the system Gatekeeper requirements"* once the flag is on. The bundle is
@@ -278,8 +276,8 @@ Tagged release AppImages include a `.zsync` file for delta updates. If FUSE is
 unavailable, run the image with `--appimage-extract-and-run`:
 
 ```sh
-chmod +x Zervo-<version>-x86_64.AppImage
-./Zervo-<version>-x86_64.AppImage --appimage-extract-and-run
+chmod +x Heion-<version>-x86_64.AppImage
+./Heion-<version>-x86_64.AppImage --appimage-extract-and-run
 ```
 
 ### The Flatpak
@@ -289,8 +287,8 @@ build. The bundle records Flathub as the source for its GNOME 50 runtime.
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./Zervo-<version>-x86_64.flatpak
-flatpak run app.zervo.Zervo
+flatpak install --user ./Heion-<version>-x86_64.flatpak
+flatpak run app.heion.Heion
 ```
 
 Flatpak and AppImage reuse the same Linux executable and Cargo features. The
@@ -304,20 +302,20 @@ inside its sandbox. The bundle is distributed through GitHub.
 `./scripts/package-linux.sh --pkgbuild` renders two packages from the templates
 in `scripts/aur/`:
 
-- **`zervo-bin`** repackages the release tarball. This is the one to install.
-- **`zervo`** builds from source, which means compiling the Servo engine.
+- **`heion-bin`** repackages the release tarball. This is the one to install.
+- **`heion`** builds from source, which means compiling the Servo engine.
 
 Both are rendered with the checksums of the artefacts that were actually built,
-and CI attaches them to the release as `zervo-aur-packages.tar.gz`, complete
+and CI attaches them to the release as `heion-aur-packages.tar.gz`, complete
 with the `.SRCINFO` the AUR serves.
 
 Publishing is not automated and will not be. The AUR is a git remote over SSH
 tied to one person's account:
 
 ```bash
-git -c init.defaultBranch=master clone ssh://aur@aur.archlinux.org/zervo-bin.git
-cp zervo-bin/PKGBUILD zervo-bin/.SRCINFO aur-checkout/
-cd aur-checkout && git commit -am "zervo-bin 0.4.1" && git push
+git -c init.defaultBranch=master clone ssh://aur@aur.archlinux.org/heion-bin.git
+cp heion-bin/PKGBUILD heion-bin/.SRCINFO aur-checkout/
+cd aur-checkout && git commit -am "heion-bin 0.4.1" && git push
 ```
 
 Three things the AUR's server-side hook will reject a push for, all of which the
@@ -359,7 +357,7 @@ layout means media silently stops working with no error to point at.
 
 ### The installer
 
-Per-user, into `%LOCALAPPDATA%\Programs\Zervo`, registered under `HKCU`, with
+Per-user, into `%LOCALAPPDATA%\Programs\Heion`, registered under `HKCU`, with
 `RequestExecutionLevel user`. That is deliberate: the build is unsigned, and an
 unsigned installer asking for administrator rights is the combination Windows
 objects to most loudly. Nothing in Heion needs to live outside the user's
@@ -490,7 +488,7 @@ Preview from the checkout with
 ### What CI checks before any of that
 
 `check.yml` runs on every pull request and compiles nothing heavier than
-`zervo-core`. It also lints the half of the repository that cannot be run on a
+`heion-core`. It also lints the half of the repository that cannot be run on a
 developer's machine at all: `shellcheck -x` over every script including the
 shared library, `actionlint` over every workflow, PSScriptAnalyzer over the
 PowerShell, `desktop-file-validate` and `appstreamcli` over the freedesktop

@@ -21,13 +21,17 @@ against the installed app's Apple code-signing requirement. An atomic
 filesystem swap replaces the app at its existing path. The browser profile
 stays outside the bundle.
 
-Updater-enabled Zervo 0.6.1.2 and 0.6.1.3 and Heion 0.1.1, 0.1.1.1, and
-0.1.2 can update directly to Heion 0.1.2.1. GitHub redirects the old
-repository’s appcast URLs to Heion. The bundle identifier, keychain service,
-profile directory, and Ed25519 key carry forward. The updater installs
-the new bundle at the existing app path. Sparkle compares the internal build
-number, which starts at `1.1.0` in Heion so it sorts above the legacy builds.
-Keep the old GitHub repository name free so those redirects continue to work.
+Heion 0.2.0 changed the app's bundle identifier to `app.heion.browser` and its
+feed to `heion-appcast-<arch>.xml`. Copies installed before 0.2.0, including
+Zervo 0.6.1.x, cannot patch across that change, because their updater accepts
+only updates with the identifier they were built with. Each release therefore
+also publishes a signed feed under the earlier name, `zervo-appcast-<arch>.xml`,
+with no deltas. Those copies show it as a manual download, and its notes begin
+with instructions to download the new release. On first launch, the new app
+moves the earlier `Zervo` profile folder to `Heion` and moves saved passwords to
+the new keychain service as they are read. macOS treats the new bundle as a
+different app, so the default browser choice and notification permission need
+to be granted again.
 
 Copy Heion from the disk image to Applications and launch the installed copy
 before checking for updates. Sparkle needs a writable, installed app path.
@@ -41,7 +45,7 @@ DMG.
 ## Enable the GitHub release pipeline
 
 1. Use Sparkle's `generate_keys` to create a dedicated Heion Ed25519 key.
-   Save the public key as the repository variable `ZERVO_SPARKLE_PUBLIC_KEY`.
+   Save the public key as the repository variable `HEION_SPARKLE_PUBLIC_KEY`.
    Export the seed into the repository secret `SPARKLE_PRIVATE_ED_KEY` and keep
    an offline backup. If the key is lost, distributing a new trusted key
    requires a manually installed release.
@@ -54,8 +58,8 @@ DMG.
    from its DMG. macOS evaluates that first download under its usual
    [Gatekeeper policy](https://support.apple.com/en-us/102445). Later releases
    can patch from up to three prior Heion releases with the same signing mode.
-   The first Heion release also carries the exact legacy installers as
-   patch-generation baselines. Keep those assets and each published Heion DMG intact.
+   Only releases built with the current bundle identifier, key, and feed
+   serve as baselines. Keep each published Heion DMG intact.
 4. Inspect the draft before publishing. Each architecture must have a verified
    appcast. Entries with eligible baselines also carry signed delta assets.
    The regular DMGs remain available for manual installation.
@@ -85,8 +89,8 @@ installers are kept intact so installed copies can still serve as delta bases.
 Use the full public version in `CHANGELOG.md`, the GitHub release title and
 tag, and the signed feed. Put `a.b.c` in the Cargo manifests for a regular
 release and `a.b.c+d` for a hotfix, then refresh `Cargo.lock`. Sparkle orders
-the numeric bundle build as `(a + 1).b.(100 × c + d)`. The offset preserves the
-upgrade path from the pre-rename releases. For example, `0.1.0.1` uses Cargo
+the numeric bundle build as `(a + 1).b.(100 × c + d)`. The offset keeps Heion builds above the
+earlier Zervo builds. For example, `0.1.0.1` uses Cargo
 version `0.1.0+1`, tag `heion-v0.1.0.1`, and Sparkle build `1.1.1`. The next
 fix release `0.1.1` uses Sparkle build `1.1.100`.
 

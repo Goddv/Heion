@@ -92,7 +92,7 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
     // A sibling of the destination, so the rename below never crosses a
     // filesystem — `rename` fails across mounts, and a temporary directory is
-    // not always on the same one. The process id keeps two Zervos apart.
+    // not always on the same one. The process id keeps two Heions apart.
     let temporary = path.with_extension(format!("tmp{}", std::process::id()));
 
     let mut options = std::fs::OpenOptions::new();
@@ -134,7 +134,7 @@ mod tests {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let unique = NEXT.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "zervo-store-{}-{name}-{unique}",
+            "heion-store-{}-{name}-{unique}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);

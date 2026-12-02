@@ -334,7 +334,7 @@ mod macos {
     define_class!(
         #[unsafe(super(NSView))]
         #[thread_kind = MainThreadOnly]
-        #[name = "ZervoGlassOverlayHost"]
+        #[name = "HeionGlassOverlayHost"]
         #[ivars = ()]
         struct Host;
 
@@ -575,7 +575,7 @@ mod macos {
                 let layer = if frame.role.is_sidebar() {
                     sidebar_visible = true;
                     log::trace!(
-                        target: "zervo::sidebar",
+                        target: "heion::sidebar",
                         "presenting sidebar at {:.2}..{:.2} ({:?})",
                         frame.material_rect().left(),
                         frame.material_rect().right(),
@@ -769,7 +769,7 @@ mod macos {
     }
 
     fn renderer_id() -> Id {
-        Id::unique("zervo_appkit_glass_overlays")
+        Id::unique("heion_appkit_glass_overlays")
     }
 
     pub(super) fn enabled(ctx: &egui::Context) -> bool {

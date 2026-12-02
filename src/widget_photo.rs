@@ -9,7 +9,6 @@ use std::sync::Mutex;
 use egui::{Context, Id, TextureHandle};
 use image::{DynamicImage, ImageDecoder as _, ImageReader};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest as _, Sha256};
 use url::Url;
 
 use crate::WakerEvent;
@@ -266,7 +265,7 @@ impl Candidate {
             .encode(rgb.as_raw(), width, height, image::ExtendedColorType::Rgb8)
             .ok()?;
         let asset = Asset {
-            id: format!("{:x}", Sha256::digest(&bytes)),
+            id: crate::favicons::sha256_hex(&bytes),
             width,
             height,
             credit: self.credit.clone(),

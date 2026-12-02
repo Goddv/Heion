@@ -2,7 +2,7 @@
 
 Heion uses [Fluent](https://projectfluent.org/fluent/guide/) for its interface.
 Translations are ordinary UTF-8 text files in
-[`zervo-core/locales/`](../zervo-core/locales/). English is the reference
+[`heion-core/locales/`](../heion-core/locales/). English is the reference
 catalogue. French, Japanese, Russian, and Ukrainian are open to corrections
 and additions.
 Every language file is discovered automatically at build time, and an
@@ -29,7 +29,7 @@ sidebar-new-space-name = Espace { $number }
 
 ## Where to start
 
-Work down the section headings in [the English catalogue](../zervo-core/locales/en-US.ftl).
+Work down the section headings in [the English catalogue](../heion-core/locales/en-US.ftl).
 Start with shared controls, setup, Settings, and the command bar. Continue
 with New Tab, History, Downloads, site prompts, error pages, and software
 updates. The New Tab catalogue also covers wallpapers, widget names, and the
@@ -47,7 +47,7 @@ your `.ftl` file in a separate folder and use an absolute path to that folder.
 
 ```sh
 # macOS, after installing Heion in Applications
-ZERVO_LOCALES_DIR=/absolute/path/to/catalogues /Applications/Zervo.app/Contents/MacOS/Zervo
+HEION_LOCALES_DIR=/absolute/path/to/catalogues /Applications/Heion.app/Contents/MacOS/Heion
 ```
 
 Quit Heion before launching the preview. Restart it after editing the file.
@@ -69,17 +69,17 @@ fallback.
 4. From the previous app, open **Settings → About → Check for Updates**.
    Check the target version and incremental download size on the Updates
    page. Install the update, then verify the new label in the same app
-   without `ZERVO_LOCALES_DIR`. Confirm that your existing profile is intact.
+   without `HEION_LOCALES_DIR`. Confirm that your existing profile is intact.
 
 For a private end-to-end test, use separate test keys, an HTTPS test feed, and
 a disposable copy of the previous app built to trust that feed. Use the
-official v0.6.1.2 installer as the baseline when testing against the official
-feed.
+official installer of an earlier Heion release, 0.2.0 or later, as the
+baseline when testing against the official feed.
 
 ## Open a translation pull request
 
 1. Create a branch and add only the new or corrected `.ftl` file under
-   `zervo-core/locales/`.
+   `heion-core/locales/`.
 2. In the pull request, name the language and regional variant, for example
    `Portuguese (Brazil) — pt-BR`, and say whether you previewed it in Heion.
 3. Keep message IDs, variable names, URLs, and shortcut keys unchanged.

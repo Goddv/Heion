@@ -1,12 +1,12 @@
-.\" Manual page for Zervo. Deliberately short: the browser has one argument.
-.TH ZERVO 1 "2026-08-22" "Zervo" "User Commands"
+.\" Manual page for Heion. Deliberately short: the browser has one argument.
+.TH HEION 1 "2026-08-22" "Heion" "User Commands"
 .SH NAME
-zervo \- a sidebar-first browser built on the Servo engine
+heion \- a sidebar-first browser built on the Servo engine
 .SH SYNOPSIS
-.B zervo
+.B heion
 .RI [ URL ]
 .SH DESCRIPTION
-.B Zervo
+.B Heion
 is a browser chrome \(em sidebar, workspaces, tabs, settings \(em wrapped around
 Servo, the independent web engine written in Rust. There is no Chromium and no
 Gecko underneath.
@@ -18,8 +18,8 @@ experiment rather than a browser to depend on.
 .I URL
 Open this address instead of the configured homepage. A bare word that is not a
 URL is put through the configured search engine. An address beginning
-.B zervo://
-names one of Zervo's own pages and is opened over the homepage.
+.B heion://
+names one of Heion's own pages and is opened over the homepage.
 .SH ENVIRONMENT
 .TP
 .B SERVO_STYLE_THREAD_STACK_SIZE_KB
@@ -32,7 +32,7 @@ Log filter, in the usual
 syntax.
 .SH FILES
 .TP
-.I ~/.config/Zervo/
+.I ~/.config/Heion/
 Settings, history, bookmarks and the password index.
 .SH BUGS
 Report problems on

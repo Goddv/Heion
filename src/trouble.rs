@@ -1,6 +1,6 @@
 //! The four pages a browser on a young engine shows most.
 //!
-//! Turn 7b of the study calls `zervo://unsupported` "the page Zervo will show
+//! Turn 7b of the study calls `heion://unsupported` "the page Heion will show
 //! more than any other browser", and it is right: the README's *Limitations*
 //! and `docs/PARITY.md` between them describe an engine that will refuse a
 //! good deal of the web for a while yet. A browser that meets that with a
@@ -22,7 +22,7 @@
 //!   it beats reporting the failure.
 //!
 //! Each is reachable by typing its address, and each carries what it knows in
-//! the query string — `zervo://unsupported?host=…&needs=…`. That is the same
+//! the query string — `heion://unsupported?host=…&needs=…`. That is the same
 //! rule the other internal pages follow: every one of them is shown in the
 //! address bar, so every one has to be something you can type back into it.
 //! It is also how the engine will hand over the detail on the day it can: the
@@ -73,7 +73,7 @@ impl Trouble {
         Trouble::Crashed,
     ];
 
-    /// The authority of its `zervo://` address.
+    /// The authority of its `heion://` address.
     pub fn slug(self) -> &'static str {
         match self {
             Trouble::Unsupported => "unsupported",
@@ -105,7 +105,7 @@ impl Trouble {
     pub fn from_url(url: &str) -> Option<Trouble> {
         let rest = url
             .strip_prefix("heion://")
-            .or_else(|| url.strip_prefix("zervo://"))?;
+            .or_else(|| url.strip_prefix("heion://"))?;
         let authority = rest
             .split(['/', '?', '#'])
             .next()
@@ -201,7 +201,7 @@ impl Told {
 /// The little of percent-decoding a query string of our own making needs.
 ///
 /// Not a general decoder and not trying to be: these addresses are written by
-/// Zervo and read by Zervo, and the only characters that have to survive the
+/// Heion and read by Heion, and the only characters that have to survive the
 /// round trip are the space and the percent itself.
 fn percent_decode(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
@@ -265,7 +265,7 @@ pub fn address(trouble: Trouble, host: &str, detail: &str) -> String {
 /// Where reload goes on one of these pages: the site that would not load.
 ///
 /// `None` when the address carries no host — a page reached by typing
-/// `zervo://offline` has nothing to try again, and a reload that silently
+/// `heion://offline` has nothing to try again, and a reload that silently
 /// reopened the error page would look exactly like a reload that failed.
 pub fn retry_target(url: &str) -> Option<String> {
     let host = Told::read(url).host?;
@@ -606,8 +606,8 @@ type Elsewhere = (&'static str, fn(&str));
 /// The browser to hand a page over to when this one cannot render it.
 ///
 /// macOS and Windows both ship a browser that is certainly present and
-/// certainly not Zervo, so the button can say which. Elsewhere the desktop's
-/// own handler is the only answer available, and that may well be Zervo — so
+/// certainly not Heion, so the button can say which. Elsewhere the desktop's
+/// own handler is the only answer available, and that may well be Heion — so
 /// the button says "your default browser" rather than promising a name it
 /// cannot check.
 fn other_browser() -> Elsewhere {
@@ -645,7 +645,7 @@ fn other_browser() -> Elsewhere {
     }
 }
 
-/// Hand a URL to something that is not Zervo.
+/// Hand a URL to something that is not Heion.
 pub fn open_elsewhere(url: &str) {
     let (_, open) = other_browser();
     open(url);
@@ -854,7 +854,7 @@ fn draw_message(
         );
         let response = root.interact(
             button,
-            Id::unique("zervo_trouble_button").with(index),
+            Id::unique("heion_trouble_button").with(index),
             Sense::click(),
         );
         let colour = crate::widgets::button_ink(root, &response, button, &palette, false);
@@ -902,7 +902,7 @@ fn draw_message(
             pos2(card.min.x + CARD_PAD, card.max.y + 8.0),
             proceed.size(),
         );
-        let response = root.interact(text, Id::unique("zervo_trouble_proceed"), Sense::click());
+        let response = root.interact(text, Id::unique("heion_trouble_proceed"), Sense::click());
         root.painter().galley(
             text.min,
             proceed.clone(),
@@ -963,7 +963,7 @@ const HEADING: egui::Vec2 = egui::vec2(0.62, -0.78);
 /// The wait, given a shape.
 ///
 /// 7b is careful to say why this is here, and it is worth repeating where the
-/// code is: "Not as decoration. This is the error a Zervo user meets
+/// code is: "Not as decoration. This is the error a Heion user meets
 /// constantly and cannot fix, and the honest thing is to say so and give the
 /// wait a shape — the bricks are the real gaps from PARITY.md and the README,
 /// so clearing them is the roadmap."
@@ -978,7 +978,7 @@ fn draw_game(root: &mut Ui, palette: &Palette, panel: Rect, tab: crate::state::T
     // are monotonic, so a new tab is always a new board — and the state still
     // survives a redraw and a rewritten address within one tab, which is what
     // it is for.
-    let id = Id::unique("zervo_feature_creep").with(tab);
+    let id = Id::unique("heion_feature_creep").with(tab);
     let mut state: Creep = root
         .ctx()
         .data_mut(|data| data.get_temp::<Creep>(id))
@@ -1247,7 +1247,7 @@ mod tests {
         for trouble in Trouble::ALL {
             assert_eq!(Trouble::from_url(&trouble.url()), Some(trouble));
         }
-        assert_eq!(Trouble::from_url("zervo://settings"), None);
+        assert_eq!(Trouble::from_url("heion://settings"), None);
         assert_eq!(Trouble::from_url("https://unsupported"), None);
     }
 
@@ -1289,7 +1289,7 @@ mod tests {
     /// read as a page rather than as a template with holes in it.
     #[test]
     fn a_typed_address_carries_nothing_and_that_is_fine() {
-        let told = Told::read("zervo://certificate");
+        let told = Told::read("heion://certificate");
         assert!(told.host.is_none() && told.detail.is_none());
     }
 
@@ -1298,11 +1298,11 @@ mod tests {
     #[test]
     fn reload_goes_to_the_site_or_nowhere() {
         assert_eq!(
-            retry_target("zervo://unsupported?host=watch.example.com"),
+            retry_target("heion://unsupported?host=watch.example.com"),
             Some("https://watch.example.com".to_owned())
         );
-        assert_eq!(retry_target("zervo://offline"), None);
-        assert_eq!(retry_target("zervo://notfound?host="), None);
+        assert_eq!(retry_target("heion://offline"), None);
+        assert_eq!(retry_target("heion://notfound?host="), None);
     }
 
     #[test]

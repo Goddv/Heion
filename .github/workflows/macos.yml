@@ -74,7 +74,7 @@ env:
 jobs:
   servo:
     name: Resolve Servo and Cargo dependencies
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       upstream: ${{ steps.revisions.outputs.upstream }}
       fork: ${{ steps.revisions.outputs.fork }}
@@ -99,7 +99,7 @@ jobs:
           # shellcheck source=scripts/lib/common.sh
           source scripts/lib/common.sh
           scripts/prepare-servo.sh ../servo
-          zervo_resolve_servo ../servo aarch64-apple-darwin
+          heion_resolve_servo ../servo aarch64-apple-darwin
           tree="$(git -C ../servo write-tree)"
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           mkdir -p "$RUNNER_TEMP/servo-build"
@@ -111,7 +111,7 @@ jobs:
           cp Cargo.lock "$RUNNER_TEMP/servo-build/Cargo.lock"
       - uses: actions/upload-artifact@v7
         with:
-          name: zervo-servo-build
+          name: heion-servo-build
           path: ${{ runner.temp }}/servo-build/
           if-no-files-found: error
           overwrite: true
@@ -159,7 +159,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: zervo-servo-build
+          name: heion-servo-build
           path: ${{ runner.temp }}/servo-build
 
       - name: Use the shared lockfile
@@ -169,7 +169,7 @@ jobs:
         if: inputs.updater-public-key != ''
         env:
           ARCH: ${{ matrix.arch }}
-        run: scripts/build-sparkle.sh "$RUNNER_TEMP/zervo-sparkle" "$ARCH"
+        run: scripts/build-sparkle.sh "$RUNNER_TEMP/heion-sparkle" "$ARCH"
 
       - name: Install GStreamer
         if: inputs.media
@@ -225,11 +225,11 @@ jobs:
           HEION_SERVO_CHECKOUT: ../servo
           HEION_SERVO_UPSTREAM: ${{ needs.servo.outputs.upstream }}
           HEION_SERVO_FORK: ${{ needs.servo.outputs.fork }}
-          ZERVO_LOCKED: "1"
+          HEION_LOCKED: "1"
           # Through the environment, not interpolated into the script body:
           # `profile` is a free-form string on the workflow_call side.
           PROFILE: ${{ inputs.profile }}
-          ZERVO_SPARKLE_PUBLIC_KEY: ${{ inputs.updater-public-key }}
+          HEION_SPARKLE_PUBLIC_KEY: ${{ inputs.updater-public-key }}
           SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -241,8 +241,8 @@ jobs:
           if [ "$FEATURES_MEDIA" = "true" ]; then FEATURES="${FEATURES:+$FEATURES,}media-source"; fi
 
           ARGS=(--profile "$PROFILE" --dmg)
-          if [ -n "$ZERVO_SPARKLE_PUBLIC_KEY" ]; then
-            ARGS+=(--updates "$RUNNER_TEMP/zervo-sparkle")
+          if [ -n "$HEION_SPARKLE_PUBLIC_KEY" ]; then
+            ARGS+=(--updates "$RUNNER_TEMP/heion-sparkle")
           fi
           if [ -n "$FEATURES" ]; then ARGS+=(--features "$FEATURES"); fi
           if [ -n "$SIGN_IDENTITY" ]; then
@@ -322,7 +322,7 @@ jobs:
       # with it a disk image that took hours to produce.
       - uses: actions/upload-artifact@v7
         with:
-          name: zervo-macos-${{ matrix.arch }}
+          name: heion-macos-${{ matrix.arch }}
           path: target/*.dmg
           if-no-files-found: error
           retention-days: 30

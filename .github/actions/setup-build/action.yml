@@ -1,4 +1,4 @@
-name: Set up a Zervo build
+name: Set up a Heion build
 description: >
   The toolchain, the cargo cache and sccache — the three steps every platform
   build repeated verbatim, and drifted apart in.

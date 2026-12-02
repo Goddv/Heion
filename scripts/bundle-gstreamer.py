@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy the GStreamer libraries Zervo needs into a built .app.
+"""Copy the GStreamer libraries Heion needs into a built .app.
 
 A bundle that only runs on machines with GStreamer already installed is no use,
 so every non-system dylib the binary needs — plus the plugins, which are loaded

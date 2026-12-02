@@ -1,8 +1,8 @@
-//! The Zervo chrome, drawn with egui. Everything lives in the left
+//! The Heion chrome, drawn with egui. Everything lives in the left
 //! sidebar — nav icons beside the traffic lights, a large search pill,
 //! a grid of pinned "essential" tabs, workspaces with tab rows, and a
 //! bottom utility bar — around a floating rounded card holding the web
-//! content (or the zervo://settings tab). Pure UI — emits `UiAction`s.
+//! content (or the heion://settings tab). Pure UI — emits `UiAction`s.
 
 use crate::l10n::text as tr;
 use crate::overlay_glass::ComboBoxGlassExt;
@@ -54,18 +54,21 @@ pub(crate) fn application_icon(ui: &Ui, dark: bool) -> Option<TextureHandle> {
         .data(|data| data.get_temp::<TextureHandle>(icon_id));
     icon.or_else(|| {
         let png = if dark {
-            include_bytes!("../../assets/icon/zervo-macos-dark-512.png").as_slice()
+            include_bytes!("../../assets/icon/heion-macos-dark-512.png").as_slice()
         } else {
-            include_bytes!("../../assets/icon/zervo-128.png").as_slice()
+            include_bytes!("../../assets/icon/heion-512.png").as_slice()
         };
         let pixels = image::load_from_memory(png).ok()?.into_rgba8();
         let color = egui::ColorImage::from_rgba_unmultiplied(
             [pixels.width() as usize, pixels.height() as usize],
             pixels.as_raw(),
         );
-        let texture = ui
-            .ctx()
-            .load_texture("Heion icon", color, egui::TextureOptions::LINEAR);
+        let texture = ui.ctx().load_texture(
+            "Heion icon",
+            color,
+            // Mipmaps keep the 512-pixel artwork smooth at badge sizes.
+            egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear)),
+        );
         ui.ctx()
             .data_mut(|data| data.insert_temp(icon_id, texture.clone()));
         Some(texture)
@@ -392,7 +395,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     let layout = chrome.settings.layout;
     let motion = chrome.palette.material.animation;
     let present = root.ctx().animate_bool_with_time_and_easing(
-        Id::unique("zervo_chrome_present"),
+        Id::unique("heion_chrome_present"),
         layout.is_sidebar(),
         motion * 1.45,
         |t| t * t * (3.0 - 2.0 * t),
@@ -509,7 +512,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     if let Some(crossing) = chrome.crossing {
         let ctx = root.ctx().clone();
         let clip = crossing.clip();
-        egui::Area::new(Id::unique("zervo_crossing"))
+        egui::Area::new(Id::unique("heion_crossing"))
             .order(egui::Order::Background)
             .fixed_pos(clip.min)
             .constrain(false)
@@ -562,7 +565,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     if let Some(over) = floating_sidebar {
         let ctx = root.ctx().clone();
         let clip = ctx.content_rect();
-        egui::Area::new(Id::unique("zervo_sidebar_float"))
+        egui::Area::new(Id::unique("heion_sidebar_float"))
             .order(egui::Order::Middle)
             .fixed_pos(over.min)
             .constrain(false)
@@ -611,7 +614,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     } else {
         if layout.is_sidebar() {
             root.ctx().data_mut(|data| {
-                data.remove::<PeekMotion>(Id::unique("zervo_sidebar_peek_slide"));
+                data.remove::<PeekMotion>(Id::unique("heion_sidebar_peek_slide"));
             });
         }
         None
@@ -686,7 +689,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
 pub const SIDEBAR_DEFAULT_WIDTH: f32 = 248.0;
 const SIDEBAR_MIN_WIDTH: f32 = 200.0;
 const SIDEBAR_MAX_WIDTH: f32 = 380.0;
-pub const SIDEBAR_ID: &str = "zervo_sidebar";
+pub const SIDEBAR_ID: &str = "heion_sidebar";
 const SIDEBAR_MARGIN: Margin = Margin {
     left: 12,
     right: 10,
@@ -705,7 +708,7 @@ const NAV_ROW_HEIGHT: f32 = 26.0;
 /// The alternative is letting the morph write its own intermediate widths into
 /// the real panel's stored state, which ends with a reader who set the sidebar
 /// to 320 getting 200 back the next time they open it.
-const SIDEBAR_MORPH_ID: &str = "zervo_sidebar_morph";
+const SIDEBAR_MORPH_ID: &str = "heion_sidebar_morph";
 
 /// The sidebar panel.
 ///
@@ -880,7 +883,7 @@ fn sidebar_body(
 
     // Bottom utility bar first, so the scroll area gets the rest; then the
     // shelf above it, so the widgets sit between the tabs and the tools.
-    Panel::bottom("zervo_sidebar_bottom")
+    Panel::bottom("heion_sidebar_bottom")
         .frame(Frame::NONE.inner_margin(Margin {
             left: 0,
             right: 0,
@@ -991,11 +994,11 @@ fn sidebar_body(
                         tab.can_go_back,
                         tab.can_go_forward,
                         // Reload is offered on a web page and on the four
-                        // pages that stand in for one. `zervo://offline` is
+                        // pages that stand in for one. `heion://offline` is
                         // the case that makes it necessary: 7b gives it no
                         // button of its own — "it retries on its own when the
                         // interface comes back. No button to press" — and
-                        // Zervo cannot yet watch the interface, so a greyed
+                        // Heion cannot yet watch the interface, so a greyed
                         // toolbar Reload left the page with no way to try
                         // again at all.
                         !reloadable(tab.kind),
@@ -1088,7 +1091,7 @@ pub(crate) fn paint_site_icon(
     false
 }
 
-/// zervo://history — everything visited, newest first, grouped by how long ago
+/// heion://history — everything visited, newest first, grouped by how long ago
 /// and searchable.
 fn draw_history_page(
     root: &mut Ui,
@@ -1219,7 +1222,7 @@ fn draw_history_page(
                         );
                         let remove = ui.interact(
                             forget,
-                            Id::unique("zervo_forget").with(index),
+                            Id::unique("heion_forget").with(index),
                             Sense::click(),
                         );
                         if response.hovered() || remove.hovered() || remove.has_focus() {
@@ -1482,7 +1485,7 @@ fn draw_favourites_card(
 
     let favourites = &chrome.library.favourites;
     let editing = chrome.browser.favourite_edit.clone();
-    let id = Id::unique("zervo_favourites_card");
+    let id = Id::unique("heion_favourites_card");
 
     let mut toggle_layout = false;
     let mut edit: Option<Option<(String, String)>> = None;
@@ -1490,7 +1493,7 @@ fn draw_favourites_card(
     hover_card(
         root,
         &palette,
-        "zervo_favourites_card",
+        "heion_favourites_card",
         star,
         size,
         |ui, card, palette| {
@@ -1669,7 +1672,7 @@ fn draw_favourites_card(
                             // keyboard here: clicking the address bar takes focus for a single
                             // frame and loses it again, and every keystroke in the window ends up
                             // in this field until it is dismissed.
-                            let focus_key = Id::unique("zervo_ws_focus");
+                            let focus_key = Id::unique("heion_ws_focus");
                             if ui.ctx().data(|data| data.get_temp::<usize>(focus_key))
                                 != Some(index)
                             {
@@ -1803,13 +1806,13 @@ fn draw_downloads_card(
     let palette = chrome.palette;
     let rows = chrome.downloads.items.len().clamp(1, 8) as f32;
     let size = vec2(360.0, rows * ROW + 52.0);
-    let id = Id::unique("zervo_downloads_card");
-    let menu_id = Id::unique("zervo_download_menu");
+    let id = Id::unique("heion_downloads_card");
+    let menu_id = Id::unique("heion_download_menu");
 
     hover_card(
         root,
         &palette,
-        "zervo_downloads_card",
+        "heion_downloads_card",
         anchor,
         size,
         |ui, card, palette| {
@@ -2361,7 +2364,7 @@ fn sidebar_width(ctx: &egui::Context, settings: &Settings) -> f32 {
 /// revealed sidebar could ever be clicked.
 fn sidebar_peek(root: &Ui, chrome: &ChromeContext, docked: f32) -> Option<(Rect, bool)> {
     let ctx = root.ctx();
-    let id = Id::unique("zervo_sidebar_peek");
+    let id = Id::unique("heion_sidebar_peek");
     let window = ctx.content_rect();
     let rect = Rect::from_min_size(
         window.min,
@@ -2392,13 +2395,13 @@ fn sidebar_peek(root: &Ui, chrome: &ChromeContext, docked: f32) -> Option<(Rect,
     // Returning to the panel during dismissal reverses the same slide.
     let hot = Rect::from_min_max(rect.min, rect.max + vec2(PEEK_GRACE, 0.0));
     let motion =
-        ctx.data(|data| data.get_temp::<PeekMotion>(Id::unique("zervo_sidebar_peek_slide")));
+        ctx.data(|data| data.get_temp::<PeekMotion>(Id::unique("heion_sidebar_peek_slide")));
     let visible = state.open || motion.is_some_and(|motion| motion.progress > 0.0);
     let in_panel = visible
         && pointer.is_some_and(|pos| {
             hot.contains(pos)
                 || ctx.data(|data| {
-                    ["zervo_downloads_card", "zervo_favourites_card"]
+                    ["heion_downloads_card", "heion_favourites_card"]
                         .into_iter()
                         .any(|key| {
                             data.get_temp::<Rect>(Id::unique(key).with("visible_rect"))
@@ -2429,7 +2432,7 @@ fn draw_sidebar_peek(
     peek: Option<(Rect, bool)>,
 ) -> Option<Rect> {
     let ctx = root.ctx().clone();
-    let slide = Id::unique("zervo_sidebar_peek_slide");
+    let slide = Id::unique("heion_sidebar_peek_slide");
     let Some((rect, open)) = peek else {
         ctx.data_mut(|data| data.remove::<PeekMotion>(slide));
         return None;
@@ -2455,7 +2458,7 @@ fn draw_sidebar_peek(
     if drawn.right() <= rect.left() {
         return None;
     }
-    let id = Id::unique("zervo_sidebar_peek_area");
+    let id = Id::unique("heion_sidebar_peek_area");
     // The reveal covers the page. Foreground areas, including the sidebar's
     // menus and hover cards, still own hit testing above it.
     let layer = egui::LayerId::new(egui::Order::Middle, id);
@@ -2554,7 +2557,7 @@ fn draw_sidebar_shelf(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec
     let open = chrome.settings.sidebar_shelf_height.clamp(0.0, max);
     let uncovered = crate::dashboard::open_height(&chrome.settings.sidebar_widgets).min(max);
 
-    Panel::bottom("zervo_sidebar_shelf")
+    Panel::bottom("heion_sidebar_shelf")
         .resizable(false)
         .exact_size(SIDEBAR_GRIP + open)
         .frame(Frame::NONE)
@@ -2567,11 +2570,11 @@ fn draw_sidebar_shelf(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec
             let grip = Rect::from_min_max(area.min, pos2(area.max.x, area.min.y + SIDEBAR_GRIP));
             let response = ui.interact(
                 grip,
-                Id::unique("zervo_sidebar_shelf_grip"),
+                Id::unique("heion_sidebar_shelf_grip"),
                 Sense::click_and_drag(),
             );
             let emphasis = glass::ease_out(ui.ctx().animate_bool_with_time(
-                Id::unique("zervo_sidebar_shelf_grabber"),
+                Id::unique("heion_sidebar_shelf_grabber"),
                 response.hovered() || response.dragged(),
                 0.12,
             ));
@@ -2681,7 +2684,7 @@ fn paint_edge_shadow(painter: &egui::Painter, rect: Rect, colour: Color32) {
 /// have seven, so it looks like it is falling out of the top of the window.
 /// Where the notification bell sits, stashed by the address bar for the toast
 /// stack to grow out of. The two are drawn at opposite ends of the frame.
-const BELL_ANCHOR: &str = "zervo_bell_anchor";
+const BELL_ANCHOR: &str = "heion_bell_anchor";
 
 fn draw_address_pill(
     ui: &mut Ui,
@@ -2697,7 +2700,7 @@ fn draw_address_pill(
         .map(|tab| tab.loading)
         .unwrap_or_default();
 
-    let pill_id = ui.scope_id().with("zervo_address_pill");
+    let pill_id = ui.scope_id().with("heion_address_pill");
 
     let (pill_rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
 
@@ -2736,7 +2739,7 @@ fn draw_address_pill(
         let tab = chrome.browser.active_tab();
         // A trouble page says what it is, in its own colour. The badge is the
         // one part of the chrome that reports on the page rather than on the
-        // browser, and a globe beside `zervo://certificate` is it reporting
+        // browser, and a globe beside `heion://certificate` is it reporting
         // the opposite of the truth.
         if let Some(crate::state::TabKind::Trouble(trouble)) = tab.map(|tab| tab.kind) {
             let hint: &str = match trouble {
@@ -2960,7 +2963,7 @@ struct TabRowOut {
 /// reader who meets a black video player and no explanation concludes the
 /// browser is broken; a reader who was told concludes the engine is young.
 /// Same fact, opposite outcome — so the place to say it is beside the thing it
-/// is about, phrased as what the engine cannot do rather than as what Zervo
+/// is about, phrased as what the engine cannot do rather than as what Heion
 /// forgot.
 pub(crate) fn limitation(ui: &mut Ui, palette: &Palette, icon: Icon, text: &str) {
     let inset = 12.0;
@@ -3263,8 +3266,8 @@ fn tab_row(
             .collect();
         painter.add(Shape::line(points, Stroke::new(1.8_f32, palette.accent)));
         // Thirty a second, not the display's maximum. A spinner reads the same
-        // either way, and this one can run indefinitely: opening Zervo with a
-        // `zervo://` address puts the homepage behind the internal page, and a
+        // either way, and this one can run indefinitely: opening Heion with a
+        // `heion://` address puts the homepage behind the internal page, and a
         // background tab is throttled, so the engine may never call its load
         // complete. That left this arc turning at a hundred and twelve frames a
         // second, forever, for a tab nobody is looking at.
@@ -3438,7 +3441,7 @@ fn tab_context_menu(
 
 /// A soft radial light blob: a triangle-fan mesh fading from `color` at the
 /// center to transparent at the edge — the ambient light of the aurora page.
-/// zervo://downloads — the download manager.
+/// heion://downloads — the download manager.
 fn draw_downloads_page(
     root: &mut Ui,
     chrome: &mut ChromeContext,
@@ -3754,7 +3757,7 @@ fn draw_toasts(
     let mut clear_all = false;
     let mut top = content_rect.top() + MARGIN;
 
-    egui::Area::new(Id::unique("zervo_toasts"))
+    egui::Area::new(Id::unique("heion_toasts"))
         .order(egui::Order::Foreground)
         .fixed_pos(content_rect.min)
         .show(root.ctx(), |ui| {
@@ -3824,7 +3827,7 @@ fn draw_toasts(
                 // the next.
                 let response = ui.interact(
                     rect,
-                    Id::unique("zervo_toast").with(toast.id),
+                    Id::unique("heion_toast").with(toast.id),
                     Sense::click(),
                 );
                 if response.clicked() {
@@ -3890,7 +3893,7 @@ fn draw_toasts(
                 if rect.bottom() <= content_rect.bottom() {
                     ui.advance_cursor_after_rect(rect);
                     let response =
-                        ui.interact(rect, Id::unique("zervo_toasts_clear"), Sense::click());
+                        ui.interact(rect, Id::unique("heion_toasts_clear"), Sense::click());
                     if response.clicked() {
                         clear_all = true;
                     }
@@ -3898,7 +3901,7 @@ fn draw_toasts(
                         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
                     }
                     let lit = glass::ease_out(ui.ctx().animate_bool_with_time(
-                        Id::unique("zervo_toasts_clear_hover"),
+                        Id::unique("heion_toasts_clear_hover"),
                         response.hovered(),
                         0.12,
                     ));
@@ -3957,7 +3960,7 @@ fn draw_status_text(root: &Ui, palette: &Palette, content_rect: Rect, status: &s
         vec2(width, height),
     );
     let role = crate::overlay_glass::Role::Status;
-    egui::Area::new(Id::unique("zervo_link_preview"))
+    egui::Area::new(Id::unique("heion_link_preview"))
         .order(egui::Order::Foreground)
         .interactable(false)
         .fixed_pos(rect.min)

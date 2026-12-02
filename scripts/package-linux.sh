@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package Zervo for Linux.
+# Package Heion for Linux.
 #
 #   ./scripts/package-linux.sh [options] <format>...
 #
@@ -33,14 +33,14 @@ set -euo pipefail
 
 # shellcheck source=scripts/lib/common.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/common.sh"
-cd "$(zervo_repo_root)"
+cd "$(heion_repo_root)"
 
 PROFILE="release"
 FEATURES=""
 TRIPLE=""
 BUILD=1
 VERSION_SUFFIX=""
-OUTPUT="$(zervo_target_dir)/linux"
+OUTPUT="$(heion_target_dir)/linux"
 WANT_DEB=0 WANT_RPM=0 WANT_TARBALL=0 WANT_APPIMAGE=0 WANT_FLATPAK=0 WANT_PKGBUILD=0
 
 while [ $# -gt 0 ]; do
@@ -68,7 +68,7 @@ while [ $# -gt 0 ]; do
             # network, so it is in only when this is Linux.
             [ "$(uname -s)" = "Linux" ] && WANT_APPIMAGE=1
             shift ;;
-        -h|--help) zervo_usage; exit 0 ;;
+        -h|--help) heion_usage; exit 0 ;;
         *) die "unknown option: $1 (try --help)" ;;
     esac
 done
@@ -90,7 +90,7 @@ case " $(printf '%s' "$FEATURES" | tr ',' ' ') " in
     *) WITH_MEDIA=0 ;;
 esac
 
-VERSION="$(zervo_version)"
+VERSION="$(heion_version)"
 DEB_VERSION="$VERSION${VERSION_SUFFIX:++$VERSION_SUFFIX}"
 # rpm splits Name-Version-Release on hyphens, so a version containing one — a
 # `0.5.0-rc.1`, say — is not representable. Caught here rather than five
@@ -105,16 +105,16 @@ UNAME_ARCH="$(uname -m)"
 # A --target triple names the architecture more reliably than the build host
 # does, so prefer it when there is one.
 [ -n "$TRIPLE" ] && UNAME_ARCH="${TRIPLE%%-*}"
-SOURCE_DATE_EPOCH="$(zervo_source_date_epoch)"
+SOURCE_DATE_EPOCH="$(heion_source_date_epoch)"
 export SOURCE_DATE_EPOCH
 
-say "Zervo $VERSION for $UNAME_ARCH (profile: $PROFILE${FEATURES:+, features: $FEATURES})"
+say "Heion $VERSION for $UNAME_ARCH (profile: $PROFILE${FEATURES:+, features: $FEATURES})"
 
 if [ "$NEEDS_BINARY" -gt 0 ]; then
     if [ "$BUILD" = 1 ]; then
-        zervo_cargo_build "$PROFILE" "$FEATURES" "$TRIPLE"
+        heion_cargo_build "$PROFILE" "$FEATURES" "$TRIPLE"
     fi
-    BUILT="$(zervo_binary_path "$PROFILE" "$TRIPLE")"
+    BUILT="$(heion_binary_path "$PROFILE" "$TRIPLE")"
     [ -x "$BUILT" ] || die "no binary at $BUILT — build it first, or drop --no-build"
 fi
 
@@ -122,11 +122,11 @@ fi
 # One temp root, cleaned up the moment it exists — including when a CI job is
 # cancelled, which arrives as SIGTERM, and when someone presses Ctrl-C.
 TMPROOT="$(mktemp -d)"
-zervo_cleanup_on_exit "$TMPROOT"
+heion_cleanup_on_exit "$TMPROOT"
 STAGE="$TMPROOT/stage"
 WORK="$TMPROOT/work"
 mkdir -p "$STAGE" "$WORK"
-[ "$NEEDS_BINARY" -gt 0 ] && zervo_stage_tree "$STAGE" "$BUILT"
+[ "$NEEDS_BINARY" -gt 0 ] && heion_stage_tree "$STAGE" "$BUILT"
 mkdir -p "$OUTPUT"
 
 # ── .deb ──────────────────────────────────────────────────────────────────
@@ -135,7 +135,7 @@ if [ "$WANT_DEB" = 1 ]; then
     # writing it into the control file and producing something that installs
     # nowhere. Assigned rather than inlined, because `die` inside a command
     # substitution in argument position kills only the subshell.
-    DEB_ARCH="$(zervo_deb_arch "$UNAME_ARCH")"
+    DEB_ARCH="$(heion_deb_arch "$UNAME_ARCH")"
     say ".deb ($DEB_ARCH)"
     need dpkg-deb
 
@@ -155,14 +155,14 @@ if [ "$WANT_DEB" = 1 ]; then
         # Build-Depends is deliberately absent: dpkg-shlibdeps raises the libc6
         # floor to whatever the declared build dependency provides, so declaring
         # nothing gives the tightest, most portable answer.
-        printf 'Source: zervo\n' > "$SHLIBDIR/debian/control"
-        cp "$STAGE/usr/bin/zervo" "$SHLIBDIR/zervo"
+        printf 'Source: heion\n' > "$SHLIBDIR/debian/control"
+        cp "$STAGE/usr/bin/heion" "$SHLIBDIR/heion"
         # `|| true`, and stderr to a file rather than /dev/null. dpkg-shlibdeps
         # exits non-zero for ordinary conditions, and under `set -e` with
         # `pipefail` that killed the whole script — silently, because the
         # warning below could never be reached and the error was discarded.
         DEPENDS="$( cd "$SHLIBDIR" \
-            && { dpkg-shlibdeps -O --ignore-missing-info ./zervo 2>"$WORK/shlibdeps.err" || true; } \
+            && { dpkg-shlibdeps -O --ignore-missing-info ./heion 2>"$WORK/shlibdeps.err" || true; } \
             | sed -n 's/^shlibs:Depends=//p' )"
     fi
     if [ -z "$DEPENDS" ]; then
@@ -177,38 +177,38 @@ if [ "$WANT_DEB" = 1 ]; then
     INSTALLED_SIZE="$(du -sk "$STAGE" | cut -f1)"
 
     {
-        echo "Package: zervo"
+        echo "Package: heion"
         echo "Version: $DEB_VERSION"
         echo "Architecture: $DEB_ARCH"
-        echo "Maintainer: $ZERVO_MAINTAINER"
-        echo "Homepage: $ZERVO_HOMEPAGE"
+        echo "Maintainer: $HEION_MAINTAINER"
+        echo "Homepage: $HEION_HOMEPAGE"
         echo "Section: web"
         echo "Priority: optional"
         echo "Installed-Size: $INSTALLED_SIZE"
         echo "Depends: ca-certificates${DEPENDS:+, $DEPENDS}"
-        DEB_RECOMMENDS="$ZERVO_DEB_RECOMMENDS"
-        [ "$WITH_MEDIA" = 1 ] && DEB_RECOMMENDS="$DEB_RECOMMENDS, $ZERVO_DEB_MEDIA_RECOMMENDS"
+        DEB_RECOMMENDS="$HEION_DEB_RECOMMENDS"
+        [ "$WITH_MEDIA" = 1 ] && DEB_RECOMMENDS="$DEB_RECOMMENDS, $HEION_DEB_MEDIA_RECOMMENDS"
         echo "Recommends: $DEB_RECOMMENDS"
         echo "Provides: www-browser"
-        echo "Description: $ZERVO_SUMMARY"
-        printf '%s\n' "$ZERVO_DESCRIPTION" | sed 's/^$/./; s/^/ /'
+        echo "Description: $HEION_SUMMARY"
+        printf '%s\n' "$HEION_DESCRIPTION" | sed 's/^$/./; s/^/ /'
     } > "$DEBROOT/DEBIAN/control"
 
     # Register with the x-www-browser alternative, which is how a Debian system
-    # is told a browser exists. Priority 40 puts Zervo below the established
+    # is told a browser exists. Priority 40 puts Heion below the established
     # graphical browsers, which is where something this young belongs.
     cat > "$DEBROOT/DEBIAN/postinst" <<'POSTINST'
 #!/bin/sh
 set -e
 if [ "$1" = configure ]; then
-    update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/zervo 40
+    update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/heion 40
 fi
 POSTINST
     cat > "$DEBROOT/DEBIAN/prerm" <<'PRERM'
 #!/bin/sh
 set -e
 if [ "$1" = remove ] || [ "$1" = deconfigure ]; then
-    update-alternatives --remove x-www-browser /usr/bin/zervo
+    update-alternatives --remove x-www-browser /usr/bin/heion
 fi
 PRERM
     chmod 755 "$DEBROOT/DEBIAN/postinst" "$DEBROOT/DEBIAN/prerm"
@@ -218,7 +218,7 @@ PRERM
     # own; a maintainer script that calls them by hand is redundant and lintian
     # says so. Hence Recommends on the first two above.
 
-    DEB="$OUTPUT/zervo_${DEB_VERSION}_${DEB_ARCH}.deb"
+    DEB="$OUTPUT/heion_${DEB_VERSION}_${DEB_ARCH}.deb"
     dpkg-deb --build --root-owner-group "$DEBROOT" "$DEB" > /dev/null
     note "$DEB"
 fi
@@ -231,7 +231,7 @@ if [ "$WANT_RPM" = 1 ]; then
     # carries on to produce the uninstallable package the check exists to
     # prevent. An assignment's status is the substitution's, so `set -e` sees
     # it.
-    RPM_ARCH="$(zervo_rpm_arch "$UNAME_ARCH")"
+    RPM_ARCH="$(heion_rpm_arch "$UNAME_ARCH")"
     say ".rpm ($RPM_ARCH)"
     need rpmbuild
 
@@ -243,23 +243,23 @@ if [ "$WANT_RPM" = 1 ]; then
     # rpmbuild checks the weekday against the date and fails the build when they
     # disagree, so it is derived rather than typed. The date is the commit's,
     # not today's, so rebuilding a tag gives the same spec.
-    CHANGELOG_DATE="$(zervo_rpm_changelog_date "$SOURCE_DATE_EPOCH")"
+    CHANGELOG_DATE="$(heion_rpm_changelog_date "$SOURCE_DATE_EPOCH")"
 
-    RPM_RECOMMENDS="$ZERVO_RPM_RECOMMENDS"
-    [ "$WITH_MEDIA" = 1 ] && RPM_RECOMMENDS="$RPM_RECOMMENDS $ZERVO_RPM_MEDIA_RECOMMENDS"
+    RPM_RECOMMENDS="$HEION_RPM_RECOMMENDS"
+    [ "$WITH_MEDIA" = 1 ] && RPM_RECOMMENDS="$RPM_RECOMMENDS $HEION_RPM_MEDIA_RECOMMENDS"
     RPM_RECOMMENDS_LINES=""
     for pkg in $RPM_RECOMMENDS; do
         RPM_RECOMMENDS_LINES="${RPM_RECOMMENDS_LINES}Recommends:     $pkg
 "
     done
 
-    cat > "$TOP/SPECS/zervo.spec" <<SPEC
-Name:           zervo
+    cat > "$TOP/SPECS/heion.spec" <<SPEC
+Name:           heion
 Version:        $VERSION
 Release:        1%{?dist}
-Summary:        $ZERVO_SUMMARY
-License:        $ZERVO_LICENSE
-URL:            $ZERVO_HOMEPAGE
+Summary:        $HEION_SUMMARY
+License:        $HEION_LICENSE
+URL:            $HEION_HOMEPAGE
 
 # Built ahead of time by cargo; rpmbuild only assembles the package. It still
 # works the library requirements out from the binary on its own.
@@ -282,7 +282,7 @@ ExclusiveArch:  x86_64 aarch64
 Requires:       ca-certificates, hicolor-icon-theme
 $RPM_RECOMMENDS_LINES
 %description
-$ZERVO_DESCRIPTION
+$HEION_DESCRIPTION
 
 %install
 cp -a %{_sourcedir}/tree/. %{buildroot}/
@@ -294,37 +294,37 @@ cp -a %{_sourcedir}/tree/. %{buildroot}/
 # package that is otherwise correct. There is deliberately no BuildRequires
 # for either: rpmbuild enforces those, and a validator that is only ever
 # advisory must not be able to stop the build.
-desktop-file-validate %{buildroot}%{_datadir}/applications/app.zervo.Zervo.desktop || :
+desktop-file-validate %{buildroot}%{_datadir}/applications/app.heion.Heion.desktop || :
 appstream-util validate-relax --nonet \\
-    %{buildroot}%{_metainfodir}/app.zervo.Zervo.metainfo.xml || :
+    %{buildroot}%{_metainfodir}/app.heion.Heion.metainfo.xml || :
 
 %files
-%{_bindir}/zervo
-%{_datadir}/applications/app.zervo.Zervo.desktop
-%{_datadir}/icons/hicolor/scalable/apps/zervo.svg
-%{_datadir}/icons/hicolor/128x128/apps/zervo.png
-%{_datadir}/icons/hicolor/256x256/apps/zervo.png
-%{_datadir}/icons/hicolor/512x512/apps/zervo.png
-%{_metainfodir}/app.zervo.Zervo.metainfo.xml
-%{_mandir}/man1/zervo.1*
-%dir %{_datadir}/doc/zervo
-%doc %{_datadir}/doc/zervo/README.md
-%doc %{_datadir}/doc/zervo/CHANGELOG.md
-%doc %{_datadir}/doc/zervo/changelog.gz
+%{_bindir}/heion
+%{_datadir}/applications/app.heion.Heion.desktop
+%{_datadir}/icons/hicolor/scalable/apps/heion.svg
+%{_datadir}/icons/hicolor/128x128/apps/heion.png
+%{_datadir}/icons/hicolor/256x256/apps/heion.png
+%{_datadir}/icons/hicolor/512x512/apps/heion.png
+%{_metainfodir}/app.heion.Heion.metainfo.xml
+%{_mandir}/man1/heion.1*
+%dir %{_datadir}/doc/heion
+%doc %{_datadir}/doc/heion/README.md
+%doc %{_datadir}/doc/heion/CHANGELOG.md
+%doc %{_datadir}/doc/heion/changelog.gz
 # Debian's name for the licence, shipped for the .deb out of the same staging
 # tree. rpmbuild fails the build on any file it was handed and not told about,
 # so it is listed here even though %license below is the one Fedora reads.
-%license %{_datadir}/doc/zervo/copyright
-%license %{_datadir}/licenses/zervo/LICENSE
-%license %{_datadir}/licenses/zervo/NotoSansJP-OFL.txt
-%license %{_datadir}/licenses/zervo/web-animations-APACHE-2.0.txt
+%license %{_datadir}/doc/heion/copyright
+%license %{_datadir}/licenses/heion/LICENSE
+%license %{_datadir}/licenses/heion/NotoSansJP-OFL.txt
+%license %{_datadir}/licenses/heion/web-animations-APACHE-2.0.txt
 
 %changelog
-* $CHANGELOG_DATE $ZERVO_MAINTAINER - $VERSION-1
-- See $ZERVO_HOMEPAGE/blob/main/CHANGELOG.md
+* $CHANGELOG_DATE $HEION_MAINTAINER - $VERSION-1
+- See $HEION_HOMEPAGE/blob/main/CHANGELOG.md
 SPEC
 
-    if ! rpmbuild --define "_topdir $TOP" -bb "$TOP/SPECS/zervo.spec" > "$WORK/rpmbuild.log" 2>&1; then
+    if ! rpmbuild --define "_topdir $TOP" -bb "$TOP/SPECS/heion.spec" > "$WORK/rpmbuild.log" 2>&1; then
         printf 'rpmbuild failed:\n' >&2
         tail -40 "$WORK/rpmbuild.log" >&2
         exit 1
@@ -352,7 +352,7 @@ fi
 # be unpacked anywhere, with the same tree the .deb installs.
 if [ "$WANT_TARBALL" = 1 ]; then
     say "tarball"
-    TARNAME="zervo-${VERSION}-${UNAME_ARCH}-linux-gnu"
+    TARNAME="heion-${VERSION}-${UNAME_ARCH}-linux-gnu"
     TARDIR="$WORK/$TARNAME"
     mkdir -p "$TARDIR"
     cp -a "$STAGE/usr/." "$TARDIR/"

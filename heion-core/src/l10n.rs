@@ -141,10 +141,10 @@ static CATALOGUES: LazyLock<Catalogues> = LazyLock::new(|| {
         bundled,
         preview: HashMap::new(),
     };
-    if let Some(directory) = std::env::var_os("ZERVO_LOCALES_DIR")
+    if let Some(directory) = std::env::var_os("HEION_LOCALES_DIR")
         && let Err(err) = catalogues.read_preview(Path::new(&directory))
     {
-        log::warn!("could not read Zervo translation preview directory: {err}");
+        log::warn!("could not read Heion translation preview directory: {err}");
     }
     catalogues
 });

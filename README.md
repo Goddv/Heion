@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/icon/zervo-1024.png" width="128" alt="Heion">
+<img src="assets/icon/heion-1024.png" width="128" alt="Heion">
 
 # Heion
 
@@ -23,11 +23,13 @@ built on Servo, an independent web engine written in Rust.
 
 ## Get Heion
 
-Download the disk image for Apple Silicon or Intel from the
-[latest release](https://github.com/Goddv/Heion/releases/latest). Drag Heion
-into Applications before opening it. Existing updater-enabled installs can
+Heion requires macOS 15 or later. Download the disk image for Apple Silicon or
+Intel from the [latest release](https://github.com/Goddv/Heion/releases/latest).
+Drag Heion into Applications before opening it. Installs of 0.2.0 or later
 update from **Settings → About → Check for Updates**. Signed incremental
-updates keep your profile and saved logins.
+updates keep your profile and saved logins. Copies installed before 0.2.0 can
+no longer update themselves: download 0.2.0 or later once to keep receiving
+updates.
 See [Installation and updates](docs/UPDATES.md).
 
 ## Browse with Spaces
@@ -93,7 +95,7 @@ The toolchain is pinned in `rust-toolchain.toml` for local builds and CI.
 components, install it explicitly:
 
 ```bash
-rustup toolchain install 1.100.0 --profile minimal --component clippy,rustfmt
+rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt
 ```
 
 ### Build with file downloads
@@ -127,12 +129,12 @@ See [Packaging and distribution](docs/PACKAGING.md).
 | `src/app.rs` | engine glue — owns Servo, implements `WebViewDelegate` |
 | `src/state.rs` | Spaces, tabs, folders, and session restore |
 | `src/ui/` | the whole chrome, drawn with egui; emits `UiAction`s |
-| `zervo-core/src/theme.rs` | palettes, accents, and the material every surface is built from |
-| `zervo-core/src/glass.rs` | the one place a surface is drawn |
+| `heion-core/src/theme.rs` | palettes, accents, and the material every surface is built from |
+| `heion-core/src/glass.rs` | the one place a surface is drawn |
 | `src/backdrop.rs` | the blurred copy surfaces frost against, and the corner cut |
 | `src/newtab.rs`, `src/newtab_wallpaper.rs` | New Tab dashboard, grid animation, and wallpapers |
 | `src/newtab_custom.rs`, `src/widget_photo.rs` | Generated widget layouts, content, and photo rotation |
-| `zervo-core/src/newtab_widgets.rs` | Saved dashboard layouts and resize presets |
+| `heion-core/src/newtab_widgets.rs` | Saved dashboard layouts and resize presets |
 | `src/pull_refresh.rs` | Scroll-position checks and pull-to-refresh feedback |
 | `src/favicons.rs`, `src/browsing_data.rs` | Local website icons and site-data controls |
 | `src/widgets.rs` | toggles, sliders, segmented controls |

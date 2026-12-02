@@ -93,7 +93,7 @@ for arch in $archs; do
 done
 # pkg-config prints compiler and linker options as shell words.
 # shellcheck disable=SC2046
-clang "${arch_flags[@]}" -dynamiclib -mmacosx-version-min=11.0 \
+clang "${arch_flags[@]}" -dynamiclib -mmacosx-version-min=15.0 \
     -DBUILDING_GST_MSE -DGST_USE_UNSTABLE_API '-DG_LOG_DOMAIN="GStreamer-MSE"' \
     -I "$PWD/include" $(pkg-config --cflags gstreamer-app-1.0) \
     -install_name "$library" -compatibility_version 2810.0.0 \

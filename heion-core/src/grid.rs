@@ -1,7 +1,7 @@
 //! Cards on a grid: where one sits, what it collides with, and which cell the
 //! pointer is over.
 //!
-//! Two things in Zervo arrange cards this way — the shelf a taller navigation
+//! Two things in Heion arrange cards this way — the shelf a taller navigation
 //! bar uncovers, and the new tab page — and they want the same four answers,
 //! so the answers live here rather than twice. What they do *not* share is the
 //! shape of the grid: the shelf is a few fixed rows deep, the page is as deep

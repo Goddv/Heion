@@ -1,15 +1,15 @@
 # Include the verified-update bridge before signing the outer app.
-zervo_bundle_updater() {
+heion_bundle_updater() {
     local framework_source="$1" app="$2" feed="$3" public_key="$4" arch="$5"
     local frameworks="$2/Contents/Frameworks" resources="$2/Contents/Resources"
     local plist="$2/Contents/Info.plist" component
     mkdir -p "$frameworks"
     ditto "$framework_source/Sparkle.framework" "$frameworks/Sparkle.framework"
     cp "$framework_source/Sparkle-LICENSE" "$resources/Sparkle-LICENSE"
-    xcrun clang -arch "$arch" -mmacosx-version-min=12.0 -fobjc-arc -dynamiclib \
+    xcrun clang -arch "$arch" -mmacosx-version-min=15.0 -fobjc-arc -dynamiclib \
         -F "$frameworks" -framework Foundation -framework Sparkle -framework UserNotifications \
-        -Wl,-rpath,@loader_path -install_name '@rpath/ZervoUpdater.dylib' \
-        platform/macos/ZervoUpdater.m -o "$frameworks/ZervoUpdater.dylib"
+        -Wl,-rpath,@loader_path -install_name '@rpath/HeionUpdater.dylib' \
+        platform/macos/HeionUpdater.m -o "$frameworks/HeionUpdater.dylib"
 
     plutil -insert SUFeedURL -string "$feed" "$plist"
     plutil -insert SUPublicEDKey -string "$public_key" "$plist"
@@ -25,7 +25,7 @@ zervo_bundle_updater() {
     local minimum
     minimum="$(plutil -extract LSMinimumSystemVersion raw "$plist")"
     if [ "${minimum%%.*}" -lt 12 ]; then
-        plutil -replace LSMinimumSystemVersion -string 12.0 "$plist"
+        plutil -replace LSMinimumSystemVersion -string 15.0 "$plist"
     fi
 
     while IFS= read -r -d '' component; do
@@ -33,6 +33,6 @@ zervo_bundle_updater() {
     done < <(find "$frameworks/Sparkle.framework" -type d \( -name '*.app' -o -name '*.xpc' \) -depth -print0)
     sign_or_fail "$frameworks/Sparkle.framework/Versions/Current/Autoupdate"
     sign_or_fail "$frameworks/Sparkle.framework"
-    sign_or_fail "$frameworks/ZervoUpdater.dylib"
+    sign_or_fail "$frameworks/HeionUpdater.dylib"
     codesign --verify --deep --strict "$frameworks/Sparkle.framework"
 }

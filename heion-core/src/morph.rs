@@ -1,6 +1,6 @@
 //! Morphing one icon into another.
 //!
-//! Zervo's icons are Phosphor codepoints rendered as text, so today every
+//! Heion's icons are Phosphor codepoints rendered as text, so today every
 //! state change is a glyph swap: one frame, no continuity, and at seventeen
 //! points you frequently cannot tell it happened. Most of the fifty-odd icons
 //! do not need better than that — they label a thing rather than report on it.

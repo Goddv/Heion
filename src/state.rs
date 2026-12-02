@@ -7,6 +7,14 @@ use serde::{Deserialize, Serialize};
 use servo::WebView;
 use url::Url;
 
+/// Whether a URL scheme names one of Heion's own pages.
+///
+/// Tabs, history and favourites saved before the rename still hold
+/// `zervo://` addresses, so the earlier scheme keeps working as an alias.
+pub(crate) fn is_internal_scheme(scheme: &str) -> bool {
+    matches!(scheme, "heion" | "zervo")
+}
+
 pub type TabId = u64;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -22,19 +30,19 @@ pub struct TabFolder {
 pub enum TabKind {
     /// A normal web page backed by an engine webview.
     Web,
-    /// The internal settings page (zervo://settings) — no webview.
+    /// The internal settings page (heion://settings) — no webview.
     Settings,
-    /// The internal new-tab page (zervo://newtab) — no webview until the user
+    /// The internal new-tab page (heion://newtab) — no webview until the user
     /// navigates, which converts it to a web tab in place.
     NewTab,
-    /// The internal history page (zervo://history).
+    /// The internal history page (heion://history).
     History,
-    /// The internal downloads page (zervo://downloads).
+    /// The internal downloads page (heion://downloads).
     Downloads,
     /// The internal release notes and updater status page.
     Updates,
     /// One of the four pages a page that will not load lands on
-    /// (`zervo://unsupported` and its three siblings). See [`crate::trouble`].
+    /// (`heion://unsupported` and its three siblings). See [`crate::trouble`].
     ///
     /// The kind carries which of the four it is, so two different troubles are
     /// two different tabs rather than one that keeps changing its mind —
@@ -153,7 +161,7 @@ impl Tab {
     /// failure in its query string, so the address bar and the page agree and
     /// either can be typed back in.
     pub fn new_trouble(id: TabId, trouble: crate::trouble::Trouble, url: String) -> Self {
-        let url = match url.strip_prefix("zervo://") {
+        let url = match url.strip_prefix("heion://") {
             Some(rest) => format!("heion://{rest}"),
             None => url,
         };
@@ -172,7 +180,7 @@ impl Tab {
         }
     }
 
-    pub fn new_zervo_page(id: TabId) -> Self {
+    pub fn new_heion_page(id: TabId) -> Self {
         Self {
             id,
             kind: TabKind::NewTab,
@@ -373,8 +381,8 @@ impl BrowserState {
         let url = Url::parse(&saved.url).ok()?;
         let id = self.next_tab_id;
         let mut tab = match url.scheme() {
-            "heion" | "zervo" => match url.host_str()? {
-                "newtab" => Tab::new_zervo_page(id),
+            scheme if is_internal_scheme(scheme) => match url.host_str()? {
+                "newtab" => Tab::new_heion_page(id),
                 "settings" => Tab::new_settings(id),
                 "history" => Tab::new_history(id),
                 "downloads" => Tab::new_downloads(id),
@@ -541,7 +549,7 @@ impl BrowserState {
     pub fn add_tab(&mut self, workspace: usize, url: impl Into<String>) -> TabId {
         let url = url.into();
         if matches!(url.as_str(), "heion://newtab" | "zervo://newtab") {
-            return self.add_zervo_page(workspace);
+            return self.add_heion_page(workspace);
         }
         let id = self.next_tab_id;
         self.next_tab_id += 1;
@@ -550,14 +558,14 @@ impl BrowserState {
         id
     }
 
-    /// Add an internal zervo://newtab page tab to a workspace.
-    pub fn add_zervo_page(&mut self, workspace: usize) -> TabId {
+    /// Add an internal heion://newtab page tab to a workspace.
+    pub fn add_heion_page(&mut self, workspace: usize) -> TabId {
         let id = self.next_tab_id;
         self.next_tab_id += 1;
         self.session_dirty = true;
         self.workspaces[workspace]
             .tabs
-            .push(Tab::new_zervo_page(id));
+            .push(Tab::new_heion_page(id));
         id
     }
 
@@ -932,7 +940,7 @@ mod tests {
         assert!(state.select_tab(history));
         let work = state.add_workspace("Work");
         let first = state.add_tab(work, "https://example.org/first");
-        state.add_zervo_page(work);
+        state.add_heion_page(work);
         assert!(state.select_tab(first));
 
         let restored =
@@ -1038,7 +1046,7 @@ mod tests {
     fn moving_a_tab_updates_the_space_and_invalidates_the_old_selection() {
         let mut state = BrowserState::new("https://example.com");
         let initial = state.active_tab.unwrap();
-        let replacement = state.add_zervo_page(0);
+        let replacement = state.add_heion_page(0);
         let second = state.add_workspace("Work");
         assert!(state.move_tab(initial, second, 0, None));
         assert!(state.select_tab(initial));

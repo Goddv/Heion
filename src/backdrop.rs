@@ -57,7 +57,7 @@ pub fn capture_into(painter: &egui::Painter, rect: egui::Rect, capture: &Capture
 
 /// Downsample the page before blurring to keep backdrop readback small.
 const SIDE: i32 = 480;
-const BLUR: f32 = crate::theme::Material::ZERVO.blur * 0.75;
+const BLUR: f32 = crate::theme::Material::HEION.blur * 0.75;
 /// A readback stalls the pipeline, so it is worth doing only about as often as
 /// what it is copying actually changes.
 const EVERY: Duration = Duration::from_millis(120);

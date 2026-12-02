@@ -1,4 +1,4 @@
-//! The parts of Zervo that do not know the engine exists.
+//! The parts of Heion that do not know the engine exists.
 //!
 //! Everything here is arithmetic, colour, bytes or files: the theme and the
 //! glass material it builds, the card grid, the trackpad gesture recogniser,

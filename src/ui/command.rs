@@ -85,7 +85,7 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
     };
     let ctx = root.ctx();
     let palette = chrome.palette;
-    let id = Id::unique("zervo_command_bar");
+    let id = Id::unique("heion_command_bar");
     let window = ctx.content_rect();
     let top = (window.height() * 0.12).clamp(24.0, 56.0);
     let width = (window.width() - 64.0).clamp(1.0, 520.0);

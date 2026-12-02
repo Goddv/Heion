@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build assets/icon/Zervo.icns from the committed 1024x1024 PNG.
+# Build assets/icon/Heion.icns from the committed 1024x1024 PNG.
 #
 # The Default Icon Composer export is committed so sips and iconutil can
 # build the fallback ICNS without Xcode.
@@ -7,15 +7,15 @@ set -euo pipefail
 
 # shellcheck source=scripts/lib/common.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/common.sh"
-cd "$(zervo_repo_root)"
+cd "$(heion_repo_root)"
 
 need sips iconutil
 
-SOURCE="assets/icon/zervo-1024.png"
-OUTPUT="assets/icon/Zervo.icns"
+SOURCE="assets/icon/heion-1024.png"
+OUTPUT="assets/icon/Heion.icns"
 WORK="$(mktemp -d)"
-zervo_cleanup_on_exit "$WORK"
-ICONSET="$WORK/Zervo.iconset"
+heion_cleanup_on_exit "$WORK"
+ICONSET="$WORK/Heion.iconset"
 
 [ -f "$SOURCE" ] || die "missing $SOURCE"
 

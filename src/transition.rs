@@ -124,7 +124,7 @@ impl Crossing {
             seam,
             way,
             started: Instant::now(),
-            // The material's settle time against Zervo's own, so turning motion
+            // The material's settle time against Heion's own, so turning motion
             // up or down moves this with everything else.
             over: (BASE * (motion / 0.14).clamp(0.35, 2.5)).clamp(0.08, 0.7),
         }
@@ -368,8 +368,8 @@ mod tests {
             )
             .over
         };
-        assert!(at(0.06) < at(0.14), "Flat's motion is quicker than Zervo's");
+        assert!(at(0.06) < at(0.14), "Flat's motion is quicker than Heion's");
         assert!(at(0.14) < at(0.22), "and Liquid Glass's is slower");
-        assert!((at(0.14) - BASE).abs() < 0.001, "Zervo's is the base");
+        assert!((at(0.14) - BASE).abs() < 0.001, "Heion's is the base");
     }
 }

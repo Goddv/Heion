@@ -3,7 +3,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, rc::Retained, sel};
-use objc2_foundation::{NSObject, NSObjectProtocol, NSRunLoop, NSRunLoopCommonModes};
+use objc2_foundation::{NSObject, NSRunLoop, NSRunLoopCommonModes};
 use objc2_quartz_core::CADisplayLink;
 use servo::RefreshDriver;
 use winit::window::Window;
@@ -13,7 +13,7 @@ type Callback = Box<dyn Fn() + Send + 'static>;
 define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "ZervoDisplayLinkTarget"]
+    #[name = "HeionDisplayLinkTarget"]
     #[ivars = RefCell<Vec<Callback>>]
     struct Target;
 
@@ -38,9 +38,6 @@ impl DisplayLink {
     pub(crate) fn for_window(window: &Window) -> Option<Rc<Self>> {
         let mtm = MainThreadMarker::new()?;
         let view = crate::vibrancy::content_view(window)?;
-        if !view.respondsToSelector(sel!(displayLinkWithTarget:selector:)) {
-            return None;
-        }
         let target = Target::alloc(mtm).set_ivars(RefCell::default());
         // SAFETY: Target inherits NSObject's designated initializer.
         let target: Retained<Target> = unsafe { objc2::msg_send![super(target), init] };

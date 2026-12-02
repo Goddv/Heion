@@ -5,16 +5,16 @@
 
 Produces, all committed so a release needs no image tooling:
 
-    assets/icon/zervo-{128,256,512}.png   the hicolor sizes the Linux packages
+    assets/icon/heion-{128,256,512}.png   the hicolor sizes the Linux packages
                                           install, at the sizes their directory
                                           names claim
-    assets/icon/zervo.ico                 the Windows installer's icon
+    assets/icon/heion.ico                 the Windows installer's icon
 
-`assets/icon/Zervo.icns` is built separately by scripts/make-icns.sh, which
+`assets/icon/Heion.icns` is built separately by scripts/make-icns.sh, which
 uses stock macOS tools and so cannot run anywhere else.
 
 Export the Default appearance of assets/icon/Heion.icon to
-assets/icon/zervo-1024.png after editing the artwork.
+assets/icon/heion-1024.png after editing the artwork.
 
 Needs Pillow. This is the one script in the tree with a dependency outside the
 standard library, which is why its output is committed rather than generated at
@@ -30,7 +30,7 @@ except ImportError:
     raise SystemExit("this needs Pillow: pip install Pillow")
 
 ROOT = Path(__file__).resolve().parent.parent
-MASTER = ROOT / "assets" / "icon" / "zervo-1024.png"
+MASTER = ROOT / "assets" / "icon" / "heion-1024.png"
 
 # The sizes the .deb, .rpm, tarball and AppDir install into
 # /usr/share/icons/hicolor/<size>x<size>/apps/. 1024 is the master itself.
@@ -50,12 +50,12 @@ def main() -> int:
         raise SystemExit(f"{MASTER} is {master.size[0]}x{master.size[1]}, expected 1024x1024")
 
     for size in HICOLOR:
-        out = MASTER.with_name(f"zervo-{size}.png")
+        out = MASTER.with_name(f"heion-{size}.png")
         # Preserve the layered mark’s edges at smaller launcher sizes.
         master.resize((size, size), Image.LANCZOS).save(out, optimize=True)
         print(f"wrote {out.relative_to(ROOT)}")
 
-    ico = MASTER.with_name("zervo.ico")
+    ico = MASTER.with_name("heion.ico")
     master.save(ico, format="ICO", sizes=ICO)
     print(f"wrote {ico.relative_to(ROOT)}")
     return 0

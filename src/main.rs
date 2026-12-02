@@ -1,4 +1,4 @@
-//! Zervo: winit + Servo + egui chrome.
+//! Heion: winit + Servo + egui chrome.
 //!
 //! Architecture (mirrors servoshell): one surfman GL context renders to the
 //! window; Servo webviews render into an FBO-backed `OffscreenRenderingContext`
@@ -172,6 +172,10 @@ const COMPAT_USER_AGENT: &str =
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0";
 
 fn main() -> Result<(), Box<dyn Error>> {
+    // A profile saved before the rename moves to its current folder before
+    // anything, the engine included, opens a file in it.
+    settings::adopt_legacy_profile();
+
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .expect("Failed to install crypto provider");
@@ -580,11 +584,11 @@ impl ApplicationHandler<WakerEvent> for App {
         // it in.
         let internal = asked_for
             .as_ref()
-            .filter(|url| matches!(url.scheme(), "heion" | "zervo"))
+            .filter(|url| crate::state::is_internal_scheme(url.scheme()))
             .cloned();
         let explicit_url = asked_for.is_some();
         let start_url = asked_for
-            .filter(|url| !matches!(url.scheme(), "heion" | "zervo"))
+            .filter(|url| !crate::state::is_internal_scheme(url.scheme()))
             .or_else(|| Url::parse(&settings.homepage).ok())
             .unwrap_or_else(|| Url::parse("https://servo.org").expect("valid default URL"));
 
@@ -1515,6 +1519,8 @@ impl RunningApp {
 
         let palette = self.palette();
         #[cfg(target_os = "macos")]
+        macos_appearance::sync_dock_icon(palette.dark);
+        #[cfg(target_os = "macos")]
         let (palette, native_available, reduce_transparency, window_glass) = {
             let (reduce_transparency, reduce_motion) = vibrancy::accessibility_preferences();
             let mut palette = if reduce_transparency {
@@ -1601,7 +1607,7 @@ impl RunningApp {
         {
             self.page_backdrop_texture = Some(theme::Frost::upload(
                 &self.egui_glow.egui_ctx,
-                "zervo-page-backdrop",
+                "heion-page-backdrop",
                 image,
                 egui::TextureOptions::LINEAR,
             ));
@@ -1628,7 +1634,7 @@ impl RunningApp {
         };
 
         // Keep standard controls and their popups on the same appearance as
-        // Zervo's custom-painted chrome, even when the user overrides the OS.
+        // Heion's custom-painted chrome, even when the user overrides the OS.
         let widget_theme = if palette.dark {
             egui::Theme::Dark
         } else {
@@ -2029,7 +2035,7 @@ impl RunningApp {
             let ground = crate::theme::page_base(&self.palette());
             if let Some(image) = self.crossing_copier.take(ground) {
                 let page = self.egui_glow.egui_ctx.load_texture(
-                    "zervo-crossing",
+                    "heion-crossing",
                     image,
                     egui::TextureOptions::LINEAR,
                 );
@@ -2272,7 +2278,7 @@ impl RunningApp {
             },
             UiAction::OpenAddress(address) => {
                 if let Ok(url) = Url::parse(&address) {
-                    if matches!(url.scheme(), "heion" | "zervo") {
+                    if crate::state::is_internal_scheme(url.scheme()) {
                         self.apply_action(UiAction::Navigate(address));
                     } else {
                         let mut browser = state.browser.borrow_mut();
@@ -2291,7 +2297,7 @@ impl RunningApp {
                 // four of them: every one is shown in the address bar, so
                 // every one has to be something you can type back into it.
                 // History and the new tab page both used to open Settings.
-                if matches!(url.scheme(), "heion" | "zervo") {
+                if crate::state::is_internal_scheme(url.scheme()) {
                     let page = url.as_str();
                     // The four trouble pages first, and by their authority
                     // rather than by a substring: they carry a query, and
@@ -2317,7 +2323,7 @@ impl RunningApp {
                 // response it cannot render, with the real Content-Disposition
                 // filename, via notify_unsupported_response.
                 // Navigating from the settings tab opens a new web tab; the
-                // zervo://newtab page navigates in place (open_tab converts it
+                // heion://newtab page navigates in place (open_tab converts it
                 // to a web tab below).
                 let active_is_settings = state
                     .browser
@@ -2403,8 +2409,8 @@ impl RunningApp {
                 }
             },
             UiAction::NewTab { workspace } => match self.settings.new_tab_page {
-                NewTabPage::ZervoPage => {
-                    let tab_id = state.browser.borrow_mut().add_zervo_page(workspace);
+                NewTabPage::HeionPage => {
+                    let tab_id = state.browser.borrow_mut().add_heion_page(workspace);
                     state.activate_tab(tab_id);
                 },
                 NewTabPage::Homepage => {
@@ -2443,7 +2449,7 @@ impl RunningApp {
             UiAction::ExportPasswords => {
                 let path = dirs::download_dir()
                     .unwrap_or_else(std::env::temp_dir)
-                    .join("zervo-passwords.json");
+                    .join("heion-passwords.json");
                 let outcome = state.vault.borrow().export(&path);
                 state.browser.borrow_mut().password_notice = match outcome {
                     Ok(count) => l10n::message(
@@ -2966,7 +2972,7 @@ impl RunningApp {
             let previous = browser.active_workspace;
             let tab = browser
                 .tab_for_workspace(index)
-                .unwrap_or_else(|| browser.add_zervo_page(index));
+                .unwrap_or_else(|| browser.add_heion_page(index));
             (tab, previous)
         };
         if index != previous {

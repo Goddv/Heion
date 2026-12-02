@@ -5,13 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-static NSString *const ZervoUpdaterDomain = @"io.zervo.updater";
-static NSString *const NotificationIdentifier = @"app.zervo.browser-update";
-static NSString *const NotificationsEnabledKey = @"ZervoUpdateNotificationsEnabled";
-static NSString *const LastNoticeKey = @"ZervoLastUpdateNotice";
-static NSString *const ReminderDateKey = @"ZervoUpdateReminderDate";
-static NSString *const ReminderBaseKey = @"ZervoUpdateReminderBase";
-static NSString *const ReminderTargetKey = @"ZervoUpdateReminderTarget";
+static NSString *const HeionUpdaterDomain = @"io.heion.updater";
+static NSString *const NotificationIdentifier = @"app.heion.browser-update";
+static NSString *const NotificationsEnabledKey = @"HeionUpdateNotificationsEnabled";
+static NSString *const LastNoticeKey = @"HeionLastUpdateNotice";
+static NSString *const ReminderDateKey = @"HeionUpdateReminderDate";
+static NSString *const ReminderBaseKey = @"HeionUpdateReminderBase";
+static NSString *const ReminderTargetKey = @"HeionUpdateReminderTarget";
 static const NSTimeInterval ReminderInterval = 24 * 60 * 60;
 static NSArray<NSString *> *ObservedKeys(void) {
     return @[@"canCheckForUpdates", @"automaticallyChecksForUpdates", @"automaticallyDownloadsUpdates", @"updateCheckInterval"];
@@ -19,7 +19,7 @@ static NSArray<NSString *> *ObservedKeys(void) {
 typedef void (*Wake)(void *);
 typedef char *(*Translate)(const char *key, const char *version);
 
-@interface ZervoUpdaterDelegate : NSObject <SPUUpdaterDelegate, UNUserNotificationCenterDelegate>
+@interface HeionUpdaterDelegate : NSObject <SPUUpdaterDelegate, UNUserNotificationCenterDelegate>
 @property(nonatomic, strong) SPUStandardUpdaterController *controller;
 @property(nonatomic, copy) NSString *status;
 @property(nonatomic, strong, nullable) SUAppcastItem *updateItem;
@@ -36,7 +36,7 @@ typedef char *(*Translate)(const char *key, const char *version);
 - (void)remindTomorrow;
 @end
 
-@implementation ZervoUpdaterDelegate
+@implementation HeionUpdaterDelegate
 
 - (void)notify {
     if (self.wake != NULL) self.wake(self.context);
@@ -70,7 +70,7 @@ typedef char *(*Translate)(const char *key, const char *version);
     UNTimeIntervalNotificationTrigger *trigger = [UNTimeIntervalNotificationTrigger triggerWithTimeInterval:MAX(delay, 1) repeats:NO];
     UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:NotificationIdentifier content:content trigger:trigger];
     [UNUserNotificationCenter.currentNotificationCenter addNotificationRequest:request withCompletionHandler:^(NSError *error) {
-        if (error != nil) NSLog(@"Zervo update notification failed: %@", error.localizedDescription);
+        if (error != nil) NSLog(@"Heion update notification failed: %@", error.localizedDescription);
     }];
 }
 
@@ -99,9 +99,9 @@ typedef char *(*Translate)(const char *key, const char *version);
         return;
     }
     NSTimeInterval delay = MIN(ReminderInterval, MAX(1, due.timeIntervalSinceNow));
-    __weak ZervoUpdaterDelegate *weakSelf = self;
+    __weak HeionUpdaterDelegate *weakSelf = self;
     dispatch_after(dispatch_walltime(NULL, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        ZervoUpdaterDelegate *bridge = weakSelf;
+        HeionUpdaterDelegate *bridge = weakSelf;
         if (![bridge.reminderDate isEqualToDate:due]) return;
         if (bridge.updateItem != nil) {
             [bridge noticeForUpdate:bridge.updateItem];
@@ -136,10 +136,10 @@ typedef char *(*Translate)(const char *key, const char *version);
         [self notify];
         return;
     }
-    __weak ZervoUpdaterDelegate *weakSelf = self;
+    __weak HeionUpdaterDelegate *weakSelf = self;
     [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert completionHandler:^(BOOL allowed, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            ZervoUpdaterDelegate *bridge = weakSelf;
+            HeionUpdaterDelegate *bridge = weakSelf;
             if (bridge == nil) return;
             [defaults setBool:allowed forKey:NotificationsEnabledKey];
             bridge.notificationsBlocked = !allowed;
@@ -190,7 +190,7 @@ typedef char *(*Translate)(const char *key, const char *version);
     [self noticeForUpdate:item];
     [self notify];
     if (error != NULL && updateCheck == SPUUpdateCheckUpdates) {
-        *error = [NSError errorWithDomain:ZervoUpdaterDomain code:1 userInfo:@{
+        *error = [NSError errorWithDomain:HeionUpdaterDomain code:1 userInfo:@{
             NSLocalizedDescriptionKey: [self localized:"updates-delta-required" version:nil],
             NSLocalizedRecoverySuggestionErrorKey: [self localized:"updates-delta-recovery" version:nil]
         }];
@@ -239,7 +239,7 @@ typedef char *(*Translate)(const char *key, const char *version);
           error:(NSError *)error {
     if (error == nil) {
         if ([self.status isEqualToString:@"checking"]) self.status = @"idle";
-    } else if ([error.domain isEqualToString:ZervoUpdaterDomain]) {
+    } else if ([error.domain isEqualToString:HeionUpdaterDomain]) {
         self.status = @"manual";
     } else if ([error.domain isEqualToString:SUSparkleErrorDomain] && error.code == SUNoUpdateError) {
         NSInteger reason = [error.userInfo[SPUNoUpdateFoundReasonKey] integerValue];
@@ -259,14 +259,14 @@ typedef char *(*Translate)(const char *key, const char *version);
 
 // The Rust event loop owns the handle. All entry points and Sparkle delegate
 // callbacks run on AppKit's main thread.
-void *zervo_updater_start_with_locale(Wake wake, void *context, Translate translate) {
+void *heion_updater_start_with_locale(Wake wake, void *context, Translate translate) {
     if (translate == NULL) return NULL;
     NSBundle *bundle = NSBundle.mainBundle;
     NSURL *feed = [NSURL URLWithString:[bundle objectForInfoDictionaryKey:@"SUFeedURL"] ?: @""];
     if (![feed.scheme isEqualToString:@"https"] ||
         ![[bundle objectForInfoDictionaryKey:@"SURequireSignedFeed"] boolValue] ||
         ![[bundle objectForInfoDictionaryKey:@"SUVerifyUpdateBeforeExtraction"] boolValue]) return NULL;
-    ZervoUpdaterDelegate *bridge = [ZervoUpdaterDelegate new];
+    HeionUpdaterDelegate *bridge = [HeionUpdaterDelegate new];
     bridge.status = @"idle";
     bridge.wake = wake;
     bridge.translate = translate;
@@ -283,7 +283,7 @@ void *zervo_updater_start_with_locale(Wake wake, void *context, Translate transl
                                                                   userDriverDelegate:nil];
     NSError *error = nil;
     if (![bridge.controller.updater startUpdater:&error]) {
-        NSLog(@"Zervo updater failed to start: %@", error);
+        NSLog(@"Heion updater failed to start: %@", error);
         return NULL;
     }
     for (NSString *key in ObservedKeys()) {
@@ -294,8 +294,8 @@ void *zervo_updater_start_with_locale(Wake wake, void *context, Translate transl
     return (__bridge_retained void *)bridge;
 }
 
-void zervo_updater_stop(void *handle) {
-    ZervoUpdaterDelegate *bridge = (__bridge_transfer ZervoUpdaterDelegate *)handle;
+void heion_updater_stop(void *handle) {
+    HeionUpdaterDelegate *bridge = (__bridge_transfer HeionUpdaterDelegate *)handle;
     bridge.wake = NULL;
     UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
     if (center.delegate == bridge) center.delegate = nil;
@@ -304,14 +304,14 @@ void zervo_updater_stop(void *handle) {
     }
 }
 
-void zervo_updater_check(void *handle) {
-    ZervoUpdaterDelegate *bridge = (__bridge ZervoUpdaterDelegate *)handle;
+void heion_updater_check(void *handle) {
+    HeionUpdaterDelegate *bridge = (__bridge HeionUpdaterDelegate *)handle;
     if (bridge.controller.updater.canCheckForUpdates) [bridge.controller checkForUpdates:nil];
 }
 
 // Operation values match src/updates/macos.rs.
-void zervo_updater_configure(void *handle, uint8_t operation, uint32_t value) {
-    ZervoUpdaterDelegate *bridge = (__bridge ZervoUpdaterDelegate *)handle;
+void heion_updater_configure(void *handle, uint8_t operation, uint32_t value) {
+    HeionUpdaterDelegate *bridge = (__bridge HeionUpdaterDelegate *)handle;
     SPUUpdater *updater = bridge.controller.updater;
     switch (operation) {
         case 0: updater.automaticallyChecksForUpdates = value != 0; break;
@@ -323,8 +323,8 @@ void zervo_updater_configure(void *handle, uint8_t operation, uint32_t value) {
     [bridge notify];
 }
 
-char *zervo_updater_snapshot(void *handle) {
-    ZervoUpdaterDelegate *bridge = (__bridge ZervoUpdaterDelegate *)handle;
+char *heion_updater_snapshot(void *handle) {
+    HeionUpdaterDelegate *bridge = (__bridge HeionUpdaterDelegate *)handle;
     SPUUpdater *updater = bridge.controller.updater;
     SUAppcastItem *release = bridge.updateItem;
     NSString *notes = [release.itemDescriptionFormat isEqualToString:@"plain-text"] ? release.itemDescription : nil;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a Zervo AppImage.
+# Build a Heion AppImage.
 #
 #   ./scripts/build-appimage.sh [--profile <name>] [--features <list>]
 #                               [--target <triple>] [--output <dir>]
@@ -31,7 +31,7 @@ set -euo pipefail
 
 # shellcheck source=scripts/lib/common.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/common.sh"
-cd "$(zervo_repo_root)"
+cd "$(heion_repo_root)"
 
 PROFILE="release"
 FEATURES=""
@@ -39,7 +39,7 @@ TRIPLE=""
 BUILD=1
 BUILT=""
 VALIDATE_APPSTREAM=0
-OUTPUT="$(zervo_target_dir)/linux"
+OUTPUT="$(heion_target_dir)/linux"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -50,7 +50,7 @@ while [ $# -gt 0 ]; do
         --no-build) BUILD=0; shift ;;
         --binary)   BUILT="${2:?--binary needs a value}"; BUILD=0; shift 2 ;;
         --validate-appstream) VALIDATE_APPSTREAM=1; shift ;;
-        -h|--help) zervo_usage; exit 0 ;;
+        -h|--help) heion_usage; exit 0 ;;
         *) die "unknown option: $1" ;;
     esac
 done
@@ -67,9 +67,9 @@ need file
 mkdir -p "$OUTPUT"
 OUTPUT="$(CDPATH='' cd -- "$OUTPUT" && pwd)"
 
-VERSION="$(zervo_version)"
-ARCH="$(zervo_appimage_arch "${TRIPLE%%-*}")"
-SOURCE_DATE_EPOCH="$(zervo_source_date_epoch)"
+VERSION="$(heion_version)"
+ARCH="$(heion_appimage_arch "${TRIPLE%%-*}")"
+SOURCE_DATE_EPOCH="$(heion_source_date_epoch)"
 export SOURCE_DATE_EPOCH
 
 # appimagetool and linuxdeploy are themselves AppImages, and an AppImage needs
@@ -84,9 +84,9 @@ export DISABLE_COPYRIGHT_FILES_DEPLOYMENT=1
 
 # Neither linuxdeploy nor its appimage plugin publishes anything but a rolling
 # `continuous` tag, so that is what gets downloaded. Override to pin.
-LINUXDEPLOY_TAG="${ZERVO_LINUXDEPLOY_TAG:-continuous}"
-RUNTIME_TAG="${ZERVO_APPIMAGE_RUNTIME_TAG:-continuous}"
-TOOLS="${ZERVO_APPIMAGE_TOOLS:-$(zervo_target_dir)/appimage-tools}"
+LINUXDEPLOY_TAG="${HEION_LINUXDEPLOY_TAG:-continuous}"
+RUNTIME_TAG="${HEION_APPIMAGE_RUNTIME_TAG:-continuous}"
+TOOLS="${HEION_APPIMAGE_TOOLS:-$(heion_target_dir)/appimage-tools}"
 mkdir -p "$TOOLS"
 TOOLS="$(CDPATH='' cd -- "$TOOLS" && pwd)"
 
@@ -117,23 +117,23 @@ fetch "https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_TAG/
 chmod +x "$LINUXDEPLOY" "$PLUGIN"
 
 if [ "$BUILD" = 1 ]; then
-    zervo_cargo_build "$PROFILE" "$FEATURES" "$TRIPLE"
+    heion_cargo_build "$PROFILE" "$FEATURES" "$TRIPLE"
 fi
-BUILT="${BUILT:-$(zervo_binary_path "$PROFILE" "$TRIPLE")}"
+BUILT="${BUILT:-$(heion_binary_path "$PROFILE" "$TRIPLE")}"
 [ -x "$BUILT" ] || die "no binary at $BUILT"
 
 # ── AppDir ────────────────────────────────────────────────────────────────
 WORK="$(mktemp -d)"
-zervo_cleanup_on_exit "$WORK"
+heion_cleanup_on_exit "$WORK"
 APPDIR="$WORK/AppDir"
-zervo_stage_tree "$APPDIR" "$BUILT"
+heion_stage_tree "$APPDIR" "$BUILT"
 
 # appimagetool finds AppStream metadata by taking the desktop file's name and
 # replacing .desktop with .appdata.xml — a `.metainfo.xml` is invisible to it.
 # Both names are installed so the file is found by the AppImage tooling and by
 # anything following the current freedesktop convention.
-cp "$APPDIR/usr/share/metainfo/app.zervo.Zervo.metainfo.xml" \
-   "$APPDIR/usr/share/metainfo/app.zervo.Zervo.appdata.xml"
+cp "$APPDIR/usr/share/metainfo/app.heion.Heion.metainfo.xml" \
+   "$APPDIR/usr/share/metainfo/app.heion.Heion.appdata.xml"
 
 # Keep GStreamer and GLib on the same side of the bundle as the host plugins
 # and GStreamer scanner. linuxdeploy otherwise bundles their older core
@@ -155,10 +155,10 @@ done
 
 say "AppDir"
 "$LINUXDEPLOY" --appdir "$APPDIR" \
-    --executable "$APPDIR/usr/bin/zervo" \
-    --desktop-file "$APPDIR/usr/share/applications/app.zervo.Zervo.desktop" \
-    --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/zervo.png" \
-    --icon-filename zervo "${EXCLUDES[@]}"
+    --executable "$APPDIR/usr/bin/heion" \
+    --desktop-file "$APPDIR/usr/share/applications/app.heion.Heion.desktop" \
+    --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/heion.png" \
+    --icon-filename heion "${EXCLUDES[@]}"
 
 for pattern in "${HOST_LIBRARIES[@]}"; do
     bundled="$(find "$APPDIR" -name "$pattern" -print -quit)"
@@ -167,14 +167,14 @@ done
 
 # ── The AppImage ──────────────────────────────────────────────────────────
 say "AppImage"
-OUT="$OUTPUT/Zervo-$VERSION-$ARCH.AppImage"
+OUT="$OUTPUT/Heion-$VERSION-$ARCH.AppImage"
 
 # zsync update information, so `AppImageUpdate` and appimaged can offer an
 # in-place delta update from the latest GitHub release. The glob has to match
 # the .zsync file this run produces, and the .zsync has to be uploaded to the
 # release beside the AppImage.
-if [ "${ZERVO_APPIMAGE_UPDATES:-1}" = 1 ]; then
-    export LDAI_UPDATE_INFORMATION="gh-releases-zsync|Goddv|Zervo|latest|Zervo-*-$ARCH.AppImage.zsync"
+if [ "${HEION_APPIMAGE_UPDATES:-1}" = 1 ]; then
+    export LDAI_UPDATE_INFORMATION="gh-releases-zsync|Goddv|Heion|latest|Heion-*-$ARCH.AppImage.zsync"
 else
     unset LDAI_UPDATE_INFORMATION
 fi
@@ -196,13 +196,13 @@ export ARCH
 
 [ -s "$LDAI_OUTPUT" ] || die "the appimage plugin produced no file at $LDAI_OUTPUT"
 mv -f -- "$LDAI_OUTPUT" "$OUT"
-if [ "${ZERVO_APPIMAGE_UPDATES:-1}" = 1 ]; then
+if [ "${HEION_APPIMAGE_UPDATES:-1}" = 1 ]; then
     ZSYNC="$(basename -- "$OUT").zsync"
     [ -s "$WORK/$ZSYNC" ] || die "the appimage plugin produced no $ZSYNC"
     mv -f -- "$WORK/$ZSYNC" "$OUTPUT/$ZSYNC"
     note "$OUTPUT/$ZSYNC"
 fi
 chmod +x "$OUT"
-zervo_sha256 "$OUT" >&2
+heion_sha256 "$OUT" >&2
 note "$OUT"
 ls -la "$OUTPUT"

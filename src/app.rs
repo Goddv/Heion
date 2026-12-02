@@ -140,7 +140,7 @@ impl AppState {
 
     /// Fill the saved login for this page into whatever form it has.
     ///
-    /// Servo has no hook for a submitted form, so Zervo cannot offer to *save*
+    /// Servo has no hook for a submitted form, so Heion cannot offer to *save*
     /// a login — but it has always been able to fill one, and PARITY.md said
     /// otherwise for as long as it has existed. This is that correction made
     /// good: the vault already holds the credential, and `evaluate_javascript`
@@ -220,7 +220,7 @@ impl AppState {
     /// Create the engine view for a tab and make it the active one.
     /// Internal Heion tabs never get a webview.
     pub fn open_tab(self: &Rc<Self>, tab_id: TabId, url: Url) {
-        if matches!(url.scheme(), "heion" | "zervo") {
+        if crate::state::is_internal_scheme(url.scheme()) {
             self.activate_tab(tab_id);
             return;
         }
@@ -229,7 +229,7 @@ impl AppState {
 
     pub fn open_tab_request(self: &Rc<Self>, tab_id: TabId, request: UrlRequest) {
         let address = request.url.to_string();
-        log::debug!("ZERVO open_tab tab={tab_id} url={address}");
+        log::debug!("HEION open_tab tab={tab_id} url={address}");
         let webview = WebViewBuilder::new(&self.servo, self.rendering_context.clone())
             .url_request(request)
             .user_content_manager(self.web_compatibility.clone())
@@ -313,7 +313,7 @@ impl AppState {
     }
 
     pub fn close_tab(self: &Rc<Self>, tab_id: TabId) {
-        log::debug!("ZERVO close_tab tab={tab_id}");
+        log::debug!("HEION close_tab tab={tab_id}");
         let (closing, next) = {
             let mut browser = self.browser.borrow_mut();
             let was_active = browser.active_tab == Some(tab_id);
@@ -342,7 +342,7 @@ impl AppState {
             let next = was_active.then(|| {
                 browser.active_tab.unwrap_or_else(|| {
                     let workspace = browser.active_workspace;
-                    browser.add_zervo_page(workspace)
+                    browser.add_heion_page(workspace)
                 })
             });
             browser.mark_session_dirty();
@@ -608,7 +608,7 @@ impl servo::WebViewDelegate for AppState {
         //
         // The engine signals this at the display's refresh rate, and it does so
         // whether or not the frame it just produced is one anybody can see. On
-        // an internal page — `zervo://newtab`, Settings, downloads — the active
+        // an internal page — `heion://newtab`, Settings, downloads — the active
         // tab has no webview at all and the engine's output is not composited,
         // yet every one of those signals asked for a full chrome repaint: the
         // whole UI re-run, tessellated and uploaded, a hundred and twelve times
@@ -727,7 +727,7 @@ impl servo::WebViewDelegate for AppState {
 
     fn request_create_new(&self, parent_webview: WebView, request: servo::CreateNewWebViewRequest) {
         log::debug!(
-            "ZERVO request_create_new from parent {:?}",
+            "HEION request_create_new from parent {:?}",
             parent_webview.id()
         );
         let webview = request
@@ -742,7 +742,7 @@ impl servo::WebViewDelegate for AppState {
     }
 
     fn notify_closed(&self, webview: WebView) {
-        log::debug!("ZERVO notify_closed webview {:?}", webview.id());
+        log::debug!("HEION notify_closed webview {:?}", webview.id());
         self.pending_closes.borrow_mut().push(webview);
         self.window.request_redraw();
     }
@@ -822,9 +822,9 @@ impl servo::WebViewDelegate for AppState {
         self.window.request_redraw();
     }
 
-    /// Page console output. Zervo has no devtools, so the terminal is the only
+    /// Page console output. Heion has no devtools, so the terminal is the only
     /// place it can go, and having it go nowhere at all makes debugging a page
-    /// in Zervo much harder than it needs to be.
+    /// in Heion much harder than it needs to be.
     /// HTTP authentication. This is the one place the engine asks the embedder
     /// for credentials, so it is the one place a saved login can be used.
     fn request_authentication(&self, _webview: WebView, request: servo::AuthenticationRequest) {
@@ -881,7 +881,7 @@ impl servo::WebViewDelegate for AppState {
         // just died needs to know what to do, and a Rust backtrace tells them
         // nothing they can act on.
         log::error!(
-            "ZERVO content process crashed: {reason}{}",
+            "HEION content process crashed: {reason}{}",
             backtrace
                 .map(|trace| format!("\n{trace}"))
                 .unwrap_or_default()

@@ -3,7 +3,7 @@
 //! The about page used to claim "WebGPU via Metal" on every platform, which
 //! was true on one of them. Both halves are answered properly here: the
 //! compositor's strings come from the driver itself, once, while the window's
-//! GL context is current; the WebGPU backend is the one Zervo asks the engine
+//! GL context is current; the WebGPU backend is the one Heion asks the engine
 //! for, which is the native API of the platform rather than whatever wgpu's
 //! PRIMARY set happens to pick first.
 

@@ -172,7 +172,7 @@ pub(crate) fn content_view(window: &impl HasWindowHandle) -> Option<Retained<NSV
 pub fn configure_titlebar(window: &impl HasWindowHandle) -> Option<()> {
     let mtm = MainThreadMarker::new()?;
     let window = content_view(window)?.window()?;
-    let toolbar = NSToolbar::initWithIdentifier(NSToolbar::alloc(mtm), ns_string!("ZervoTitlebar"));
+    let toolbar = NSToolbar::initWithIdentifier(NSToolbar::alloc(mtm), ns_string!("HeionTitlebar"));
     window.setToolbar(Some(&toolbar));
     window.setToolbarStyle(NSWindowToolbarStyle::Unified);
     // AppKit can reset visibility when attaching a toolbar. Hide it after

@@ -1,10 +1,10 @@
-//! A small HTTPS client, for the one thing Zervo fetches on its own account.
+//! A small HTTPS client, for the one thing Heion fetches on its own account.
 //!
 //! Every other request in this browser is the engine's: Servo fetches for a
 //! page, with that page's cookies and its own cache. A wallpaper has no page
 //! behind it, so it cannot go through any of that. Rather than take on a
 //! general-purpose client crate for one GET, this is HTTP/1.1 written against
-//! the rustls Zervo already links. It knows GET, it follows redirects, it
+//! the rustls Heion already links. It knows GET, it follows redirects, it
 //! reads a counted or a chunked body, and it gives up loudly on the rest.
 //!
 //! It is deliberately not a browser: no cookies, no cache, no compression, no
@@ -15,7 +15,7 @@ use std::net::{IpAddr, TcpStream, ToSocketAddrs as _};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-/// How Zervo introduces itself to a wallpaper host. Wikimedia asks that
+/// How Heion introduces itself to a wallpaper host. Wikimedia asks that
 /// automated clients say who they are and where to complain, and refuses
 /// anonymous ones; the others do not mind being told.
 const USER_AGENT: &str = concat!(
@@ -128,7 +128,7 @@ fn tls_config() -> Arc<rustls::ClientConfig> {
 /// after a redirect the host is not even the one that was asked. Names that
 /// resolve to private addresses and still hold a valid public certificate are
 /// ordinary and easy to get (`localtest.me`, `*.nip.io`). Without this check a
-/// stranger's search result can make Zervo knock on whatever is listening
+/// stranger's search result can make Heion knock on whatever is listening
 /// inside the network and report back, through Settings, what answered.
 fn is_public(address: IpAddr) -> bool {
     match address {

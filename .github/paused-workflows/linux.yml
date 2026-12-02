@@ -67,7 +67,7 @@ jobs:
   # ── .deb ───────────────────────────────────────────────────────────────
   deb:
     name: Ubuntu 24.04 (.deb)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 300
 
     steps:
@@ -181,13 +181,13 @@ jobs:
       - name: Check it installs
         run: |
           sudo apt-get install -y ./target/linux/*.deb
-          command -v zervo
-          dpkg -s zervo | sed -n '1,20p'
-          sudo apt-get remove -y zervo
+          command -v heion
+          dpkg -s heion | sed -n '1,20p'
+          sudo apt-get remove -y heion
 
       - uses: actions/upload-artifact@v7
         with:
-          name: zervo-deb-x86_64
+          name: heion-deb-x86_64
           path: |
             target/linux/*.deb
             target/linux/*.tar.gz
@@ -209,7 +209,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: ubuntu-24.04, fedora: "44", arch: x86_64 }
+          - { runner: ubuntu-26.04, fedora: "44", arch: x86_64 }
 
     steps:
       - name: Install build dependencies
@@ -289,18 +289,18 @@ jobs:
       - name: Check it installs
         run: |
           dnf install -y ./target/linux/*.rpm
-          command -v zervo
-          rpm -q zervo
+          command -v heion
+          rpm -q heion
 
       - uses: actions/upload-artifact@v7
         with:
-          name: zervo-rpm-fedora${{ matrix.fedora }}-${{ matrix.arch }}
+          name: heion-rpm-fedora${{ matrix.fedora }}-${{ matrix.arch }}
           path: target/linux/*.rpm
           if-no-files-found: error
 
   portable:
     name: Build portable Linux x86_64
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: ${{ inputs.appimage-base }}
     timeout-minutes: 300
     env:
@@ -378,23 +378,23 @@ jobs:
           FEATURES=""
           if [ "$FEATURES_ENGINE_DOWNLOADS" = "true" ]; then FEATURES="engine-downloads"; fi
           if [ "$FEATURES_MEDIA" = "true" ]; then FEATURES="${FEATURES:+$FEATURES,}media"; fi
-          zervo_cargo_build "$PROFILE" "$FEATURES" ""
+          heion_cargo_build "$PROFILE" "$FEATURES" ""
           mkdir -p target/portable
-          install -m755 "$(zervo_binary_path "$PROFILE" "")" target/portable/zervo
-          strip --strip-unneeded target/portable/zervo
-          ldd target/portable/zervo
+          install -m755 "$(heion_binary_path "$PROFILE" "")" target/portable/heion
+          strip --strip-unneeded target/portable/heion
+          ldd target/portable/heion
 
       - uses: actions/upload-artifact@v7
         with:
-          name: zervo-portable-elf
-          path: target/portable/zervo
+          name: heion-portable-elf
+          path: target/portable/heion
           if-no-files-found: error
           retention-days: 1
 
   appimage:
     name: AppImage x86_64
     needs: portable
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: ${{ inputs.appimage-base }}
     timeout-minutes: 25
     env:
@@ -419,21 +419,21 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: zervo-portable-elf
+          name: heion-portable-elf
           path: target/portable
 
       - name: Package and launch without FUSE
         env:
-          ZERVO_APPIMAGE_UPDATES: ${{ inputs.release-assets && '1' || '0' }}
+          HEION_APPIMAGE_UPDATES: ${{ inputs.release-assets && '1' || '0' }}
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
-          chmod +x target/portable/zervo
-          ./scripts/build-appimage.sh --binary target/portable/zervo
+          chmod +x target/portable/heion
+          ./scripts/build-appimage.sh --binary target/portable/heion
           ./scripts/smoke-linux-package.sh "$PWD"/target/linux/*.AppImage
 
       - uses: actions/upload-artifact@v7
         with:
-          name: zervo-appimage-x86_64
+          name: heion-appimage-x86_64
           path: |
             target/linux/*.AppImage
             target/linux/*.zsync
@@ -442,7 +442,7 @@ jobs:
   flatpak:
     name: Flatpak x86_64
     needs: portable
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bubblewrap needs namespaces to build and launch the sandbox in CI.
     container:
       image: ubuntu:24.04
@@ -466,13 +466,13 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: zervo-portable-elf
+          name: heion-portable-elf
           path: target/portable
 
       - name: Build and install the single-file bundle
         run: |
-          chmod +x target/portable/zervo
-          ./scripts/build-flatpak.sh --binary target/portable/zervo
+          chmod +x target/portable/heion
+          ./scripts/build-flatpak.sh --binary target/portable/heion
           flatpak install --user --noninteractive -y target/linux/*.flatpak
 
       - name: Launch the installed sandbox
@@ -488,19 +488,19 @@ jobs:
           # shellcheck disable=SC2016
           dbus-run-session -- ./scripts/smoke-linux-package.sh bash -ec '
             exec flatpak run --verbose --user --env=LIBGL_ALWAYS_SOFTWARE=1 \
-              --filesystem="$ZERVO_SMOKE_DIR:ro" app.zervo.Zervo "$@"
+              --filesystem="$HEION_SMOKE_DIR:ro" app.heion.Heion "$@"
           ' bash
 
       - uses: actions/upload-artifact@v7
         with:
-          name: zervo-flatpak-x86_64
+          name: heion-flatpak-x86_64
           path: target/linux/*.flatpak
           if-no-files-found: error
 
   debian-smoke:
     name: Install and launch on Debian 13
     needs: [deb, appimage]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: debian:13
     timeout-minutes: 20
     env:
@@ -514,7 +514,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          pattern: zervo-{deb,appimage}-x86_64
+          pattern: heion-{deb,appimage}-x86_64
           path: packages
           merge-multiple: true
 
@@ -526,18 +526,18 @@ jobs:
             gstreamer1.0-gl gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
             gstreamer1.0-plugins-bad fonts-dejavu-core xauth xdotool xvfb ./packages/*.deb
           chmod +x packages/*.AppImage
-          ./scripts/smoke-linux-package.sh zervo
+          ./scripts/smoke-linux-package.sh heion
           ./scripts/smoke-linux-package.sh "$PWD"/packages/*.AppImage
 
   # ── PKGBUILD ───────────────────────────────────────────────────────────
-  # Validation only. Building Zervo from source inside makepkg would be another
+  # Validation only. Building Heion from source inside makepkg would be another
   # multi-hour job for a package nobody can publish from CI anyway — the AUR is
   # a git remote over SSH tied to one person's account. What this does check is
   # everything the AUR's own server-side hook would reject a push for, which is
   # the part that is easy to get wrong and cheap to verify.
   pkgbuild:
     name: PKGBUILD (Arch)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     container: quay.io/archlinux/archlinux:base-devel
 
@@ -568,7 +568,7 @@ jobs:
         run: |
           chown -R builder:builder "$GITHUB_WORKSPACE"
           sudo -u builder ./scripts/make-aur.sh --output target/linux/aur
-          for pkg in zervo zervo-bin; do
+          for pkg in heion heion-bin; do
             echo "=== $pkg ==="
             sudo -u builder bash -c "cd target/linux/aur/$pkg && bash -n PKGBUILD"
             # The check that matters most: the AUR serves .SRCINFO, not
@@ -580,7 +580,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: zervo-pkgbuild
+          name: heion-pkgbuild
           path: target/linux/aur/**
           # .SRCINFO is a dotfile, and upload-artifact has excluded hidden
           # files by default since v4.4 — so the one file the AUR actually

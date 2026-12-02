@@ -18,7 +18,7 @@
 #                        Needs --sign, and APPLE_ID / APPLE_TEAM_ID /
 #                        APPLE_APP_PASSWORD in the environment.
 #   --updates <dir>     embed the patched Sparkle framework built by
-#                        scripts/build-sparkle.sh. Set ZERVO_SPARKLE_PUBLIC_KEY
+#                        scripts/build-sparkle.sh. Set HEION_SPARKLE_PUBLIC_KEY
 #                        to the public Ed25519 key. Supports ad-hoc signing
 #                        and notarized Developer ID Application signing.
 #   --output <dir>       where the .app and .dmg go, default the target dir
@@ -30,7 +30,7 @@ set -euo pipefail
 
 # shellcheck source=scripts/lib/common.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/common.sh"
-cd "$(zervo_repo_root)"
+cd "$(heion_repo_root)"
 
 [ "$(uname -s)" = "Darwin" ] || die "this builds a macOS bundle, on macOS"
 
@@ -43,7 +43,7 @@ MAKE_DMG=0
 IDENTITY="-"
 NOTARIZE=0
 UPDATER_FRAMEWORK=""
-OUTPUT="$(zervo_target_dir)"
+OUTPUT="$(heion_target_dir)"
 PREBUILT=()
 
 while [ $# -gt 0 ]; do
@@ -59,7 +59,7 @@ while [ $# -gt 0 ]; do
         --dmg)       MAKE_DMG=1; shift ;;
         --notarize)  NOTARIZE=1; shift ;;
         --updates)   UPDATER_FRAMEWORK="${2:?--updates needs a framework directory}"; shift 2 ;;
-        -h|--help) zervo_usage; exit 0 ;;
+        -h|--help) heion_usage; exit 0 ;;
         *) die "unknown option: $1 (try --help)" ;;
     esac
 done
@@ -75,14 +75,14 @@ done
 if [ -n "$UPDATER_FRAMEWORK" ]; then
     [[ "$IDENTITY" == "-" || ( "$IDENTITY" == "Developer ID Application: "* && "$NOTARIZE" = 1 ) ]] ||
         die "--updates supports ad-hoc or notarized Developer ID Application signing"
-    : "${ZERVO_SPARKLE_PUBLIC_KEY:?--updates needs a Sparkle public key}"
-    [[ "$ZERVO_SPARKLE_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]] ||
+    : "${HEION_SPARKLE_PUBLIC_KEY:?--updates needs a Sparkle public key}"
+    [[ "$HEION_SPARKLE_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]] ||
         die "Sparkle public key must be a base64-encoded 32-byte key"
     [ -f "$UPDATER_FRAMEWORK/Sparkle.framework/Versions/Current/Sparkle" ] ||
         die "patched Sparkle framework missing from $UPDATER_FRAMEWORK"
 fi
 
-VERSION="$(zervo_version)"
+VERSION="$(heion_version)"
 RELEASE_VERSION="${VERSION%%+*}"
 ARTIFACT_VERSION="${VERSION/+/.}"
 # macOS expects numeric bundle versions. Reserve two digits for rebuilds
@@ -92,7 +92,7 @@ if [[ "$VERSION" =~ \+([0-9]{1,2})$ ]]; then
     REVISION="${BASH_REMATCH[1]}"
 fi
 # Increment the public major component so the Heion version reset sorts
-# above existing Zervo builds in Sparkle.
+# above existing Heion builds in Sparkle.
 IFS=. read -r MAJOR MINOR PATCH <<< "$RELEASE_VERSION"
 BUILD_VERSION="$((MAJOR + 1)).$MINOR.$((PATCH * 100 + 10#$REVISION))"
 # Read out of .cargo/config.toml rather than written down a second time. The
@@ -105,7 +105,7 @@ APP="$OUTPUT/Heion.app"
 BIN_DIR="$APP/Contents/MacOS"
 RES_DIR="$APP/Contents/Resources"
 APP_DISPLAY_NAME=Heion
-APP_BUNDLE_ID=app.zervo.browser
+APP_BUNDLE_ID="$HEION_MACOS_BUNDLE_ID"
 WIDGET_TEST=0
 case " $(printf '%s' "$FEATURES" | tr ',' ' ') " in
     *" local-widget-test "*)
@@ -156,21 +156,21 @@ if [ "$UNIVERSAL" = 1 ] && [ "${#PREBUILT[@]}" -gt 0 ]; then
 fi
 
 if [ "$BUILD" = 1 ]; then
-    servo_destination="${HEION_SERVO_CHECKOUT:-$(zervo_servo_checkout)}"
+    servo_destination="${HEION_SERVO_CHECKOUT:-$(heion_servo_checkout)}"
     if [ "${HEION_SERVO_MODE:-latest}" = pinned ]; then
         HEION_SERVO_CHECKOUT="$(scripts/prepare-servo.sh --pinned "$servo_destination")"
     else
         HEION_SERVO_CHECKOUT="$(scripts/prepare-servo.sh "$servo_destination")"
         # Local builds can pick up Cargo dependency changes along with Servo.
         # Release CI supplies a shared lockfile and explicitly sets this to 1.
-        export ZERVO_LOCKED="${ZERVO_LOCKED:-0}"
+        export HEION_LOCKED="${HEION_LOCKED:-0}"
     fi
     export HEION_SERVO_CHECKOUT
     host="$(rustc -vV | sed -n 's/^host: //p')"
-    if [ "${ZERVO_LOCKED:-1}" = 1 ]; then
-        zervo_resolve_servo "$HEION_SERVO_CHECKOUT" "$host" --locked
+    if [ "${HEION_LOCKED:-1}" = 1 ]; then
+        heion_resolve_servo "$HEION_SERVO_CHECKOUT" "$host" --locked
     else
-        zervo_resolve_servo "$HEION_SERVO_CHECKOUT" "$host"
+        heion_resolve_servo "$HEION_SERVO_CHECKOUT" "$host"
     fi
 fi
 
@@ -182,13 +182,13 @@ elif [ "$UNIVERSAL" = 1 ]; then
     for triple in aarch64-apple-darwin x86_64-apple-darwin; do
         if [ "$BUILD" = 1 ]; then
             rustup target add "$triple" >/dev/null 2>&1 || true
-            zervo_cargo_build "$PROFILE" "$FEATURES" "$triple"
+            heion_cargo_build "$PROFILE" "$FEATURES" "$triple"
         fi
-        PREBUILT+=("$(zervo_binary_path "$PROFILE" "$triple")")
+        PREBUILT+=("$(heion_binary_path "$PROFILE" "$triple")")
     done
 else
-    [ "$BUILD" = 0 ] || zervo_cargo_build "$PROFILE" "$FEATURES" "$TRIPLE"
-    PREBUILT+=("$(zervo_binary_path "$PROFILE" "$TRIPLE")")
+    [ "$BUILD" = 0 ] || heion_cargo_build "$PROFILE" "$FEATURES" "$TRIPLE"
+    PREBUILT+=("$(heion_binary_path "$PROFILE" "$TRIPLE")")
 fi
 
 for path in "${PREBUILT[@]}"; do
@@ -210,7 +210,7 @@ note "$(lipo -archs "$BIN_DIR/Heion")"
 
 say "icon"
 ./scripts/make-icns.sh
-cp assets/icon/Zervo.icns "$RES_DIR/Zervo.icns"
+cp assets/icon/Heion.icns "$RES_DIR/Heion.icns"
 cp assets/licenses/NotoSansJP-OFL.txt "$RES_DIR/"
 cp assets/licenses/web-animations-APACHE-2.0.txt "$RES_DIR/"
 
@@ -220,7 +220,7 @@ if [ "$WITH_MEDIA" = 1 ]; then
     if [ "$WITH_MEDIA_SOURCE" = 1 ]; then
         mse_library="${HEION_GSTREAMER_MSE_LIBRARY:-}"
         if [ -z "$mse_library" ]; then
-            mse_library="$(scripts/build-gstreamer-mse.sh --download "$(zervo_target_dir)/gstreamer-mse" "$BUNDLE_ARCHS")"
+            mse_library="$(scripts/build-gstreamer-mse.sh --download "$(heion_target_dir)/gstreamer-mse" "$BUNDLE_ARCHS")"
         fi
         [ "$(lipo -archs "$mse_library")" = "$BUNDLE_ARCHS" ] ||
             die "the patched GStreamer MSE library does not match the app architectures"
@@ -260,9 +260,9 @@ fi
 # no log line naming the cause — the moment it touches the camera, microphone
 # or location services without a matching string in its Info.plist. A browser
 # reaches all three the first time a page calls getUserMedia or geolocation, so
-# without these Zervo simply disappears on sites that ask.
+# without these Heion simply disappears on sites that ask.
 #
-# CFBundleDocumentTypes, which is what makes "Open With > Zervo" appear for an
+# CFBundleDocumentTypes, which is what makes "Open With > Heion" appear for an
 # .html file, and LSHandlerRank so it does not claim to be the system's answer
 # for HTML on installation.
 #
@@ -277,7 +277,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleDisplayName</key>           <string>$APP_DISPLAY_NAME</string>
     <key>CFBundleIdentifier</key>            <string>$APP_BUNDLE_ID</string>
     <key>CFBundleExecutable</key>            <string>Heion</string>
-    <key>CFBundleIconFile</key>              <string>Zervo</string>
+    <key>CFBundleIconFile</key>              <string>Heion</string>
     <key>CFBundlePackageType</key>           <string>APPL</string>
     <key>CFBundleShortVersionString</key>    <string>$RELEASE_VERSION</string>
     <key>CFBundleVersion</key>               <string>$BUILD_VERSION</string>
@@ -298,7 +298,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>A web page has asked for your location.</string>
 
-    <!-- Lets macOS offer Zervo as a browser for http(s) links. -->
+    <!-- Lets macOS offer Heion as a browser for http(s) links. -->
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
@@ -346,7 +346,7 @@ if xcrun --find actool >/dev/null 2>&1; then
         cp "$ICON_BUILD/Assets.car" "$RES_DIR/Assets.car"
         plutil -insert CFBundleIconName -string Heion "$APP/Contents/Info.plist"
     else
-        note "Icon Composer compilation unavailable. Using Zervo.icns."
+        note "Icon Composer compilation unavailable. Using Heion.icns."
     fi
     rm -rf "$ICON_BUILD"
 fi
@@ -423,8 +423,8 @@ if [ -n "$UPDATER_FRAMEWORK" ]; then
     esac
     # shellcheck source=scripts/lib/bundle-updater.sh
     . scripts/lib/bundle-updater.sh
-    UPDATE_FEED="https://github.com/Goddv/Heion/releases/latest/download/zervo-appcast-$UPDATE_ARCH.xml"
-    zervo_bundle_updater "$UPDATER_FRAMEWORK" "$APP" "$UPDATE_FEED" "$ZERVO_SPARKLE_PUBLIC_KEY" "$UPDATE_ARCH"
+    UPDATE_FEED="https://github.com/Goddv/Heion/releases/latest/download/heion-appcast-$UPDATE_ARCH.xml"
+    heion_bundle_updater "$UPDATER_FRAMEWORK" "$APP" "$UPDATE_FEED" "$HEION_SPARKLE_PUBLIC_KEY" "$UPDATE_ARCH"
 fi
 
 # Image Playground is an optional, Apple Silicon-only framework on macOS 15.1
@@ -481,7 +481,7 @@ du -sh "$APP" >&2
 # ── Disk image ────────────────────────────────────────────────────────────
 if [ "$MAKE_DMG" = 1 ]; then
     # "arm64", "x86_64", or "universal" when it carries both — nobody wants to
-    # work out which of Zervo-0.4.1-x86_64-arm64.dmg to download.
+    # work out which of Heion-0.4.1-x86_64-arm64.dmg to download.
     ARCH_LIST="$(lipo -archs "$BIN_DIR/Heion")"
     case "$ARCH_LIST" in
         *" "*) ARCH_SLUG="universal" ;;
@@ -492,7 +492,7 @@ if [ "$MAKE_DMG" = 1 ]; then
     ARCH_HUMAN="$(printf '%s' "$ARCH_LIST" | sed -e 's/ /+/g' -e 's/arm64/Apple Silicon/g' -e 's/x86_64/Intel/g' -e 's/+/ and /g')"
     DMG="$OUTPUT/Heion-$ARTIFACT_VERSION-$ARCH_SLUG.dmg"
     STAGE="$(mktemp -d)"
-    zervo_cleanup_on_exit "$STAGE"
+    heion_cleanup_on_exit "$STAGE"
 
     if [ "$NOTARIZE" = 1 ]; then
         : "${APPLE_ID:?--notarize needs APPLE_ID}"
@@ -506,7 +506,7 @@ if [ "$MAKE_DMG" = 1 ]; then
         # notarization ticket before making the disk image used as a baseline.
         if [ -n "$UPDATER_FRAMEWORK" ]; then
             NOTARY_STAGE="$(mktemp -d)"
-            zervo_cleanup_on_exit "$NOTARY_STAGE"
+            heion_cleanup_on_exit "$NOTARY_STAGE"
             ditto -c -k --keepParent "$APP" "$NOTARY_STAGE/Heion.zip"
             notarize "$NOTARY_STAGE/Heion.zip"
             xcrun stapler staple "$APP"
@@ -517,7 +517,7 @@ if [ "$MAKE_DMG" = 1 ]; then
 
     # Anything downloaded from the internet is quarantined, and macOS refuses to
     # open a quarantined app that is not signed by a paid Developer ID with the
-    # singularly unhelpful "Zervo is damaged and can't be opened". Say so here,
+    # singularly unhelpful "Heion is damaged and can't be opened". Say so here,
     # where someone who has just mounted the disk image will see it, rather than
     # only in release notes they may never have read.
     # Quoted heredoc, so the substitutions happen afterwards: an unquoted one
@@ -578,7 +578,7 @@ README
     rm -f "$DMG"
     # ULFO is LZFSE, and on a bundle this size it is both smaller and faster
     # than the UDZO default — measured at 110 MB in 10s against UDZO's 123 MB
-    # in 22s on a 338 MB Zervo.app. It still mounts in the kernel, unlike ULMO,
+    # in 22s on a 338 MB Heion.app. It still mounts in the kernel, unlike ULMO,
     # which saves another 27 MB and costs two minutes and a helper process. It
     # needs macOS 10.11, comfortably below this bundle's own floor.
     if ! hdiutil create -volname "Heion $ARTIFACT_VERSION" -srcfolder "$STAGE" -ov \
@@ -599,6 +599,6 @@ README
         note "stapled; this image opens without any quarantine step"
     fi
 
-    zervo_sha256 "$DMG" >&2
+    heion_sha256 "$DMG" >&2
     say "$DMG"
 fi

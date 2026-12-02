@@ -2,7 +2,7 @@
 name = "heion-core"
 # Tracks the binary's version: `net`'s user agent is built from it, and a
 # wallpaper host should be told the version of the browser that is asking.
-version = "0.1.3"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MPL-2.0"
@@ -10,7 +10,7 @@ description = "Heion's engine-independent parts: theme, glass, grid, gestures, s
 publish = false
 
 [dependencies]
-egui = "0.37.0"
+egui = "0.38.0"
 fluent-bundle = "0.16"
 fluent-syntax = "0.12"
 sys-locale = "0.3"

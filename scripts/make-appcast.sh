@@ -12,17 +12,17 @@ version="${5:?missing release version}"
 build="${6:?missing CFBundleVersion}"
 prefix="${7:?missing release asset URL prefix}"
 : "${SPARKLE_PRIVATE_ED_KEY:?missing Sparkle signing key}"
-: "${ZERVO_SPARKLE_PUBLIC_KEY:?missing Sparkle public key}"
+: "${HEION_SPARKLE_PUBLIC_KEY:?missing Sparkle public key}"
 case "$arch" in arm64|x86_64) ;; *) die "unsupported architecture: $arch" ;; esac
 [[ "$prefix" == https://*/ ]] || die "release asset prefix must be an HTTPS directory"
-root="$(zervo_repo_root)"
+root="$(heion_repo_root)"
 archive="Heion-$version-$arch.dmg"
 [ -s "$staged/$archive" ] || die "missing candidate $archive"
-feed="zervo-appcast-$arch.xml"
+feed="heion-appcast-$arch.xml"
 mkdir -p "$output"
 [ ! -e "$output/$feed" ] || die "appcast already exists in $output"
 # Embed the tagged changelog as signed plain text, including wrapped bullets.
-zervo_release_notes "$version" > "$staged/${archive%.dmg}.txt"
+heion_release_notes "$version" > "$staged/${archive%.dmg}.txt"
 
 # Avoid leaving the private seed in the signing tool's environment.
 signing_key="$SPARKLE_PRIVATE_ED_KEY"
@@ -37,9 +37,29 @@ printf '%s\n' "$signing_key" | "$tools/generate_appcast" --ed-key-file - \
 printf '%s\n' "$signing_key" | python3 "$root/scripts/lib/prepare-appcast.py" \
     "$output/$feed" "$staged" "$arch" "$version" "$prefix" "$tools/sign_update"
 printf '%s\n' "$signing_key" | "$tools/sign_update" --ed-key-file - "$output/$feed"
-unset signing_key
 
 # Verify the generated files against the key embedded in the app. The release
 # workflow already has the original installer and copies the referenced deltas.
 xcrun swift "$root/scripts/lib/verify-appcast.swift" \
-    "$output/$feed" "$staged" "$archive" "$build" "$prefix" "$ZERVO_SPARKLE_PUBLIC_KEY" "$output"
+    "$output/$feed" "$staged" "$archive" "$build" "$prefix" "$HEION_SPARKLE_PUBLIC_KEY" "$output"
+# Copies installed before 0.2.0 cannot apply this release: their updater only
+# accepts the bundle identifier they were built with. Publish a feed under the
+# name they read that announces the release with no patch, which they present
+# as a manual download, its notes led by instructions to download it.
+retired="$output/$HEION_RETIRED_FEED_PREFIX-$arch.xml"
+retired_stage="$(mktemp -d)"
+cp "$staged/$archive" "$staged/target-executable.sha256" "$retired_stage/"
+: > "$retired_stage/delta-baselines.txt"
+{
+    heion_retirement_notice "$version"
+    heion_release_notes "$version"
+} > "$retired_stage/${archive%.dmg}.txt"
+printf '%s\n' "$signing_key" | "$tools/generate_appcast" --ed-key-file - \
+    --versions "$build" --maximum-versions 1 --maximum-deltas 0 --embed-release-notes \
+    --download-url-prefix "$prefix" -o "$retired" "$retired_stage"
+printf '%s\n' "$signing_key" | "$tools/sign_update" --ed-key-file - "$retired"
+unset signing_key
+mkdir "$retired_stage/output"
+xcrun swift "$root/scripts/lib/verify-appcast.swift" \
+    "$retired" "$retired_stage" "$archive" "$build" "$prefix" "$HEION_SPARKLE_PUBLIC_KEY" "$retired_stage/output"
+rm -r "$retired_stage"

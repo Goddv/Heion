@@ -118,7 +118,7 @@ pub fn anchored_popup(anchor: Rect, size: Vec2, bounds: Rect, centered: bool) ->
 /// domains with https://, and send everything else to the chosen search engine.
 pub fn normalize_url(input: &str, search_engine: SearchEngine) -> String {
     let input = input.trim();
-    if let Some(internal) = input.strip_prefix("zervo://") {
+    if let Some(internal) = input.strip_prefix("heion://") {
         return format!("heion://{internal}");
     }
     if input.starts_with("http://")

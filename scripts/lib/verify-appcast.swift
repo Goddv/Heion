@@ -59,7 +59,7 @@ func verify() throws {
 
     let targetDigest = try String(contentsOf: staging.appendingPathComponent("target-executable.sha256"), encoding: .utf8)
         .trimmingCharacters(in: .whitespacesAndNewlines)
-    let deltaMarker = Data("ZERVOD01".utf8)
+    let deltaMarker = Data("HEIOND01".utf8)
     var baselines: Set<String> = []
     for node in try entries[0].nodes(forXPath: "*[local-name()='deltas']/enclosure") {
         guard let delta = node as? XMLElement,
@@ -72,7 +72,7 @@ func verify() throws {
             throw VerificationError.invalid("incomplete delta enclosure")
         }
         let name = String(url.dropFirst(args[5].count))
-        try require(name.range(of: #"^(Heion|Zervo)[0-9.]+-[0-9.]+-(arm64|x86_64)\.delta$"#, options: .regularExpression) != nil &&
+        try require(name.range(of: #"^Heion[0-9.]+-[0-9.]+-(arm64|x86_64)\.delta$"#, options: .regularExpression) != nil &&
             url == args[5] + name && baselines.insert(from).inserted, "unexpected or duplicate delta")
         let patch = staging.appendingPathComponent(name)
         let data = try Data(contentsOf: patch, options: .mappedIfSafe)
@@ -84,8 +84,6 @@ func verify() throws {
     }
     let expected = Set(try String(contentsOf: staging.appendingPathComponent("delta-baselines.txt"), encoding: .utf8)
         .split(whereSeparator: \.isNewline).map(String.init))
-    let zervoBuilds: Set<String> = ["0.6.102", "0.6.103"]
-    try require(zervoBuilds.isSubset(of: expected), "missing a staged Zervo migration baseline")
     let missing = expected.subtracting(baselines)
     try require(missing.isEmpty, "Sparkle omitted required deltas from \(missing.sorted().joined(separator: ", "))")
     try require(baselines.isSubset(of: expected), "appcast includes an unstaged delta baseline")

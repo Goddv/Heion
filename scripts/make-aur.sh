@@ -9,16 +9,16 @@
 # can be filled in. It defaults to the parent of --output, which is where
 # package-linux.sh puts both.
 #
-# Produces target/linux/aur/{zervo,zervo-bin}/PKGBUILD, and a .SRCINFO beside
+# Produces target/linux/aur/{heion,heion-bin}/PKGBUILD, and a .SRCINFO beside
 # each when makepkg is available (which means: on Arch, or in the Arch
 # container CI uses).
 #
 # Publishing is a separate act and stays manual, because the AUR is a git
 # remote over SSH tied to one person's account:
 #
-#   git clone ssh://aur@aur.archlinux.org/zervo-bin.git
-#   cp .../PKGBUILD .../.SRCINFO zervo-bin/ && cd zervo-bin
-#   git commit -am "zervo-bin 0.4.1" && git push
+#   git clone ssh://aur@aur.archlinux.org/heion-bin.git
+#   cp .../PKGBUILD .../.SRCINFO heion-bin/ && cd heion-bin
+#   git commit -am "heion-bin 0.4.1" && git push
 #
 # The AUR only accepts fast-forward pushes to a branch called `master`, and the
 # repository must be flat — it rejects any commit containing a subdirectory
@@ -27,9 +27,9 @@ set -euo pipefail
 
 # shellcheck source=scripts/lib/common.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/common.sh"
-cd "$(zervo_repo_root)"
+cd "$(heion_repo_root)"
 
-OUTPUT="$(zervo_target_dir)/linux/aur"
+OUTPUT="$(heion_target_dir)/linux/aur"
 ARTIFACTS=""
 SHA_X86_64=""
 SHA_AARCH64=""
@@ -42,12 +42,12 @@ while [ $# -gt 0 ]; do
         --sha256-x86_64)  SHA_X86_64="${2:?}"; shift 2 ;;
         --sha256-aarch64) SHA_AARCH64="${2:?}"; shift 2 ;;
         --sha256-src)     SHA_SRC="${2:?}"; shift 2 ;;
-        -h|--help) zervo_usage; exit 0 ;;
+        -h|--help) heion_usage; exit 0 ;;
         *) die "unknown option: $1" ;;
     esac
 done
 
-VERSION="$(zervo_version)"
+VERSION="$(heion_version)"
 
 # If the release artefacts happen to be sitting in target/linux already, use
 # their real digests. Otherwise emit SKIP, which is a legal placeholder makepkg
@@ -56,16 +56,16 @@ VERSION="$(zervo_version)"
 digest_of() {
     local path="$1"
     [ -f "$path" ] || return 1
-    zervo_sha256 "$path" | cut -d' ' -f1
+    heion_sha256 "$path" | cut -d' ' -f1
 }
 
 # Where the tarballs are. package-linux.sh calls this with --output
 # "<its own output>/aur", so the parent is the right default; on its own it is
 # the usual target/linux.
 LINUX_DIR="${ARTIFACTS:-$(dirname -- "$OUTPUT")}"
-[ -n "$SHA_X86_64" ]  || SHA_X86_64="$(digest_of "$LINUX_DIR/zervo-$VERSION-x86_64-linux-gnu.tar.gz" || echo SKIP)"
-[ -n "$SHA_AARCH64" ] || SHA_AARCH64="$(digest_of "$LINUX_DIR/zervo-$VERSION-aarch64-linux-gnu.tar.gz" || echo SKIP)"
-[ -n "$SHA_SRC" ]     || SHA_SRC="$(digest_of "$LINUX_DIR/zervo-$VERSION-src.tar.gz" || echo SKIP)"
+[ -n "$SHA_X86_64" ]  || SHA_X86_64="$(digest_of "$LINUX_DIR/heion-$VERSION-x86_64-linux-gnu.tar.gz" || echo SKIP)"
+[ -n "$SHA_AARCH64" ] || SHA_AARCH64="$(digest_of "$LINUX_DIR/heion-$VERSION-aarch64-linux-gnu.tar.gz" || echo SKIP)"
+[ -n "$SHA_SRC" ]     || SHA_SRC="$(digest_of "$LINUX_DIR/heion-$VERSION-src.tar.gz" || echo SKIP)"
 
 case "$SHA_X86_64$SHA_AARCH64$SHA_SRC" in
     *SKIP*) warn "some checksums are SKIP; run again once the release artefacts exist, or pass them in" ;;
@@ -104,5 +104,5 @@ render() {
 }
 
 say "AUR packages for $VERSION"
-render scripts/aur/PKGBUILD.in     "$OUTPUT/zervo"
-render scripts/aur/PKGBUILD-bin.in "$OUTPUT/zervo-bin"
+render scripts/aur/PKGBUILD.in     "$OUTPUT/heion"
+render scripts/aur/PKGBUILD-bin.in "$OUTPUT/heion-bin"

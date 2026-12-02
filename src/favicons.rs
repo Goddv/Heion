@@ -131,8 +131,18 @@ fn directory() -> Option<PathBuf> {
 }
 
 fn icon_path(origin: &str) -> Option<PathBuf> {
-    let hash = Sha256::digest(origin.as_bytes());
-    Some(directory()?.join(format!("{hash:x}.png")))
+    Some(directory()?.join(format!("{}.png", sha256_hex(origin.as_bytes()))))
+}
+
+/// Lowercase hexadecimal SHA-256, the form saved file names use.
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    Sha256::digest(bytes)
+        .iter()
+        .fold(String::with_capacity(64), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
 }
 
 fn load(origin: &str) -> Option<RgbaImage> {

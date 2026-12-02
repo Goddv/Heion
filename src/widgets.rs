@@ -13,7 +13,7 @@ use crate::theme::{self, Palette, Tier};
 
 /// Row height shared by every control, so stacked settings line up. The
 /// material's, so a theme that wants roomier controls says so once.
-const ROW_HEIGHT: f32 = crate::theme::Material::ZERVO.row_height;
+const ROW_HEIGHT: f32 = crate::theme::Material::HEION.row_height;
 
 pub(crate) fn button_ink(
     ui: &Ui,

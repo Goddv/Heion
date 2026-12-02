@@ -41,7 +41,7 @@ pub struct Download {
 /// One download as a list row wants it.
 ///
 /// The three places that draw a download — the hover card, the
-/// `zervo://downloads` page and the new tab page's widget — each need the same
+/// `heion://downloads` page and the new tab page's widget — each need the same
 /// handful of facts and none of the rest of a `Download`. Naming them is also
 /// what stops the copy taken for a row being a bare seven-tuple.
 #[derive(Clone)]
@@ -484,7 +484,7 @@ fn quarantine(path: &Path) {
             .unwrap_or_default();
         // flags;hex timestamp;agent;UUID — 0001 is "downloaded", the flag that
         // makes Gatekeeper ask before the first open.
-        let value = format!("0001;{stamp:x};Zervo;");
+        let value = format!("0001;{stamp:x};Heion;");
         let _ = std::process::Command::new("xattr")
             .args(["-w", "com.apple.quarantine", &value])
             .arg(path)

@@ -14,20 +14,20 @@ not by writing a loader.
 Linux and Windows expose material controls in Settings. `Appearance::as_json`
 exports the arrangement, and `Material::as_rust` generates a Rust constant.
 
-[`Appearance`]: ../zervo-core/src/theme.rs
+[`Appearance`]: ../heion-core/src/theme.rs
 
 ## The idea
 
 A theme decides two things and they are kept apart.
 
 **A `Palette` is what colour things are.** Background, surface, accent, text,
-border, shadow. It comes out of [`theme::resolve`](../zervo-core/src/theme.rs), which takes
+border, shadow. It comes out of [`theme::resolve`](../heion-core/src/theme.rs), which takes
 the mode (Auto/Light/Dark), what the system says, and the accent.
 
 **A `Material` is how things are built.** Corner radii, how opaque a surface is,
 whether it has a sheen, how far a shadow reaches, whether it frosts what is
 behind it and by how much, row heights, control padding, animation time. One
-constant — `Material::ZERVO` — carries all of it.
+constant — `Material::HEION` — carries all of it.
 
 Nothing in the drawing code holds a radius or an opacity of its own. Every
 surface is drawn by `glass::shapes`, which is handed the palette it needs
@@ -172,7 +172,7 @@ be.
 
 `Appearance` is every value the reader can set about how Heion is built, in one
 place. `Appearance::material` turns it into a [`Material`], which is what the
-drawing code has always asked. It uses `Material::ZERVO` as its base rather
+drawing code has always asked. It uses `Material::HEION` as its base rather
 than a blank one: the fields the panel does not offer — how much heavier a
 surface gets at full strength, how far a shadow reaches, row height, control
 padding — were tuned against each other, and there is nothing to be gained by
@@ -182,7 +182,7 @@ Three of them are derived rather than offered, because offering them separately
 would only be a way to get them wrong:
 
 - **Menu and Input fills** keep their ratio to the card's. About 0.62 and 1.13,
-  taken from `Material::ZERVO` rather than written out, so an arrangement at
+  taken from `Material::HEION` rather than written out, so an arrangement at
   the shipped fill reproduces exactly the three numbers the material has always
   had.
 - **The light theme's sheen** keeps its ratio to the dark one's. The same wash
@@ -223,7 +223,7 @@ at `THICKEST_TINT` — the same ceiling `tint_over` already refuses to go past,
 for the same reason: beyond it the blur has stopped showing through and it is
 not glass any more. `every_preset_can_be_frosted` is the test.
 
-[`Material`]: ../zervo-core/src/theme.rs
+[`Material`]: ../heion-core/src/theme.rs
 
 ## Beyond the material
 
@@ -328,8 +328,8 @@ content card.
 
 | File | What it holds |
 | --- | --- |
-| [`zervo-core/src/theme.rs`](../zervo-core/src/theme.rs) | `Appearance`, `Preset`, `Palette`, `Material`, `Surface`, `Tier`, `Edge`, `Seam`, `Spine`, `Translucency`, `Backdrop` |
-| [`zervo-core/src/glass.rs`](../zervo-core/src/glass.rs) | `glass::shapes` — every surface is drawn here, the bevel included |
+| [`heion-core/src/theme.rs`](../heion-core/src/theme.rs) | `Appearance`, `Preset`, `Palette`, `Material`, `Surface`, `Tier`, `Edge`, `Seam`, `Spine`, `Translucency`, `Backdrop` |
+| [`heion-core/src/glass.rs`](../heion-core/src/glass.rs) | `glass::shapes` — every surface is drawn here, the bevel included |
 | [`src/ui/settings_page.rs`](../src/ui/settings_page.rs) | The Appearance page: the presets, the pinned specimen, one control per field |
 | [`src/backdrop.rs`](../src/backdrop.rs) | The framebuffer copy, and the per-corner erase |
 | [`src/ui/`](../src/ui/) | The chrome; `ui/frame.rs` holds the card's frame and corner masks |
@@ -342,7 +342,7 @@ it — several of them exist because the obvious answer was wrong.
 Three of them are worth naming, because they are the ones a change to the
 arrangement is most likely to break without meaning to:
 
-- `the_classic_arrangement_resolves_to_what_shipped` pins `Preset::Zervo` to
+- `the_classic_arrangement_resolves_to_what_shipped` pins `Preset::Heion` to
   the exact colours that shipped, for all ten accents in both themes, against a
   spelled-out copy of the old arithmetic rather than against a reference to it.
   The preset's *shape* moved in 0.5.0 — the seam, the spine and the

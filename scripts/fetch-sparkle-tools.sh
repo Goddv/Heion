@@ -8,7 +8,7 @@ output="${1:?usage: fetch-sparkle-tools.sh OUTPUT_DIRECTORY}"
 version=2.10.1
 sha=1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27
 work="$(mktemp -d)"
-zervo_cleanup_on_exit "$work"
+heion_cleanup_on_exit "$work"
 curl --fail --location --silent --show-error --retry 3 \
     "https://github.com/sparkle-project/Sparkle/releases/download/$version/Sparkle-$version.tar.xz" \
     --output "$work/sparkle.tar.xz"

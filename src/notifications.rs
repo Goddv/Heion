@@ -2,7 +2,7 @@
 //!
 //! Servo dispatches `new Notification(...)` to the embedder already
 //! (`EmbedderMsg::ShowNotification`); all that was ever missing was somewhere
-//! for one to land. Web notifications stay inside the browser. Zervo also
+//! for one to land. Web notifications stay inside the browser. Heion also
 //! shows its own update notifications here.
 //!
 //! Nothing in here is modal. `controls.rs` holds the things a page is *waiting*

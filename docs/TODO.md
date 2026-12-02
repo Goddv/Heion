@@ -26,14 +26,6 @@ then add a small regression fixture and run the affected
   for upstream support and remaining CSS Overflow cases.
   In Gmail, verify that long subjects and previews share a baseline and that
   clicking a message in a signed-in inbox opens the thread.
-- [ ] **Support CSS container queries.** Stylo only parses `@container` for
-  Gecko, and Servo's `query_container_size` is unimplemented, so every
-  `@container` rule is dropped and `cq*` units fall back to the viewport.
-  GitHub's homepage stacks its sign-up form and misplaces its hero media as a
-  result. Parse the rule in Servo builds, report container sizes from layout,
-  and restyle when a container's size changes. All cases in the
-  [container query fixture](../tests/rendering/container-query-variants.html)
-  must turn green.
 - [ ] **Run packaged-app smoke tests on both Mac architectures.** Use a
   disposable profile to check navigation, session restore, download
   Cancel and Retry, and progressive and adaptive playback. Run browser

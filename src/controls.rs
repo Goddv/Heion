@@ -10,7 +10,7 @@
 //! always false, a right-click that does nothing.
 //!
 //! Dialogs carry messages written by the page, so they are drawn in a way that
-//! cannot be mistaken for Zervo's own UI: labelled with the origin that raised
+//! cannot be mistaken for Heion's own UI: labelled with the origin that raised
 //! them, and confined to the content card rather than floating over the chrome.
 
 use crate::l10n::text as tr;
@@ -278,7 +278,7 @@ impl Controls {
         );
         panel(
             &ctx,
-            "zervo_unload",
+            "heion_unload",
             palette,
             Some(content_rect),
             rect,
@@ -344,7 +344,7 @@ impl Controls {
         );
         panel(
             &ctx,
-            "zervo_permission",
+            "heion_permission",
             palette,
             Some(content_rect),
             rect,
@@ -419,7 +419,7 @@ impl Controls {
 
         panel(
             &ctx,
-            "zervo_download_offer",
+            "heion_download_offer",
             palette,
             Some(content_rect),
             rect,
@@ -503,7 +503,7 @@ impl Controls {
 
         panel(
             &ctx,
-            "zervo_auth",
+            "heion_auth",
             palette,
             Some(content_rect),
             rect,
@@ -540,7 +540,7 @@ impl Controls {
                 ui.painter().text(
                     top + vec2(0.0, 50.0),
                     Align2::LEFT_TOP,
-                    tr("dialog-the-page-asked-for-this-not-zervo"),
+                    tr("dialog-the-page-asked-for-this-not-heion"),
                     FontId::proportional(11.5),
                     palette.text_muted,
                 );
@@ -859,13 +859,13 @@ fn draw_dialog(
     let mut resolution = None;
     panel(
         ctx,
-        "zervo_page_dialog",
+        "heion_page_dialog",
         palette,
         Some(content_rect),
         rect,
         |ui| {
             // Say who is asking. These messages are written by the page, and
-            // must not read as though Zervo is asking.
+            // must not read as though Heion is asking.
             ui.painter().text(
                 ui.max_rect().min,
                 Align2::LEFT_TOP,
@@ -987,7 +987,7 @@ fn draw_select(
     let rect = crate::ui::anchored_popup(anchor, vec2(width, height), content_rect, false);
 
     let mut picked = None;
-    panel(ctx, "zervo_select", palette, None, rect, |ui| {
+    panel(ctx, "heion_select", palette, None, rect, |ui| {
         let list = ui.max_rect().with_max_y(ui.max_rect().bottom() - footer);
         crate::overlay_glass::scroll_body(ui, list, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -1136,7 +1136,7 @@ fn draw_color_picker(
     );
 
     let mut result = None;
-    panel(ctx, "zervo_color_picker", palette, None, rect, |ui| {
+    panel(ctx, "heion_color_picker", palette, None, rect, |ui| {
         for (index, (red, green, blue)) in SWATCHES.iter().enumerate() {
             let column = index % columns;
             let row = index / columns;
@@ -1210,7 +1210,7 @@ fn draw_context_menu(
     );
 
     let mut result = None;
-    panel(ctx, "zervo_context_menu", palette, None, rect, |ui| {
+    panel(ctx, "heion_context_menu", palette, None, rect, |ui| {
         crate::overlay_glass::scroll_body(ui, ui.max_rect(), |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for item in items {

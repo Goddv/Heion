@@ -28,7 +28,7 @@ pull requests do not need to include Rust changes.
 - **`cargo fmt` and `cargo clippy` clean.** CI enforces both — `cargo fmt
   --all --check` and `cargo clippy -p heion-core --all-targets -- -D warnings`
   run on every pull request, along with `cargo test -p heion-core` and
-  `cargo deny`. The whole of that takes under a minute, because `zervo-core`
+  `cargo deny`. The whole of that takes under a minute, because `heion-core`
   holds the engine-independent half of the browser and does not need Servo.
   The half that *does* need it is linted and tested in the release build.
   Locally, `cargo clippy` over everything is a few seconds once the engine has
@@ -44,7 +44,7 @@ pull requests do not need to include Rust changes.
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the rule that holds is the one
   about the engine.)
 - **Take colours from the `Palette`.** No literal colours outside `theme.rs`.
-- **Put pure logic in `zervo-core`.** Anything that is arithmetic, colour,
+- **Put pure logic in `heion-core`.** Anything that is arithmetic, colour,
   bytes or files rather than engine or window belongs there, and gets a unit
   test on every pull request instead of a line on a manual checklist.
 - **Walk [docs/TESTING.md](docs/TESTING.md)** before opening a PR, and say in

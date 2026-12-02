@@ -1,13 +1,13 @@
 # Architecture
 
-Heion is one binary and one library. `zervo-core` holds the parts that do not
+Heion is one binary and one library. `heion-core` holds the parts that do not
 know the engine exists — the theme and the glass material, the card grid, the
 gesture recogniser, the atomic JSON store, and a small HTTPS client. The binary owns a winit window, runs the Servo
 engine inside it, and paints its own chrome around the page with egui.
 
 The split is not architectural tidiness. Compiling the binary means compiling
 Servo, which is the better part of an hour, so nothing that needed it could run
-on a pull request — and for a long time nothing did. `zervo-core` builds in
+on a pull request — and for a long time nothing did. `heion-core` builds in
 about ten seconds, so clippy and its tests run on every one. Anything that is
 arithmetic, colour, bytes or files belongs there. The binary re-exports each of
 its modules at its own root, so a call site still writes `crate::theme::Palette`

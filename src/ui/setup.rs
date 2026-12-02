@@ -27,18 +27,31 @@ const SHIFT: f32 = 60.0;
 /// Where the setup has got to, and which way it is going.
 fn step(ctx: &egui::Context, animation: f32) -> f32 {
     let duration = if animation > 0.0 { SLIDE } else { 0.0 };
-    ctx.animate_value_with_time(Id::unique("zervo_setup_at"), target(ctx) as f32, duration)
+    ctx.animate_value_with_time(Id::unique("heion_setup_at"), target(ctx) as f32, duration)
 }
 
 fn target(ctx: &egui::Context) -> u8 {
-    ctx.data(|data| data.get_temp::<u8>(Id::unique("zervo_setup_step")))
+    ctx.data(|data| data.get_temp::<u8>(Id::unique("heion_setup_step")))
         .or_else(crate::shot::setup_step)
         .unwrap_or(0)
         .min(STEPS - 1)
 }
 
+/// Move to a step, once per frame.
+///
+/// egui can run a frame's layout pass twice with the same input when a
+/// widget's size changes. Next and Back move relative to the current step,
+/// so the repeat pass would answer the same click again and skip a step.
 fn go(ctx: &egui::Context, to: u8) {
-    ctx.data_mut(|data| data.insert_temp(Id::unique("zervo_setup_step"), to.min(STEPS - 1)));
+    let frame = ctx.cumulative_frame_nr();
+    let moved = Id::unique("heion_setup_moved");
+    if ctx.data(|data| data.get_temp::<u64>(moved)) == Some(frame) {
+        return;
+    }
+    ctx.data_mut(|data| {
+        data.insert_temp(moved, frame);
+        data.insert_temp(Id::unique("heion_setup_step"), to.min(STEPS - 1));
+    });
 }
 
 /// The whole setup, or nothing at all.
@@ -241,7 +254,7 @@ fn preset_card(ui: &mut Ui, palette: &Palette, preset: Preset, chosen: bool) -> 
     // five equally-confident options has no way to tell which one the rest of
     // the browser was actually built and tested against, and finding out by
     // choosing wrong is a poor first ten minutes.
-    if preset == Preset::Zervo {
+    if preset == Preset::Heion {
         let tag = Rect::from_center_size(pos2(rect.center().x, rect.min.y + 8.0), vec2(78.0, 15.0));
         ui.painter().rect_filled(
             tag,
@@ -263,7 +276,7 @@ fn preset_card(ui: &mut Ui, palette: &Palette, preset: Preset, chosen: bool) -> 
 /// Appearance page has room for and a 150pt card does not.
 fn preset_blurb(preset: Preset) -> &'static str {
     match preset {
-        Preset::Zervo => tr("setup-quiet-settled-finished"),
+        Preset::Heion => tr("setup-quiet-settled-finished"),
         Preset::Candy => tr("setup-frosted-lit-colourful"),
         Preset::Flat => tr("setup-no-blur-no-sheen-square"),
         Preset::LiquidGlass => tr("setup-native-glass-on-supported-macs"),
@@ -389,6 +402,15 @@ fn space(
                     }
                     ui.painter()
                         .circle_filled(dot.center(), 9.0 + 2.0 * lit, colour);
+                    // A clear ring, as macOS marks the chosen swatch, so the
+                    // choice reads without relying on the glow alone.
+                    if lit > 0.0 {
+                        ui.painter().circle_stroke(
+                            dot.center(),
+                            14.5,
+                            egui::Stroke::new(2.0, palette.text.gamma_multiply(0.85 * lit)),
+                        );
+                    }
                     if response.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                         chrome.settings.space_colour = index;
                         actions.push(UiAction::SettingsChanged);
@@ -416,43 +438,68 @@ fn layout(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
         tr("setup-choose-a-layout"),
         tr("setup-switch-between-layouts"),
     );
+    const CARD: egui::Vec2 = vec2(200.0, 160.0);
+    const INSET: f32 = 14.0;
     ui.horizontal(|ui| {
-        let width = 170.0 * Layout::ALL.len() as f32 + ui.spacing().item_spacing.x;
+        ui.spacing_mut().item_spacing.x = 14.0;
+        let width = CARD.x * Layout::ALL.len() as f32 + ui.spacing().item_spacing.x;
         ui.add_space(((ui.available_width() - width) * 0.5).max(0.0));
         for option in Layout::ALL {
             let chosen = chrome.settings.layout == option;
-            let (rect, response) = ui.allocate_exact_size(vec2(170.0, 130.0), Sense::click());
+            let (rect, response) = ui.allocate_exact_size(CARD, Sense::click());
             let lit = glass::ease_out(ui.ctx().animate_bool_with_time(
                 response.id,
                 chosen,
                 palette.material.animation,
+            ));
+            let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
+                response.id.with("hover"),
+                response.hovered(),
+                0.12,
             ));
             glass::paint(
                 ui.painter(),
                 rect,
                 &palette,
                 Glass::tier(Tier::Card)
-                    .strength(0.55 + 0.45 * lit)
+                    .strength(0.55 + 0.3 * hover + 0.45 * lit)
                     .glow(palette.appearance.glow * lit),
             );
+            // The chosen card carries the accent ring macOS uses for a
+            // selected option, so the choice reads at a glance.
+            if lit > 0.0 {
+                ui.painter().rect_stroke(
+                    rect.shrink(1.0),
+                    palette.corner(Tier::Card),
+                    egui::Stroke::new(2.0, palette.accent.gamma_multiply(lit)),
+                    egui::StrokeKind::Inside,
+                );
+            }
             layout_sketch(
                 ui,
                 &palette,
-                Rect::from_min_size(rect.min + vec2(14.0, 14.0), vec2(142.0, 62.0)),
+                Rect::from_min_size(
+                    rect.min + vec2(INSET, INSET),
+                    vec2(CARD.x - 2.0 * INSET, 78.0),
+                ),
                 option,
             );
             ui.painter().text(
-                pos2(rect.center().x, rect.min.y + 92.0),
+                pos2(rect.center().x, rect.min.y + 112.0),
                 Align2::CENTER_CENTER,
                 option.label(),
                 FontId::proportional(13.0),
                 palette.text,
             );
-            ui.painter().text(
-                pos2(rect.center().x, rect.min.y + 111.0),
-                Align2::CENTER_CENTER,
-                option.note(),
-                FontId::proportional(10.5),
+            let note = ui.painter().layout(
+                option.note().to_owned(),
+                FontId::proportional(11.0),
+                palette.text_muted,
+                CARD.x - 2.0 * INSET,
+            );
+            ui.painter().galley(
+                pos2(rect.center().x - note.size().x * 0.5, rect.min.y + 124.0),
+                note,
                 palette.text_muted,
             );
             if response.on_hover_cursor(CursorIcon::PointingHand).clicked() && !chosen {
@@ -467,20 +514,78 @@ fn layout(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
 fn layout_sketch(ui: &Ui, palette: &Palette, rect: Rect, option: Layout) {
     let painter = ui.painter();
     let radius = CornerRadius::same(palette.radius(Tier::Control));
-    painter.rect_filled(rect, radius, palette.bg.gamma_multiply(0.6));
-    let ink = palette.text_muted.gamma_multiply(0.55);
-    match option {
-        Layout::Sidebar => painter.rect_filled(
-            Rect::from_min_max(rect.min, pos2(rect.min.x + 40.0, rect.max.y)),
-            radius,
-            ink,
-        ),
-        Layout::FullPage => painter.rect_filled(
-            Rect::from_min_size(rect.min + vec2(3.0, 12.0), vec2(3.0, rect.height() - 24.0)),
-            palette.corner(Tier::Hairline),
-            palette.accent,
-        ),
+    let window = palette.bg.gamma_multiply(0.6);
+    let ink = palette.text_muted.gamma_multiply(0.35);
+    let faint = palette.text_muted.gamma_multiply(0.18);
+    let bar = |rect: Rect, color: Color32| painter.rect_filled(rect, CornerRadius::same(2), color);
+    painter.rect_filled(rect, radius, window);
+
+    // A miniature window: three dots, then the page with a heading and a few
+    // lines of text, so both options read as a browser rather than a shape.
+    let dots = rect.min + vec2(8.0, 8.0);
+    for (index, color) in [
+        Color32::from_rgb(0xff, 0x5f, 0x57),
+        Color32::from_rgb(0xfe, 0xbc, 0x2e),
+        Color32::from_rgb(0x28, 0xc8, 0x40),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        painter.circle_filled(
+            dots + vec2(index as f32 * 6.0, 0.0),
+            2.0,
+            color.gamma_multiply(0.85),
+        );
+    }
+    let page = match option {
+        Layout::Sidebar => {
+            let column = Rect::from_min_max(
+                pos2(rect.min.x + 6.0, rect.min.y + 16.0),
+                pos2(rect.min.x + 50.0, rect.max.y - 6.0),
+            );
+            for row in 0..4 {
+                let tab = Rect::from_min_size(
+                    pos2(column.min.x, column.min.y + row as f32 * 11.0),
+                    vec2(column.width(), 8.0),
+                );
+                let color = if row == 0 {
+                    palette.accent.gamma_multiply(0.7)
+                } else {
+                    ink
+                };
+                bar(tab, color);
+            }
+            Rect::from_min_max(
+                pos2(column.max.x + 6.0, rect.min.y + 6.0),
+                rect.max - vec2(6.0, 6.0),
+            )
+        },
+        Layout::FullPage => {
+            // The edge that reveals the controls when the pointer reaches it.
+            painter.rect_filled(
+                Rect::from_min_size(rect.min + vec2(2.0, 22.0), vec2(2.5, rect.height() - 34.0)),
+                palette.corner(Tier::Hairline),
+                palette.accent,
+            );
+            Rect::from_min_max(rect.min + vec2(10.0, 16.0), rect.max - vec2(6.0, 6.0))
+        },
     };
+    painter.rect_filled(page, CornerRadius::same(3), faint);
+    let line = |y: f32, width: f32, color: Color32| {
+        bar(
+            Rect::from_min_size(pos2(page.min.x + 6.0, page.min.y + y), vec2(width, 4.0)),
+            color,
+        );
+    };
+    let span = page.width() - 12.0;
+    line(7.0, span * 0.55, ink);
+    for (row, fraction) in [0.95, 0.85, 0.9, 0.6].into_iter().enumerate() {
+        line(
+            18.0 + row as f32 * 8.0,
+            span * fraction,
+            faint.gamma_multiply(1.6),
+        );
+    }
 }
 
 fn limits(ui: &mut Ui, chrome: &ChromeContext, body: Rect) {
@@ -496,7 +601,7 @@ fn limits(ui: &mut Ui, chrome: &ChromeContext, body: Rect) {
     );
     let rows: [(Icon, &str, &str); 4] = [
         (
-            Icon::Music,
+            Icon::Play,
             tr("setup-streaming-compatibility"),
             tr("setup-streaming-compatibility-note"),
         ),
@@ -617,7 +722,7 @@ fn ready(
             go(ui.ctx(), 0);
         }
         ui.add_space(10.0);
-        if pill(ui, &palette, tr("setup-start-browsing")).clicked() {
+        if primary_pill(ui, &palette, tr("setup-start-browsing")).clicked() {
             finish(chrome, actions);
         }
     });
@@ -625,6 +730,49 @@ fn ready(
 
 fn pill(ui: &mut Ui, palette: &Palette, label: &str) -> egui::Response {
     crate::widgets::label_button(ui, palette, label, 42.0, 46.0, false)
+}
+
+/// The way forward, in the accent colour, like a default button in AppKit.
+fn primary_pill(ui: &mut Ui, palette: &Palette, label: &str) -> egui::Response {
+    let font = egui::FontId::proportional(13.0);
+    let text = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, Color32::PLACEHOLDER);
+    let (rect, response) = ui.allocate_exact_size(
+        vec2((text.size().x + 46.0).max(96.0), 42.0),
+        egui::Sense::click(),
+    );
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    let enabled = ui.is_enabled();
+    let lift = ui.ctx().animate_bool_with_time(
+        response.id.with("hover"),
+        enabled && response.hovered(),
+        0.12,
+    );
+    let mut fill = theme::mix(palette.accent, Color32::WHITE, 0.10 * lift);
+    if enabled && response.is_pointer_button_down_on() {
+        fill = theme::mix(palette.accent, Color32::BLACK, 0.12);
+    }
+    let corner = palette.corner(Tier::Control);
+    ui.painter().rect_filled(
+        rect,
+        corner,
+        fill.gamma_multiply(if enabled { 1.0 } else { 0.45 }),
+    );
+    let ink = palette.ink_on(fill).0;
+    if enabled && response.has_focus() {
+        ui.painter().rect_stroke(
+            rect.expand(2.5),
+            corner,
+            egui::Stroke::new(2.0, palette.accent.gamma_multiply(0.5)),
+            egui::StrokeKind::Outside,
+        );
+    }
+    ui.painter()
+        .galley(rect.center() - text.size() * 0.5, text, ink);
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, enabled, label));
+    response
 }
 
 /// Back, the dots, and forward.
@@ -642,14 +790,30 @@ fn footer(
 
     // The dots, always — they say how long this is, which is most of what
     // makes a reader willing to start it.
-    for index in 0..STEPS {
+    // Lay the markers out by their real widths, so the stretched current one
+    // pushes its neighbours aside instead of running into them.
+    const DOT: f32 = 6.0;
+    const CURRENT: f32 = 18.0;
+    const GAP: f32 = 6.0;
+    let widths: Vec<f32> = (0..STEPS)
+        .map(|index| {
+            ui.ctx().animate_value_with_time(
+                Id::unique("heion_setup_dot_width").with(index),
+                if index == now { CURRENT } else { DOT },
+                0.2,
+            )
+        })
+        .collect();
+    let total = widths.iter().sum::<f32>() + GAP * (STEPS as f32 - 1.0);
+    let mut x = bar.center().x - total / 2.0;
+    for (index, &width) in widths.iter().enumerate() {
+        let index = index as u8;
         let on = index == now;
-        let width = if on { 18.0 } else { 6.0 };
-        let x = bar.center().x - (STEPS as f32 * 12.0) / 2.0 + index as f32 * 12.0;
-        let dot = Rect::from_center_size(pos2(x, bar.center().y), vec2(width, 6.0));
+        let dot = Rect::from_min_size(pos2(x, bar.center().y - DOT / 2.0), vec2(width, DOT));
+        x += width + GAP;
         let response = ui.interact(
             dot,
-            Id::unique("zervo_setup_dot").with(index),
+            Id::unique("heion_setup_dot").with(index),
             Sense::click(),
         );
         ui.painter().rect_filled(
@@ -680,7 +844,7 @@ fn footer(
                 ))
                 .layout(egui::Layout::top_down(egui::Align::Center)),
         );
-        if pill(&mut middle, &palette, tr("setup-set-it-up")).clicked() {
+        if primary_pill(&mut middle, &palette, tr("setup-set-it-up")).clicked() {
             go(&ui.ctx().clone(), 1);
         }
         if !NATIVE_MATERIAL {
@@ -715,7 +879,7 @@ fn footer(
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
         );
         let last = now + 2 == STEPS;
-        if pill(
+        if primary_pill(
             &mut right,
             &palette,
             if last {
