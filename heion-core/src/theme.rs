@@ -1989,6 +1989,19 @@ pub const WORKSPACE_COLORS: [Color32; 5] = [
     Color32::from_rgb(219, 120, 140),
 ];
 
+/// Every colour a Space can be given from a swatch: the ring first, in its
+/// order, then three more that sit apart from it.
+pub const SPACE_SWATCHES: [Color32; 8] = [
+    WORKSPACE_COLORS[0],
+    WORKSPACE_COLORS[1],
+    WORKSPACE_COLORS[2],
+    WORKSPACE_COLORS[3],
+    WORKSPACE_COLORS[4],
+    Color32::from_rgb(78, 172, 168),
+    Color32::from_rgb(214, 98, 88),
+    Color32::from_rgb(132, 142, 162),
+];
+
 pub fn workspace_color(index: usize) -> Color32 {
     WORKSPACE_COLORS[index % WORKSPACE_COLORS.len()]
 }
@@ -2667,7 +2680,7 @@ mod tests {
                 // become the accent outright when the reader asks the space to
                 // pick it.
                 let accents = AccentColor::PRESETS.into_iter().chain(
-                    WORKSPACE_COLORS
+                    SPACE_SWATCHES
                         .into_iter()
                         .map(|c| AccentColor::Custom(c.r(), c.g(), c.b())),
                 );

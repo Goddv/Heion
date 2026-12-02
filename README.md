@@ -37,6 +37,7 @@ See [Installation and updates](docs/UPDATES.md).
 - **Spaces and folders.** Give each project its own tabs. Pin pages you keep
   coming back to, drag tabs between Spaces, or swipe the sidebar to switch.
   Heion restores the tabs, folders, and selection in each Space when it starts.
+  Right-click a Space's name to give it its own colour.
 - **Command bar.** Press ⌘L to search or edit the address. Press ⌘T for a new
   tab. Type `>` to find browser actions.
 - **Sidebar.** Press ⌘S to dock or hide it. In Full Page mode, reveal it by

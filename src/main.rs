@@ -213,7 +213,7 @@ struct RunningApp {
     /// Cached rather than read where it is wanted: `target_palette` is called
     /// from inside the frame, where `AppState::browser` is already borrowed,
     /// and a second borrow there would be a panic rather than a colour.
-    space: usize,
+    space_colour: egui::Color32,
     /// Favicon textures by tab, rebuilt when the engine reports changes.
     favicons: HashMap<TabId, favicons::LiveIcon>,
     saved_favicons: favicons::Store,
@@ -701,7 +701,7 @@ impl ApplicationHandler<WakerEvent> for App {
             applied_theme,
             applied_appearance,
             shot: shot::Shot::from_env(),
-            space: 0,
+            space_colour: theme::workspace_color(0),
             theme_fade: None,
             downloads: downloads::DownloadManager::default(),
             page_backdrop: Arc::new(std::sync::Mutex::new(backdrop::PageBackdrop::default())),
@@ -1498,7 +1498,11 @@ impl RunningApp {
 
         // Read once, before anything borrows the browser: the accent follows
         // the space when the reader has asked it to.
-        self.space = self.state.browser.borrow().active_workspace;
+        {
+            let browser = self.state.browser.borrow();
+            self.space_colour =
+                browser.space_colour(browser.active_workspace, self.settings.space_colour);
+        }
 
         let showing = state
             .browser
@@ -2891,6 +2895,11 @@ impl RunningApp {
                 browser.mark_session_dirty();
                 state.window.request_redraw();
             },
+            UiAction::SetSpaceColour(index, colour) => {
+                if state.browser.borrow_mut().set_space_colour(index, colour) {
+                    state.window.request_redraw();
+                }
+            },
             UiAction::NewWorkspace => {
                 let index = {
                     let mut browser = state.browser.borrow_mut();
@@ -3042,7 +3051,7 @@ impl RunningApp {
         if !self.settings.appearance.workspace_accent {
             return self.settings.accent;
         }
-        let colour = theme::workspace_color_from(self.space, self.settings.space_colour);
+        let colour = self.space_colour;
         theme::AccentColor::Custom(colour.r(), colour.g(), colour.b())
     }
 

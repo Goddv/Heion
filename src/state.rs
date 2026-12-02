@@ -235,6 +235,9 @@ impl SettingsSection {
 
 pub struct Workspace {
     pub name: String,
+    /// The colour the reader chose for this Space, or `None` to take the
+    /// next colour of the ring by position.
+    pub colour: Option<[u8; 3]>,
     pub tabs: Vec<Tab>,
     pub folders: Vec<TabFolder>,
     last_active: Option<TabId>,
@@ -284,6 +287,7 @@ impl BrowserState {
         let mut state = Self {
             workspaces: vec![Workspace {
                 name: tr("common-home").to_owned(),
+                colour: None,
                 tabs: Vec::new(),
                 folders: Vec::new(),
                 last_active: None,
@@ -333,6 +337,7 @@ impl BrowserState {
         state.active_tab = None;
         for space in saved.spaces {
             let index = state.add_workspace(space.name);
+            state.workspaces[index].colour = space.colour;
             let mut folders = Vec::with_capacity(space.folders.len());
             for folder in &space.folders {
                 let id = state.add_folder(index, folder.name.clone());
@@ -426,6 +431,7 @@ impl BrowserState {
                 .iter()
                 .map(|space| SavedSpace {
                     name: space.name.clone(),
+                    colour: space.colour,
                     pins: space
                         .tabs
                         .iter()
@@ -638,11 +644,35 @@ impl BrowserState {
         self.session_dirty = true;
         self.workspaces.push(Workspace {
             name: name.into(),
+            colour: None,
             tabs: Vec::new(),
             folders: Vec::new(),
             last_active: None,
         });
         self.workspaces.len() - 1
+    }
+
+    /// The colour a Space is shown in: the one chosen for it, or else the
+    /// ring's colour for its position, starting from `first`.
+    pub fn space_colour(&self, index: usize, first: usize) -> egui::Color32 {
+        self.workspaces
+            .get(index)
+            .and_then(|space| space.colour)
+            .map(|[r, g, b]| egui::Color32::from_rgb(r, g, b))
+            .unwrap_or_else(|| crate::theme::workspace_color_from(index, first))
+    }
+
+    /// Choose a Space's colour, or pass `None` to go back to the automatic one.
+    pub fn set_space_colour(&mut self, index: usize, colour: Option<[u8; 3]>) -> bool {
+        let Some(space) = self.workspaces.get_mut(index) else {
+            return false;
+        };
+        if space.colour == colour {
+            return false;
+        }
+        space.colour = colour;
+        self.session_dirty = true;
+        true
     }
 
     pub fn adjacent_workspace(&self, forward: bool) -> Option<usize> {
@@ -823,6 +853,8 @@ struct SavedSpaces {
 #[derive(Deserialize, Serialize)]
 struct SavedSpace {
     name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    colour: Option<[u8; 3]>,
     #[serde(default)]
     pins: Vec<crate::library::Favourite>,
     #[serde(default)]
@@ -933,6 +965,38 @@ mod tests {
         assert!(!tab.pinned);
         assert_eq!(tab.url, "https://example.net");
         assert_eq!(opened.workspaces[second].tabs.len(), 2);
+    }
+
+    #[test]
+    fn keeps_a_chosen_space_colour_and_falls_back_to_the_ring() {
+        let mut state = BrowserState::new("https://example.com");
+        let work = state.add_workspace("Work");
+        assert!(state.set_space_colour(work, Some([10, 20, 30])));
+        assert!(!state.set_space_colour(work, Some([10, 20, 30])));
+
+        let saved = serde_json::to_string(&state.saved_spaces()).unwrap();
+        let restored = BrowserState::from_saved(
+            serde_json::from_str(&saved).unwrap(),
+            "https://fallback.test/",
+            "",
+            false,
+        );
+        assert_eq!(
+            restored.space_colour(work, 0),
+            egui::Color32::from_rgb(10, 20, 30)
+        );
+        assert_eq!(
+            restored.space_colour(0, 2),
+            crate::theme::workspace_color_from(0, 2)
+        );
+
+        let mut restored = restored;
+        assert!(restored.set_space_colour(work, None));
+        assert_eq!(
+            restored.space_colour(work, 0),
+            crate::theme::workspace_color_from(work, 0)
+        );
+        assert!(!saved.contains("\"colour\":null"));
     }
 
     #[test]

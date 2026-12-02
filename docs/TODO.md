@@ -130,10 +130,6 @@ then add a small regression fixture and run the affected
 
 ## Polish and maintenance
 
-- **Choose each Space's colour.** Setup picks the first Space's colour and
-  later Spaces take the next of five presets by position. Let any Space pick
-  a preset or a custom colour from its context menu and from Settings, keep
-  the choice when Spaces are reordered, and use it for the Space accent.
 - **Animate more browser interactions.** Grow and collapse tab rows when
   tabs open and close, slide rows when tabs are reordered or moved between
   Spaces and folders, slide content when switching Spaces, morph the

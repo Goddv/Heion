@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Choose each Space's colour from its menu in the sidebar or in
+  **Settings → Sidebar & Window → Spaces**. Pick one of eight swatches or
+  mix your own, or leave a Space on Automatic to take the next colour in
+  turn. The colour marks the Space and becomes the accent when the accent
+  follows the active Space.
+
 ## 0.2.0
 
 - **Copies installed before 0.2.0 cannot update themselves any more.**

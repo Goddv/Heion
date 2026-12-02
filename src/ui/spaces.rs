@@ -47,6 +47,7 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
     let browser = &mut chrome.browser;
     let palette = &chrome.palette;
     let (_, row) = ui.allocate_space(vec2(ui.available_width(), 34.0));
+    let shown = browser.space_colour(active, chrome.settings.space_colour);
     let editing = browser
         .workspace_edit
         .as_mut()
@@ -57,11 +58,7 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
         surface
     });
     let dot = pos2(row.left() + 11.0, row.center().y);
-    ui.painter().circle_filled(
-        dot,
-        4.0,
-        theme::workspace_color_from(active, chrome.settings.space_colour),
-    );
+    ui.painter().circle_filled(dot, 4.0, shown);
     let mut name_rect = row;
     name_rect.min.x += 22.0;
     let editor_id = ui.scope_id().with(("workspace_name", active));
@@ -151,11 +148,23 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
     let mut rename = response.double_clicked()
         || (response.has_focus()
             && ui.input(|input| input.key_pressed(Key::Enter) || input.key_pressed(Key::Space)));
+    let chosen = space.colour;
     crate::overlay_glass::context_menu(&response, |ui| {
         if ui.button(tr("common-rename")).clicked() {
             rename = true;
             ui.close();
         }
+        ui.separator();
+        ui.label(
+            RichText::new(tr("space-colour"))
+                .size(11.5)
+                .color(palette.text_muted),
+        );
+        if let Some(colour) = space_colour_swatches(ui, palette, shown, chosen, false) {
+            actions.push(UiAction::SetSpaceColour(active, colour));
+            ui.close();
+        }
+        ui.separator();
         if browser.can_remove_workspace(active) && ui.button(tr("sidebar-delete-space")).clicked() {
             actions.push(UiAction::RemoveWorkspace(active));
             ui.close();
@@ -166,6 +175,88 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
         browser.workspace_edit = Some((active, name.clone()));
     }
     response.on_hover_text(name);
+}
+
+/// A row of swatches for a Space's colour, with "Automatic" to return to the
+/// colour its position gives it. `custom` adds a swatch that opens a colour
+/// picker, for places that can hold a popup of their own.
+///
+/// Returns the new choice when one is made: `Some(None)` for automatic.
+pub(super) fn space_colour_swatches(
+    ui: &mut Ui,
+    palette: &Palette,
+    shown: Color32,
+    chosen: Option<[u8; 3]>,
+    custom: bool,
+) -> Option<Option<[u8; 3]>> {
+    let mut picked = None;
+    let swatch = |ui: &mut Ui, colour: Color32, selected: bool| {
+        let (rect, response) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::click());
+        let t = ui.ctx().animate_bool(response.id, selected);
+        let hover = ui
+            .ctx()
+            .animate_bool(response.id.with("hover"), response.hovered());
+        ui.painter()
+            .circle_filled(rect.center(), 8.0 + t + hover, colour);
+        if t > 0.0 {
+            ui.painter()
+                .circle_stroke(rect.center(), 11.0, Stroke::new(1.5 * t, palette.text));
+        }
+        response.on_hover_cursor(CursorIcon::PointingHand)
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+        for colour in theme::SPACE_SWATCHES {
+            let rgb = [colour.r(), colour.g(), colour.b()];
+            if swatch(ui, colour, chosen == Some(rgb)).clicked() {
+                picked = Some(Some(rgb));
+            }
+        }
+        if custom {
+            let preset = chosen.is_some_and(|rgb| {
+                theme::SPACE_SWATCHES
+                    .iter()
+                    .any(|colour| [colour.r(), colour.g(), colour.b()] == rgb)
+            });
+            let own = chosen.is_some() && !preset;
+            let response = swatch(ui, shown, own).on_hover_text(tr("space-colour-custom"));
+            icons::draw_icon(
+                ui.painter(),
+                Rect::from_center_size(response.rect.center(), vec2(10.0, 10.0)),
+                Icon::Pencil,
+                if super::text::color_is_light(shown) {
+                    Color32::from_black_alpha(150)
+                } else {
+                    Color32::from_white_alpha(210)
+                },
+            );
+            let popup = egui::Popup::from_toggle_button_response(&response)
+                .gap(6.0)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+            crate::overlay_glass::popup(popup, ui.ctx(), |ui| {
+                ui.spacing_mut().slider_width = 232.0;
+                let mut colour = shown;
+                if egui::color_picker::color_picker_color32(
+                    ui,
+                    &mut colour,
+                    egui::color_picker::Alpha::Opaque,
+                ) {
+                    picked = Some(Some([colour.r(), colour.g(), colour.b()]));
+                }
+                if ui.button(tr("common-done")).clicked() {
+                    ui.close();
+                }
+            });
+        }
+    });
+    let automatic = ui.add_enabled(
+        chosen.is_some(),
+        egui::Button::selectable(chosen.is_none(), tr("space-colour-automatic")),
+    );
+    if automatic.clicked() {
+        picked = Some(None);
+    }
+    picked
 }
 
 fn button(ui: &mut Ui, icon: Icon, label: &str, palette: &Palette) -> egui::Response {

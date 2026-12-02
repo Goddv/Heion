@@ -120,6 +120,8 @@ pub enum UiAction {
     RenameWorkspace(usize, String),
     NewWorkspace,
     RemoveWorkspace(usize),
+    /// Choose a Space's colour; `None` goes back to the automatic one.
+    SetSpaceColour(usize, Option<[u8; 3]>),
     SelectWorkspace(usize),
     CycleWorkspace {
         forward: bool,
@@ -2241,7 +2243,7 @@ fn draw_spine(root: &Ui, chrome: &ChromeContext) {
         .flat_map(|(index, workspace)| {
             workspace.tabs.iter().map(move |tab| {
                 (
-                    theme::workspace_color_from(index, first),
+                    chrome.browser.space_colour(index, first),
                     tab.id,
                     Some(tab.id) == active,
                 )

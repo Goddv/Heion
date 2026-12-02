@@ -1386,6 +1386,7 @@ pub(crate) fn settings_sidebar(
             }
         }
     });
+    space_colour_settings(ui, chrome, palette, actions);
     settings_section(ui, palette, tr("settings-toolbar"), |ui| {
         for (value, label) in [
             (
@@ -1443,6 +1444,48 @@ pub(crate) fn settings_sidebar(
         ui.add_space(8.0);
         if ui.button(tr("settings-reset-to-defaults")).clicked() {
             actions.push(UiAction::ResetLayout);
+        }
+    });
+}
+
+/// Each Space with its colour, which marks it in the sidebar and becomes the
+/// accent when the accent follows the active Space.
+fn space_colour_settings(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    let first = chrome.settings.space_colour;
+    let spaces: Vec<(String, Option<[u8; 3]>, egui::Color32)> = chrome
+        .browser
+        .workspaces
+        .iter()
+        .enumerate()
+        .map(|(index, space)| {
+            (
+                space.name.clone(),
+                space.colour,
+                chrome.browser.space_colour(index, first),
+            )
+        })
+        .collect();
+    settings_section(ui, palette, tr("settings-spaces"), |ui| {
+        note(ui, palette, tr("settings-spaces-note"));
+        for (index, (name, chosen, shown)) in spaces.into_iter().enumerate() {
+            ui.add_space(8.0);
+            ui.push_id(("space_colour", index), |ui| {
+                ui.horizontal(|ui| {
+                    let (dot, _) = ui.allocate_exact_size(vec2(14.0, 18.0), Sense::hover());
+                    ui.painter().circle_filled(dot.center(), 5.0, shown);
+                    ui.label(RichText::new(&name).size(13.0).color(palette.text));
+                });
+                if let Some(colour) =
+                    super::spaces::space_colour_swatches(ui, palette, shown, chosen, true)
+                {
+                    actions.push(UiAction::SetSpaceColour(index, colour));
+                }
+            });
         }
     });
 }
