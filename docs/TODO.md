@@ -26,6 +26,8 @@ then add a small regression fixture and run the affected
   for upstream support and remaining CSS Overflow cases.
   In Gmail, verify that long subjects and previews share a baseline and that
   clicking a message in a signed-in inbox opens the thread.
+  On GitHub's signed-out homepage, the animated section below the hero
+  renders as a black block with two black squares in Heion 0.2.0.
 - [ ] **Run packaged-app smoke tests on both Mac architectures.** Use a
   disposable profile to check navigation, session restore, download
   Cancel and Retry, and progressive and adaptive playback. Run browser
@@ -128,6 +130,28 @@ then add a small regression fixture and run the affected
 
 ## Polish and maintenance
 
+- **Choose each Space's colour.** Setup picks the first Space's colour and
+  later Spaces take the next of five presets by position. Let any Space pick
+  a preset or a custom colour from its context menu and from Settings, keep
+  the choice when Spaces are reordered, and use it for the Space accent.
+- **Animate more browser interactions.** Grow and collapse tab rows when
+  tabs open and close, slide rows when tabs are reordered or moved between
+  Spaces and folders, slide content when switching Spaces, morph the
+  address pill into the command bar and back, and ease the pinned sidebar
+  in and out. Follow Reduce Motion and the Settle time setting, and keep
+  each animation short enough not to delay input.
+- Make Settings search match individual options, not only card headings.
+  Searching "forward" or "shadow" should find the toolbar and frame
+  switches.
+- Keep the app icon legible at small sizes. In light appearance the H's
+  crossbar fades out in the New Tab header and on the About page, so the
+  mark reads as two bars.
+- Stop a push to `main` and a release tag on the same commit from building
+  twice. The preview build takes the Apple Silicon runner, and the release
+  job waits until it is free.
+- Fix the 13 clippy warnings in the app and enforce `-D warnings` for the
+  app in CI. Remove unused translation messages such as
+  `newtab-add-a-city-in-settings-layout`.
 - Let named Appearance presets define their light and dark base colours.
   Apply semantic corner tiers consistently and rename `Palette` to reflect
   its role as the resolved style. See [Theming](THEMING.md).
