@@ -150,7 +150,7 @@ fn heading(ui: &mut Ui, palette: &Palette, accent: Color32, kicker: &str, title:
 fn welcome(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, body: Rect) {
     let palette = chrome.palette;
     ui.add_space((body.height() - 345.0).max(0.0) * 0.5);
-    if let Some(icon) = super::application_icon(ui, palette.dark, 112.0) {
+    if let Some(icon) = super::application_icon(ui, palette.dark) {
         ui.image((icon.id(), vec2(112.0, 112.0)));
     }
     ui.add_space(30.0);
@@ -717,15 +717,33 @@ fn ready(
     );
     ui.add_space(28.0);
     ui.horizontal(|ui| {
-        ui.add_space(((ui.available_width() - 300.0) * 0.5).max(0.0));
+        // Centred by measuring both labels the way the pills size themselves,
+        // so translations of any length stay in the middle.
+        let gap = 10.0;
+        ui.spacing_mut().item_spacing.x = 0.0;
+        let width = pill_width(ui, tr("setup-start-over"), 46.0, 0.0)
+            + gap
+            + pill_width(ui, tr("setup-start-browsing"), 46.0, 96.0);
+        ui.add_space(((ui.available_width() - width) * 0.5).max(0.0));
         if pill(ui, &palette, tr("setup-start-over")).clicked() {
             go(ui.ctx(), 0);
         }
-        ui.add_space(10.0);
+        ui.add_space(gap);
         if primary_pill(ui, &palette, tr("setup-start-browsing")).clicked() {
             finish(chrome, actions);
         }
     });
+}
+
+/// How wide a pill with `label` comes out, with `padding` around the text and
+/// at least `min` across.
+fn pill_width(ui: &Ui, label: &str, padding: f32, min: f32) -> f32 {
+    let text = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        egui::FontId::proportional(13.0),
+        Color32::PLACEHOLDER,
+    );
+    (text.size().x + padding).max(min)
 }
 
 fn pill(ui: &mut Ui, palette: &Palette, label: &str) -> egui::Response {

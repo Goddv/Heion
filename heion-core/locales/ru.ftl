@@ -617,6 +617,7 @@ updates-delta-required = Для этой сборки нет совместим�
 updates-delta-recovery = Скачайте последний установщик со страницы релизов Heion на GitHub.
 updates-failed = Не удалось завершить обновление. Повторите попытку в разделе «О Heion».
 updates-history = История версий
+updates-installed-badge = Установлена
 updates-github = Посмотреть релизы на GitHub
 updates-installed = Установленная версия
 updates-next-version = Версия { $version }

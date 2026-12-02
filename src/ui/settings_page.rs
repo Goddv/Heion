@@ -1412,7 +1412,7 @@ fn reset_settings(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
                 tr("settings-erase-everything-button"),
             ),
         };
-        let modal = egui::Modal::new(confirm_id.with("modal")).show(&ctx, |ui| {
+        let modal = confirm_modal(confirm_id.with("modal"), palette).show(&ctx, |ui| {
             ui.set_max_width(360.0);
             ui.heading(title.trim_end_matches('…'));
             ui.add_space(4.0);
@@ -1442,6 +1442,34 @@ fn reset_settings(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
         }
     }
     ctx.data_mut(|data| data.insert_temp(confirm_id, confirm));
+}
+
+/// A confirmation dialog on a solid card.
+///
+/// egui's own modal frame takes the window fill, which is the translucent
+/// menu tint meant to sit on native glass. A modal has no glass behind it, so
+/// that left the page's text showing straight through the dialog.
+fn confirm_modal(id: Id, palette: &Palette) -> egui::Modal {
+    let fill = egui::Color32::from_rgb(palette.bg.r(), palette.bg.g(), palette.bg.b());
+    egui::Modal::new(id)
+        .backdrop_color(egui::Color32::from_black_alpha(if palette.dark {
+            105
+        } else {
+            53
+        }))
+        .frame(
+            Frame::NONE
+                .fill(fill)
+                .stroke(Stroke::new(1.0, palette.border))
+                .corner_radius(palette.corner(Tier::Panel))
+                .inner_margin(Margin::same(20))
+                .shadow(egui::epaint::Shadow {
+                    offset: [0, 14],
+                    blur: 38,
+                    spread: 0,
+                    color: egui::Color32::from_black_alpha(95),
+                }),
+        )
 }
 
 fn browsing_data_settings(
@@ -1484,7 +1512,7 @@ fn browsing_data_settings(
     });
 
     if confirm {
-        let modal = egui::Modal::new(confirm_id).show(&ctx, |ui| {
+        let modal = confirm_modal(confirm_id, palette).show(&ctx, |ui| {
             ui.set_max_width(340.0);
             ui.heading(tr("browsing-data-clear"));
             ui.label(selection.label());
@@ -2124,7 +2152,7 @@ fn settings_about(
     actions: &mut Vec<UiAction>,
 ) {
     settings_section(ui, palette, tr("settings-build-and-engine"), |ui| {
-        let icon = application_icon(ui, palette.dark, 50.0);
+        let icon = application_icon(ui, palette.dark);
         ui.horizontal(|ui| {
             if let Some(icon) = icon.as_ref() {
                 ui.image((icon.id(), vec2(50.0, 50.0)));

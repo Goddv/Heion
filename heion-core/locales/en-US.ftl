@@ -649,6 +649,7 @@ updates-delta-required = This build has no compatible incremental update.
 updates-delta-recovery = Get the latest installer from Heion’s GitHub releases.
 updates-failed = The update could not be completed. You can try again from About.
 updates-history = Release History
+updates-installed-badge = Installed
 updates-github = View releases on GitHub
 updates-installed = Installed version
 updates-next-version = Version { $version }

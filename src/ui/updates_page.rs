@@ -1,8 +1,13 @@
+use egui::collapsing_header::CollapsingState;
 use egui::text::LayoutJob;
-use egui::{Align, Color32, FontId, Layout, Rect, RichText, ScrollArea, TextFormat, Ui, UiBuilder};
+use egui::{
+    Align, Color32, CursorIcon, FontId, Frame, Layout, Margin, Rect, RichText, ScrollArea, Sense,
+    Stroke, TextFormat, Ui, UiBuilder, vec2,
+};
 
+use crate::icons::{self, Icon};
 use crate::l10n::{message, text as tr};
-use crate::theme::{self, Palette};
+use crate::theme::{self, Palette, Tier};
 use crate::ui::{ChromeContext, UiAction, application_icon};
 use crate::updates::Status;
 
@@ -49,7 +54,7 @@ pub(super) fn draw(
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        if let Some(icon) = application_icon(ui, palette.dark, 48.0) {
+                        if let Some(icon) = application_icon(ui, palette.dark) {
                             ui.image((icon.id(), egui::vec2(48.0, 48.0)));
                         }
                         ui.add_space(5.0);
@@ -137,61 +142,201 @@ pub(super) fn draw(
                     .strong()
                     .color(palette.text),
             );
-            ui.add_space(8.0);
-            // Keep older releases collapsed and render their text only on demand.
+            ui.add_space(10.0);
+            let installed = crate::updates::installed_version();
             for (index, release) in HISTORY.split("\n## ").skip(1).enumerate() {
                 let Some((heading, body)) = release.split_once('\n') else {
                     continue;
                 };
-                egui::CollapsingHeader::new(RichText::new(heading).color(palette.text).strong())
-                    .id_salt(index)
-                    .default_open(index == 0)
-                    .show(ui, |ui| release_body(ui, palette, body));
+                let (version, date) = heading
+                    .split_once(" — ")
+                    .map_or((heading.trim(), ""), |(version, date)| {
+                        (version.trim(), date.trim())
+                    });
+                release_card(
+                    ui,
+                    palette,
+                    version,
+                    date,
+                    body,
+                    version == installed,
+                    index == 0,
+                );
+                ui.add_space(10.0);
             }
             ui.add_space(16.0);
         });
 }
 
+/// One release in the history: its version, date and whether it is the one
+/// running, over notes that fold open. The newest starts open.
+fn release_card(
+    ui: &mut Ui,
+    palette: &Palette,
+    version: &str,
+    date: &str,
+    body: &str,
+    installed: bool,
+    open: bool,
+) {
+    let id = ui.make_persistent_id(("release", version));
+    let mut state = CollapsingState::load_with_default_open(ui.ctx(), id, open);
+    builtin_card(palette)
+        .inner_margin(Margin::symmetric(18, 14))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            let header = ui
+                .horizontal(|ui| {
+                    ui.label(
+                        RichText::new(version)
+                            .size(17.0)
+                            .strong()
+                            .color(palette.text),
+                    );
+                    if installed {
+                        ui.add_space(4.0);
+                        badge(ui, palette, tr("updates-installed-badge"));
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let (chevron, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                        let openness = state.openness(ui.ctx());
+                        let icon = if openness > 0.5 {
+                            Icon::CaretDown
+                        } else {
+                            Icon::CaretRight
+                        };
+                        icons::draw_icon(ui.painter(), chevron, icon, palette.text_muted);
+                        if !date.is_empty() {
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(date).size(12.0).color(palette.text_muted));
+                        }
+                    });
+                })
+                .response;
+            let header = ui
+                .interact(header.rect, id.with("header"), Sense::click())
+                .on_hover_cursor(CursorIcon::PointingHand);
+            if header.clicked() {
+                state.toggle(ui);
+            }
+            state.show_body_unindented(ui, |ui| {
+                ui.add_space(10.0);
+                let line = ui.available_rect_before_wrap();
+                ui.painter().hline(
+                    line.x_range(),
+                    line.top(),
+                    Stroke::new(1.0, palette.border.gamma_multiply(0.6)),
+                );
+                ui.add_space(12.0);
+                release_body(ui, palette, body);
+            });
+        });
+}
+
+/// A small accent-tinted label beside a heading.
+fn badge(ui: &mut Ui, palette: &Palette, text: &str) {
+    Frame::NONE
+        .fill(theme::mix(
+            palette.bg,
+            palette.accent,
+            if palette.dark { 0.28 } else { 0.16 },
+        ))
+        .corner_radius(palette.corner(Tier::Control))
+        .inner_margin(Margin::symmetric(7, 2))
+        .show(ui, |ui| {
+            ui.label(RichText::new(text).size(11.0).strong().color(theme::mix(
+                palette.accent,
+                palette.text,
+                if palette.dark { 0.35 } else { 0.25 },
+            )));
+        });
+}
+
+/// Release notes as a list: each item beside an accent dot, with **bold**
+/// and `code` spans. Text only, which also keeps signed notes out of the
+/// browser engine.
 fn release_body(ui: &mut Ui, palette: &Palette, body: &str) {
-    // Render text only. This also keeps signed notes out of the browser engine.
-    let mut paragraph = String::new();
-    let flush = |ui: &mut Ui, paragraph: &mut String| {
-        if !paragraph.is_empty() {
-            let mut text = LayoutJob::default();
-            for (index, part) in paragraph.split('`').enumerate() {
-                let font_id = if index % 2 == 1 {
-                    FontId::monospace(12.5)
-                } else {
-                    FontId::proportional(13.0)
-                };
-                text.append(part, 0.0, TextFormat::simple(font_id, palette.text));
-            }
-            ui.label(text);
-            paragraph.clear();
-        }
-    };
+    let mut items: Vec<String> = Vec::new();
+    let mut fresh = true;
     for line in body.lines().map(str::trim) {
-        if let Some(heading) = line.strip_prefix("### ") {
-            flush(ui, &mut paragraph);
-            ui.add_space(5.0);
-            ui.label(
-                RichText::new(heading)
-                    .size(13.0)
-                    .strong()
-                    .color(palette.text),
-            );
-        } else if line.is_empty() || line.starts_with("- ") || line.starts_with("* ") {
-            flush(ui, &mut paragraph);
-            if let Some(bullet) = line.get(2..) {
-                paragraph.push_str("• ");
-                paragraph.push_str(bullet);
-            }
-        } else {
-            if !paragraph.is_empty() {
-                paragraph.push(' ');
-            }
-            paragraph.push_str(line);
+        if line.is_empty() {
+            fresh = true;
+        } else if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+            items.push(item.to_owned());
+            fresh = false;
+        } else if let Some(heading) = line.strip_prefix("### ") {
+            items.push(format!("### {heading}"));
+            fresh = true;
+        } else if fresh || items.is_empty() {
+            items.push(format!("\u{0}{line}"));
+            fresh = false;
+        } else if let Some(last) = items.last_mut() {
+            last.push(' ');
+            last.push_str(line);
         }
     }
-    flush(ui, &mut paragraph);
+    ui.spacing_mut().item_spacing.y = 8.0;
+    for item in items {
+        if let Some(heading) = item.strip_prefix("### ") {
+            ui.label(
+                RichText::new(heading)
+                    .size(12.0)
+                    .strong()
+                    .color(palette.text_muted),
+            );
+        } else if let Some(paragraph) = item.strip_prefix('\u{0}') {
+            ui.label(rich_text(palette, paragraph));
+        } else {
+            ui.horizontal_top(|ui| {
+                let (dot, _) = ui.allocate_exact_size(vec2(14.0, 18.0), Sense::hover());
+                ui.painter().circle_filled(
+                    egui::pos2(dot.left() + 4.0, dot.top() + 9.0),
+                    2.5,
+                    palette.accent,
+                );
+                ui.add(egui::Label::new(rich_text(palette, &item)).wrap());
+            });
+        }
+    }
+}
+
+/// `text` laid out with its **bold** and `code` spans.
+fn rich_text(palette: &Palette, text: &str) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    job.wrap.max_width = f32::INFINITY;
+    for (code_index, part) in text.split('`').enumerate() {
+        if code_index % 2 == 1 {
+            job.append(
+                part,
+                0.0,
+                TextFormat {
+                    font_id: FontId::monospace(12.0),
+                    color: palette.text,
+                    background: palette.surface_hover,
+                    ..Default::default()
+                },
+            );
+            continue;
+        }
+        for (bold_index, span) in part.split("**").enumerate() {
+            let color = if bold_index % 2 == 1 {
+                palette.text
+            } else {
+                theme::mix(palette.text, palette.text_muted, 0.25)
+            };
+            let font_id = FontId::proportional(13.5);
+            let format = if bold_index % 2 == 1 {
+                TextFormat {
+                    font_id,
+                    color,
+                    extra_letter_spacing: 0.1,
+                    ..Default::default()
+                }
+            } else {
+                TextFormat::simple(font_id, color)
+            };
+            job.append(span, 0.0, format);
+        }
+    }
+    job
 }

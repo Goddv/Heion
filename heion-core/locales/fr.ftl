@@ -603,6 +603,7 @@ updates-delta-required = Aucune mise à jour incrémentielle n’est compatible 
 updates-delta-recovery = Téléchargez le dernier programme d’installation depuis les versions de Heion sur GitHub.
 updates-failed = La mise à jour a échoué. Vous pouvez réessayer depuis À propos.
 updates-history = Historique des versions
+updates-installed-badge = Installée
 updates-github = Voir les versions sur GitHub
 updates-installed = Version installée
 updates-next-version = Version { $version }

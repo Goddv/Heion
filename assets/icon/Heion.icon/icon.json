@@ -37,23 +37,6 @@
     {
       "layers": [
         {
-          "glass": true,
-          "image-name": "03 Bridge.svg",
-          "name": "Frosted bridge"
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.2
-      },
-      "translucency": {
-        "enabled": true,
-        "value": 0.16
-      }
-    },
-    {
-      "layers": [
-        {
           "glass": false,
           "image-name": "02 Ambient light.svg",
           "name": "Ambient light",

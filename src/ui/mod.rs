@@ -48,26 +48,15 @@ pub use text::{
     anchored_popup, clamp_into, display_name, ellipsize, host_of, initial, normalize_url,
 };
 
-/// Below this size, in points, the light icon uses its small-size artwork.
-const SMALL_ICON: f32 = 96.0;
-
 /// Heion's icon, for drawing at `size` points.
-///
-/// The light artwork's frosted crossbar all but disappears against its pale
-/// tile when the icon is small, and the mark reads as two bars. Small light
-/// icons use a variant whose crossbar takes the rails' colours instead. The
-/// dark tile already gives the crossbar the contrast it needs.
-pub(crate) fn application_icon(ui: &Ui, dark: bool, size: f32) -> Option<TextureHandle> {
-    let small = !dark && size < SMALL_ICON;
-    let icon_id = Id::unique(("application_icon", dark, small));
+pub(crate) fn application_icon(ui: &Ui, dark: bool) -> Option<TextureHandle> {
+    let icon_id = Id::unique(("application_icon", dark));
     let icon = ui
         .ctx()
         .data(|data| data.get_temp::<TextureHandle>(icon_id));
     icon.or_else(|| {
         let png = if dark {
             include_bytes!("../../assets/icon/heion-macos-dark-512.png").as_slice()
-        } else if small {
-            include_bytes!("../../assets/icon/heion-small-256.png").as_slice()
         } else {
             include_bytes!("../../assets/icon/heion-512.png").as_slice()
         };
@@ -89,7 +78,7 @@ pub(crate) fn application_icon(ui: &Ui, dark: bool, size: f32) -> Option<Texture
 }
 
 pub(crate) fn paint_application_icon(ui: &Ui, rect: Rect, dark: bool) {
-    if let Some(icon) = application_icon(ui, dark, rect.width()) {
+    if let Some(icon) = application_icon(ui, dark) {
         ui.painter().image(
             icon.id(),
             rect,
