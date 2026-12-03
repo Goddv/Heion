@@ -41,18 +41,23 @@ then add a small regression fixture and run the affected
   and dismiss it on navigation or tab close. Test a cross-origin iframe,
   simultaneous requests in separate tabs, and switching tabs before
   answering. Verify the decision reaches the original document.
-- [ ] **Open links and files from macOS.** Handle a cold start and a
-  running window. Open an HTTPS link from another app and open or drop a
-  local HTML file with spaces and non-ASCII characters in its name.
+- [x] **Open links and files from macOS.** Heion takes the `GURL` and
+  `odoc` Apple Events from launch on, so links and HTML files open in new
+  tabs on a cold start and in a running window, and a file dropped on the
+  window opens too. Verified with a file named with spaces, ü and 日本 and
+  with a link, cold and running. Dropping a file is not verified by hand.
 - [ ] **Complete tab and crash recovery.** Done: ⌘⇧T reopens the last 25
   closed tabs in their original Space, folder and position when these still
   exist, and a crashed tab retries its original URL, path and query
   included. Left: the unsaved-form prompt on tab and window close needs the
   engine to run `beforeunload` before a `WebView` is dropped, which Servo
   cannot do yet; then verify pinned tabs and session restore by hand.
-- [ ] **Implement page fullscreen.** Enter from a video and an iframe.
-  Exit via Escape, switch or close the fullscreen tab, and restore the
-  previous chrome and window state, including macOS fullscreen.
+- [ ] **Implement page fullscreen.** Done in code: a page's fullscreen
+  request takes the window into macOS fullscreen (unless it already was)
+  and hides the chrome; Escape, switching or closing the tab, and leaving
+  macOS fullscreen take the page out and put the window back as it was. A
+  page dialog brings the chrome back over the page. Left: verify by hand
+  from a button, a video and an iframe; requests need a real click.
 - [ ] **Connect web content to keyboard focus and VoiceOver.** Move from
   the address field into a page and back, follow links, navigate headings,
   and edit forms. On tab switch, verify that VoiceOver tracks the visible

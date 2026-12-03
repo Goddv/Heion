@@ -8,6 +8,10 @@
   certificate is expired, untrusted or for another site. Try again loads the
   exact address again, path and query included, and Back still works. A
   site's own error pages, such as its 404 page, are shown as before.
+- Links from other apps and HTML files opened with Heion, or dropped on its
+  window, open in a new tab, including when they are what starts Heion.
+- Pages can go fullscreen, for videos and games. Escape, switching tabs or
+  leaving macOS fullscreen brings Heion back as it was.
 - ⌘⇧T reopens the tab you just closed, back in its Space and folder and at
   the same place in the list. Up to 25 closed tabs are remembered.
 - A crashed tab's Load it again button reloads the exact page that crashed,

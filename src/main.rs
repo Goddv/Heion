@@ -56,6 +56,8 @@ mod keyboard;
 mod library;
 #[cfg(target_os = "macos")]
 mod macos_appearance;
+#[cfg(target_os = "macos")]
+mod macos_open;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 mod macos_sheet;
 mod morphicons;
@@ -185,6 +187,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .expect("Failed to install crypto provider");
 
     let event_loop = EventLoop::with_user_event().build()?;
+    #[cfg(target_os = "macos")]
+    macos_open::install(event_loop.create_proxy());
     let mut app = App::Initial(Waker::new(&event_loop));
     Ok(event_loop.run_app(&mut app)?)
 }
@@ -624,6 +628,7 @@ impl ApplicationHandler<WakerEvent> for App {
             status_text: RefCell::new(None),
             toasts: RefCell::new(crate::notifications::Toasts::default()),
             last_window_title: RefCell::new(String::new()),
+            page_fullscreen: Cell::new(None),
             window,
         });
 
@@ -638,6 +643,11 @@ impl ApplicationHandler<WakerEvent> for App {
             (tab.id, url)
         };
         state.open_tab(initial_tab, initial_url);
+        // Links and files that started Heion open beside the restored tabs.
+        #[cfg(target_os = "macos")]
+        for url in macos_open::take() {
+            state.open_new_tab(url);
+        }
 
         // Everything is in place: the GL context, the accessibility adapter, the
         // theme and the first tab. Now it can be looked at.
@@ -768,6 +778,14 @@ impl ApplicationHandler<WakerEvent> for App {
             },
             WakerEvent::FindResult { ticket, found } => {
                 app.resolve_find(ticket, found);
+            },
+            #[cfg(target_os = "macos")]
+            WakerEvent::OpenedFromSystem => {
+                for url in macos_open::take() {
+                    app.state.open_new_tab(url);
+                }
+                app.state.window.set_minimized(false);
+                app.state.window.focus_window();
             },
             #[cfg(target_os = "macos")]
             WakerEvent::SystemAppearanceChanged => {
@@ -993,7 +1011,25 @@ impl RunningApp {
                 event_loop.exit();
                 return;
             },
+            WindowEvent::DroppedFile(path) => {
+                // A file dropped anywhere on the window opens in a new tab.
+                if let Ok(url) = Url::from_file_path(&path) {
+                    state.open_new_tab(url);
+                }
+                return;
+            },
             WindowEvent::Resized(new_size) => {
+                // The window was taken out of fullscreen from outside the
+                // page, with the green button or the View menu: the page
+                // follows.
+                if state
+                    .page_fullscreen
+                    .get()
+                    .is_some_and(|(_, window_was_fullscreen)| !window_was_fullscreen)
+                    && state.window.fullscreen().is_none()
+                {
+                    state.leave_page_fullscreen();
+                }
                 if new_size.width == 0 || new_size.height == 0 {
                     return;
                 }
@@ -1398,6 +1434,14 @@ impl RunningApp {
     /// App shortcuts the page can never see or override.
     fn handle_intercepted_key_bindings(&mut self, key_event: &servo::KeyboardEvent) -> bool {
         let state = self.state.clone();
+        // Escape always leaves page fullscreen, and the page cannot stop it.
+        if state.page_fullscreen.get().is_some()
+            && key_event.event.key == Key::Named(NamedKey::Escape)
+            && key_event.event.modifiers.is_empty()
+        {
+            state.leave_page_fullscreen();
+            return true;
+        }
         let active_webview = state.active_webview();
         let mut handled = true;
         ShortcutMatcher::from_event(key_event.event.clone())
@@ -1591,6 +1635,7 @@ impl RunningApp {
             }
         }
         let active_webview = state.active_webview();
+        let page_fullscreen = state.page_is_fullscreen();
         let device_pixels_per_css_pixel = active_webview.as_ref().map_or(1.0, |view| {
             view.page_zoom() * view.hidpi_scale_factor().get() * view.pinch_zoom()
         });
@@ -1707,6 +1752,7 @@ impl RunningApp {
                 (held.view(frame_now), held.count(), held.is_open())
             };
             let mut chrome = ui::ChromeContext {
+                page_fullscreen,
                 browser: &mut browser,
                 controls: &mut controls,
                 library: &mut library,
@@ -1832,7 +1878,7 @@ impl RunningApp {
                     // leaves black, which is worse than the square corner it
                     // was cutting away — there, the mask below is drawn opaque
                     // over the page instead.
-                    if translucent_window {
+                    if translucent_window && !page_fullscreen {
                         backdrop::cut_corners_into(
                             &root.layer_painter(LayerId::background()),
                             content_rect,
@@ -1856,7 +1902,7 @@ impl RunningApp {
                 root,
                 content_rect,
                 &palette,
-                if !blitted {
+                if !blitted || page_fullscreen {
                     ui::Corners::NoMask
                 } else if translucent_window {
                     ui::Corners::Cut
@@ -1869,8 +1915,8 @@ impl RunningApp {
                         window_glass,
                         settings.sidebar_material,
                     ),
-                    border: settings.content_border && !new_tab_without_frame,
-                    shadow: (settings.content_shadow && !new_tab_without_frame)
+                    border: settings.content_border && !new_tab_without_frame && !page_fullscreen,
+                    shadow: (settings.content_shadow && !new_tab_without_frame && !page_fullscreen)
                         .then_some(settings.content_shadow_amount),
                 },
             );
@@ -3387,6 +3433,9 @@ enum WakerEvent {
     /// AppKit's application appearance changed.
     #[cfg(target_os = "macos")]
     SystemAppearanceChanged,
+    /// macOS asked Heion to open links or files; `macos_open::take` has them.
+    #[cfg(target_os = "macos")]
+    OpenedFromSystem,
     #[cfg(target_os = "macos")]
     UpdaterChanged,
     /// The platform's accessibility client is asking for the tree, or asking

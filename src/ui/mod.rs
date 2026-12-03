@@ -258,6 +258,9 @@ pub struct UiOutput {
 }
 
 pub struct ChromeContext<'a> {
+    /// The active page is fullscreen: it takes the whole window, chrome and
+    /// all, until it leaves or asks something of the reader.
+    pub page_fullscreen: bool,
     #[cfg(servo_tooltip)]
     pub page_pointer: Option<egui::Pos2>,
     pub browser: &'a mut BrowserState,
@@ -382,6 +385,26 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             webview_size: window.size(),
             page_rect: window,
             settings_open: true,
+            sidebar_overlay: None,
+            sidebar_bounds: None,
+            controls_open: false,
+        };
+    }
+
+    // A fullscreen page has the window to itself. A dialog or prompt from it
+    // brings the chrome back to be answered over, so nothing it asks is ever
+    // hidden.
+    if chrome.page_fullscreen && chrome.controls.is_empty() && chrome.browser.command_bar.is_none()
+    {
+        let window = root.ctx().content_rect();
+        return UiOutput {
+            actions,
+            #[cfg(target_os = "macos")]
+            native_glass: std::mem::take(&mut chrome.native_glass),
+            content_rect: window,
+            webview_size: window.size(),
+            page_rect: window,
+            settings_open: false,
             sidebar_overlay: None,
             sidebar_bounds: None,
             controls_open: false,

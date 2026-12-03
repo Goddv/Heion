@@ -85,6 +85,10 @@ pub struct AppState {
     pub toasts: RefCell<crate::notifications::Toasts>,
     /// Last title pushed to the OS window, to avoid redundant sets.
     pub last_window_title: RefCell<String>,
+    /// The page shown fullscreen through the Fullscreen API, and whether the
+    /// window was already fullscreen before it asked, so leaving puts the
+    /// window back as it was.
+    pub page_fullscreen: Cell<Option<(servo::WebViewId, bool)>>,
     /// Declared last so the rendering contexts are torn down while the OS
     /// window still exists (see servo/servo#36711).
     pub window: Window,
@@ -240,6 +244,49 @@ impl AppState {
         self.open_tab_request(tab_id, UrlRequest::new(url));
     }
 
+    /// Whether the active tab's page is fullscreen, which hides the chrome.
+    pub fn page_is_fullscreen(&self) -> bool {
+        self.page_fullscreen.get().is_some_and(|(id, _)| {
+            self.active_webview()
+                .is_some_and(|webview| webview.id() == id)
+        })
+    }
+
+    /// Take the page out of fullscreen and put the window back as it was.
+    /// For Escape, switching or closing the tab, and the window leaving
+    /// fullscreen. The page's own notice that it left comes later and finds
+    /// nothing left to do.
+    pub fn leave_page_fullscreen(&self) {
+        let Some((id, window_was_fullscreen)) = self.page_fullscreen.take() else {
+            return;
+        };
+        let webview = self
+            .browser
+            .borrow()
+            .workspaces
+            .iter()
+            .flat_map(|workspace| &workspace.tabs)
+            .filter_map(|tab| tab.webview.clone())
+            .find(|webview| webview.id() == id);
+        if let Some(webview) = webview {
+            webview.exit_fullscreen();
+        }
+        if !window_was_fullscreen {
+            self.window.set_fullscreen(None);
+        }
+        self.window.request_redraw();
+    }
+
+    /// Open an address in a new tab of the active Space and show it.
+    pub fn open_new_tab(self: &Rc<Self>, url: Url) {
+        let tab_id = {
+            let mut browser = self.browser.borrow_mut();
+            let workspace = browser.active_workspace;
+            browser.add_tab(workspace, url.as_str())
+        };
+        self.open_tab(tab_id, url);
+    }
+
     pub fn open_tab_request(self: &Rc<Self>, tab_id: TabId, request: UrlRequest) {
         let address = request.url.to_string();
         log::debug!("HEION open_tab tab={tab_id} url={address}");
@@ -303,6 +350,16 @@ impl AppState {
 
     /// Show the selected tab and hide the others. Servo throttles hidden views.
     pub fn activate_tab(&self, tab_id: TabId) {
+        let leaving_fullscreen = self.page_fullscreen.get().is_some_and(|(id, _)| {
+            self.browser
+                .borrow()
+                .tab(tab_id)
+                .and_then(|tab| tab.webview.as_ref())
+                .is_none_or(|webview| webview.id() != id)
+        });
+        if leaving_fullscreen {
+            self.leave_page_fullscreen();
+        }
         let mut browser = self.browser.borrow_mut();
         if !browser.select_tab(tab_id) {
             return;
@@ -327,6 +384,16 @@ impl AppState {
 
     pub fn close_tab(self: &Rc<Self>, tab_id: TabId) {
         log::debug!("HEION close_tab tab={tab_id}");
+        let closing_fullscreen = self.page_fullscreen.get().is_some_and(|(id, _)| {
+            self.browser
+                .borrow()
+                .tab(tab_id)
+                .and_then(|tab| tab.webview.as_ref())
+                .is_some_and(|webview| webview.id() == id)
+        });
+        if closing_fullscreen {
+            self.leave_page_fullscreen();
+        }
         let (closing, next) = {
             let mut browser = self.browser.borrow_mut();
             let was_active = browser.active_tab == Some(tab_id);
@@ -919,6 +986,29 @@ impl servo::WebViewDelegate for AppState {
     /// The address the tab was on goes into the trouble page's own query, which
     /// is what makes "Load it again" possible: the page carries where it came
     /// from, so recovering is one press rather than retyping.
+    fn notify_fullscreen_state_changed(&self, webview: WebView, fullscreen: bool) {
+        if fullscreen {
+            let window_was_fullscreen = match self.page_fullscreen.get() {
+                Some((_, was)) => was,
+                None => self.window.fullscreen().is_some(),
+            };
+            self.page_fullscreen
+                .set(Some((webview.id(), window_was_fullscreen)));
+            if !window_was_fullscreen {
+                self.window
+                    .set_fullscreen(Some(winit::window::Fullscreen::Borderless(None)));
+            }
+        } else if let Some((id, window_was_fullscreen)) = self.page_fullscreen.get()
+            && id == webview.id()
+        {
+            self.page_fullscreen.set(None);
+            if !window_was_fullscreen {
+                self.window.set_fullscreen(None);
+            }
+        }
+        self.window.request_redraw();
+    }
+
     fn notify_crashed(&self, webview: WebView, reason: String, backtrace: Option<String>) {
         // The backtrace is for the log, not for the page. Somebody whose tab
         // just died needs to know what to do, and a Rust backtrace tells them
