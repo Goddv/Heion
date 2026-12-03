@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 — 3 December 2026
 
 - Find in page. Press ⌘F to search the page you are reading. Heion
   highlights every match in the active Space's colour, marks the current one
@@ -9,6 +9,8 @@
   Return or ⌘G for the next match, Shift-Return or ⌘⇧G for the previous one,
   and Escape to close the bar. The current match is left selected, ready to
   copy.
+- Heion now runs on the latest Servo engine, with its own engine changes
+  carried as commits on the Heion Servo fork.
 
 ## 0.2.1 — 2 December 2026
 
