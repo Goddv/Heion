@@ -53,8 +53,13 @@ document. Save-on-submit and filling in cross-origin frames are still gaps.
 
 ## Engine integration
 
-- **Find in page.** The recorded Servo `WebView` has no find API. A browser
-  find bar needs match counts, navigation and highlights across frames.
+- **Find in page.** Servo's `WebView` has no find API, so Heion searches
+  with a script in the page (`src/find.js`) and shows the current match as
+  the document's selection. It reaches same-origin frames only, and it cannot
+  highlight every match without changing the page. `Range.getBoundingClientRect`
+  can report a match far from where it is drawn, and a scroll made while the
+  embedder evaluates a script does not reach the screen; the script works
+  around both.
 - **Top-level load failures.** Servo's [delegate][delegate] has load-status
   updates but no typed failure callback that lets Heion distinguish DNS,
   offline and certificate failures. The corresponding Heion error screens

@@ -528,6 +528,13 @@ widgets-nothing-playing = Aucune lecture en cours
 
 command-current-tab = Onglet actif
 command-search-placeholder = Recherchez, saisissez une adresse ou tapez > pour afficher les actions
+find-placeholder = Rechercher dans la page
+find-count = { $current } sur { $total }
+find-count-capped = { $current } sur { $total }+
+find-no-matches = Aucun résultat
+find-previous = Résultat précédent
+find-next = Résultat suivant
+find-close = Fermer
 command-open-or-search = Ouvrir ou rechercher
 command-switch-tab = Passer à l’onglet
 command-open-new-tab = Ouvrir un onglet vide

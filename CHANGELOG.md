@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Find in page. Press ⌘F to search the page you are reading. Heion shows how
+  many matches there are, selects the current one and scrolls it into view,
+  including inside scrolling boxes and frames from the same site. Press
+  Return or ⌘G for the next match, Shift-Return or ⌘⇧G for the previous one,
+  and Escape to close the bar. The match stays selected, ready to copy.
+
 ## 0.2.1 — 2 December 2026
 
 - Choose each Space's colour from its menu in the sidebar or in

@@ -237,3 +237,11 @@ theme-frosted = すりガラス
 theme-flat = フラット
 theme-material = マテリアル
 options-full-page = 全画面ページ
+
+find-placeholder = ページ内を検索
+find-count = { $current } / { $total }
+find-count-capped = { $current } / { $total }+
+find-no-matches = 一致なし
+find-previous = 前の一致
+find-next = 次の一致
+find-close = 閉じる

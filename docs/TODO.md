@@ -68,8 +68,11 @@ then add a small regression fixture and run the affected
   cross-origin sign-in, file upload, clipboard, IME, and keyboard navigation.
   Track each blocked flow with a reproducible URL or fixture, reference
   browser, and issue. Verify the entire flow after its fix.
-- [ ] **Add find in page.** Open it with ⌘F, find text across frames, report
-  match counts, and highlight matches. Verify next and previous shortcuts.
+- [ ] **Finish find in page.** ⌘F, ⌘G and ⌘⇧G, match counts, same-origin
+  frames, and scrolling to the current match work, and the current match is
+  selected. Still to do: highlight every match, not just the current one;
+  search cross-origin frames, which needs an engine find API; and option-key
+  choices such as matching case or whole words.
 - [ ] **Add print and Save as PDF.** Verify print styles, usable page breaks
   in a multi-page document, and that the exported PDF opens in Preview.
 - [ ] **Manage site data and permissions.** Inspect and clear cookies,

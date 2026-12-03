@@ -62,6 +62,9 @@ pub mod glyph {
     /// Phosphor `caret-down`
     pub const CARETDOWN: &str = "\u{e136}";
 
+    /// Phosphor `caret-up`
+    pub const CARETUP: &str = "\u{e13c}";
+
     /// Phosphor `caret-right`
     pub const CARETRIGHT: &str = "\u{e13a}";
 

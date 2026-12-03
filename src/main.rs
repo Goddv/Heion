@@ -42,6 +42,7 @@ mod dashboard;
 mod display_link;
 mod downloads;
 mod favicons;
+mod find;
 // The engine-independent half of the browser, in its own crate so that clippy
 // and the tests can run on a pull request without compiling Servo first.
 // Re-exported at the root rather than referred to by its own name, so every
@@ -245,6 +246,7 @@ struct RunningApp {
     /// Accumulates scroll events into trackpad swipes.
     swipe: gestures::Recognizer,
     pull_refresh: Option<pull_refresh::Pending>,
+    find: find::Find,
     /// Whichever side the pointer went down on keeps it until the button
     /// comes back up, wherever it has travelled to since.
     ///
@@ -692,6 +694,7 @@ impl ApplicationHandler<WakerEvent> for App {
             controls_open: false,
             swipe: gestures::Recognizer::default(),
             pull_refresh: None,
+            find: find::Find::default(),
             pointer_owner: PointerOwner::Free,
             library_saved_at: std::time::Instant::now(),
             pending_repaint_at: None,
@@ -762,6 +765,9 @@ impl ApplicationHandler<WakerEvent> for App {
             },
             WakerEvent::PullRefreshChecked { stroke, at_top } => {
                 app.resolve_pull_refresh(stroke, at_top);
+            },
+            WakerEvent::FindResult { ticket, found } => {
+                app.resolve_find(ticket, found);
             },
             #[cfg(target_os = "macos")]
             WakerEvent::SystemAppearanceChanged => {
@@ -1442,6 +1448,9 @@ impl RunningApp {
             .shortcut(CMD_OR_CONTROL_SHIFT, 'L', || {
                 self.apply_action(UiAction::FillSavedLogin);
             })
+            .shortcut(CMD_OR_CONTROL, 'F', || self.open_find())
+            .shortcut(CMD_OR_CONTROL_SHIFT, 'G', || self.step_find(false))
+            .shortcut(CMD_OR_CONTROL, 'G', || self.step_find(true))
             .shortcut(CMD_OR_CONTROL, 'X', || {
                 if let Some(webview) = &active_webview {
                     webview.notify_input_event(InputEvent::EditingAction(ClipboardAction::Cut));
@@ -1583,6 +1592,10 @@ impl RunningApp {
             view.page_zoom() * view.hidpi_scale_factor().get() * view.pinch_zoom()
         });
         let offscreen = state.rendering_context.clone();
+        self.sync_find();
+        let find_page = self.state.active_webview().map(|webview| webview.id());
+        let find_open = self.find_showing(find_page);
+        let mut find_command = None;
         let mut ui_output = None;
 
         #[cfg(target_os = "macos")]
@@ -1728,6 +1741,9 @@ impl RunningApp {
             };
             let output = ui::draw(root, &mut chrome);
             pull_refresh::paint(root, output.content_rect, &palette, pull_progress);
+            if find_open && !output.settings_open {
+                find_command = find::show(root, output.content_rect, &palette, &mut self.find);
+            }
             drop(browser);
             drop(controls);
             drop(library);
@@ -1976,6 +1992,9 @@ impl RunningApp {
                 self.apply_action(action);
             }
             self.draining = false;
+            if let Some(command) = find_command.take() {
+                self.apply_find(command);
+            }
         }
         // Nothing else will wake the loop when a notification's time is up, or
         // while one is still growing out of the bell.
@@ -3320,6 +3339,11 @@ enum WakerEvent {
     PullRefreshChecked {
         stroke: std::time::Instant,
         at_top: bool,
+    },
+    /// A find-in-page search has come back from the page.
+    FindResult {
+        ticket: u64,
+        found: Option<find::Found>,
     },
     WallpaperLoaded {
         result: Result<image::RgbaImage, newtab_wallpaper::Error>,

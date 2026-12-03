@@ -573,6 +573,13 @@ widgets-nothing-playing = Nothing playing
 
 command-current-tab = Current tab
 command-search-placeholder = Search, enter an address, or type > for actions
+find-placeholder = Find in page
+find-count = { $current } of { $total }
+find-count-capped = { $current } of { $total }+
+find-no-matches = No matches
+find-previous = Previous match
+find-next = Next match
+find-close = Close
 command-open-or-search = Open or search
 command-switch-tab = Switch to tab
 command-open-new-tab = Open a blank tab

@@ -540,6 +540,13 @@ widgets-nothing-playing = Ничего не воспроизводится
 
 command-current-tab = Текущая вкладка
 command-search-placeholder = Ищите, введите адрес или наберите > для списка действий
+find-placeholder = Найти на странице
+find-count = { $current } из { $total }
+find-count-capped = { $current } из { $total }+
+find-no-matches = Нет совпадений
+find-previous = Предыдущее совпадение
+find-next = Следующее совпадение
+find-close = Закрыть
 command-open-or-search = Открыть или искать
 command-switch-tab = Перейти к вкладке
 command-open-new-tab = Открыть пустую вкладку
