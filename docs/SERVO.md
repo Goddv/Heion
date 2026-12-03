@@ -1,18 +1,21 @@
 # Living with the Servo engine
 
-The macOS build refreshes [Goddv/servo main](https://github.com/Goddv/servo/tree/main)
-and [Servo upstream main](https://github.com/servo/servo/tree/main) before
-applying the patches below. It uses upstream directly when the fork is behind
-and merges in fork commits when the branches have diverged. The build can
+Heion's engine changes live as commits on
+[Goddv/servo main](https://github.com/Goddv/servo/tree/main), which tracks
+[Servo upstream main](https://github.com/servo/servo/tree/main) by merging it
+in. The macOS build refreshes both: it uses the fork when it already contains
+upstream, and merges the two when upstream has moved on. Any
+`patches/servo/*.patch` file is applied on top, for a change not yet moved to
+the fork. The build can
 [preserve both public exports](../patches/servo/merge-resolutions/servo-public-exports.patch)
 when the tooltip and download exports overlap. Other conflicts stop the build.
 The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-## Patches carried by Heion
+## Changes carried on the fork
 
-- [File downloads](../patches/servo/0001-embedder-file-downloads.patch) offers
+- [File downloads](https://github.com/Goddv/servo/commit/7ab8fbfeed26) offers
   attachments, unrenderable responses, and eligible `download` links to
   Heion. After consent, Servo streams the original response so redirects,
   authentication, and cookies still apply. Heion saves in the background and
@@ -23,51 +26,55 @@ Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
   transfer. Build Heion with `--features
   engine-downloads`. The downstream patch carries the prototype discussed in
   [Servo issue #40210](https://github.com/servo/servo/issues/40210).
-- [Text-only web notifications](../patches/servo/0002-script-show-notification-without-resources.patch)
+- [Text-only web notifications](https://github.com/Goddv/servo/commit/7ab8fbfeed26)
   delivers notifications that have no images, icons, or badges to fetch.
-- [Media Source Extensions](../patches/servo/0003-media-source-extensions.patch)
+- [Media Source Extensions](https://github.com/Goddv/servo/commit/7ab8fbfeed26)
   connects Servo's media elements to the GStreamer MSE backend. Heion enables
   it with the optional `media-source` feature.
-- [Inline SVG color](../patches/servo/0004-preserve-inline-svg-color.patch)
+- [Inline SVG color](https://github.com/Goddv/servo/commit/5e8ff4d06950)
   preserves the root SVG's color and simple fill and stroke values during
   rasterization. Icons that inherit these properties from the page keep their
   colors when the page changes themes.
-- [Media device exposure](../patches/servo/0005-configure-media-device-exposure.patch)
+- [Media device exposure](https://github.com/Goddv/servo/commit/770a7ada0f8e)
   controls camera and microphone enumeration and capture separately from
   WebRTC peer connections.
-- [WebRTC data channels](../patches/servo/0006-recover-webrtc-data-channel-errors.patch)
+- [WebRTC data channels](https://github.com/Goddv/servo/commit/8a151c74eeac)
   loads the SCTP and SRTP plugins and turns backend data channel creation
   failures into JavaScript errors.
-- [Legacy document collection](../patches/servo/0007-support-document-all.patch)
+- [Legacy document collection](https://github.com/Goddv/servo/commit/8cb2d0bcdb17)
   implements `document.all` as a live, callable collection with the JavaScript
   behavior specified for legacy compatibility.
-- [DOM collection property names](../patches/servo/0008-preserve-dom-collection-property-names.patch)
+- [DOM collection property names](https://github.com/Goddv/servo/commit/8307b2df18c4)
   preserves Unicode names when enumerating named properties on DOM collections.
-- [CSS text overflow](../patches/servo/0009-render-text-overflow-ellipsis.patch)
+- [CSS text overflow](https://github.com/Goddv/servo/commit/57d5cd661320)
   draws single-value `text-overflow: ellipsis` in horizontal text with hidden
   or clipped overflow. It retains the original text and geometry for selection
   and DOM queries. Vertical text, scrollable overflow, and other marker values
   still need layout support.
-- [Inline SVG updates](../patches/servo/0010-refresh-inline-svg-after-dom-mutations.patch)
+- [Inline SVG updates](https://github.com/Goddv/servo/commit/9d0cdc348983)
   redraws rasterized SVGs when their descendants change. This covers controls
   that update a path or retarget a `use` element as their state changes.
-- [Non-wrapping text beside floats](../patches/servo/0011-align-nowrap-text-beside-floats.patch)
+- [Non-wrapping text beside floats](https://github.com/Goddv/servo/commit/5918ab46a83d)
   keeps text on the same line as a leading float when wrapping is disabled,
   including when the float is wider than the available space.
-- [Inline SVG strokes](../patches/servo/0012-preserve-inline-svg-stroke-styles.patch)
+- [Inline SVG strokes](https://github.com/Goddv/servo/commit/88753f78f01f)
   preserves CSS stroke paint, width, and dashes when inline SVG is rasterized.
   A CSS state change can update these properties on an existing path.
-- [Mouse click events](../patches/servo/0013-dispatch-mouse-clicks-as-pointer-events.patch)
+- [Mouse click events](https://github.com/Goddv/servo/commit/44f3d130b96c)
   exposes `click` and `auxclick` from mouse input as `PointerEvent` instances.
-- [Inline SVG paint variables](../patches/servo/0014-resolve-inline-svg-paint-variables.patch)
+- [Inline SVG paint variables](https://github.com/Goddv/servo/commit/fa44c843967a)
   resolves CSS variables in SVG fill and stroke attributes before rasterizing
   inline SVG.
-- [Container queries](../patches/servo/0015-container-queries.patch) report
+- [Container queries](https://github.com/Goddv/servo/commit/76b59037e61e) report
   each query container's content-box size from the previous layout to the
   style system. When a container's size changes in an axis it contains, layout
   restyles the container's subtree and lays out again, at most three extra
   times per reflow. The patch also exposes `@container` rules to scripts as
   `CSSContainerRule`. It needs the Stylo patch below.
+- [Find highlights](https://github.com/Goddv/servo/commit/8d2f3986cc9e) let script the embedder evaluates
+  hand back ranges and colours that layout paints behind the text, through
+  hidden `textHighlights` and `textHighlightColors` properties on its result.
+  Heion's find in page uses them to highlight every match.
 - The [larger HTTP/2 header limit](https://github.com/servo/servo/pull/49981)
   comes from upstream.
 

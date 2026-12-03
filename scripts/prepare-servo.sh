@@ -55,9 +55,10 @@ fetch_revision() {
 
 merge_resolution=
 if [ "$mode" = pinned ]; then
-    revision="$(cat patches/servo/upstream-revision)"
+    # A commit of the Heion fork, which carries Heion's engine changes.
+    revision="$(cat patches/servo/fork-revision)"
     if ! servo cat-file -e "$revision^{commit}" 2>/dev/null; then
-        servo fetch --no-tags --depth=1 "$upstream" "$revision" >&2
+        servo fetch --no-tags --depth=1 "$fork" "$revision" >&2
     fi
     base="$revision"
     source_tree="$revision"
@@ -111,7 +112,9 @@ patched_tree="$(
         fi
         note "resolved overlapping Servo tooltip and download exports"
     fi
+    # Engine changes live on the fork; a patch here is one not yet moved there.
     for patch in "$PWD"/patches/servo/*.patch; do
+        [ -e "$patch" ] || continue
         if servo apply --cached --reverse --check "$patch" 2>/dev/null; then
             note "already applied: ${patch##*/}"
         elif servo apply --cached --check "$patch" 2>/dev/null; then

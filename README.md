@@ -143,7 +143,7 @@ See [Packaging and distribution](docs/PACKAGING.md).
 | `src/icons.rs`, `src/phosphor.rs` | [Phosphor][phosphor] icon rendering |
 | `src/downloads.rs` | download manager |
 | `src/vibrancy.rs` | macOS `NSVisualEffectView` backdrop |
-| `patches/servo/` | engine patches Heion can build against |
+| `patches/servo/` | the pinned Heion Servo fork revision and merge fallbacks |
 
 There is a longer tour in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 including how the chrome and the engine share a graphics context.
