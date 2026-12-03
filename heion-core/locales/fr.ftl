@@ -671,3 +671,11 @@ clock-month-november = novembre
 clock-month-november-short = nov.
 clock-month-december = décembre
 clock-month-december-short = déc.
+
+site-data-title = Sites avec des données stockées
+site-data-description = Cookies et stockage que les sites conservent sur ce Mac. Supprimer les données d'un site vous en déconnecte.
+site-data-empty = Aucun site ne conserve encore de données.
+site-data-cookies = Cookies
+site-data-storage = Stockage
+site-data-cookies-and-storage = Cookies et stockage
+site-data-remove = Supprimer les données de ce site

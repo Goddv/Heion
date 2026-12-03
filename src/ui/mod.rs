@@ -187,6 +187,10 @@ pub enum UiAction {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     CloseWidgetComposer,
     ClearBrowsingData(crate::browsing_data::Selection),
+    /// Read which sites keep data, for the privacy settings.
+    LoadSiteData,
+    /// Remove one site's cookies and storage.
+    ClearSite(String),
     AddWidget(crate::dashboard::WidgetKind),
     RemoveWidget(usize),
     SwapWidgets(usize, usize),

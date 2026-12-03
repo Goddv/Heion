@@ -728,6 +728,13 @@ browsing-data-clear = Clear browsing data…
 browsing-data-confirm = This may sign you out of websites and remove their stored preferences.
 browsing-data-confirm-button = Clear Data
 browsing-data-cleared = The selected browsing data was cleared.
+site-data-title = Sites with stored data
+site-data-description = Cookies and storage that sites keep on this Mac. Removing a site's data signs you out of it.
+site-data-empty = No site keeps any data yet.
+site-data-cookies = Cookies
+site-data-storage = Storage
+site-data-cookies-and-storage = Cookies and storage
+site-data-remove = Remove this site's data
 
 # New Tab customization
 newtab-customize-page = Customize New Tab

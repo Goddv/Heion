@@ -258,3 +258,11 @@ error-unreachable-generic = Heion はこのサイトに接続できませんで�
 error-game-print = 印刷
 error-certificate-expired = { $host } の証明書は期限切れか、まだ有効になっていません。Mac の日付と時刻が正しいか確認してください。正しい場合はサイト側で更新が必要です。
 error-certificate-untrusted = { $host } の証明書は、Mac が信頼する認証局によって発行されていません。サーバの設定ミスや通信の傍受が原因の可能性があります。
+
+site-data-title = データを保存しているサイト
+site-data-description = サイトがこの Mac に保存している Cookie とストレージ。サイトのデータを削除すると、そのサイトからサインアウトされます。
+site-data-empty = データを保存しているサイトはまだありません。
+site-data-cookies = Cookie
+site-data-storage = ストレージ
+site-data-cookies-and-storage = Cookie とストレージ
+site-data-remove = このサイトのデータを削除

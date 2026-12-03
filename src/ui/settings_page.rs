@@ -1984,6 +1984,7 @@ fn settings_privacy(
     actions: &mut Vec<UiAction>,
 ) {
     browsing_data_settings(ui, chrome, palette, actions);
+    site_data_settings(ui, chrome, palette, actions);
     settings_passwords(ui, chrome, actions);
     settings_section(ui, palette, tr("settings-compatibility"), |ui| {
         if widgets::toggle(
@@ -2000,6 +2001,71 @@ fn settings_privacy(
                 .size(11.5)
                 .color(palette.text_muted),
         );
+    });
+}
+
+/// The sites keeping cookies or storage, each with a way to remove it.
+fn site_data_settings(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    settings_section(ui, palette, tr("site-data-title"), |ui| {
+        note(ui, palette, tr("site-data-description"));
+        ui.add_space(8.0);
+        let Some(sites) = &chrome.browser.site_data else {
+            // Read once when the page is first shown, and again after
+            // anything is removed: asking the engine every frame would
+            // block the window on it.
+            actions.push(UiAction::LoadSiteData);
+            return;
+        };
+        if sites.is_empty() {
+            note(ui, palette, tr("site-data-empty"));
+        }
+        for site in sites {
+            let (row, response) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
+            if response.hovered() {
+                ui.painter()
+                    .rect_filled(row, palette.corner(Tier::Control), palette.surface_hover);
+            }
+            ui.painter().text(
+                pos2(row.min.x + 6.0, row.center().y),
+                Align2::LEFT_CENTER,
+                &site.name,
+                FontId::proportional(13.0),
+                palette.text,
+            );
+            ui.painter().text(
+                pos2(row.min.x + 6.0 + 220.0, row.center().y),
+                Align2::LEFT_CENTER,
+                site.label(),
+                FontId::proportional(12.5),
+                palette.text_muted,
+            );
+            let remove =
+                Rect::from_center_size(pos2(row.max.x - 14.0, row.center().y), vec2(18.0, 18.0));
+            icons::draw_icon(
+                ui.painter(),
+                remove.shrink(4.0),
+                Icon::Trash,
+                palette.text_muted,
+            );
+            if ui
+                .interact(
+                    remove,
+                    Id::unique("heion_site_data_remove").with(&site.name),
+                    Sense::click(),
+                )
+                .on_hover_text(tr("site-data-remove"))
+                .on_hover_cursor(CursorIcon::PointingHand)
+                .clicked()
+            {
+                actions.push(UiAction::ClearSite(site.name.clone()));
+            }
+        }
     });
 }
 

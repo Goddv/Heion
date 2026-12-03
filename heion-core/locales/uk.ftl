@@ -685,3 +685,11 @@ clock-month-november = листопада
 clock-month-november-short = листоп.
 clock-month-december = грудня
 clock-month-december-short = груд.
+
+site-data-title = Сайти зі збереженими даними
+site-data-description = Файли cookie та сховище, які сайти тримають на цьому Mac. Видалення даних сайту виконає вихід із нього.
+site-data-empty = Поки жоден сайт не зберігає даних.
+site-data-cookies = Файли cookie
+site-data-storage = Сховище
+site-data-cookies-and-storage = Файли cookie та сховище
+site-data-remove = Видалити дані цього сайту

@@ -89,10 +89,12 @@ then add a small regression fixture and run the affected
   Still to do: search cross-origin frames, which needs an engine find API.
 - [ ] **Add print and Save as PDF.** Verify print styles, usable page breaks
   in a multi-page document, and that the exported PDF opens in Preview.
-- [ ] **Manage site data and permissions.** Inspect and clear cookies,
-  storage, and cache for a single site and revoke its grants. First
-  complete requesting-origin attribution. Check that unrelated sessions
-  survive and that the cleared origin asks again.
+- [ ] **Manage site data and permissions.** Done: Privacy settings list
+  the sites keeping cookies or web storage, and remove one site's data
+  without touching the others. Left: the HTTP cache per site, which Servo
+  has no API for; and revoking permission grants, which Heion does not
+  store yet (the engine remembers them per document), so where grants
+  live is still to decide. Check by hand that unrelated sessions survive.
 - [ ] **Complete login and HTTP authentication.** Offer to save an HTTPS
   login after successful submission, require a user action to fill it,
   and support manual entry on an HTTP-auth challenge. Test rejected

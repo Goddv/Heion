@@ -256,6 +256,9 @@ pub struct BrowserState {
     /// Search box on the history page.
     pub history_query: String,
     pub browsing_data_cleared: bool,
+    /// The sites keeping data, as last read for the privacy settings, or
+    /// `None` to read them again.
+    pub site_data: Option<Vec<crate::browsing_data::SiteEntry>>,
     /// The half-typed login on the passwords page: site, username, password.
     pub password_draft: (String, String, String),
     /// What the passwords page last did, shown under the form.
@@ -317,6 +320,7 @@ impl BrowserState {
             folder_edit: None,
             history_query: String::new(),
             browsing_data_cleared: false,
+            site_data: None,
             password_draft: (String::new(), String::new(), String::new()),
             password_notice: String::new(),
             command_bar: None,

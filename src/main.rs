@@ -2785,7 +2785,20 @@ impl RunningApp {
             },
             UiAction::ClearBrowsingData(selection) => {
                 selection.clear(state.servo.site_data_manager());
-                state.browser.borrow_mut().browsing_data_cleared = true;
+                let mut browser = state.browser.borrow_mut();
+                browser.browsing_data_cleared = true;
+                browser.site_data = None;
+                state.window.request_redraw();
+            },
+            UiAction::LoadSiteData => {
+                let sites = browsing_data::sites(state.servo.site_data_manager());
+                state.browser.borrow_mut().site_data = Some(sites);
+                state.window.request_redraw();
+            },
+            UiAction::ClearSite(name) => {
+                let manager = state.servo.site_data_manager();
+                browsing_data::clear_site(manager, &name);
+                state.browser.borrow_mut().site_data = Some(browsing_data::sites(manager));
                 state.window.request_redraw();
             },
             UiAction::ClearHistory => {

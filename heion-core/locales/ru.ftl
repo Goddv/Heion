@@ -685,3 +685,11 @@ clock-month-november = ноября
 clock-month-november-short = нояб.
 clock-month-december = декабря
 clock-month-december-short = дек.
+
+site-data-title = Сайты с сохранёнными данными
+site-data-description = Файлы cookie и хранилище, которые сайты держат на этом Mac. Удаление данных сайта выполнит выход из него.
+site-data-empty = Пока ни один сайт не хранит данных.
+site-data-cookies = Файлы cookie
+site-data-storage = Хранилище
+site-data-cookies-and-storage = Файлы cookie и хранилище
+site-data-remove = Удалить данные этого сайта
