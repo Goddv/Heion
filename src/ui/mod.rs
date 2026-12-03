@@ -102,6 +102,8 @@ pub enum UiAction {
         workspace: usize,
     },
     CloseTab(TabId),
+    /// Bring back the most recently closed tab.
+    ReopenClosedTab,
     TogglePin(TabId),
     /// Put the tab in a folder or at the root of the workspace.
     MoveTab {

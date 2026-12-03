@@ -44,10 +44,12 @@ then add a small regression fixture and run the affected
 - [ ] **Open links and files from macOS.** Handle a cold start and a
   running window. Open an HTTPS link from another app and open or drop a
   local HTML file with spaces and non-ASCII characters in its name.
-- [ ] **Complete tab and crash recovery.** Reopen closed tabs with ⌘⇧T in
-  their original Space and folder when these still exist. Retry a crashed tab
-  with its original URL, including its path and query. Verify pinned tabs,
-  session restore, and the unsaved-form prompt on tab and window close.
+- [ ] **Complete tab and crash recovery.** Done: ⌘⇧T reopens the last 25
+  closed tabs in their original Space, folder and position when these still
+  exist, and a crashed tab retries its original URL, path and query
+  included. Left: the unsaved-form prompt on tab and window close needs the
+  engine to run `beforeunload` before a `WebView` is dropped, which Servo
+  cannot do yet; then verify pinned tabs and session restore by hand.
 - [ ] **Implement page fullscreen.** Enter from a video and an iframe.
   Exit via Escape, switch or close the fullscreen tab, and restore the
   previous chrome and window state, including macOS fullscreen.

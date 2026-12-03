@@ -10,7 +10,7 @@ clear site data or terminate the app.
 - [ ] Window opens; sidebar, search pill and traffic lights are laid out sanely.
 - [ ] Sidebar toggle collapses and restores; with autohide on, pushing the
       pointer to the left edge reveals it.
-- [ ] Tabs: open (⌘T), close (⌘W), switch, right-click → Pin as Essential.
+- [ ] Tabs: open (⌘T), close (⌘W), reopen (⌘⇧T) into its Space and folder, switch, right-click → Pin as Essential.
 - [ ] Workspaces: create, switch, tab counts update.
 - [ ] Address bar: ⌘L focuses; a URL navigates; a phrase searches.
 - [ ] Use ⌘L or Ctrl+L twice and type over the selection. Press Escape to

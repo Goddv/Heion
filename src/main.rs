@@ -1401,6 +1401,9 @@ impl RunningApp {
         let active_webview = state.active_webview();
         let mut handled = true;
         ShortcutMatcher::from_event(key_event.event.clone())
+            .shortcut(CMD_OR_CONTROL_SHIFT, 'T', || {
+                self.apply_action(UiAction::ReopenClosedTab);
+            })
             .shortcut(CMD_OR_CONTROL, 'T', || {
                 self.apply_action(UiAction::OpenCommand(ui::CommandMode::NewTab));
             })
@@ -2817,6 +2820,15 @@ impl RunningApp {
             UiAction::CloseTab(tab_id) => {
                 self.favicons.remove(&tab_id);
                 state.close_tab(tab_id);
+            },
+            UiAction::ReopenClosedTab => {
+                let reopened = state.browser.borrow_mut().reopen_closed_tab();
+                if let Some((tab_id, url)) = reopened {
+                    match Url::parse(&url) {
+                        Ok(url) => state.open_tab(tab_id, url),
+                        Err(_) => state.activate_tab(tab_id),
+                    }
+                }
             },
             UiAction::TogglePin(tab_id) => {
                 let mut browser = state.browser.borrow_mut();

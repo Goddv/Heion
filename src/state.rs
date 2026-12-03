@@ -268,6 +268,23 @@ pub struct BrowserState {
     session_dirty: bool,
     next_tab_id: TabId,
     next_folder_id: u64,
+    /// Tabs closed this session, most recent last, for reopening.
+    closed_tabs: Vec<ClosedTab>,
+}
+
+/// How many closed tabs are remembered for reopening.
+const CLOSED_TABS_KEPT: usize = 25;
+
+/// A tab the reader closed, with enough of where it was to put it back.
+struct ClosedTab {
+    url: String,
+    title: String,
+    /// The Space it was in, by name, since Spaces can be removed or reordered
+    /// after the tab closed. The position is the fallback.
+    workspace: String,
+    workspace_index: usize,
+    folder: Option<FolderId>,
+    index: usize,
 }
 
 impl BrowserState {
@@ -308,6 +325,7 @@ impl BrowserState {
             session_dirty: true,
             next_tab_id: 0,
             next_folder_id: 0,
+            closed_tabs: Vec::new(),
         };
         let id = state.add_tab(0, initial_url);
         state.select_tab(id);
@@ -823,10 +841,26 @@ impl BrowserState {
     /// Remove a tab, returning its webview (if any) so the caller can drop it
     /// after releasing any engine-side references.
     pub fn remove_tab(&mut self, id: TabId) -> Option<WebView> {
-        for workspace in &mut self.workspaces {
+        for (workspace_index, workspace) in self.workspaces.iter_mut().enumerate() {
             if let Some(index) = workspace.tabs.iter().position(|tab| tab.id == id) {
                 self.session_dirty = true;
                 let tab = workspace.tabs.remove(index);
+                let reopenable = matches!(tab.kind, TabKind::Web | TabKind::Trouble(_))
+                    && Url::parse(&tab.url)
+                        .is_ok_and(|url| matches!(url.scheme(), "http" | "https" | "file"));
+                if reopenable {
+                    if self.closed_tabs.len() == CLOSED_TABS_KEPT {
+                        self.closed_tabs.remove(0);
+                    }
+                    self.closed_tabs.push(ClosedTab {
+                        url: tab.url.clone(),
+                        title: tab.title.clone(),
+                        workspace: workspace.name.clone(),
+                        workspace_index,
+                        folder: tab.folder,
+                        index,
+                    });
+                }
                 if workspace.last_active == Some(id) {
                     workspace.last_active = None;
                 }
@@ -840,6 +874,41 @@ impl BrowserState {
             }
         }
         None
+    }
+
+    /// Put the most recently closed tab back where it was: in its Space and
+    /// folder when they still exist, at its old position. Returns the new
+    /// tab and the address to load, or `None` when nothing was closed.
+    pub fn reopen_closed_tab(&mut self) -> Option<(TabId, String)> {
+        let closed = self.closed_tabs.pop()?;
+        let workspace = self
+            .workspaces
+            .iter()
+            .position(|space| space.name == closed.workspace)
+            .or_else(|| {
+                (closed.workspace_index < self.workspaces.len()).then_some(closed.workspace_index)
+            })
+            .unwrap_or(self.active_workspace);
+        let id = self.next_tab_id;
+        self.next_tab_id += 1;
+        self.session_dirty = true;
+        let space = &mut self.workspaces[workspace];
+        let mut tab = Tab::new(id, closed.url.clone());
+        tab.title = closed.title;
+        tab.folder = closed.folder.filter(|folder| {
+            space
+                .folders
+                .iter_mut()
+                .find(|known| known.id == *folder)
+                // Open the folder, or the tab would come back out of sight.
+                .map(|known| known.collapsed = false)
+                .is_some()
+        });
+        // Never among the pinned tabs, which stay at the top.
+        let first_open = space.tabs.iter().take_while(|tab| tab.pinned).count();
+        let index = closed.index.clamp(first_open, space.tabs.len());
+        space.tabs.insert(index, tab);
+        Some((id, closed.url))
     }
 }
 
@@ -913,6 +982,37 @@ fn spaces_path() -> Option<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reopens_closed_tabs_where_they_were() {
+        let mut state = BrowserState::new("https://example.com/one");
+        let second = state.add_workspace("Research");
+        let folder = state.add_folder(second, "Reading".to_owned());
+        let kept = state.add_tab(second, "https://example.org/kept");
+        let closed = state.add_tab(second, "https://example.org/closed");
+        state.tab_mut(closed).unwrap().folder = Some(folder);
+        state.add_tab(second, "https://example.org/after");
+        state.add_heion_page(0);
+        let first = state.workspaces[0].tabs[0].id;
+        let internal = state.workspaces[0].tabs[1].id;
+        state.select_tab(first);
+
+        assert!(state.remove_tab(closed).is_none());
+        state.remove_tab(internal);
+        state.folder_mut(folder).unwrap().collapsed = true;
+        state.workspaces.swap(0, 1);
+
+        let (tab, url) = state.reopen_closed_tab().unwrap();
+        assert_eq!(url, "https://example.org/closed");
+        let space = &state.workspaces[0];
+        assert_eq!(space.name, "Research");
+        assert_eq!(space.tabs[0].id, kept);
+        assert_eq!(space.tabs[1].id, tab);
+        assert_eq!(space.tabs[1].folder, Some(folder));
+        assert!(!space.folders[0].collapsed);
+        // The internal page is not remembered.
+        assert!(state.reopen_closed_tab().is_none());
+    }
 
     #[test]
     fn opens_the_internal_new_tab_as_the_homepage() {

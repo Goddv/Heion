@@ -8,6 +8,8 @@
   certificate is expired, untrusted or for another site. Try again loads the
   exact address again, path and query included, and Back still works. A
   site's own error pages, such as its 404 page, are shown as before.
+- ⌘⇧T reopens the tab you just closed, back in its Space and folder and at
+  the same place in the list. Up to 25 closed tabs are remembered.
 - A crashed tab's Load it again button reloads the exact page that crashed,
   not just its site's front page.
 - The game on the "can't render this" page lists printing instead of find in
