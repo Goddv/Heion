@@ -7,8 +7,8 @@
 //! anything but the latest one is dropped.
 
 use egui::{
-    Align2, Area, FontId, Frame, Id, Key, Margin, Modifiers, Order, Rect, Sense, TextEdit, Ui,
-    pos2, vec2,
+    Align2, Area, Color32, FontId, Frame, Id, Key, Margin, Modifiers, Order, Rect, Sense, TextEdit,
+    Ui, pos2, vec2,
 };
 use servo::{JSValue, LoadStatus, WebViewId};
 
@@ -77,11 +77,23 @@ impl Found {
     }
 }
 
+/// How strongly the space's accent tints the match in focus and the others.
+const CURRENT_ALPHA: f32 = 0.55;
+const OTHER_ALPHA: f32 = 0.22;
+
 /// The script for one search, with the query passed as a JSON string literal
-/// so nothing in it can end the string early.
-fn script(query: &str, wanted: i64) -> String {
+/// so nothing in it can end the string early. Matches are tinted with
+/// `accent`; without one the bar is closing and the highlights go.
+fn script(query: &str, wanted: i64, accent: Option<Color32>) -> String {
     let query = serde_json::to_string(query).unwrap_or_else(|_| "\"\"".to_owned());
-    format!("({SCRIPT})({query}, {wanted})")
+    let colors = accent.map_or_else(
+        || "null".to_owned(),
+        |accent| {
+            let [r, g, b, _] = accent.to_srgba_unmultiplied().map(|c| f32::from(c) / 255.0);
+            format!("{{current:[{r},{g},{b},{CURRENT_ALPHA}],other:[{r},{g},{b},{OTHER_ALPHA}]}}")
+        },
+    );
+    format!("({SCRIPT})({query}, {wanted}, {colors})")
 }
 
 impl RunningApp {
@@ -131,10 +143,21 @@ impl RunningApp {
     }
 
     pub(crate) fn close_find(&mut self) {
-        let find = &mut self.find;
-        if !find.open {
+        if !self.find.open {
             return;
         }
+        // Take the highlights down, leaving the match in focus selected.
+        if let Some(webview) = self.find.page.and_then(|id| self.find_webview(id)) {
+            let wanted = self.find.found.map_or(-1, |found| {
+                if found.total > 0 {
+                    found.index as i64
+                } else {
+                    -1
+                }
+            });
+            webview.evaluate_javascript(script(&self.find.query, wanted, None), |_| {});
+        }
+        let find = &mut self.find;
         find.open = false;
         find.found = None;
         find.focus = false;
@@ -165,7 +188,9 @@ impl RunningApp {
             self.find.found = None;
         }
         let proxy = self.animation_waker.0.clone();
-        webview.evaluate_javascript(script(&self.find.query, wanted), move |result| {
+        let accent = self.palette().accent;
+        let script = script(&self.find.query, wanted, Some(accent));
+        webview.evaluate_javascript(script, move |result| {
             let found = result.ok().as_ref().and_then(Found::from_js);
             let _ = proxy.send_event(WakerEvent::FindResult { ticket, found });
         });
@@ -205,6 +230,17 @@ impl RunningApp {
                 self.search_find(-1);
             }
         }
+    }
+
+    fn find_webview(&self, id: WebViewId) -> Option<servo::WebView> {
+        self.state
+            .browser
+            .borrow()
+            .workspaces
+            .iter()
+            .flat_map(|workspace| workspace.tabs.iter())
+            .filter_map(|tab| tab.webview.clone())
+            .find(|webview| webview.id() == id)
     }
 
     /// Whether the bar belongs over the page showing now.
@@ -410,8 +446,14 @@ mod tests {
 
     #[test]
     fn the_query_cannot_escape_its_string() {
-        let script = script("\"); alert(1); (\"", 3);
-        assert!(script.ends_with(r#"("\"); alert(1); (\"", 3)"#));
+        let script = script("\"); alert(1); (\"", 3, None);
+        assert!(script.ends_with(r#"("\"); alert(1); (\"", 3, null)"#));
+    }
+
+    #[test]
+    fn matches_are_tinted_with_the_accent() {
+        let script = script("a", -1, Some(Color32::from_rgb(255, 0, 0)));
+        assert!(script.ends_with("(\"a\", -1, {current:[1,0,0,0.55],other:[1,0,0,0.22]})"));
     }
 
     #[test]

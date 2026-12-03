@@ -54,9 +54,12 @@ document. Save-on-submit and filling in cross-origin frames are still gaps.
 ## Engine integration
 
 - **Find in page.** Servo's `WebView` has no find API, so Heion searches
-  with a script in the page (`src/find.js`) and shows the current match as
-  the document's selection. It reaches same-origin frames only, and it cannot
-  highlight every match without changing the page. `Range.getBoundingClientRect`
+  with a script in the page (`src/find.js`). Servo cannot paint more than one
+  selection and has no CSS Custom Highlight API, so
+  `patches/servo/0016-paint-find-highlights.patch` lets that script hand the
+  engine ranges and colours to paint behind the text, without touching the
+  page's DOM. It reaches same-origin frames only, and `::first-letter` text
+  is not highlighted. `Range.getBoundingClientRect`
   can report a match far from where it is drawn, and a scroll made while the
   embedder evaluates a script does not reach the screen; the script works
   around both.

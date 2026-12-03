@@ -2,11 +2,13 @@
 
 ## Unreleased
 
-- Find in page. Press ⌘F to search the page you are reading. Heion shows how
-  many matches there are, selects the current one and scrolls it into view,
-  including inside scrolling boxes and frames from the same site. Press
+- Find in page. Press ⌘F to search the page you are reading. Heion
+  highlights every match in the active Space's colour, marks the current one
+  more strongly, shows how many there are and scrolls the current one into
+  view, including inside scrolling boxes and frames from the same site. Press
   Return or ⌘G for the next match, Shift-Return or ⌘⇧G for the previous one,
-  and Escape to close the bar. The match stays selected, ready to copy.
+  and Escape to close the bar. The current match is left selected, ready to
+  copy.
 
 ## 0.2.1 — 2 December 2026
 

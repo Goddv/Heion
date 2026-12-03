@@ -69,9 +69,9 @@ then add a small regression fixture and run the affected
   Track each blocked flow with a reproducible URL or fixture, reference
   browser, and issue. Verify the entire flow after its fix.
 - [ ] **Finish find in page.** ⌘F, ⌘G and ⌘⇧G, match counts, same-origin
-  frames, and scrolling to the current match work, and the current match is
-  selected. Still to do: highlight every match, not just the current one;
-  search cross-origin frames, which needs an engine find API; and option-key
+  frames, scrolling to the current match, and highlighting every match in
+  the Space's colour work. Still to do: search cross-origin frames, which
+  needs an engine find API; and option-key
   choices such as matching case or whole words.
 - [ ] **Add print and Save as PDF.** Verify print styles, usable page breaks
   in a multi-page document, and that the exported PDF opens in Preview.

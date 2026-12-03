@@ -1,13 +1,19 @@
-// Find in page. Evaluated as `(FIND)(query, wanted)` in the active page.
+// Find in page. Evaluated as `(FIND)(query, wanted, colors)` in the active page.
 //
 // Searches the visible text of the document and of its same-origin frames,
-// ignoring case and treating any run of whitespace as one space. The match
-// numbered `wanted` (or, when `wanted` is negative, the first one at or below
-// the top of the viewport) becomes the document's selection, which the engine
-// paints, and is scrolled into view. Nothing is added to the page's DOM.
+// ignoring case and treating any run of whitespace as one space. Every match is
+// highlighted, the one numbered `wanted` (or, when `wanted` is negative, the
+// first one at or below the top of the viewport) in `colors.current` and the
+// rest in `colors.other`, each an RGBA array from 0 to 1, and that one is
+// scrolled into view. When `colors` is null the bar is closing: the highlights
+// go and match `wanted` becomes the selection, as in other browsers.
 //
-// Returns { total, index, capped }. An empty query clears the selection.
-(query, wanted) => {
+// The highlights travel to the engine as the result's hidden `textHighlights`
+// ranges, one per text node, and `textHighlightColors`, four numbers for each.
+// Heion's Servo paints them; nothing is added to the page's DOM.
+//
+// Returns { total, index, capped }. An empty query clears the highlights.
+(query, wanted, colors) => {
   const LIMIT = 1000;
   const SKIP = new Set([
     "SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA", "SELECT", "OPTION",
@@ -35,10 +41,19 @@
     }
   };
 
+  // The result, with the highlights for the engine kept out of what is sent
+  // back to Heion.
+  const answer = (total, index, capped, ranges, tints) => {
+    const result = { total, index, capped };
+    Object.defineProperty(result, "textHighlights", { value: ranges });
+    Object.defineProperty(result, "textHighlightColors", { value: tints });
+    return result;
+  };
+
   const needle = query.replace(/\s+/g, " ").toLowerCase();
   if (!needle.trim()) {
-    clear();
-    return { total: 0, index: 0, capped: false };
+    if (colors) clear();
+    return answer(0, 0, false, [], []);
   }
 
   // The text, normalised, with where each of its characters came from.
@@ -159,9 +174,34 @@
   const capped = starts.length > LIMIT;
   if (capped) starts.length = LIMIT;
   if (!starts.length) {
-    clear();
-    return { total: 0, index: 0, capped: false };
+    if (colors) clear();
+    return answer(0, 0, false, [], []);
   }
+
+  // A match as ranges within single text nodes, which is what the engine paints.
+  const piecesAt = (start) => {
+    const ranges = [];
+    let node = -1;
+    let from = 0;
+    let to = 0;
+    const flush = () => {
+      if (node < 0) return;
+      const range = nodes[node].ownerDocument.createRange();
+      range.setStart(nodes[node], from);
+      range.setEnd(nodes[node], to);
+      ranges.push(range);
+    };
+    for (let at = start; at < start + needle.length; at++) {
+      if (owner[at] !== node) {
+        flush();
+        node = owner[at];
+        from = offset[at];
+      }
+      to = offset[at] + 1;
+    }
+    flush();
+    return ranges;
+  };
 
   const rangeAt = (start) => {
     const last = start + needle.length - 1;
@@ -202,8 +242,20 @@
   const range = rangeAt(starts[index]);
   const doc = range.startContainer.ownerDocument;
   clear();
-  const selection = doc.defaultView.getSelection();
-  selection.addRange(range);
+  if (!colors) {
+    doc.defaultView.getSelection().addRange(range);
+    return answer(starts.length, index, capped, [], []);
+  }
+
+  const ranges = [];
+  const tints = [];
+  starts.forEach((start, number) => {
+    const tint = number === index ? colors.current : colors.other;
+    for (const piece of piecesAt(start)) {
+      ranges.push(piece);
+      tints.push(...tint);
+    }
+  });
 
   // Scrolled by hand, from one measurement taken before anything moves:
   // scrollIntoView, and reading positions back after a scroll, both proved
@@ -257,5 +309,5 @@
     }
   }, 0);
 
-  return { total: starts.length, index, capped };
+  return answer(starts.length, index, capped, ranges, tints);
 }
