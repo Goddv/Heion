@@ -491,7 +491,10 @@ pub fn save_layout(settings: &mut Settings, tiles: &[Widget]) {
 
 #[cfg(any(test, all(target_os = "macos", target_arch = "aarch64")))]
 // Tests build it everywhere; only Apple Silicon has the UI that reads all of it.
-#[cfg_attr(not(all(target_os = "macos", target_arch = "aarch64")), expect(dead_code))]
+#[cfg_attr(
+    not(all(target_os = "macos", target_arch = "aarch64")),
+    expect(dead_code)
+)]
 pub struct Preview {
     pub title: String,
     pub span: Span,
@@ -501,7 +504,10 @@ pub struct Preview {
 
 #[cfg(any(test, all(target_os = "macos", target_arch = "aarch64")))]
 // Tests build it everywhere; only Apple Silicon has the UI that reads all of it.
-#[cfg_attr(not(all(target_os = "macos", target_arch = "aarch64")), expect(dead_code))]
+#[cfg_attr(
+    not(all(target_os = "macos", target_arch = "aarch64")),
+    expect(dead_code)
+)]
 impl Preview {
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         let draft: Draft = serde_json::from_slice(bytes).ok()?;

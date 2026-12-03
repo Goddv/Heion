@@ -59,7 +59,10 @@ impl Photo {
     }
 
     // Only widget previews call this, and they exist on Apple Silicon.
-    #[cfg_attr(not(all(target_os = "macos", target_arch = "aarch64")), expect(dead_code))]
+    #[cfg_attr(
+        not(all(target_os = "macos", target_arch = "aarch64")),
+        expect(dead_code)
+    )]
     pub fn fetch(&mut self, used: &HashSet<String>) -> Result<(), String> {
         let asset = if let Some(url) = direct_url(&self.source) {
             Candidate {
