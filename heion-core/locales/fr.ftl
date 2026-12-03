@@ -329,6 +329,7 @@ dialog-anything-you-have-typed-and-not-sent = Tout ce que vous avez saisi sans l
 dialog-stay = Rester
 dialog-leave = Quitter
 dialog-you-can-change-your-mind-later-in = Vous pourrez modifier votre choix plus tard dans Réglages.
+dialog-asked-by-a-frame-on = Demandé par un cadre de la page { $host }
 dialog-allow = Autoriser
 dialog-block = Bloquer
 dialog-it-goes-to-your-downloads-folder = Le fichier sera placé dans votre dossier Téléchargements.

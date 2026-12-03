@@ -36,11 +36,14 @@ then add a small regression fixture and run the affected
   including profile continuity. Test Gatekeeper with the
   [notarized installer](PACKAGING.md#signing-and-notarizing-if-you-ever-want-to)
   when Developer ID credentials are available.
-- [ ] **Attribute prompts to the requesting document.** Bind each prompt
-  to its `WebView` and document, show the verified requesting origin,
-  and dismiss it on navigation or tab close. Test a cross-origin iframe,
-  simultaneous requests in separate tabs, and switching tabs before
-  answering. Verify the decision reaches the original document.
+- [ ] **Attribute prompts to the requesting document.** Done: every
+  prompt belongs to the tab that raised it and shows only over that tab;
+  permission requests queue per tab instead of the second being denied;
+  a tab's page dialogs and permission requests go when it starts a new
+  page, and all its prompts go when it closes. The Heion fork tells
+  Heion the requesting document's origin, so a frame is named as itself
+  with the page around it. Left: answer prompts by hand in two tabs and
+  check the decision reaches the frame that asked.
 - [x] **Open links and files from macOS.** Heion takes the `GURL` and
   `odoc` Apple Events from launch on, so links and HTML files open in new
   tabs on a cold start and in a running window, and a file dropped on the

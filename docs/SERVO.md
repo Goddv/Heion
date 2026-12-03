@@ -80,6 +80,10 @@ Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
   certificate error, an unknown host, a timeout and a failed connection
   apart. Network errors from the HTTP client keep their chain of causes, which
   is what says a DNS lookup failed. Heion shows its own error pages from it.
+- [Permission origin](https://github.com/Goddv/servo/commit/a3aa9b80ceab)
+  adds `PermissionRequest::requesting_origin`, the origin of the document
+  that asked, so Heion can name a frame that asks rather than the page
+  around it.
 - The [larger HTTP/2 header limit](https://github.com/servo/servo/pull/49981)
   comes from upstream.
 

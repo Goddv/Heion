@@ -10,6 +10,10 @@
   site's own error pages, such as its 404 page, are shown as before.
 - Links from other apps and HTML files opened with Heion, or dropped on its
   window, open in a new tab, including when they are what starts Heion.
+- A site's prompts stay with its tab: switching tabs no longer shows one
+  tab's question over another, and closing or leaving the page withdraws
+  them. A permission asked by an embedded frame names the frame's site and
+  the page it is on.
 - Pages can go fullscreen, for videos and games. Escape, switching tabs or
   leaving macOS fullscreen brings Heion back as it was.
 - ⌘⇧T reopens the tab you just closed, back in its Space and folder and at

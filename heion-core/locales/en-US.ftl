@@ -374,6 +374,7 @@ dialog-anything-you-have-typed-and-not-sent = Anything you have typed and not se
 dialog-stay = Stay
 dialog-leave = Leave
 dialog-you-can-change-your-mind-later-in = You can change your mind later in Settings.
+dialog-asked-by-a-frame-on = Asked by a frame on { $host }
 dialog-allow = Allow
 dialog-block = Block
 dialog-it-goes-to-your-downloads-folder = It goes to your Downloads folder.

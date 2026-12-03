@@ -20,7 +20,7 @@ use egui::{
 };
 use servo::{
     AllowOrDenyRequest, AuthenticationRequest, ContextMenuAction, ContextMenuItem, EmbedderControl,
-    EmbedderControlId, RgbColor, SelectElementOptionOrOptgroup, SimpleDialog,
+    EmbedderControlId, RgbColor, SelectElementOptionOrOptgroup, SimpleDialog, WebViewId,
 };
 
 use crate::glass::{self, Glass};
@@ -33,6 +33,7 @@ use crate::theme::{Palette, Tier};
 /// saved for a domain covers every host beneath it, so which of those two
 /// facts applies is a question only the person sitting there can settle.
 struct Auth {
+    webview: WebViewId,
     request: AuthenticationRequest,
     /// The host that raised the challenge.
     host: String,
@@ -50,6 +51,7 @@ struct Auth {
 /// into the downloads folder with no interaction at all.
 #[cfg(feature = "engine-downloads")]
 struct Offer {
+    webview: WebViewId,
     response: servo::UnsupportedResponse,
     host: String,
     filename: String,
@@ -63,12 +65,19 @@ pub struct Accepted {
 }
 
 /// A `beforeunload` the page wants confirmed before it is navigated away from.
-struct Unload(AllowOrDenyRequest);
+struct Unload {
+    webview: WebViewId,
+    request: AllowOrDenyRequest,
+}
 
-/// A capability a page asked for, and the host that asked.
+/// A capability a page asked for: the tab it belongs to, the host of the
+/// document that asked, and the host of the tab's page when that is a
+/// different one, as it is for a frame.
 struct Permission {
+    webview: WebViewId,
     request: servo::PermissionRequest,
     host: String,
+    top: Option<String>,
 }
 
 pub struct PageCoordinates {
@@ -93,6 +102,9 @@ impl PageCoordinates {
 /// Controls waiting for the user, oldest first.
 #[derive(Default)]
 pub struct Controls {
+    /// The tab on screen. Every prompt belongs to the tab that raised it and
+    /// shows only over that tab; the others wait until it is shown again.
+    active: Option<WebViewId>,
     pending: Vec<EmbedderControl>,
     #[cfg(servo_tooltip)]
     tooltip: Option<PageTooltip>,
@@ -100,8 +112,8 @@ pub struct Controls {
     auth: Option<Auth>,
     /// A `beforeunload` confirmation.
     unload: Option<Unload>,
-    /// A permission the page asked for.
-    permission: Option<Permission>,
+    /// Permissions pages asked for, oldest first, one shown at a time.
+    permissions: Vec<Permission>,
     /// A download waiting to be allowed.
     #[cfg(feature = "engine-downloads")]
     offer: Option<Offer>,
@@ -133,6 +145,51 @@ enum Resolution {
 }
 
 impl Controls {
+    /// Say which tab is on screen, before drawing.
+    pub fn set_active(&mut self, webview: Option<WebViewId>) {
+        self.active = webview;
+    }
+
+    fn shows(&self, webview: WebViewId) -> bool {
+        self.active == Some(webview)
+    }
+
+    /// The tab closed, or its page went: whatever it asked goes too.
+    /// Dropping a request answers it the safe way: cancelled or denied.
+    /// `beforeunload` and an authentication challenge are about the page
+    /// arriving, not the one leaving, so `navigated` keeps those.
+    pub fn forget(&mut self, webview: WebViewId, navigated: bool) {
+        self.pending
+            .retain(|control| control.id().webview_id != webview);
+        self.permissions
+            .retain(|permission| permission.webview != webview);
+        if navigated {
+            return;
+        }
+        if self
+            .auth
+            .as_ref()
+            .is_some_and(|auth| auth.webview == webview)
+        {
+            self.auth = None;
+        }
+        if self
+            .unload
+            .as_ref()
+            .is_some_and(|unload| unload.webview == webview)
+        {
+            self.unload = None;
+        }
+        #[cfg(feature = "engine-downloads")]
+        if self
+            .offer
+            .as_ref()
+            .is_some_and(|offer| offer.webview == webview)
+        {
+            self.offer = None;
+        }
+    }
+
     pub fn push(&mut self, control: EmbedderControl) {
         self.pending.push(control);
     }
@@ -141,6 +198,7 @@ impl Controls {
     /// that the connection is worth sending one over.
     pub fn push_auth(
         &mut self,
+        webview: WebViewId,
         request: AuthenticationRequest,
         host: String,
         login: crate::passwords::Login,
@@ -150,6 +208,7 @@ impl Controls {
         // for a request nobody has looked at.
         if self.auth.is_none() {
             self.auth = Some(Auth {
+                webview,
                 request,
                 host,
                 login,
@@ -224,7 +283,12 @@ impl Controls {
     /// Offer a download. Nothing is accepted and nothing is written until the
     /// user says so.
     #[cfg(feature = "engine-downloads")]
-    pub fn push_offer(&mut self, mut response: servo::UnsupportedResponse, filename: String) {
+    pub fn push_offer(
+        &mut self,
+        webview: WebViewId,
+        mut response: servo::UnsupportedResponse,
+        filename: String,
+    ) {
         if self.offer.is_some() {
             response.decline();
             return;
@@ -235,6 +299,7 @@ impl Controls {
             .unwrap_or(tr("dialog-this-page"))
             .to_owned();
         self.offer = Some(Offer {
+            webview,
             response,
             host,
             filename,
@@ -248,20 +313,29 @@ impl Controls {
     }
 
     /// Queue a `beforeunload` confirmation.
-    pub fn push_unload(&mut self, request: AllowOrDenyRequest) {
+    pub fn push_unload(&mut self, webview: WebViewId, request: AllowOrDenyRequest) {
         // A second one while the first is up is dropped, and dropping allows —
         // which is right here: the page has already been told once.
         if self.unload.is_none() {
-            self.unload = Some(Unload(request));
+            self.unload = Some(Unload { webview, request });
         }
     }
 
-    /// Queue a permission request.
-    pub fn push_permission(&mut self, request: servo::PermissionRequest, host: String) {
-        // Dropping denies, which is the safe answer for one nobody saw.
-        if self.permission.is_none() {
-            self.permission = Some(Permission { request, host });
-        }
+    /// Queue a permission request from `host`, in a tab showing `top`.
+    pub fn push_permission(
+        &mut self,
+        webview: WebViewId,
+        request: servo::PermissionRequest,
+        host: String,
+        top: String,
+    ) {
+        let top = (top != host).then_some(top);
+        self.permissions.push(Permission {
+            webview,
+            request,
+            host,
+            top,
+        });
     }
 
     /// The `beforeunload` confirmation: leave, or stay.
@@ -318,7 +392,7 @@ impl Controls {
         if !(stay || leave) {
             return;
         }
-        let Some(Unload(request)) = self.unload.take() else {
+        let Some(Unload { request, .. }) = self.unload.take() else {
             return;
         };
         if leave {
@@ -330,17 +404,28 @@ impl Controls {
 
     /// A capability the page asked for.
     fn draw_permission(&mut self, root: &mut Ui, palette: &Palette, content_rect: Rect) {
-        let Some(pending) = &self.permission else {
+        let Some(index) = self
+            .permissions
+            .iter()
+            .position(|permission| self.active == Some(permission.webview))
+        else {
             return;
         };
+        let pending = &self.permissions[index];
         let ctx = root.ctx().clone();
         let mut deny = ctx.input(|input| input.key_pressed(egui::Key::Escape));
         let mut allow = false;
         let host = pending.host.clone();
+        // A frame asking is named as itself, with the page it sits in under
+        // it, so a frame cannot borrow the trust the page has earned.
+        let frame_on = pending.top.clone();
         let prompt = permission_prompt(pending.request.feature());
         let rect = Rect::from_center_size(
             content_rect.center(),
-            vec2(420.0_f32.min(content_rect.width() - 48.0), 148.0),
+            vec2(
+                420.0_f32.min(content_rect.width() - 48.0),
+                if frame_on.is_some() { 168.0 } else { 148.0 },
+            ),
         );
         panel(
             &ctx,
@@ -357,8 +442,19 @@ impl Controls {
                     FontId::proportional(14.0),
                     palette.text,
                 );
+                let mut line = top + vec2(0.0, 26.0);
+                if let Some(page) = frame_on {
+                    ui.painter().text(
+                        line,
+                        Align2::LEFT_TOP,
+                        crate::l10n::message("dialog-asked-by-a-frame-on", [("host", page.into())]),
+                        FontId::proportional(12.5),
+                        palette.text_muted,
+                    );
+                    line.y += 20.0;
+                }
                 ui.painter().text(
-                    top + vec2(0.0, 26.0),
+                    line,
                     Align2::LEFT_TOP,
                     tr("dialog-you-can-change-your-mind-later-in"),
                     FontId::proportional(12.5),
@@ -381,9 +477,7 @@ impl Controls {
         if !(allow || deny) {
             return;
         }
-        let Some(pending) = self.permission.take() else {
-            return;
-        };
+        let pending = self.permissions.remove(index);
         if allow {
             pending.request.allow();
         } else {
@@ -391,15 +485,36 @@ impl Controls {
         }
     }
 
+    /// Whether the tab on screen has nothing waiting for an answer.
     pub fn is_empty(&self) -> bool {
         #[cfg(feature = "engine-downloads")]
-        if self.offer.is_some() {
+        if self
+            .offer
+            .as_ref()
+            .is_some_and(|offer| self.shows(offer.webview))
+        {
             return false;
         }
-        self.pending.is_empty()
-            && self.auth.is_none()
-            && self.unload.is_none()
-            && self.permission.is_none()
+        self.top_pending().is_none()
+            && !self
+                .auth
+                .as_ref()
+                .is_some_and(|auth| self.shows(auth.webview))
+            && !self
+                .unload
+                .as_ref()
+                .is_some_and(|unload| self.shows(unload.webview))
+            && !self
+                .permissions
+                .iter()
+                .any(|permission| self.shows(permission.webview))
+    }
+
+    /// The newest control the tab on screen raised.
+    fn top_pending(&self) -> Option<usize> {
+        self.pending
+            .iter()
+            .rposition(|control| self.shows(control.id().webview_id))
     }
 
     /// The download prompt: who is offering, what it is called, two buttons.
@@ -599,24 +714,40 @@ impl Controls {
         let content_rect = page.bounds;
         // An authentication challenge takes the screen on its own: it is the
         // one dialog here whose OK hands something away.
-        if self.auth.is_some() {
+        if self
+            .auth
+            .as_ref()
+            .is_some_and(|auth| self.shows(auth.webview))
+        {
             self.draw_auth(root, palette, content_rect, vault);
             return;
         }
         #[cfg(feature = "engine-downloads")]
-        if self.offer.is_some() {
+        if self
+            .offer
+            .as_ref()
+            .is_some_and(|offer| self.shows(offer.webview))
+        {
             self.draw_offer(root, palette, content_rect);
             return;
         }
-        if self.permission.is_some() {
+        if self
+            .permissions
+            .iter()
+            .any(|permission| self.shows(permission.webview))
+        {
             self.draw_permission(root, palette, content_rect);
             return;
         }
-        if self.unload.is_some() {
+        if self
+            .unload
+            .as_ref()
+            .is_some_and(|unload| self.shows(unload.webview))
+        {
             self.draw_unload(root, palette, content_rect);
             return;
         }
-        let Some(index) = self.pending.len().checked_sub(1) else {
+        let Some(index) = self.top_pending() else {
             #[cfg(servo_tooltip)]
             self.draw_tooltip(root, palette, &page);
             return;

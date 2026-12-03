@@ -331,6 +331,7 @@ dialog-anything-you-have-typed-and-not-sent = Усе, що ви ввели й н
 dialog-stay = Залишитися
 dialog-leave = Покинути
 dialog-you-can-change-your-mind-later-in = Ви зможете змінити свій вибір пізніше в параметрах.
+dialog-asked-by-a-frame-on = Запит від фрейму на сторінці { $host }
 dialog-allow = Дозволити
 dialog-block = Заблокувати
 dialog-it-goes-to-your-downloads-folder = Файл буде збережено в папці «Завантаження».

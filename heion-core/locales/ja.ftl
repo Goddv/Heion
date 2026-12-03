@@ -205,6 +205,7 @@ dialog-anything-you-have-typed-and-not-sent = 入力して送信していない�
 dialog-stay = このページにとどまる
 dialog-leave = ページを離れる
 dialog-you-can-change-your-mind-later-in = あとから設定を変更できます。
+dialog-asked-by-a-frame-on = { $host } のページ内のフレームからの要求
 dialog-allow = 許可
 dialog-block = ブロック
 dialog-it-goes-to-your-downloads-folder = ダウンロードフォルダーに保存されます。

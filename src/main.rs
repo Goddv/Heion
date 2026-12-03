@@ -1731,6 +1731,7 @@ impl RunningApp {
             let settings = &mut self.settings;
             let mut browser = state.browser.borrow_mut();
             let mut controls = state.controls.borrow_mut();
+            controls.set_active(active_webview.as_ref().map(WebView::id));
             let mut library = state.library.borrow_mut();
             let mut vault = state.vault.borrow_mut();
             let media = state.media.borrow().clone();

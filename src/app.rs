@@ -428,7 +428,11 @@ impl AppState {
             browser.mark_session_dirty();
             (closing, next)
         };
-        // Release the engine view after leaving the model borrow.
+        // Release the engine view after leaving the model borrow, and with it
+        // whatever its page was still asking.
+        if let Some(webview) = &closing {
+            self.controls.borrow_mut().forget(webview.id(), false);
+        }
         drop(closing);
         if let Some(next) = next {
             let restored = self
@@ -796,19 +800,30 @@ impl servo::WebViewDelegate for AppState {
         self.window.request_redraw();
     }
 
-    fn request_unload(&self, _webview: WebView, unload_request: servo::AllowOrDenyRequest) {
-        self.controls.borrow_mut().push_unload(unload_request);
+    fn request_unload(&self, webview: WebView, unload_request: servo::AllowOrDenyRequest) {
+        self.controls
+            .borrow_mut()
+            .push_unload(webview.id(), unload_request);
         self.window.request_redraw();
     }
 
     /// A page asked for a capability that needs the user's say-so.
     ///
     fn request_permission(&self, webview: WebView, request: servo::PermissionRequest) {
-        let host = webview
+        // Named by the document that asked, which for a frame is not the
+        // page in the address bar. An opaque origin has no name to give.
+        let this_page = || crate::l10n::text("dialog-this-page").to_owned();
+        let host = Url::parse(request.requesting_origin())
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_owned))
+            .unwrap_or_else(this_page);
+        let top = webview
             .url()
             .and_then(|url| url.host_str().map(str::to_owned))
-            .unwrap_or_else(|| crate::l10n::text("dialog-this-page").to_owned());
-        self.controls.borrow_mut().push_permission(request, host);
+            .unwrap_or_else(this_page);
+        self.controls
+            .borrow_mut()
+            .push_permission(webview.id(), request, host, top);
         self.window.request_redraw();
     }
 
@@ -821,6 +836,8 @@ impl servo::WebViewDelegate for AppState {
         // back, following a typed address — uncovers the webview. If it fails
         // too, `notify_load_failed` covers it again.
         if status == LoadStatus::Started {
+            // What the leaving page asked is no longer anyone's to answer.
+            self.controls.borrow_mut().forget(webview.id(), true);
             let mut browser = self.browser.borrow_mut();
             if let Some(tab) = browser.tab_for_webview_mut(&webview)
                 && matches!(tab.kind, crate::state::TabKind::Trouble(_))
@@ -861,7 +878,7 @@ impl servo::WebViewDelegate for AppState {
     /// the engine keeps doing the transfer, so cookies, auth and redirects
     /// all still apply.
     #[cfg(feature = "engine-downloads")]
-    fn notify_unsupported_response(&self, _webview: WebView, response: servo::UnsupportedResponse) {
+    fn notify_unsupported_response(&self, webview: WebView, response: servo::UnsupportedResponse) {
         // Not accepted here. `accept()` used to be called inline, before
         // anything reached the screen — and since the engine offers the
         // embedder every response carrying `Content-Disposition: attachment`,
@@ -873,7 +890,9 @@ impl servo::WebViewDelegate for AppState {
         } else {
             crate::downloads::sanitize_public(&response.default_filename)
         };
-        self.controls.borrow_mut().push_offer(response, filename);
+        self.controls
+            .borrow_mut()
+            .push_offer(webview.id(), response, filename);
         self.window.request_redraw();
     }
 
@@ -937,7 +956,7 @@ impl servo::WebViewDelegate for AppState {
     /// in Heion much harder than it needs to be.
     /// HTTP authentication. This is the one place the engine asks the embedder
     /// for credentials, so it is the one place a saved login can be used.
-    fn request_authentication(&self, _webview: WebView, request: servo::AuthenticationRequest) {
+    fn request_authentication(&self, webview: WebView, request: servo::AuthenticationRequest) {
         // Dropping the request cancels, which is the safe answer to every case
         // below that does not reach the prompt.
         let url = request.url().clone();
@@ -967,7 +986,9 @@ impl servo::WebViewDelegate for AppState {
         // from a subresource the user never navigated to, and a login saved for
         // a domain covers every host under it. So it goes on screen, naming the
         // host asking and the login being offered, and waits.
-        self.controls.borrow_mut().push_auth(request, host, login);
+        self.controls
+            .borrow_mut()
+            .push_auth(webview.id(), request, host, login);
         self.window.request_redraw();
     }
 
