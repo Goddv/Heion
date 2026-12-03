@@ -89,6 +89,11 @@ pub struct AppState {
     /// window was already fullscreen before it asked, so leaving puts the
     /// window back as it was.
     pub page_fullscreen: Cell<Option<(servo::WebViewId, bool)>>,
+    /// An assistive technology such as VoiceOver is reading the window.
+    pub accessibility_active: Cell<bool>,
+    /// Page accessibility updates waiting for the pass that grafts their
+    /// tree into the window's, which AccessKit needs to have seen first.
+    pub pending_accesskit_updates: RefCell<Vec<egui::accesskit::TreeUpdate>>,
     /// Declared last so the rendering contexts are torn down while the OS
     /// window still exists (see servo/servo#36711).
     pub window: Window,
@@ -242,6 +247,28 @@ impl AppState {
             return;
         }
         self.open_tab_request(tab_id, UrlRequest::new(url));
+    }
+
+    /// Give the active tab's page an accessibility tree while an assistive
+    /// technology is listening, and take it from every other tab, so what
+    /// is read is always the page on screen.
+    pub fn sync_accessibility(&self) {
+        let listening = self.accessibility_active.get();
+        let active = self.active_webview().map(|webview| webview.id());
+        let webviews: Vec<WebView> = self
+            .browser
+            .borrow()
+            .workspaces
+            .iter()
+            .flat_map(|workspace| &workspace.tabs)
+            .filter_map(|tab| tab.webview.clone())
+            .collect();
+        for webview in webviews {
+            let wanted = listening && Some(webview.id()) == active;
+            if wanted != webview.accesskit_tree_id().is_some() {
+                webview.set_accessibility_active(wanted);
+            }
+        }
     }
 
     /// Whether the active tab's page is fullscreen, which hides the chrome.
@@ -1007,6 +1034,17 @@ impl servo::WebViewDelegate for AppState {
     /// The address the tab was on goes into the trouble page's own query, which
     /// is what makes "Load it again" possible: the page carries where it came
     /// from, so recovering is one press rather than retyping.
+    fn notify_accessibility_tree_update(
+        &self,
+        _webview: WebView,
+        tree_update: egui::accesskit::TreeUpdate,
+    ) {
+        self.pending_accesskit_updates
+            .borrow_mut()
+            .push(tree_update);
+        self.window.request_redraw();
+    }
+
     fn notify_fullscreen_state_changed(&self, webview: WebView, fullscreen: bool) {
         if fullscreen {
             let window_was_fullscreen = match self.page_fullscreen.get() {

@@ -61,10 +61,13 @@ then add a small regression fixture and run the affected
   macOS fullscreen take the page out and put the window back as it was. A
   page dialog brings the chrome back over the page. Left: verify by hand
   from a button, a video and an iframe; requests need a real click.
-- [ ] **Connect web content to keyboard focus and VoiceOver.** Move from
-  the address field into a page and back, follow links, navigate headings,
-  and edit forms. On tab switch, verify that VoiceOver tracks the visible
-  document and returns focus to the right place.
+- [ ] **Connect web content to keyboard focus and VoiceOver.** Done in
+  code: while an assistive technology is listening, the active tab's page
+  builds Servo's AccessKit tree, grafted into Heion's over the page, and
+  every other tab's is switched off, so VoiceOver reads the document on
+  screen and follows tab switches. Actions on page nodes go to the engine.
+  Left: verify with VoiceOver (headings, links, form fields) and move
+  keyboard focus from the address field into the page and back.
 - [ ] **Show useful connection and load errors.** Done: the Heion fork
   reports why a top-level load failed, and Heion shows its offline, no such
   site, can't reach and certificate pages over the tab, keeping the tab's

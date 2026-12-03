@@ -10,6 +10,8 @@
   site's own error pages, such as its 404 page, are shown as before.
 - Links from other apps and HTML files opened with Heion, or dropped on its
   window, open in a new tab, including when they are what starts Heion.
+- VoiceOver can read web pages: the page in the active tab is part of
+  Heion's accessibility tree, and switching tabs switches what is read.
 - A site's prompts stay with its tab: switching tabs no longer shows one
   tab's question over another, and closing or leaving the page withdraws
   them. A permission asked by an embedded frame names the frame's site and

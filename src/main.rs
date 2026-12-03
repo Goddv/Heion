@@ -522,6 +522,9 @@ impl ApplicationHandler<WakerEvent> for App {
         let mut preferences = servo::Preferences {
             dom_webgpu_wgpu_backend: gpu::webgpu_backend().to_owned(),
             shell_background_color_rgba: shell_background,
+            // Pages describe themselves to VoiceOver through AccessKit. The
+            // tree is only built for a tab while something is listening.
+            accessibility_enabled: true,
 
             // Follow Servo's experimental web platform defaults and enable
             // the additional web interfaces implemented behind preferences.
@@ -629,6 +632,8 @@ impl ApplicationHandler<WakerEvent> for App {
             toasts: RefCell::new(crate::notifications::Toasts::default()),
             last_window_title: RefCell::new(String::new()),
             page_fullscreen: Cell::new(None),
+            accessibility_active: Cell::new(false),
+            pending_accesskit_updates: RefCell::new(Vec::new()),
             window,
         });
 
@@ -938,14 +943,28 @@ impl ApplicationHandler<WakerEvent> for App {
                     // The client has just attached and has no tree yet. egui
                     // only builds one as part of a pass, so the answer to both
                     // of these is to run one.
-                    AccessEvent::InitialTreeRequested => app.state.window.request_redraw(),
+                    AccessEvent::InitialTreeRequested => {
+                        app.state.accessibility_active.set(true);
+                        app.state.window.request_redraw();
+                    },
+                    // A request for something in a page goes to the engine,
+                    // which knows which document holds that tree.
+                    AccessEvent::ActionRequested(request)
+                        if request.target_tree != egui::accesskit::TreeId::ROOT =>
+                    {
+                        app.state.servo.forward_accessibility_action(request);
+                    },
                     AccessEvent::ActionRequested(request) => {
                         app.egui_glow
                             .egui_winit
                             .on_accesskit_action_request(request);
                         app.state.window.request_redraw();
                     },
-                    AccessEvent::AccessibilityDeactivated => {},
+                    AccessEvent::AccessibilityDeactivated => {
+                        app.state.accessibility_active.set(false);
+                        app.state.sync_accessibility();
+                        app.state.pending_accesskit_updates.borrow_mut().clear();
+                    },
                 }
             },
         }
@@ -1724,6 +1743,8 @@ impl RunningApp {
         let pull_progress = self.visible_pull_progress(frame_now);
         #[cfg(servo_tooltip)]
         let page_cursor = self.cursor;
+        state.sync_accessibility();
+        let mut grafted = None;
         self.egui_glow.run(&state.window, |root| {
             #[cfg(servo_tooltip)]
             let page_pointer = page_cursor
@@ -1922,8 +1943,44 @@ impl RunningApp {
                 },
             );
 
+            // The page's accessibility tree hangs from a node over the page,
+            // which places its device-pixel bounds in the window.
+            if let Some(webview) = &active_webview
+                && let Some(tree_id) = webview.accesskit_tree_id()
+                && !output.settings_open
+            {
+                let id = egui::Id::unique(("heion_page_accessibility", webview.id()));
+                let rect = output.content_rect;
+                root.interact(rect, id, egui::Sense::hover());
+                let scale = f64::from(root.pixels_per_point()).recip();
+                let built = root.ctx().accesskit_node_builder(id, |node| {
+                    node.set_tree_id(tree_id);
+                    node.set_transform(egui::accesskit::Affine::new([
+                        scale,
+                        0.0,
+                        0.0,
+                        scale,
+                        f64::from(rect.min.x),
+                        f64::from(rect.min.y),
+                    ]));
+                });
+                grafted = built.map(|()| tree_id);
+            }
+
             ui_output = Some(output);
         });
+        // egui has handed AccessKit this pass's tree, graft included, so the
+        // page's own updates can follow. Updates for any other tree belong to
+        // a page no longer on screen, which nothing would graft: AccessKit
+        // refuses those outright.
+        let updates = std::mem::take(&mut *state.pending_accesskit_updates.borrow_mut());
+        if let Some(adapter) = self.egui_glow.egui_winit.accesskit.as_mut() {
+            for update in updates {
+                if Some(update.tree_id) == grafted {
+                    adapter.update_if_active(|| update);
+                }
+            }
+        }
 
         use glow::HasContext as _;
         let size = [window_size.width, window_size.height];
