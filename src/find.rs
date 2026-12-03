@@ -20,7 +20,7 @@ use crate::{RunningApp, WakerEvent};
 
 const SCRIPT: &str = include_str!("find.js");
 const FIELD: &str = "heion_find_field";
-const WIDTH: f32 = 340.0;
+const WIDTH: f32 = 400.0;
 const HEIGHT: f32 = 40.0;
 const MARGIN: f32 = 12.0;
 const BUTTON: f32 = 28.0;
@@ -38,6 +38,7 @@ pub(crate) struct Find {
     /// address is searched again once it has.
     loaded: bool,
     found: Option<Found>,
+    options: Options,
     ticket: u64,
     focus: bool,
     /// Whether the field had the keyboard last frame. Egui lets go of focus
@@ -50,6 +51,13 @@ pub(crate) struct Found {
     total: usize,
     index: usize,
     capped: bool,
+}
+
+/// How the query is matched. Both stay set from one search to the next.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) struct Options {
+    match_case: bool,
+    whole_words: bool,
 }
 
 pub(crate) enum Command {
@@ -84,7 +92,7 @@ const OTHER_ALPHA: f32 = 0.22;
 /// The script for one search, with the query passed as a JSON string literal
 /// so nothing in it can end the string early. Matches are tinted with
 /// `accent`; without one the bar is closing and the highlights go.
-fn script(query: &str, wanted: i64, accent: Option<Color32>) -> String {
+fn script(query: &str, wanted: i64, accent: Option<Color32>, options: Options) -> String {
     let query = serde_json::to_string(query).unwrap_or_else(|_| "\"\"".to_owned());
     let colors = accent.map_or_else(
         || "null".to_owned(),
@@ -93,7 +101,13 @@ fn script(query: &str, wanted: i64, accent: Option<Color32>) -> String {
             format!("{{current:[{r},{g},{b},{CURRENT_ALPHA}],other:[{r},{g},{b},{OTHER_ALPHA}]}}")
         },
     );
-    format!("({SCRIPT})({query}, {wanted}, {colors})")
+    let Options {
+        match_case,
+        whole_words,
+    } = options;
+    format!(
+        "({SCRIPT})({query}, {wanted}, {colors}, {{matchCase:{match_case},wholeWords:{whole_words}}})"
+    )
 }
 
 impl RunningApp {
@@ -155,7 +169,8 @@ impl RunningApp {
                     -1
                 }
             });
-            webview.evaluate_javascript(script(&self.find.query, wanted, None), |_| {});
+            let script = script(&self.find.query, wanted, None, self.find.options);
+            webview.evaluate_javascript(script, |_| {});
         }
         let find = &mut self.find;
         find.open = false;
@@ -189,7 +204,7 @@ impl RunningApp {
         }
         let proxy = self.animation_waker.0.clone();
         let accent = self.palette().accent;
-        let script = script(&self.find.query, wanted, Some(accent));
+        let script = script(&self.find.query, wanted, Some(accent), self.find.options);
         webview.evaluate_javascript(script, move |result| {
             let found = result.ok().as_ref().and_then(Found::from_js);
             let _ = proxy.send_event(WakerEvent::FindResult { ticket, found });
@@ -393,6 +408,54 @@ pub(crate) fn show(root: &Ui, page: Rect, palette: &Palette, find: &mut Find) ->
                 right -= galley.size().x + 8.0;
             }
 
+            // Match case and whole words, as toggles: lit while on.
+            let before = find.options;
+            for (label, text, on) in [
+                (tr("find-whole-words"), "ab|", &mut find.options.whole_words),
+                (tr("find-match-case"), "Aa", &mut find.options.match_case),
+            ] {
+                let at = Rect::from_center_size(
+                    pos2(right - BUTTON / 2.0, rect.center().y),
+                    vec2(BUTTON, BUTTON - 6.0),
+                );
+                right -= BUTTON + 2.0;
+                let response = ui.interact(
+                    at,
+                    Id::unique("heion_find_option").with(label),
+                    Sense::click(),
+                );
+                response.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::Role::CheckBox, true, *on, label)
+                });
+                if *on {
+                    ui.painter()
+                        .rect_filled(at, 6.0, palette.accent.gamma_multiply(0.3));
+                } else if response.hovered() {
+                    ui.painter()
+                        .rect_filled(at, 6.0, palette.text.gamma_multiply(0.08));
+                }
+                ui.painter().text(
+                    at.center(),
+                    Align2::CENTER_CENTER,
+                    text,
+                    FontId::proportional(12.0),
+                    if *on {
+                        palette.text
+                    } else {
+                        palette.text_muted
+                    },
+                );
+                if response.has_focus() {
+                    icons::paint_focus(ui, palette, at, Tier::Control);
+                }
+                if crate::overlay_glass::tooltip(response, palette, label).clicked() {
+                    *on = !*on;
+                }
+            }
+            if find.options != before && command.is_none() {
+                command = Some(Command::Search);
+            }
+
             let area = Rect::from_min_max(
                 pos2(rect.left() + 34.0, rect.top()),
                 pos2(right.max(rect.left() + 80.0), rect.bottom()),
@@ -446,14 +509,24 @@ mod tests {
 
     #[test]
     fn the_query_cannot_escape_its_string() {
-        let script = script("\"); alert(1); (\"", 3, None);
-        assert!(script.ends_with(r#"("\"); alert(1); (\"", 3, null)"#));
+        let script = script("\"); alert(1); (\"", 3, None, Options::default());
+        assert!(
+            script.ends_with(
+                r#"("\"); alert(1); (\"", 3, null, {matchCase:false,wholeWords:false})"#
+            )
+        );
     }
 
     #[test]
     fn matches_are_tinted_with_the_accent() {
-        let script = script("a", -1, Some(Color32::from_rgb(255, 0, 0)));
-        assert!(script.ends_with("(\"a\", -1, {current:[1,0,0,0.55],other:[1,0,0,0.22]})"));
+        let options = Options {
+            match_case: true,
+            whole_words: false,
+        };
+        let script = script("a", -1, Some(Color32::from_rgb(255, 0, 0)), options);
+        assert!(script.ends_with(
+            "(\"a\", -1, {current:[1,0,0,0.55],other:[1,0,0,0.22]}, {matchCase:true,wholeWords:false})"
+        ));
     }
 
     #[test]

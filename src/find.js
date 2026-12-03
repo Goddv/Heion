@@ -1,7 +1,10 @@
-// Find in page. Evaluated as `(FIND)(query, wanted, colors)` in the active page.
+// Find in page. Evaluated as `(FIND)(query, wanted, colors, options)` in the
+// active page.
 //
 // Searches the visible text of the document and of its same-origin frames,
-// ignoring case and treating any run of whitespace as one space. Every match is
+// treating any run of whitespace as one space. Case is ignored unless
+// `options.matchCase`, and with `options.wholeWords` a match has to start and
+// end at the edges of words. Every match is
 // highlighted, the one numbered `wanted` (or, when `wanted` is negative, the
 // first one at or below the top of the viewport) in `colors.current` and the
 // rest in `colors.other`, each an RGBA array from 0 to 1, and that one is
@@ -13,7 +16,11 @@
 // Heion's Servo paints them; nothing is added to the page's DOM.
 //
 // Returns { total, index, capped }. An empty query clears the highlights.
-(query, wanted, colors) => {
+(query, wanted, colors, options) => {
+  const matchCase = Boolean(options && options.matchCase);
+  const wholeWords = Boolean(options && options.wholeWords);
+  const fold = (text) => matchCase ? text : text.toLowerCase();
+  const WORD = /[\p{L}\p{N}\p{M}_]/u;
   const LIMIT = 1000;
   const SKIP = new Set([
     "SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA", "SELECT", "OPTION",
@@ -50,7 +57,7 @@
     return result;
   };
 
-  const needle = query.replace(/\s+/g, " ").toLowerCase();
+  const needle = fold(query.replace(/\s+/g, " "));
   if (!needle.trim()) {
     if (colors) clear();
     return answer(0, 0, false, [], []);
@@ -152,7 +159,7 @@
           continue;
         }
         space = false;
-        const lower = character.toLowerCase();
+        const lower = fold(character);
         for (let unit = 0; unit < lower.length; unit++) {
           pieces.push(lower[unit]);
           owner.push(index);
@@ -165,11 +172,23 @@
   haystack = pieces.join("");
   pieces = [];
 
+  // A word edge: the text on one side is a word character and on the other
+  // is not, or the text ends.
+  const edge = (before, after) =>
+    !(before && WORD.test(before) && after && WORD.test(after));
+  const bounded = (from) =>
+    edge(haystack[from - 1], needle[0]) &&
+    edge(needle[needle.length - 1], haystack[from + needle.length]);
+
   const starts = [];
-  for (let from = haystack.indexOf(needle); from !== -1;
-       from = haystack.indexOf(needle, from + needle.length)) {
+  for (let from = haystack.indexOf(needle); from !== -1;) {
+    if (wholeWords && !bounded(from)) {
+      from = haystack.indexOf(needle, from + 1);
+      continue;
+    }
     starts.push(from);
     if (starts.length > LIMIT) break;
+    from = haystack.indexOf(needle, from + needle.length);
   }
   const capped = starts.length > LIMIT;
   if (capped) starts.length = LIMIT;

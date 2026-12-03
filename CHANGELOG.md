@@ -10,6 +10,7 @@
   site's own error pages, such as its 404 page, are shown as before.
 - Links from other apps and HTML files opened with Heion, or dropped on its
   window, open in a new tab, including when they are what starts Heion.
+- Find in page can match case and whole words, with two toggles in the bar.
 - VoiceOver can read web pages: the page in the active tab is part of
   Heion's accessibility tree, and switching tabs switches what is read.
 - A site's prompts stay with its tab: switching tabs no longer shows one

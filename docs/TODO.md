@@ -85,9 +85,8 @@ then add a small regression fixture and run the affected
   browser, and issue. Verify the entire flow after its fix.
 - [ ] **Finish find in page.** ⌘F, ⌘G and ⌘⇧G, match counts, same-origin
   frames, scrolling to the current match, and highlighting every match in
-  the Space's colour work. Still to do: search cross-origin frames, which
-  needs an engine find API; and option-key
-  choices such as matching case or whole words.
+  the Space's colour work, and so do Match case and Whole words toggles.
+  Still to do: search cross-origin frames, which needs an engine find API.
 - [ ] **Add print and Save as PDF.** Verify print styles, usable page breaks
   in a multi-page document, and that the exported PDF opens in Preview.
 - [ ] **Manage site data and permissions.** Inspect and clear cookies,
