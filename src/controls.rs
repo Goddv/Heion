@@ -38,8 +38,15 @@ struct Auth {
     /// The host that raised the challenge.
     host: String,
     /// The saved login on offer. Its `site` may be a parent domain of `host` —
-    /// which is exactly why the prompt shows both.
-    login: crate::passwords::Login,
+    /// which is exactly why the prompt shows both. `None` asks for a username
+    /// and password to be typed instead.
+    login: Option<crate::passwords::Login>,
+    /// What has been typed so far, when there is no saved login.
+    username: String,
+    password: String,
+    /// The challenge came over plain HTTP, where a typed password travels
+    /// readable by anyone on the way.
+    insecure: bool,
 }
 
 /// A response Servo cannot render, offered to the user before a byte of it is
@@ -211,7 +218,33 @@ impl Controls {
                 webview,
                 request,
                 host,
-                login,
+                login: Some(login),
+                username: String::new(),
+                password: String::new(),
+                insecure: false,
+            });
+        }
+    }
+
+    /// Ask for a username and password for a challenge no saved login
+    /// answers. Only for a page being navigated to, which the engine
+    /// guarantees: it asks for nothing else.
+    pub fn push_auth_entry(
+        &mut self,
+        webview: WebViewId,
+        request: AuthenticationRequest,
+        host: String,
+        insecure: bool,
+    ) {
+        if self.auth.is_none() {
+            self.auth = Some(Auth {
+                webview,
+                request,
+                host,
+                login: None,
+                username: String::new(),
+                password: String::new(),
+                insecure,
             });
         }
     }
@@ -606,6 +639,10 @@ impl Controls {
         let Some(auth) = &self.auth else {
             return;
         };
+        let Some(login) = &auth.login else {
+            self.draw_auth_entry(root, palette, content_rect);
+            return;
+        };
         let ctx = root.ctx().clone();
         let mut deny = ctx.input(|input| input.key_pressed(egui::Key::Escape));
         let mut allow = false;
@@ -613,8 +650,8 @@ impl Controls {
         let width = 420.0_f32.min(content_rect.width() - 48.0);
         let rect = Rect::from_center_size(content_rect.center(), vec2(width, 148.0));
         let asking = auth.host.clone();
-        let saved_for = auth.login.site.clone();
-        let username = auth.login.username.clone();
+        let saved_for = login.site.clone();
+        let username = login.username.clone();
 
         panel(
             &ctx,
@@ -689,12 +726,133 @@ impl Controls {
         if !allow {
             return;
         }
-        match vault.secret(&auth.login) {
-            Some(password) => auth.request.authenticate(auth.login.username, password),
+        let Some(login) = auth.login else {
+            return;
+        };
+        match vault.secret(&login) {
+            Some(password) => auth.request.authenticate(login.username, password),
             None => log::warn!(
                 "the keychain would not give up the password for {}",
-                auth.login.site
+                login.site
             ),
+        }
+    }
+
+    /// A username and password typed for a site that asked, when no saved
+    /// login answers it.
+    fn draw_auth_entry(&mut self, root: &mut Ui, palette: &Palette, content_rect: Rect) {
+        let Some(auth) = self.auth.as_mut() else {
+            return;
+        };
+        let ctx = root.ctx().clone();
+        let mut deny = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+        let enter = ctx.input(|input| input.key_pressed(egui::Key::Enter));
+        let mut allow = false;
+
+        let width = 420.0_f32.min(content_rect.width() - 48.0);
+        let height = if auth.insecure { 210.0 } else { 190.0 };
+        let rect = Rect::from_center_size(content_rect.center(), vec2(width, height));
+        let asking = auth.host.clone();
+        let insecure = auth.insecure;
+
+        panel(
+            &ctx,
+            "heion_auth_entry",
+            palette,
+            Some(content_rect),
+            rect,
+            |ui| {
+                let top = ui.max_rect().min;
+                ui.painter().text(
+                    top,
+                    Align2::LEFT_TOP,
+                    crate::l10n::message("dialog-http-auth", [("host", asking.as_str().into())]),
+                    FontId::proportional(14.0),
+                    palette.text,
+                );
+                let mut y = 24.0;
+                if insecure {
+                    ui.painter().text(
+                        top + vec2(0.0, y),
+                        Align2::LEFT_TOP,
+                        tr("dialog-http-auth-insecure"),
+                        FontId::proportional(12.0),
+                        palette.warning,
+                    );
+                    y += 20.0;
+                }
+                ui.painter().text(
+                    top + vec2(0.0, y),
+                    Align2::LEFT_TOP,
+                    tr("dialog-the-page-asked-for-this-not-heion"),
+                    FontId::proportional(11.5),
+                    palette.text_muted,
+                );
+                y += 24.0;
+
+                let field = |ui: &mut Ui, y: f32, value: &mut String, secret: bool| {
+                    let label = if secret {
+                        tr("settings-password")
+                    } else {
+                        tr("settings-username")
+                    };
+                    let rect =
+                        Rect::from_min_size(top + vec2(0.0, y), vec2(ui.max_rect().width(), 28.0));
+                    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+                    let material = crate::overlay_glass::Surface::begin(&child);
+                    let response = child.add_sized(
+                        rect.size(),
+                        material.text_edit(
+                            TextEdit::singleline(value)
+                                .password(secret)
+                                .hint_text(label)
+                                .font(FontId::proportional(13.0)),
+                        ),
+                    );
+                    material.finish(&child, rect, crate::overlay_glass::Role::Field);
+                    response
+                };
+                let name = field(ui, y, &mut auth.username, false);
+                let secret = field(ui, y + 34.0, &mut auth.password, true);
+                // The name field takes the keyboard when the prompt appears.
+                if !name.has_focus()
+                    && !secret.has_focus()
+                    && !name.lost_focus()
+                    && !secret.lost_focus()
+                {
+                    name.request_focus();
+                }
+                if name.lost_focus() && enter {
+                    secret.request_focus();
+                }
+                // Return from the password field signs in: the reader typed
+                // the password into this prompt themselves.
+                allow |= secret.lost_focus() && enter && !auth.username.is_empty();
+
+                let row = Rect::from_min_max(
+                    pos2(ui.max_rect().min.x, ui.max_rect().max.y - 28.0),
+                    ui.max_rect().max,
+                );
+                let mut child = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(row)
+                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                );
+                allow |=
+                    button(&mut child, tr("dialog-sign-in"), palette) && !auth.username.is_empty();
+                child.add_space(8.0);
+                deny |= button(&mut child, tr("dialog-not-now"), palette);
+            },
+        );
+
+        if !(allow || deny) {
+            return;
+        }
+        let Some(auth) = self.auth.take() else {
+            return;
+        };
+        if allow {
+            auth.request.authenticate(auth.username, auth.password);
         }
     }
 

@@ -398,6 +398,7 @@ dialog-permission-screen-wake-lock = { $host } wants to keep the screen awake
 dialog-permission-gamepad = { $host } wants to use your gamepad
 dialog-site-download = { $host } wants to save a file
 dialog-http-auth = { $host } wants a password
+dialog-http-auth-insecure = This site isn't secure: the password can be read on its way there.
 dialog-http-saved-password = Send your saved password for { $username }?
 dialog-http-saved-origin = Send the password saved for { $username } at { $host }?
 dialog-site-says = { $origin } says

@@ -355,6 +355,7 @@ dialog-permission-screen-wake-lock = Сайт { $host } хочет предот�
 dialog-permission-gamepad = Сайт { $host } хочет использовать ваш геймпад
 dialog-site-download = Сайт { $host } хочет сохранить файл
 dialog-http-auth = Сайт { $host } запрашивает пароль
+dialog-http-auth-insecure = Этот сайт не защищён: пароль можно прочитать по пути к нему.
 dialog-http-saved-password = Отправить сохранённый пароль пользователя { $username }?
 dialog-http-saved-origin = Отправить пароль, сохранённый для пользователя { $username } на сайте { $host }?
 dialog-site-says = Сообщение от { $origin }

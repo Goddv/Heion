@@ -213,6 +213,7 @@ dialog-sign-in = ログイン
 dialog-not-now = 今はしない
 dialog-site-download = { $host } がファイルを保存しようとしています
 dialog-http-auth = { $host } がパスワードを要求しています
+dialog-http-auth-insecure = このサイトは安全ではありません。パスワードは送信中に読み取られる可能性があります。
 dialog-http-saved-password = { $username } の保存済みのパスワードを送信しますか？
 dialog-http-saved-origin = { $host } に保存されている { $username } のパスワードを送信しますか？
 dialog-site-says = { $origin } からのメッセージ

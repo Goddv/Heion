@@ -95,9 +95,10 @@ then add a small regression fixture and run the affected
   has no API for; and revoking permission grants, which Heion does not
   store yet (the engine remembers them per document), so where grants
   live is still to decide. Check by hand that unrelated sessions survive.
-- [ ] **Complete login and HTTP authentication.** Offer to save an HTTPS
-  login after successful submission, require a user action to fill it,
-  and support manual entry on an HTTP-auth challenge. Test rejected
+- [ ] **Complete login and HTTP authentication.** Done: an HTTP-auth
+  challenge with no saved login asks for a username and password, warning
+  when the site is plain HTTP. Still to do: offer to save an HTTPS
+  login after successful submission, and require a user action to fill it. Test rejected
   credentials, cancellation, cross-origin frames, and Keychain persistence.
 - [ ] **Complete media playback and downloads.** Check seeking, buffering
   recovery, adaptive quality, and audio/video sync on representative sites.

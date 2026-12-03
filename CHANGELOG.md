@@ -10,6 +10,8 @@
   site's own error pages, such as its 404 page, are shown as before.
 - Links from other apps and HTML files opened with Heion, or dropped on its
   window, open in a new tab, including when they are what starts Heion.
+- A site asking for a password with HTTP authentication now gets a sign-in
+  prompt even without a saved login, with a warning when it is not HTTPS.
 - Privacy settings list the sites keeping cookies or storage, and remove
   one site's data without signing you out of the rest.
 - Find in page can match case and whole words, with two toggles in the bar.

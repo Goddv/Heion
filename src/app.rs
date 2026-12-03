@@ -995,16 +995,26 @@ impl servo::WebViewDelegate for AppState {
         // 401, and have the password sent in the clear to a host the user never
         // chose. A saved login is for the secure version of a site or it is for
         // nothing.
-        if url.scheme() != "https" {
-            log::warn!(
-                "refusing to send a saved login to {host} over {}",
-                url.scheme()
-            );
-            return;
-        }
-
-        let Some(login) = self.vault.borrow().for_host(&host) else {
-            log::info!("no saved login for {host}; not authenticating");
+        //
+        // Without a saved login to send, the reader can type one. The engine
+        // only asks for pages being navigated to, never for a subresource,
+        // so the prompt names a site the reader is going to. Over plain HTTP
+        // it says the password travels readable.
+        let insecure = url.scheme() != "https";
+        let saved = if insecure {
+            None
+        } else {
+            self.vault.borrow().for_host(&host)
+        };
+        let Some(login) = saved else {
+            if request.for_proxy() {
+                log::info!("no saved login for proxy {host}; not authenticating");
+                return;
+            }
+            self.controls
+                .borrow_mut()
+                .push_auth_entry(webview.id(), request, host, insecure);
+            self.window.request_redraw();
             return;
         };
 

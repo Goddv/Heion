@@ -353,6 +353,7 @@ dialog-permission-screen-wake-lock = { $host } souhaite empêcher la mise en vei
 dialog-permission-gamepad = { $host } souhaite utiliser votre manette
 dialog-site-download = { $host } souhaite enregistrer un fichier
 dialog-http-auth = { $host } demande un mot de passe
+dialog-http-auth-insecure = Ce site n'est pas sécurisé : le mot de passe peut être lu pendant son envoi.
 dialog-http-saved-password = Envoyer le mot de passe enregistré pour { $username } ?
 dialog-http-saved-origin = Envoyer le mot de passe enregistré pour { $username } sur { $host } ?
 dialog-site-says = Message de { $origin }
