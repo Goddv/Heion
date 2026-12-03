@@ -55,11 +55,13 @@ then add a small regression fixture and run the affected
   the address field into a page and back, follow links, navigate headings,
   and edit forms. On tab switch, verify that VoiceOver tracks the visible
   document and returns focus to the right place.
-- [ ] **Show useful connection and load errors.** Wire Servo's failure
-  reporting to the existing Heion error pages. Test offline, DNS, timeout,
-  and certificate failures while preserving a site's own HTTP error page.
-  Drive the connection indicator from the verified connection. Check that
-  retry preserves the full URL and invalid certificates remain blocked.
+- [ ] **Show useful connection and load errors.** Done: the Heion fork
+  reports why a top-level load failed, and Heion shows its offline, no such
+  site, can't reach and certificate pages over the tab, keeping the tab's
+  history. Retry loads the full URL, a site's own HTTP error page is left
+  alone, and invalid certificates stay blocked. Still to do: drive the
+  connection indicator from the verified connection rather than the scheme,
+  and check a real timeout and Wi-Fi turned off in packaged Heion.
 
 ## 2. Common browser workflows
 

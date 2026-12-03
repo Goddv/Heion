@@ -25,8 +25,9 @@
 //! the query string — `heion://unsupported?host=…&needs=…`. That is the same
 //! rule the other internal pages follow: every one of them is shown in the
 //! address bar, so every one has to be something you can type back into it.
-//! It is also how the engine will hand over the detail on the day it can: the
-//! page reads its own address rather than a side channel.
+//! It is also how the engine's detail arrives: when a load fails,
+//! `AppState::notify_load_failed` writes what it heard into the address and
+//! the page reads its own address rather than a side channel.
 
 use crate::l10n::text as tr;
 use egui::{Align2, Color32, FontId, Id, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
@@ -48,14 +49,17 @@ pub enum Trouble {
     Certificate,
     /// The host does not resolve.
     NotFound,
+    /// The host resolved, but the server did not answer in time, refused the
+    /// connection or dropped it.
+    Unreachable,
     /// The engine's content process fell over on this page.
     ///
     /// Not one of turn 7b's four, and here because `docs/PARITY.md` asked for
     /// it by name — "`notify_crashed` is not implemented, so a crashed content
     /// process is a frozen page with no explanation" — and `docs/TODO.md`
-    /// answered its own question: "Even an error page beats that." It is the
-    /// only failure this engine version reports at all, so it is also the only
-    /// one of these five that arrives on its own rather than by being typed.
+    /// answered its own question: "Even an error page beats that." The engine
+    /// reports it through `notify_crashed`, apart from the load failures the
+    /// other pages come from.
     ///
     /// It is deliberately not folded into [`Trouble::Unsupported`]. A gap is a
     /// wait and a crash is a bug; telling somebody the engine has not built a
@@ -65,11 +69,12 @@ pub enum Trouble {
 }
 
 impl Trouble {
-    pub const ALL: [Trouble; 5] = [
+    pub const ALL: [Trouble; 6] = [
         Trouble::Unsupported,
         Trouble::Offline,
         Trouble::Certificate,
         Trouble::NotFound,
+        Trouble::Unreachable,
         Trouble::Crashed,
     ];
 
@@ -80,6 +85,7 @@ impl Trouble {
             Trouble::Offline => "offline",
             Trouble::Certificate => "certificate",
             Trouble::NotFound => "notfound",
+            Trouble::Unreachable => "unreachable",
             Trouble::Crashed => "crashed",
         }
     }
@@ -97,6 +103,7 @@ impl Trouble {
             Trouble::Offline => tr("error-offline"),
             Trouble::Certificate => tr("error-not-private"),
             Trouble::NotFound => tr("error-no-such-site"),
+            Trouble::Unreachable => tr("error-can-t-reach"),
             Trouble::Crashed => tr("error-page-stopped"),
         }
     }
@@ -122,6 +129,7 @@ impl Trouble {
             Trouble::Offline => Icon::Globe,
             Trouble::Certificate => Icon::Lock,
             Trouble::NotFound => Icon::Search,
+            Trouble::Unreachable => Icon::Warning,
             Trouble::Crashed => Icon::XCircle,
         }
     }
@@ -134,6 +142,7 @@ impl Trouble {
             Trouble::Offline => palette.info,
             Trouble::Certificate => palette.danger,
             Trouble::NotFound => palette.accent,
+            Trouble::Unreachable => palette.warning,
             Trouble::Crashed => palette.danger,
         }
     }
@@ -150,6 +159,7 @@ impl Trouble {
             Trouble::Offline => tr("error-you-re-offline"),
             Trouble::Certificate => tr("error-this-connection-isn-t-private"),
             Trouble::NotFound => tr("error-no-such-site"),
+            Trouble::Unreachable => tr("error-can-t-reach-this-site"),
             Trouble::Crashed => tr("error-this-page-stopped"),
         }
     }
@@ -173,6 +183,8 @@ struct Told {
     host: Option<String>,
     /// What it needed and did not get, or which host the certificate was for.
     detail: Option<String>,
+    /// The whole address that failed, path and query included.
+    url: Option<String>,
 }
 
 impl Told {
@@ -181,6 +193,7 @@ impl Told {
         let mut told = Told {
             host: None,
             detail: None,
+            url: None,
         };
         for pair in query.split('&').filter(|pair| !pair.is_empty()) {
             let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
@@ -191,6 +204,10 @@ impl Told {
             match key {
                 "host" => told.host = Some(value),
                 "needs" | "cert" | "detail" => told.detail = Some(value),
+                // Only a web address: this one is loaded again as it is.
+                "url" if value.starts_with("https://") || value.starts_with("http://") => {
+                    told.url = Some(value);
+                },
                 _ => {},
             }
         }
@@ -241,16 +258,16 @@ pub fn encode(value: &str) -> String {
     out
 }
 
-/// The address for a page that failed, with what is known about it.
+/// The address for a page that failed, with what is known about it: the
+/// host, a detail for the page to show, and the whole address that failed,
+/// which is where trying again goes.
 ///
-/// One caller today — `AppState::notify_crashed`, which is the only failure
-/// this engine version reports. The other four pages wait on hooks Servo 0.5.0
-/// does not have: there is no load-failure callback and no certificate
-/// callback, so nothing can tell the embedder why a load ended.
-pub fn address(trouble: Trouble, host: &str, detail: &str) -> String {
+/// `AppState::notify_crashed` and `AppState::notify_load_failed` call it; the
+/// second hears from the Heion Servo fork why a page did not load.
+pub fn address(trouble: Trouble, host: &str, detail: &str, failed: &str) -> String {
     let mut url = trouble.url();
     let mut sep = '?';
-    for (key, value) in [("host", host), ("detail", detail)] {
+    for (key, value) in [("host", host), ("detail", detail), ("url", failed)] {
         if !value.is_empty() {
             url.push(sep);
             url.push_str(key);
@@ -268,8 +285,30 @@ pub fn address(trouble: Trouble, host: &str, detail: &str) -> String {
 /// `heion://offline` has nothing to try again, and a reload that silently
 /// reopened the error page would look exactly like a reload that failed.
 pub fn retry_target(url: &str) -> Option<String> {
-    let host = Told::read(url).host?;
+    let told = Told::read(url);
+    if told.url.is_some() {
+        return told.url;
+    }
+    let host = told.host?;
     (!host.is_empty()).then(|| format!("https://{host}"))
+}
+
+/// Whether this machine has no route to the internet at all, as opposed to
+/// one site being unreachable. Connecting a UDP socket sends nothing; it only
+/// asks the system for a route, which it has none of with Wi-Fi off or the
+/// cable out.
+pub fn network_is_down() -> bool {
+    use std::net::{SocketAddr, UdpSocket};
+    let routed = |local: &str, remote: &str| {
+        let (Ok(local), Ok(remote)) = (local.parse::<SocketAddr>(), remote.parse::<SocketAddr>())
+        else {
+            return false;
+        };
+        UdpSocket::bind(local)
+            .and_then(|socket| socket.connect(remote))
+            .is_ok()
+    };
+    !routed("0.0.0.0:0", "1.1.1.1:53") && !routed("[::]:0", "[2606:4700:4700::1111]:53")
 }
 
 // ── The page ───────────────────────────────────────────────────────────────
@@ -379,11 +418,12 @@ fn buttons(trouble: Trouble, told: &Told, suggested: Option<&(String, usize)>) -
     // three buttons and quietly no-ops two of them is worse than a page with
     // one, and an error page is exactly where a reader is least able to tell
     // the difference between "that did nothing" and "that failed again".
-    let site = told
-        .host
-        .as_deref()
-        .filter(|host| !host.is_empty())
-        .map(|host| format!("https://{host}"));
+    let site = told.url.clone().or_else(|| {
+        told.host
+            .as_deref()
+            .filter(|host| !host.is_empty())
+            .map(|host| format!("https://{host}"))
+    });
     match trouble {
         Trouble::Unsupported => {
             let mut out = Vec::new();
@@ -415,9 +455,19 @@ fn buttons(trouble: Trouble, told: &Told, suggested: Option<&(String, usize)>) -
             });
             out
         },
-        // No button at all. It resolves itself, and a button that does nothing
-        // but restate the wait is worse than the wait.
-        Trouble::Offline => Vec::new(),
+        // Only a way to try again once the connection is back, and only when
+        // the page knows what to try. A page reached by typing its address
+        // has nothing to retry, and a button that only restated the wait would
+        // be worse than the wait.
+        Trouble::Offline | Trouble::Unreachable => site
+            .map(|url| {
+                vec![Press {
+                    icon: Icon::Reload,
+                    label: tr("error-try-again").to_owned(),
+                    action: Deed::Go(url),
+                }]
+            })
+            .unwrap_or_default(),
         // Nothing that reads as "carry on". The way past is the plain line of
         // text under the card, which is 7b's own instruction.
         Trouble::Certificate => vec![Press {
@@ -510,12 +560,31 @@ fn body(
             message("error-offline-queue", [("count", count.into())])
         },
         Trouble::Certificate => match (host, detail) {
+            (Some(host), Some("expired")) => {
+                message("error-certificate-expired", [("host", host.into())])
+            },
+            (Some(host), Some("untrusted")) => {
+                message("error-certificate-untrusted", [("host", host.into())])
+            },
             (Some(host), Some(name)) => message(
                 "error-certificate-name-mismatch",
                 [("host", host.into()), ("name", name.into())],
             ),
             (Some(host), None) => message("error-certificate-site", [("host", host.into())]),
             (None, _) => tr("error-certificate-generic").to_owned(),
+        },
+        Trouble::Unreachable => match (host, detail) {
+            (Some(host), Some("timeout")) => {
+                message("error-unreachable-timeout", [("host", host.into())])
+            },
+            (Some(host), Some("refused")) | (Some(host), None) => {
+                message("error-unreachable-site", [("host", host.into())])
+            },
+            (Some(host), Some(detail)) => message(
+                "error-unreachable-detail",
+                [("host", host.into()), ("detail", detail.into())],
+            ),
+            (None, _) => tr("error-unreachable-generic").to_owned(),
         },
         Trouble::Crashed => match (host, detail) {
             (Some(host), Some(detail)) => message(
@@ -929,7 +998,7 @@ fn draw_message(
 const GAPS: [&str; 8] = [
     "error-game-media-source",
     "error-game-extensions",
-    "error-game-find",
+    "error-game-print",
     "error-game-devtools",
     "error-game-session-restore",
     "error-game-save-login",
@@ -1259,6 +1328,7 @@ mod tests {
             Trouble::Crashed,
             "servo.org",
             "assertion failed: index < len & more",
+            "",
         );
         assert_eq!(Trouble::from_url(&url), Some(Trouble::Crashed));
         let told = Told::read(&url);
@@ -1278,6 +1348,7 @@ mod tests {
             Trouble::Unsupported,
             "watch.example.com",
             "Media Source Extensions",
+            "",
         );
         assert_eq!(Trouble::from_url(&url), Some(Trouble::Unsupported));
         let told = Told::read(&url);
@@ -1287,6 +1358,19 @@ mod tests {
 
     /// A page reached by typing its address has no query at all, and must still
     /// read as a page rather than as a template with holes in it.
+    /// Trying again goes back to exactly the address that failed, path and
+    /// query included, not just to the front page of its host.
+    #[test]
+    fn trying_again_goes_to_the_whole_address() {
+        let failed = "https://example.com/a/b?q=1&r=two words#x";
+        let url = address(Trouble::Unreachable, "example.com", "timeout", failed);
+        assert_eq!(Trouble::from_url(&url), Some(Trouble::Unreachable));
+        assert_eq!(retry_target(&url).as_deref(), Some(failed));
+        // Only web addresses are taken back from the query.
+        let url = address(Trouble::Offline, "example.com", "", "file:///etc/passwd");
+        assert_eq!(retry_target(&url).as_deref(), Some("https://example.com"));
+    }
+
     #[test]
     fn a_typed_address_carries_nothing_and_that_is_fine() {
         let told = Told::read("heion://certificate");
@@ -1409,6 +1493,7 @@ mod tests {
             &Told {
                 host: Some("watch.example.com".to_owned()),
                 detail: None,
+                url: None,
             },
             None,
         )

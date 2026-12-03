@@ -2801,6 +2801,7 @@ fn draw_address_pill(
                     tr("chrome-the-certificate-does-not-match-this-site")
                 },
                 crate::trouble::Trouble::NotFound => tr("chrome-nothing-answered-at-this-address"),
+                crate::trouble::Trouble::Unreachable => tr("chrome-the-site-did-not-answer"),
                 crate::trouble::Trouble::Crashed => tr("chrome-the-engine-fell-over-on-this-page"),
             };
             (trouble.icon(), trouble.badge_tint(&palette), hint)

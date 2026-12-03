@@ -2371,7 +2371,9 @@ impl RunningApp {
                     state.open_tab(tab_id, url);
                     return;
                 }
-                if let Some(webview) = state.active_webview() {
+                // The tab's own webview, even under a page saying its last
+                // load failed, so trying again keeps the tab's history.
+                if let Some(webview) = state.active_tab_webview() {
                     webview.load(url);
                     return;
                 }
@@ -2381,21 +2383,21 @@ impl RunningApp {
                 }
             },
             UiAction::Back => {
-                if let Some(webview) = state.active_webview()
+                if let Some(webview) = state.active_tab_webview()
                     && webview.can_go_back()
                 {
                     webview.go_back(1);
                 }
             },
             UiAction::Forward => {
-                if let Some(webview) = state.active_webview()
+                if let Some(webview) = state.active_tab_webview()
                     && webview.can_go_forward()
                 {
                     webview.go_forward(1);
                 }
             },
             UiAction::Reload => {
-                if let Some(webview) = state.active_webview() {
+                if let Some(webview) = state.active_tab_webview() {
                     webview.reload();
                     state.window.request_redraw();
                     return;

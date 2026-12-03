@@ -63,11 +63,12 @@ document. Save-on-submit and filling in cross-origin frames are still gaps.
   can report a match far from where it is drawn, and a scroll made while the
   embedder evaluates a script does not reach the screen; the script works
   around both.
-- **Top-level load failures.** Servo's [delegate][delegate] has load-status
-  updates but no typed failure callback that lets Heion distinguish DNS,
-  offline and certificate failures. The corresponding Heion error screens
-  exist, and the crash screen is wired. Keep TLS validation in force while
-  designing the reporting path.
+- **Top-level load failures.** Upstream Servo has load-status updates but
+  no typed failure callback. The Heion fork adds `notify_load_failed`, which
+  Heion maps to its offline, no such site, can't reach and certificate pages.
+  The engine still has no way to accept a certificate it rejected, so the
+  certificate page offers no way past it, and the address badge still follows
+  the URL's scheme rather than the verified connection.
 - **Capture and WebRTC.** Builds with GStreamer expose peer connections and
   transceivers. Device enumeration and capture need per-origin permission
   checks, device lifecycle management, and a capture indicator. Servo's

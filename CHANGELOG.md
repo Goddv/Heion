@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- When a page cannot load, Heion now says why: you're offline, the site's
+  name does not exist (with a suggestion from your history when it looks
+  like a typo), the site did not answer or refused the connection, or its
+  certificate is expired, untrusted or for another site. Try again loads the
+  exact address again, path and query included, and Back still works. A
+  site's own error pages, such as its 404 page, are shown as before.
+- A crashed tab's Load it again button reloads the exact page that crashed,
+  not just its site's front page.
+- The game on the "can't render this" page lists printing instead of find in
+  page, which has shipped.
+
 ## 0.2.2 — 3 December 2026
 
 - Find in page. Press ⌘F to search the page you are reading. Heion

@@ -210,7 +210,20 @@ impl AppState {
         ))
     }
 
+    /// The webview showing in the active tab: none while a page saying its
+    /// last load failed covers it, so that page is what gets painted and
+    /// what the pointer and keyboard reach.
     pub fn active_webview(&self) -> Option<WebView> {
+        self.browser
+            .borrow()
+            .active_tab()
+            .filter(|tab| !matches!(tab.kind, crate::state::TabKind::Trouble(_)))
+            .and_then(|tab| tab.webview.clone())
+    }
+
+    /// The active tab's webview, covered or not: what going back, going
+    /// forward, reloading and loading an address act on.
+    pub fn active_tab_webview(&self) -> Option<WebView> {
         self.browser
             .borrow()
             .active_tab()
@@ -411,13 +424,18 @@ impl AppState {
                 let Some(webview) = tab.webview.clone() else {
                     continue;
                 };
+                // A tab covered by a page saying its load failed keeps that
+                // page's address and title, not the engine's own error page's.
+                let covered = matches!(tab.kind, TabKind::Trouble(_));
                 if let Some(url) = webview.url()
+                    && !covered
                     && url.as_str() != tab.url
                 {
                     tab.url = url.to_string();
                     changed = true;
                 }
                 if let Some(title) = webview.page_title().filter(|title| !title.is_empty())
+                    && !covered
                     && title != tab.title
                 {
                     tab.title = title;
@@ -640,6 +658,16 @@ impl servo::WebViewDelegate for AppState {
     /// only signal for a `pushState` route change — and the reason the address
     /// bar used to go stale on sites that use them.
     fn notify_url_changed(&self, webview: WebView, url: Url) {
+        // A page that failed is not a visit, and the address bar keeps the
+        // address of the page explaining why.
+        if self
+            .browser
+            .borrow_mut()
+            .tab_for_webview_mut(&webview)
+            .is_some_and(|tab| matches!(tab.kind, crate::state::TabKind::Trouble(_)))
+        {
+            return;
+        }
         let title = webview.page_title().unwrap_or_default();
         self.library
             .borrow_mut()
@@ -721,7 +749,22 @@ impl servo::WebViewDelegate for AppState {
         self.window.request_redraw();
     }
 
-    fn notify_load_status_changed(&self, _webview: WebView, _status: LoadStatus) {
+    fn notify_load_status_changed(&self, webview: WebView, status: LoadStatus) {
+        // A new load in a tab covered by a failed one — trying again, going
+        // back, following a typed address — uncovers the webview. If it fails
+        // too, `notify_load_failed` covers it again.
+        if status == LoadStatus::Started {
+            let mut browser = self.browser.borrow_mut();
+            if let Some(tab) = browser.tab_for_webview_mut(&webview)
+                && matches!(tab.kind, crate::state::TabKind::Trouble(_))
+            {
+                tab.kind = crate::state::TabKind::Web;
+                if let Some(url) = webview.url() {
+                    tab.url = url.to_string();
+                }
+                browser.mark_session_dirty();
+            }
+        }
         self.window.request_redraw();
     }
 
@@ -896,7 +939,9 @@ impl servo::WebViewDelegate for AppState {
         // position and whether it is pinned. A second tab beside it would leave
         // the dead one sitting there looking perfectly well.
         let host = crate::ui::host_of(&tab.url);
-        tab.url = crate::trouble::address(crate::trouble::Trouble::Crashed, &host, &reason);
+        let failed = tab.url.clone();
+        tab.url =
+            crate::trouble::address(crate::trouble::Trouble::Crashed, &host, &reason, &failed);
         tab.kind = crate::state::TabKind::Trouble(crate::trouble::Trouble::Crashed);
         tab.title = crate::trouble::Trouble::Crashed.title().to_owned();
         // The engine's handle goes with the process it was talking to. Holding
@@ -906,6 +951,54 @@ impl servo::WebViewDelegate for AppState {
         tab.loading = false;
         tab.can_go_back = false;
         tab.can_go_forward = false;
+        browser.mark_session_dirty();
+        drop(browser);
+        self.window.request_redraw();
+    }
+
+    /// The page did not load. The engine shows a bare page of its own in its
+    /// place; the tab shows the Heion page for what went wrong instead, over
+    /// the webview it keeps, so going back still works and trying again loads
+    /// the same tab. Nothing here gets past a certificate the engine refused.
+    fn notify_load_failed(&self, webview: WebView, url: Url, failure: servo::LoadFailure) {
+        use crate::trouble::Trouble;
+        use servo::LoadFailure;
+        log::warn!("HEION load failed for {url}: {failure:?}");
+        let offline = || crate::trouble::network_is_down();
+        let (trouble, detail) = match &failure {
+            LoadFailure::Certificate(reason) => {
+                let reason = reason.to_ascii_lowercase();
+                let kind = if reason.contains("expired") || reason.contains("not yet valid") {
+                    "expired"
+                } else if reason.contains("unknownissuer")
+                    || reason.contains("not trusted")
+                    || reason.contains("self signed")
+                    || reason.contains("self-signed")
+                {
+                    "untrusted"
+                } else {
+                    ""
+                };
+                (Trouble::Certificate, kind.to_owned())
+            },
+            LoadFailure::HostNotFound(_) if offline() => (Trouble::Offline, String::new()),
+            LoadFailure::HostNotFound(_) => (Trouble::NotFound, String::new()),
+            LoadFailure::TimedOut(_) | LoadFailure::ConnectionFailed(_) if offline() => {
+                (Trouble::Offline, String::new())
+            },
+            LoadFailure::TimedOut(_) => (Trouble::Unreachable, "timeout".to_owned()),
+            LoadFailure::ConnectionFailed(_) => (Trouble::Unreachable, "refused".to_owned()),
+            LoadFailure::Other(reason) => (Trouble::Unreachable, reason.clone()),
+        };
+        let mut browser = self.browser.borrow_mut();
+        let Some(tab) = browser.tab_for_webview_mut(&webview) else {
+            return;
+        };
+        let host = url.host_str().unwrap_or_default().to_owned();
+        tab.url = crate::trouble::address(trouble, &host, &detail, url.as_str());
+        tab.kind = crate::state::TabKind::Trouble(trouble);
+        tab.title = trouble.title().to_owned();
+        tab.loading = false;
         browser.mark_session_dirty();
         drop(browser);
         self.window.request_redraw();
