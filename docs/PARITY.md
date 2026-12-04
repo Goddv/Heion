@@ -43,10 +43,10 @@ document. Save-on-submit and filling in cross-origin frames are still gaps.
 | OS links and dropped files | The [macOS bundle](../scripts/bundle-macos.sh) declares HTTP(S) and HTML document types. [Startup](../src/main.rs) reads a CLI URL. The event loop has no path for macOS open events or `DroppedFile`. |
 | Site prompts | [The delegate](../src/app.rs) names the requesting view's top-level host. Prompts still need the verified requesting frame origin and dismissal when the requesting document closes or navigates. |
 | Site data controls | [Browsing data](../src/browsing_data.rs) can clear cookies or local/session storage globally. Per-site controls, cache clearing and permission revocation remain work. |
-| Connection status and HTTP authentication | The address badge derives its lock from the URL scheme. Connection state needs engine reporting. The HTTPS authentication prompt offers a saved login. Manual credential entry still needs a UI. |
+| Connection status and HTTP authentication | The address badge derives its lock from the URL scheme. Connection state needs engine reporting. The HTTPS authentication prompt offers a saved login. Without one it asks for a username and password, and offers to save them once the HTTPS page loads without asking again. |
 | Protocol handlers | Servo calls `request_protocol_handler` when a page offers to handle a scheme such as `mailto:`. Heion needs registration and management UI. |
 | Native notifications | Heion queues in-window notifications. OS delivery, activation back to a tab, and notification images are unimplemented. |
-| Geolocation | Heion exposes the API. Position fixes require a native provider through [`GeolocationDelegate`][geolocation] and the OS location permission flow. |
+| Geolocation | On macOS, Heion answers the API from Core Location through [`GeolocationDelegate`][geolocation], after the page's permission prompt and macOS's own consent. Linux and Windows have no provider yet. |
 | Crash recovery | `notify_crashed` replaces the tab with `heion://crashed`. Its retry target currently reduces the original URL to a host. |
 | Everyday desktop actions | Reopen closed tab, multiple windows, bookmark import/export, and a native menu need app work. |
 | Display work area | The screen geometry callback currently reports the whole display as both its size and its available area. |

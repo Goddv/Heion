@@ -97,9 +97,12 @@ then add a small regression fixture and run the affected
   live is still to decide. Check by hand that unrelated sessions survive.
 - [ ] **Complete login and HTTP authentication.** Done: an HTTP-auth
   challenge with no saved login asks for a username and password, warning
-  when the site is plain HTTP. Still to do: offer to save an HTTPS
-  login after successful submission, and require a user action to fill it. Test rejected
-  credentials, cancellation, cross-origin frames, and Keychain persistence.
+  when the site is plain HTTP, and once an HTTPS page loads without asking
+  again Heion offers to save what was typed. A rejected login is never
+  offered, and a saved one is only sent after the user agrees. Still to do:
+  offer to save a login submitted through a page's own form, which needs
+  an engine hook for form submission. Test rejected credentials,
+  cancellation, and Keychain persistence by hand.
 - [ ] **Complete media playback and downloads.** Check seeking, buffering
   recovery, adaptive quality, and audio/video sync on representative sites.
   Add download pause and resume across restarts. Test servers with and
@@ -108,9 +111,14 @@ then add a small regression fixture and run the affected
 - [ ] **Support video and audio calls.** Ship origin-scoped camera and
   microphone prompts and capture indicators. Verify one real call, device
   switching, permission denial, and cleanup when the requesting tab closes.
-- [ ] **Provide location with consent.** Connect Servo's geolocation delegate
-  to a native provider. Verify site and OS denial, a one-time position,
-  stopping a position watch, and cleanup on navigation.
+- [ ] **Provide location with consent.** Done in code: on macOS, Heion
+  answers `navigator.geolocation` from Core Location once the page's
+  permission prompt is allowed. Core Location runs only while a page waits
+  for a position or watches one, macOS's own consent is asked the first
+  time, and turning Location Services off for Heion reaches the page as a
+  denial. Left: verify by hand a one-time position, a watch that stops on
+  navigation and tab close, and both denials, in a build signed for
+  location.
 - [ ] **Add a native menu and multiple windows.** Verify keyboard commands,
   moving tabs between windows, independent fullscreen, and multi-window
   recovery.
@@ -157,8 +165,6 @@ then add a small regression fixture and run the affected
 - Add UI coverage for sidebar drag-and-drop and cross-Space moves before
   splitting [`src/ui/mod.rs`](../src/ui/mod.rs). Move pure model actions out
   of `RunningApp::apply_action` and give tab and download IDs distinct types.
-- Fix the display work area reported to pages so `screen.availWidth` and
-  `screen.availHeight` account for platform chrome.
 - Consider a notes widget and a downloads widget for New Tab. Revisit
   three- and four-finger swipes only when the platform can distinguish them
   from configured system gestures.

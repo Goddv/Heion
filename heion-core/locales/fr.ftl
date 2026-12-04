@@ -680,3 +680,5 @@ site-data-cookies = Cookies
 site-data-storage = Stockage
 site-data-cookies-and-storage = Cookies et stockage
 site-data-remove = Supprimer les données de ce site
+dialog-save-login = Enregistrer le mot de passe de { $username } pour { $host } ?
+dialog-save-login-where = Heion le conserve dans le trousseau du système et demande avant de l’envoyer.

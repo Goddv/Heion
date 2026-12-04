@@ -154,6 +154,7 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "NSOpenPanel",
     "NSPanel",
     "NSSavePanel",
+    "NSScreen",
     "NSResponder",
     "NSView",
     "NSToolbar",
@@ -178,6 +179,7 @@ objc2-foundation = { version = "0.3.1", default-features = false, features = [
     "NSUserDefaults",
     "NSValue",
 ] }
+objc2-core-location = { version = "0.3.2", default-features = false, features = ["std", "CLError", "CLLocation", "CLLocationManager", "CLLocationManagerDelegate"] }
 objc2-io-surface = { version = "0.3.2", default-features = false, features = ["std", "objc2", "objc2-foundation"] }
 objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CADisplayLink", "CALayer", "CATransaction"] }
 

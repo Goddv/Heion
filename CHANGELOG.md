@@ -12,6 +12,12 @@
   window, open in a new tab, including when they are what starts Heion.
 - A site asking for a password with HTTP authentication now gets a sign-in
   prompt even without a saved login, with a warning when it is not HTTPS.
+  Once an HTTPS site accepts what you typed, Heion offers to save it.
+- Sites you allow to know your location get it from macOS's Location
+  Services, which asks once whether Heion may use them. Location is only
+  looked up while a page is waiting for it.
+- Pages see the screen space the menu bar and Dock leave free as
+  `screen.availWidth` and `screen.availHeight`, rather than the whole screen.
 - Privacy settings list the sites keeping cookies or storage, and remove
   one site's data without signing you out of the rest.
 - Find in page can match case and whole words, with two toggles in the bar.

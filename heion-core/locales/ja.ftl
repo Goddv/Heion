@@ -267,3 +267,5 @@ site-data-cookies = Cookie
 site-data-storage = ストレージ
 site-data-cookies-and-storage = Cookie とストレージ
 site-data-remove = このサイトのデータを削除
+dialog-save-login = { $host } の { $username } のパスワードを保存しますか?
+dialog-save-login-where = Heion はシステムのキーチェーンに保存し、送信する前に確認します。

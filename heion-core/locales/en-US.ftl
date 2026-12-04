@@ -401,6 +401,8 @@ dialog-http-auth = { $host } wants a password
 dialog-http-auth-insecure = This site isn't secure: the password can be read on its way there.
 dialog-http-saved-password = Send your saved password for { $username }?
 dialog-http-saved-origin = Send the password saved for { $username } at { $host }?
+dialog-save-login = Save the password for { $username } at { $host }?
+dialog-save-login-where = Heion keeps it in your system keychain and asks before sending it.
 dialog-site-says = { $origin } says
 
 ## Page error screens

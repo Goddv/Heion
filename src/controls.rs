@@ -49,6 +49,17 @@ struct Auth {
     insecure: bool,
 }
 
+/// A username and password typed into the sign-in prompt for an https site.
+/// Held until the page they were sent for has loaded without asking again,
+/// which is the only sign Heion gets that the site accepted them; then offered
+/// for saving.
+pub struct TypedLogin {
+    webview: WebViewId,
+    pub host: String,
+    pub username: String,
+    pub password: String,
+}
+
 /// A response Servo cannot render, offered to the user before a byte of it is
 /// written anywhere.
 ///
@@ -117,6 +128,12 @@ pub struct Controls {
     tooltip: Option<PageTooltip>,
     /// An authentication challenge on screen. One at a time.
     auth: Option<Auth>,
+    /// A login typed into the sign-in prompt, waiting for its page to load.
+    typed: Option<TypedLogin>,
+    /// A typed login the site accepted, offered for saving.
+    save: Option<TypedLogin>,
+    /// Logins the user chose to save, for `main.rs` to store.
+    saving: Vec<TypedLogin>,
     /// A `beforeunload` confirmation.
     unload: Option<Unload>,
     /// Permissions pages asked for, oldest first, one shown at a time.
@@ -172,6 +189,20 @@ impl Controls {
             .retain(|permission| permission.webview != webview);
         if navigated {
             return;
+        }
+        if self
+            .typed
+            .as_ref()
+            .is_some_and(|typed| typed.webview == webview)
+        {
+            self.typed = None;
+        }
+        if self
+            .save
+            .as_ref()
+            .is_some_and(|save| save.webview == webview)
+        {
+            self.save = None;
         }
         if self
             .auth
@@ -236,6 +267,15 @@ impl Controls {
         host: String,
         insecure: bool,
     ) {
+        // Asking again for the same page means the login just typed was
+        // turned down: it is not one to offer for saving.
+        if self
+            .typed
+            .as_ref()
+            .is_some_and(|typed| typed.webview == webview)
+        {
+            self.typed = None;
+        }
         if self.auth.is_none() {
             self.auth = Some(Auth {
                 webview,
@@ -247,6 +287,30 @@ impl Controls {
                 insecure,
             });
         }
+    }
+
+    /// A tab finished loading. A login typed for it, which the site has not
+    /// asked for again, worked: offer to save it, unless `saved` says the
+    /// vault already holds that username for that host.
+    pub fn loaded(&mut self, webview: WebViewId, saved: impl FnOnce(&str, &str) -> bool) {
+        if !self
+            .typed
+            .as_ref()
+            .is_some_and(|typed| typed.webview == webview)
+        {
+            return;
+        }
+        let Some(typed) = self.typed.take() else {
+            return;
+        };
+        if self.save.is_none() && !saved(&typed.host, &typed.username) {
+            self.save = Some(typed);
+        }
+    }
+
+    /// Logins the user chose to save since this was last called.
+    pub fn take_saving(&mut self) -> Vec<TypedLogin> {
+        std::mem::take(&mut self.saving)
     }
 
     /// The engine withdrew a request. Dropping it cancels, which is what
@@ -533,6 +597,10 @@ impl Controls {
                 .auth
                 .as_ref()
                 .is_some_and(|auth| self.shows(auth.webview))
+            && !self
+                .save
+                .as_ref()
+                .is_some_and(|save| self.shows(save.webview))
             && !self
                 .unload
                 .as_ref()
@@ -852,7 +920,84 @@ impl Controls {
             return;
         };
         if allow {
+            // Over https, a login that works is worth keeping. Over plain
+            // HTTP it is not: Heion only ever sends a saved one over https.
+            if !auth.insecure {
+                self.typed = Some(TypedLogin {
+                    webview: auth.webview,
+                    host: auth.host,
+                    username: auth.username.clone(),
+                    password: auth.password.clone(),
+                });
+            }
             auth.request.authenticate(auth.username, auth.password);
+        }
+    }
+
+    /// The offer to save a login the site just accepted.
+    fn draw_save_login(&mut self, root: &mut Ui, palette: &Palette, content_rect: Rect) {
+        let Some(save) = &self.save else {
+            return;
+        };
+        let ctx = root.ctx().clone();
+        let mut deny = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+        let mut allow = false;
+
+        let width = 420.0_f32.min(content_rect.width() - 48.0);
+        let rect = Rect::from_center_size(content_rect.center(), vec2(width, 124.0));
+        let question = crate::l10n::message(
+            "dialog-save-login",
+            [
+                ("username", save.username.as_str().into()),
+                ("host", save.host.as_str().into()),
+            ],
+        );
+
+        panel(
+            &ctx,
+            "heion_save_login",
+            palette,
+            Some(content_rect),
+            rect,
+            |ui| {
+                let top = ui.max_rect().min;
+                ui.painter().text(
+                    top,
+                    Align2::LEFT_TOP,
+                    crate::ui::ellipsize(&question, 52),
+                    FontId::proportional(14.0),
+                    palette.text,
+                );
+                ui.painter().text(
+                    top + vec2(0.0, 26.0),
+                    Align2::LEFT_TOP,
+                    tr("dialog-save-login-where"),
+                    FontId::proportional(11.5),
+                    palette.text_muted,
+                );
+
+                let row = Rect::from_min_max(
+                    pos2(ui.max_rect().min.x, ui.max_rect().max.y - 28.0),
+                    ui.max_rect().max,
+                );
+                let mut child = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(row)
+                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                );
+                allow = button(&mut child, tr("common-save"), palette);
+                child.add_space(8.0);
+                deny |= button(&mut child, tr("dialog-not-now"), palette);
+            },
+        );
+
+        if !(allow || deny) {
+            return;
+        }
+        if let Some(save) = self.save.take()
+            && allow
+        {
+            self.saving.push(save);
         }
     }
 
@@ -878,6 +1023,14 @@ impl Controls {
             .is_some_and(|auth| self.shows(auth.webview))
         {
             self.draw_auth(root, palette, content_rect, vault);
+            return;
+        }
+        if self
+            .save
+            .as_ref()
+            .is_some_and(|save| self.shows(save.webview))
+        {
+            self.draw_save_login(root, palette, content_rect);
             return;
         }
         #[cfg(feature = "engine-downloads")]

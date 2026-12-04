@@ -90,6 +90,14 @@ impl Vault {
         self.save_index();
     }
 
+    /// Whether this exact site and username are saved.
+    pub fn contains(&self, site: &str, username: &str) -> bool {
+        let site = normalise(site);
+        self.logins
+            .iter()
+            .any(|login| login.site == site && login.username == username)
+    }
+
     /// The best match for a host, used when the engine asks for HTTP
     /// authentication. Exact host first, then the *most specific* parent
     /// domain, so a login for `example.com` covers `www.example.com`.

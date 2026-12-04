@@ -57,6 +57,8 @@ mod library;
 #[cfg(target_os = "macos")]
 mod macos_appearance;
 #[cfg(target_os = "macos")]
+mod macos_location;
+#[cfg(target_os = "macos")]
 mod macos_open;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 mod macos_sheet;
@@ -634,6 +636,8 @@ impl ApplicationHandler<WakerEvent> for App {
             page_fullscreen: Cell::new(None),
             accessibility_active: Cell::new(false),
             pending_accesskit_updates: RefCell::new(Vec::new()),
+            #[cfg(target_os = "macos")]
+            location: macos_location::Location::new().map(Rc::new),
             window,
         });
 
@@ -2025,6 +2029,18 @@ impl RunningApp {
                 }
                 let tab_id = state.browser.borrow_mut().find_or_create_downloads_tab();
                 state.activate_tab(tab_id);
+            }
+        }
+
+        // Logins the user chose to save from the prompt after signing in.
+        for login in state.controls.borrow_mut().take_saving() {
+            let outcome =
+                state
+                    .vault
+                    .borrow_mut()
+                    .set(&login.host, &login.username, &login.password);
+            if let Err(why) = outcome {
+                log::warn!("could not save the login for {}: {why}", login.host);
             }
         }
 

@@ -694,3 +694,5 @@ site-data-cookies = Файли cookie
 site-data-storage = Сховище
 site-data-cookies-and-storage = Файли cookie та сховище
 site-data-remove = Видалити дані цього сайту
+dialog-save-login = Зберегти пароль { $username } для { $host }?
+dialog-save-login-where = Heion зберігає його в системній в’язці ключів і питає перед надсиланням.

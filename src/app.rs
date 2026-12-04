@@ -94,6 +94,9 @@ pub struct AppState {
     /// Page accessibility updates waiting for the pass that grafts their
     /// tree into the window's, which AccessKit needs to have seen first.
     pub pending_accesskit_updates: RefCell<Vec<egui::accesskit::TreeUpdate>>,
+    /// Where the Mac is, for pages the user allowed to ask.
+    #[cfg(target_os = "macos")]
+    pub location: Option<Rc<crate::macos_location::Location>>,
     /// Declared last so the rendering contexts are torn down while the OS
     /// window still exists (see servo/servo#36711).
     pub window: Window,
@@ -314,15 +317,24 @@ impl AppState {
         self.open_tab(tab_id, url);
     }
 
+    /// Give a web view the Mac's location source, where there is one.
+    fn with_location(&self, builder: WebViewBuilder) -> WebViewBuilder {
+        #[cfg(target_os = "macos")]
+        if let Some(location) = &self.location {
+            return builder.geolocation_delegate(location.clone());
+        }
+        builder
+    }
+
     pub fn open_tab_request(self: &Rc<Self>, tab_id: TabId, request: UrlRequest) {
         let address = request.url.to_string();
         log::debug!("HEION open_tab tab={tab_id} url={address}");
-        let webview = WebViewBuilder::new(&self.servo, self.rendering_context.clone())
+        let builder = WebViewBuilder::new(&self.servo, self.rendering_context.clone())
             .url_request(request)
             .user_content_manager(self.web_compatibility.clone())
             .hidpi_scale_factor(self.hidpi_scale_factor())
-            .delegate(self.clone())
-            .build();
+            .delegate(self.clone());
+        let webview = self.with_location(builder).build();
         webview.notify_theme_change(engine_theme(self.dark_theme.get()));
         {
             let mut browser = self.browser.borrow_mut();
@@ -707,11 +719,16 @@ impl servo::WebViewDelegate for AppState {
 
         let outer = self.window.outer_size();
         let position = self.window.outer_position().unwrap_or_default();
+        // What is left of the screen once the menu bar and the Dock are
+        // taken out, which is what `screen.availWidth` and
+        // `screen.availHeight` promise. Elsewhere the whole screen stands in.
+        #[cfg(target_os = "macos")]
+        let available_size = available_screen_size(&self.window).unwrap_or(size);
+        #[cfg(not(target_os = "macos"))]
+        let available_size = size;
         Some(servo::ScreenGeometry {
             size,
-            // Close enough: the menu bar and Dock are not subtracted, which
-            // only shows up in `screen.availHeight`.
-            available_size: size,
+            available_size,
             window_rect: servo::DeviceIntRect::from_origin_and_size(
                 servo::DeviceIntPoint::new(position.x, position.y),
                 servo::DeviceIntSize::new(outer.width as i32, outer.height as i32),
@@ -876,6 +893,14 @@ impl servo::WebViewDelegate for AppState {
                 browser.mark_session_dirty();
             }
         }
+        if status == LoadStatus::Complete {
+            let vault = self.vault.borrow();
+            self.controls
+                .borrow_mut()
+                .loaded(webview.id(), |host, username| {
+                    vault.contains(host, username)
+                });
+        }
         self.window.request_redraw();
     }
 
@@ -884,12 +909,12 @@ impl servo::WebViewDelegate for AppState {
             "HEION request_create_new from parent {:?}",
             parent_webview.id()
         );
-        let webview = request
+        let builder = request
             .builder(self.rendering_context.clone())
             .user_content_manager(self.web_compatibility.clone())
             .hidpi_scale_factor(parent_webview.hidpi_scale_factor())
-            .delegate(parent_webview.delegate())
-            .build();
+            .delegate(parent_webview.delegate());
+        let webview = self.with_location(builder).build();
         // Adopted as a tab (and activated) in the next `sync`.
         self.pending_popups.borrow_mut().push(webview);
         self.window.request_redraw();
@@ -1251,4 +1276,17 @@ fn winit_cursor(cursor: servo::Cursor) -> Option<winit::window::Cursor> {
         Cursor::None => return None,
     };
     Some(icon.into())
+}
+
+/// The part of the window's screen that windows can use, in device pixels:
+/// AppKit's visible frame, which leaves out the menu bar and the Dock.
+#[cfg(target_os = "macos")]
+fn available_screen_size(window: &winit::window::Window) -> Option<servo::DeviceIntSize> {
+    let screen = crate::vibrancy::content_view(window)?.window()?.screen()?;
+    let visible = screen.visibleFrame();
+    let scale = screen.backingScaleFactor();
+    Some(servo::DeviceIntSize::new(
+        (visible.size.width * scale).round() as i32,
+        (visible.size.height * scale).round() as i32,
+    ))
 }
