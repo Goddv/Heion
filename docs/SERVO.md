@@ -71,6 +71,8 @@ Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
   restyles the container's subtree and lays out again, at most three extra
   times per reflow. The patch also exposes `@container` rules to scripts as
   `CSSContainerRule`. It needs the Stylo patch below.
+  [A follow-up](https://github.com/Goddv/servo/commit/0205b0f854fd) adapts it
+  to upstream's `with_fragments` returning the callback's value.
 - [Find highlights](https://github.com/Goddv/servo/commit/8d2f3986cc9e) let script the embedder evaluates
   hand back ranges and colours that layout paints behind the text, through
   hidden `textHighlights` and `textHighlightColors` properties on its result.

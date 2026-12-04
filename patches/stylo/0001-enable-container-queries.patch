@@ -37,11 +37,11 @@ index f662718..53a84bd 100644
              "keyframes" => Self::Keyframes(None),
              "-webkit-keyframes" => Self::Keyframes(Some(VendorPrefix::WebKit)),
 diff --git a/style/values/specified/length.rs b/style/values/specified/length.rs
-index cd5f2e8..65b0617 100644
+index fc9aac5..c5feabf 100644
 --- a/style/values/specified/length.rs
 +++ b/style/values/specified/length.rs
-@@ -124,6 +124,12 @@ pub enum LengthUnit {
-     ServoCharacterWidth,
+@@ -122,6 +122,12 @@ pub enum LengthUnit {
+     Cqmax,
  }
  
 +/// Whether container query length units are enabled.
@@ -53,7 +53,7 @@ index cd5f2e8..65b0617 100644
  impl LengthUnit {
      /// Returns the length unit for the given string.
      #[inline]
-@@ -139,6 +145,8 @@ impl LengthUnit {
+@@ -137,6 +143,8 @@ impl LengthUnit {
          unit: &str,
      ) -> Result<Self, ()> {
          let allows_computational_dependence = parsing_mode.allows_computational_dependence();
@@ -62,7 +62,7 @@ index cd5f2e8..65b0617 100644
  
          Ok(match_ignore_ascii_case! { unit,
              "px" => Self::Px,
-@@ -188,12 +196,12 @@ impl LengthUnit {
+@@ -186,12 +194,12 @@ impl LengthUnit {
              "dvi" if !in_page_rule => Self::Dvi,
              // Container query lengths. Inherit the limitation from viewport units since
              // we may fall back to them.
