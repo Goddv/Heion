@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3 — 4 December 2026
 
 - When a page cannot load, Heion now says why: you're offline, the site's
   name does not exist (with a suggestion from your history when it looks
