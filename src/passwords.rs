@@ -540,7 +540,7 @@ mod tests {
             assert_eq!(
                 decode(&encode(secret)).as_deref(),
                 Some(secret),
-                "{secret:?} did not survive"
+                "secret did not survive round trip"
             );
         }
     }
