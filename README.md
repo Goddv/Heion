@@ -6,6 +6,8 @@
 
 **A calm, workspace-oriented browser built on the [Servo][servo] engine.**
 
+[![Download for macOS](https://img.shields.io/badge/Download_for_macOS-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Goddv/Heion/releases/latest)
+
 [![Release](https://img.shields.io/github/v/release/Goddv/Heion?label=release)](https://github.com/Goddv/Heion/releases)
 [![License](https://img.shields.io/badge/license-MPL--2.0-blue)](LICENSE)
 [![Engine](https://img.shields.io/badge/engine-Servo-informational)](https://servo.org)
