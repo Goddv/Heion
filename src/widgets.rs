@@ -80,8 +80,34 @@ pub(crate) fn label_button(
 
 /// An iOS-style switch with a label. Returns true when toggled.
 pub fn toggle(ui: &mut Ui, value: &mut bool, label: &str, palette: &Palette) -> bool {
-    let (rect, mut response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
+    toggle_row(ui, value, label, None, palette)
+}
+
+/// A switch with its name on the left and, under the name, a muted line
+/// saying what it does. The whole row is the click target, as in System
+/// Settings, so the description is part of what you can press.
+pub fn toggle_row(
+    ui: &mut Ui,
+    value: &mut bool,
+    label: &str,
+    description: Option<&str>,
+    palette: &Palette,
+) -> bool {
+    let width = ui.available_width();
+    let text_width = (width - 62.0).max(60.0);
+    let described = description.filter(|text| !text.is_empty()).map(|text| {
+        ui.painter().layout(
+            text.to_owned(),
+            FontId::proportional(12.0),
+            palette.text_muted,
+            text_width,
+        )
+    });
+    let height = match &described {
+        Some(galley) => (16.0 + 3.0 + galley.size().y + 14.0).max(ROW_HEIGHT),
+        None => ROW_HEIGHT,
+    };
+    let (rect, mut response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     let changed = response.clicked();
     if changed {
         *value = !*value;
@@ -106,14 +132,29 @@ pub fn toggle(ui: &mut Ui, value: &mut bool, label: &str, palette: &Palette) -> 
     ));
 
     let painter = ui.painter();
-    painter.text(
-        pos2(rect.min.x, rect.center().y),
-        Align2::LEFT_CENTER,
-        label,
-        FontId::proportional(13.0),
-        // The switch shows the state. The label stays readable either way.
-        palette.text,
-    );
+    match described {
+        Some(galley) => {
+            let top = rect.center().y - (16.0 + 3.0 + galley.size().y) * 0.5;
+            painter.text(
+                pos2(rect.min.x, top),
+                Align2::LEFT_TOP,
+                label,
+                FontId::proportional(13.5),
+                palette.text,
+            );
+            painter.galley(pos2(rect.min.x, top + 19.0), galley, palette.text_muted);
+        },
+        None => {
+            painter.text(
+                pos2(rect.min.x, rect.center().y),
+                Align2::LEFT_CENTER,
+                label,
+                FontId::proportional(13.0),
+                // The switch shows the state. The label stays readable either way.
+                palette.text,
+            );
+        },
+    }
 
     // Track.
     let track = Rect::from_center_size(pos2(rect.max.x - 20.0, rect.center().y), vec2(38.0, 22.0));

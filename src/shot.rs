@@ -71,6 +71,30 @@ pub fn peek_forced(pass: u64) -> bool {
     UNTIL.is_some_and(|until| pass < until)
 }
 
+/// The window's size, in points, to open at.
+///
+/// `HEION_SHOT_SIZE=<width>x<height>`, so a page can be photographed narrow,
+/// short and wide and compared. Debug builds only.
+pub fn window_size() -> Option<(f64, f64)> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let value = std::env::var("HEION_SHOT_SIZE").ok()?;
+    let (width, height) = value.split_once('x')?;
+    Some((width.parse().ok()?, height.parse().ok()?))
+}
+
+/// Which section of Settings to show, by its place in the list.
+///
+/// `HEION_SHOT_SETTINGS=<n>`, with `heion://settings` as the page. Debug
+/// builds only.
+pub fn settings_section() -> Option<usize> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    std::env::var("HEION_SHOT_SETTINGS").ok()?.parse().ok()
+}
+
 /// Which step of the first run to open on.
 ///
 /// `HEION_SHOT_SETUP=<n>`. The setup is six cards deep and every one of them is

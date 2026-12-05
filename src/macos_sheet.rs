@@ -141,6 +141,19 @@ pub fn open_wallpaper(window: &Window, proxy: Proxy) -> bool {
     )
 }
 
+/// Image Playground again, for a profile's photo rather than a wallpaper.
+pub fn open_profile_photo(window: &Window, proxy: Proxy) -> bool {
+    open(
+        wallpaper_bridge(),
+        window,
+        Pending {
+            proxy,
+            byte_limit: 33_554_432,
+            event: WakerEvent::ProfilePhotoGenerated,
+        },
+    )
+}
+
 struct WidgetRequest {
     proxy: Proxy,
     ticket: u64,

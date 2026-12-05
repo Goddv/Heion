@@ -17,7 +17,7 @@ use egui::{
 
 use crate::glass::{self, Glass};
 use crate::icons::{self, Icon};
-use crate::settings::Settings;
+use crate::settings::{Settings, SidebarTool};
 use crate::state::{BrowserState, TabId, TabKind};
 use crate::theme::{self, Palette, Surface, Tier};
 
@@ -28,6 +28,7 @@ mod motion;
 mod settings_page;
 mod setup;
 mod spaces;
+mod tabs_page;
 pub(crate) use spaces::{animate_folder_creation, animate_workspace_switch};
 mod text;
 mod updates_page;
@@ -77,6 +78,81 @@ pub(crate) fn application_icon(ui: &Ui, dark: bool) -> Option<TextureHandle> {
     })
 }
 
+/// A profile's picture: its photo where it has one, otherwise its initial in
+/// a circle coloured from its name, so each profile keeps its own colour.
+pub(crate) fn paint_profile_avatar(ui: &Ui, rect: Rect, id: &str, name: &str) {
+    #[derive(Clone)]
+    struct Cached {
+        generation: u64,
+        texture: Option<TextureHandle>,
+    }
+    let generation = crate::profiles::PHOTO_GENERATION.load(std::sync::atomic::Ordering::Relaxed);
+    let key = Id::unique("heion_profile_photo").with(id);
+    let cached = ui
+        .ctx()
+        .data(|data| data.get_temp::<Cached>(key))
+        .filter(|cached| cached.generation == generation);
+    let texture = match cached {
+        Some(cached) => cached.texture,
+        None => {
+            let texture = crate::profiles::photo_path(id)
+                .and_then(|path| std::fs::read(path).ok())
+                .and_then(|bytes| image::load_from_memory(&bytes).ok())
+                .map(|picture| {
+                    let pixels = picture.into_rgba8();
+                    let colour = egui::ColorImage::from_rgba_unmultiplied(
+                        [pixels.width() as usize, pixels.height() as usize],
+                        pixels.as_raw(),
+                    );
+                    ui.ctx().load_texture(
+                        format!("profile photo {id}"),
+                        colour,
+                        egui::TextureOptions::LINEAR
+                            .with_mipmap_mode(Some(egui::TextureFilter::Linear)),
+                    )
+                });
+            ui.ctx().data_mut(|data| {
+                data.insert_temp(
+                    key,
+                    Cached {
+                        generation,
+                        texture: texture.clone(),
+                    },
+                )
+            });
+            texture
+        },
+    };
+    let radius = rect.width().min(rect.height()) * 0.5;
+    if let Some(texture) = texture {
+        egui::Image::from_texture((texture.id(), rect.size()))
+            .corner_radius(CornerRadius::same(radius.round() as u8))
+            .paint_at(ui, rect);
+        return;
+    }
+    let hash = name.bytes().fold(0_usize, |hash, byte| {
+        hash.wrapping_mul(31).wrapping_add(byte as usize)
+    });
+    let colour = crate::theme::workspace_color(hash);
+    ui.painter().circle_filled(rect.center(), radius, colour);
+    let initial = name
+        .chars()
+        .next()
+        .map(|c| c.to_uppercase().collect::<String>())
+        .unwrap_or_default();
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        initial,
+        FontId::proportional(radius * 0.92),
+        if color_is_light(colour) {
+            Color32::from_black_alpha(190)
+        } else {
+            Color32::WHITE
+        },
+    );
+}
+
 pub(crate) fn paint_application_icon(ui: &Ui, rect: Rect, dark: bool) {
     if let Some(icon) = application_icon(ui, dark) {
         ui.painter().image(
@@ -105,6 +181,21 @@ pub enum UiAction {
     /// Bring back the most recently closed tab.
     ReopenClosedTab,
     TogglePin(TabId),
+    /// The tab management page, in the active Space.
+    OpenTabManager,
+    /// Put a background tab to sleep.
+    SuspendTab(TabId),
+    /// Load a sleeping tab again without leaving the page in front.
+    WakeTab(TabId),
+    /// Put every background tab to sleep.
+    SuspendIdleTabs,
+    /// Close the later copies of pages open twice in one Space.
+    CloseDuplicateTabs,
+    /// Move a tab to the end of another Space's open tabs, staying here.
+    SendTabToSpace {
+        tab: TabId,
+        workspace: usize,
+    },
     /// Put the tab in a folder or at the root of the workspace.
     MoveTab {
         tab: TabId,
@@ -130,6 +221,8 @@ pub enum UiAction {
     /// Erase every setting, tab, history entry, login and piece of site data,
     /// then reopen Heion at its first-run setup.
     EraseEverything,
+    /// Make this profile the one Heion opens on, and reopen Heion on it.
+    SwitchProfile(String),
     /// Choose a Space's colour; `None` goes back to the automatic one.
     SetSpaceColour(usize, Option<[u8; 3]>),
     SelectWorkspace(usize),
@@ -137,6 +230,8 @@ pub enum UiAction {
         forward: bool,
     },
     OpenSettings,
+    /// Open Settings at one category.
+    OpenSettingsSection(crate::state::SettingsSection),
     #[cfg(target_os = "macos")]
     OpenSystemAppearance,
     CustomizeChrome,
@@ -206,6 +301,14 @@ pub enum UiAction {
     ImportPasswords,
     ExportBookmarks,
     ImportBookmarks,
+    /// Ask for a file to use as this profile's photo.
+    ChooseProfilePhoto(String),
+    /// Make this profile's photo with Image Playground.
+    GenerateProfilePhoto(String),
+    /// Ask for a folder to save downloads in.
+    ChooseDownloadsFolder,
+    /// Save downloads in the system's Downloads folder again.
+    ResetDownloadsFolder,
     ToggleSidebar,
     CancelDownload(u64),
     RemoveDownload(u64),
@@ -278,6 +381,8 @@ pub struct ChromeContext<'a> {
     pub vault: &'a mut crate::passwords::Vault,
     /// What the page is playing.
     pub media: &'a crate::dashboard::Media,
+    /// The view the media widgets follow.
+    pub media_webview: Option<servo::WebViewId>,
     pub settings: &'a mut Settings,
     pub palette: Palette,
     pub window_controls: Option<Rect>,
@@ -544,6 +649,9 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         Some(TabKind::History) => {
             draw_history_page(root, chrome, content_rect, &mut actions);
         },
+        Some(TabKind::Tabs) => {
+            tabs_page::draw(root, chrome, content_rect, &mut actions);
+        },
         Some(TabKind::Trouble(trouble)) => {
             crate::trouble::draw(root, chrome, trouble, content_rect, &mut actions);
         },
@@ -585,6 +693,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
                 | TabKind::Downloads
                 | TabKind::Updates
                 | TabKind::History
+                | TabKind::Tabs
                 | TabKind::Trouble(_)
         )
     );
@@ -758,6 +867,19 @@ const NAV_ROW_HEIGHT: f32 = 26.0;
 /// to 320 getting 200 back the next time they open it.
 const SIDEBAR_MORPH_ID: &str = "heion_sidebar_morph";
 
+/// The sidebar while the window is too narrow for the width it was given.
+/// Its own panel, like the morph, so the width the reader chose is not
+/// overwritten by the one the window allows.
+const SIDEBAR_CAPPED_ID: &str = "heion_sidebar_capped";
+
+/// The widest the sidebar may be in this window: about a third of it, never
+/// less than the narrowest sidebar there is.
+fn sidebar_cap(ctx: &egui::Context) -> f32 {
+    (ctx.content_rect().width() * 0.34)
+        .clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)
+        .round_ui()
+}
+
 /// The sidebar panel.
 ///
 /// When `floating` it reserves its space and paints nothing: its contents
@@ -776,14 +898,23 @@ fn draw_sidebar(
         .clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)
         .round_ui();
     let settled = reveal >= 1.0;
+    // A narrow window gives the sidebar less, so the page keeps most of it.
+    // The reader's own width is kept for when the window is wide again.
+    let cap = sidebar_cap(root.ctx());
+    let capped = stored > cap;
+    let shown = stored.min(cap);
     // The panel and its sliding contents share an edge on egui's layout grid.
-    let visible_width = (stored * reveal.clamp(0.0, 1.0)).round_ui();
+    let visible_width = (shown * reveal.clamp(0.0, 1.0)).round_ui();
     let mut reserved = None;
-    let panel = if settled {
+    let panel = if settled && capped {
+        Panel::left(SIDEBAR_CAPPED_ID)
+            .resizable(false)
+            .exact_size(shown)
+    } else if settled {
         Panel::left(SIDEBAR_ID)
             .resizable(true)
             .default_size(stored)
-            .size_range(SIDEBAR_MIN_WIDTH..=SIDEBAR_MAX_WIDTH)
+            .size_range(SIDEBAR_MIN_WIDTH..=cap)
     } else {
         Panel::left(SIDEBAR_MORPH_ID)
             .resizable(false)
@@ -885,7 +1016,7 @@ fn draw_sidebar(
     // autohide reveal comes back the width the user left it. Written once the
     // drag ends rather than every frame of it, which would be a disk write per
     // frame — and never at all while the morph owns the width.
-    if !settled {
+    if !settled || capped {
         return reserved;
     }
     let width = sidebar_width(root.ctx(), chrome.settings);
@@ -944,20 +1075,6 @@ fn sidebar_body(
                 if chrome.settings.show_sidebar_tools {
                     draw_sidebar_tools(ui, chrome, actions);
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if icons::labelled_button(
-                        ui,
-                        Icon::Sliders,
-                        16.0,
-                        &palette,
-                        true,
-                        tr("layout-customize"),
-                    )
-                    .clicked()
-                    {
-                        actions.push(UiAction::CustomizeChrome);
-                    }
-                });
             });
         });
 
@@ -1147,8 +1264,6 @@ fn draw_history_page(
     content_rect: Rect,
     actions: &mut Vec<UiAction>,
 ) {
-    const ROW: f32 = 34.0;
-
     let palette = chrome.palette;
     paint_builtin_page(root, content_rect, &palette);
     let page = centre_builtin_column(builtin_page_rect(
@@ -1162,15 +1277,14 @@ fn draw_history_page(
     );
     ui.shrink_clip_rect(page);
 
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(tr("common-history"))
-                .size(BUILTIN_HEADING)
-                .strong()
-                .color(palette.text),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if !chrome.library.history.is_empty()
+    let has_history = !chrome.library.history.is_empty();
+    settings_page::page_heading(
+        &mut ui,
+        &palette,
+        tr("common-history"),
+        Some(tr("history-description")),
+        |ui| {
+            if has_history
                 && icons::labelled_button(
                     ui,
                     Icon::Trash,
@@ -1183,10 +1297,8 @@ fn draw_history_page(
             {
                 actions.push(UiAction::ClearHistory);
             }
-        });
-    });
-    ui.add_space(12.0);
-
+        },
+    );
     builtin_search(
         &mut ui,
         &palette,
@@ -1194,8 +1306,136 @@ fn draw_history_page(
         &mut chrome.browser.history_query,
         tr("chrome-search-history"),
     );
-    ui.add_space(14.0);
+    ui.add_space(16.0);
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(&mut ui, |ui| {
+            history_overview(ui, chrome);
+            history_list(ui, chrome, actions);
+        });
+}
 
+/// Figures over the whole history: pages today and this week, how many
+/// sites, and the sites visited most, each a click from filtering to it.
+pub(crate) fn history_overview(ui: &mut Ui, chrome: &mut ChromeContext) {
+    use crate::library::Bucket;
+    let palette = chrome.palette;
+    if chrome.library.history.is_empty() {
+        return;
+    }
+    let now = crate::app::now();
+    let groups = chrome.library.browse("", now);
+    let count = |buckets: &[Bucket]| -> usize {
+        groups
+            .iter()
+            .filter(|(bucket, _)| buckets.contains(bucket))
+            .map(|(_, rows)| rows.len())
+            .sum()
+    };
+    let today = count(&[Bucket::Today]);
+    let week = count(&[Bucket::Today, Bucket::Yesterday, Bucket::ThisWeek]);
+    let mut sites: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for visit in &chrome.library.history {
+        if let Some(host) = url::Url::parse(&visit.url).ok().and_then(|url| {
+            url.host_str()
+                .map(|host| host.trim_start_matches("www.").to_owned())
+        }) {
+            *sites.entry(host).or_default() += 1;
+        }
+    }
+    stat_tiles(
+        ui,
+        &palette,
+        &[
+            (Icon::Clock, today.to_string(), tr("history-stat-today")),
+            (Icon::Calendar, week.to_string(), tr("history-stat-week")),
+            (Icon::Globe, sites.len().to_string(), tr("history-sites")),
+        ],
+    );
+    let mut top: Vec<_> = sites.into_iter().collect();
+    top.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    top.truncate(8);
+    if top.len() > 1 {
+        ui.add_space(14.0);
+        ui.label(
+            RichText::new(tr("history-most-visited"))
+                .size(12.0)
+                .color(palette.text_muted),
+        );
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+            for (host, visits) in top {
+                let chosen = chrome.browser.history_query == host;
+                let label = format!("{host}  {visits}");
+                if ui.add(egui::Button::new(label).selected(chosen)).clicked() {
+                    chrome.browser.history_query = if chosen { String::new() } else { host };
+                }
+            }
+        });
+    }
+    ui.add_space(18.0);
+}
+
+/// A row of figures, each in a card of its own with an icon, a number and
+/// what it counts. Two to a row on a narrow page.
+pub(crate) fn stat_tiles(ui: &mut Ui, palette: &Palette, tiles: &[(Icon, String, &str)]) {
+    const GAP: f32 = 10.0;
+    const HEIGHT: f32 = 70.0;
+    let width = ui.available_width();
+    let per_row = if width < 420.0 { 2 } else { tiles.len().max(1) };
+    let tile = (width - GAP * (per_row as f32 - 1.0)) / per_row as f32;
+    for chunk in tiles.chunks(per_row) {
+        let (row, _) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::hover());
+        for (index, (icon, value, label)) in chunk.iter().enumerate() {
+            let rect = Rect::from_min_size(
+                pos2(row.left() + index as f32 * (tile + GAP), row.top()),
+                vec2(tile, HEIGHT),
+            );
+            let card = builtin_card(palette);
+            ui.painter().rect(
+                rect,
+                palette.corner(Tier::Card),
+                card.fill,
+                card.stroke,
+                StrokeKind::Inside,
+            );
+            let badge = pos2(rect.left() + 26.0, rect.center().y);
+            ui.painter()
+                .circle_filled(badge, 15.0, palette.accent.gamma_multiply(0.15));
+            icons::draw_icon(
+                ui.painter(),
+                Rect::from_center_size(badge, vec2(16.0, 16.0)),
+                *icon,
+                palette.accent,
+            );
+            ui.painter().text(
+                pos2(rect.left() + 50.0, rect.center().y - 9.0),
+                Align2::LEFT_CENTER,
+                value,
+                FontId::proportional(19.0),
+                palette.text,
+            );
+            crate::overlay_glass::row_label(
+                ui,
+                Rect::from_min_max(
+                    pos2(rect.left() + 50.0, rect.center().y + 3.0),
+                    pos2(rect.right() - 10.0, rect.center().y + 19.0),
+                ),
+                label,
+                FontId::proportional(12.0),
+                palette.text_muted,
+            );
+        }
+        ui.add_space(GAP - ui.spacing().item_spacing.y);
+    }
+}
+
+/// The history itself, by day, filtered by the history search.
+pub(crate) fn history_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) {
+    const ROW: f32 = 34.0;
+    let palette = chrome.palette;
+    let palette = &palette;
     let now = crate::app::now();
     let groups = chrome.library.browse(&chrome.browser.history_query, now);
     if groups.is_empty() {
@@ -1210,115 +1450,107 @@ fn draw_history_page(
         );
         return;
     }
-
-    egui::ScrollArea::vertical()
-        .auto_shrink([false, false])
-        .show(&mut ui, |ui| {
-            // Rows slide up into the place of one that was forgotten, and
-            // around one another as the search narrows.
-            let origin = ui.max_rect().top();
-            let duration = palette.material.animation;
-            for (bucket, rows) in groups {
-                builtin_card(&palette).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.label(
-                        RichText::new(bucket.label())
-                            .size(15.0)
-                            .strong()
-                            .color(palette.text),
+    // Rows slide up into the place of one that was forgotten, and around one
+    // another as the search narrows.
+    let origin = ui.max_rect().top();
+    let duration = palette.material.animation;
+    for (bucket, rows) in groups {
+        builtin_card(palette).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new(bucket.label())
+                    .size(15.0)
+                    .strong()
+                    .color(palette.text),
+            );
+            ui.add_space(6.0);
+            for (index, visit) in rows {
+                let (row, response) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                let place = Id::unique(("history_place", visit.at, visit.url.as_str()));
+                let row = row.translate(vec2(
+                    0.0,
+                    motion::slide(ui.ctx(), place, row.min.y - origin, duration),
+                ));
+                // A list row, not a button: it fills only under
+                // the pointer, like the sidebar's tab rows.
+                let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
+                    response.id.with("hover"),
+                    response.hovered(),
+                    palette.material.animation,
+                ));
+                if response.is_pointer_button_down_on() {
+                    ui.painter()
+                        .rect_filled(row, palette.corner(Tier::Row), palette.active);
+                } else if hover > 0.0 {
+                    ui.painter().rect_filled(
+                        row,
+                        palette.corner(Tier::Row),
+                        palette.surface_hover.gamma_multiply(hover),
                     );
-                    ui.add_space(6.0);
-                    for (index, visit) in rows {
-                        let (row, response) =
-                            ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-                        let place = Id::unique(("history_place", visit.at, visit.url.as_str()));
-                        let row = row.translate(vec2(
-                            0.0,
-                            motion::slide(ui.ctx(), place, row.min.y - origin, duration),
-                        ));
-                        // A list row, not a button: it fills only under
-                        // the pointer, like the sidebar's tab rows.
-                        let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
-                            response.id.with("hover"),
-                            response.hovered(),
-                            palette.material.animation,
-                        ));
-                        if response.is_pointer_button_down_on() {
-                            ui.painter().rect_filled(
-                                row,
-                                palette.corner(Tier::Row),
-                                palette.active,
-                            );
-                        } else if hover > 0.0 {
-                            ui.painter().rect_filled(
-                                row,
-                                palette.corner(Tier::Row),
-                                palette.surface_hover.gamma_multiply(hover),
-                            );
-                        }
-                        if response.has_focus() {
-                            icons::paint_focus(ui, &palette, row, Tier::Row);
-                        }
-                        let ink = palette.text;
-                        let muted = palette.text_muted;
-                        let icon_rect = Rect::from_center_size(
-                            pos2(row.min.x + 16.0, row.center().y),
-                            vec2(15.0, 15.0),
-                        );
-                        if !paint_site_icon(ui, chrome.saved_favicons, &visit.url, icon_rect) {
-                            icons::draw_icon(ui.painter(), icon_rect, Icon::Globe, muted);
-                        }
-                        let title = if visit.title.is_empty() {
-                            visit.url.as_str()
-                        } else {
-                            visit.title.as_str()
-                        };
-                        let labels = row
-                            .with_min_x(row.left() + 34.0)
-                            .with_max_x(row.right() - 84.0);
-                        crate::overlay_glass::row_label(
-                            ui,
-                            labels.translate(vec2(0.0, -7.0)),
-                            title,
-                            FontId::proportional(13.5),
-                            ink,
-                        );
-                        crate::overlay_glass::row_label(
-                            ui,
-                            labels.translate(vec2(0.0, 8.0)),
-                            &visit.url,
-                            FontId::proportional(11.5),
-                            muted,
-                        );
-                        ui.painter().text(
-                            pos2(row.max.x - 34.0, row.center().y),
-                            Align2::RIGHT_CENTER,
-                            visit.local_time().strftime("%H:%M").to_string(),
-                            FontId::proportional(11.5),
-                            muted,
-                        );
-                        let forget = Rect::from_center_size(
-                            pos2(row.max.x - 14.0, row.center().y),
-                            vec2(18.0, 18.0),
-                        );
-                        let remove = ui.interact(
-                            forget,
-                            Id::unique("heion_forget").with(index),
-                            Sense::click(),
-                        );
-                        if response.hovered() || remove.hovered() || remove.has_focus() {
-                            icons::paint_icon_button(ui, &remove, Icon::Close, 11.0, &palette);
-                        }
-                        if remove.clicked() {
-                            actions.push(UiAction::ForgetVisit(index));
-                        } else if response.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                            actions.push(UiAction::Navigate(visit.url.clone()));
-                        }
-                    }
-                });
-                ui.add_space(12.0);
+                }
+                if response.has_focus() {
+                    icons::paint_focus(ui, palette, row, Tier::Row);
+                }
+                let ink = palette.text;
+                let muted = palette.text_muted;
+                let icon_rect = Rect::from_center_size(
+                    pos2(row.min.x + 16.0, row.center().y),
+                    vec2(15.0, 15.0),
+                );
+                if !paint_site_icon(ui, chrome.saved_favicons, &visit.url, icon_rect) {
+                    icons::draw_icon(ui.painter(), icon_rect, Icon::Globe, muted);
+                }
+                let title = if visit.title.is_empty() {
+                    visit.url.as_str()
+                } else {
+                    visit.title.as_str()
+                };
+                let labels = row
+                    .with_min_x(row.left() + 34.0)
+                    .with_max_x(row.right() - 84.0);
+                crate::overlay_glass::row_label(
+                    ui,
+                    labels.translate(vec2(0.0, -7.0)),
+                    title,
+                    FontId::proportional(13.5),
+                    ink,
+                );
+                crate::overlay_glass::row_label(
+                    ui,
+                    labels.translate(vec2(0.0, 8.0)),
+                    &visit.url,
+                    FontId::proportional(11.5),
+                    muted,
+                );
+                ui.painter().text(
+                    pos2(row.max.x - 34.0, row.center().y),
+                    Align2::RIGHT_CENTER,
+                    visit.local_time().strftime("%H:%M").to_string(),
+                    FontId::proportional(11.5),
+                    muted,
+                );
+                let forget = Rect::from_center_size(
+                    pos2(row.max.x - 14.0, row.center().y),
+                    vec2(18.0, 18.0),
+                );
+                let remove = ui.interact(
+                    forget,
+                    Id::unique("heion_forget").with(index),
+                    Sense::click(),
+                );
+                if response.hovered() || remove.hovered() || remove.has_focus() {
+                    icons::paint_icon_button(ui, &remove, Icon::Close, 11.0, palette);
+                }
+                if remove.clicked() {
+                    actions.push(UiAction::ForgetVisit(index));
+                } else if response.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                    actions.push(UiAction::Navigate(visit.url.clone()));
+                }
             }
         });
+        ui.add_space(12.0);
+    }
 }
 
 /// The favourites star, sitting just after the forward button. Returns its
@@ -2189,52 +2421,334 @@ fn draw_downloads_card(
 
 const SIDEBAR_ICON: f32 = 17.0;
 
+/// The icon a sidebar shortcut is drawn with.
+fn sidebar_tool_icon(tool: SidebarTool) -> Icon {
+    match tool {
+        SidebarTool::History => Icon::History,
+        SidebarTool::Downloads => Icon::Download,
+        SidebarTool::Settings => Icon::Gear,
+        SidebarTool::NewTab => Icon::Browser,
+        SidebarTool::NewSpace => Icon::Stack,
+        SidebarTool::NewFolder => Icon::Folder,
+        SidebarTool::ReopenClosedTab => Icon::Recent,
+        SidebarTool::Notifications => Icon::Bell,
+        SidebarTool::Updates => Icon::Sync,
+        SidebarTool::CustomizeLayout => Icon::Sliders,
+    }
+}
+
+/// What pressing a sidebar shortcut does.
+fn sidebar_tool_action(tool: SidebarTool) -> UiAction {
+    match tool {
+        SidebarTool::History => UiAction::OpenHistory,
+        SidebarTool::Downloads => UiAction::OpenDownloads,
+        SidebarTool::Settings => UiAction::OpenSettings,
+        SidebarTool::NewTab => UiAction::OpenCommand(CommandMode::NewTab),
+        SidebarTool::NewSpace => UiAction::NewWorkspace,
+        SidebarTool::NewFolder => UiAction::NewFolder(None),
+        SidebarTool::ReopenClosedTab => UiAction::ReopenClosedTab,
+        SidebarTool::Notifications => UiAction::ToggleNotifications,
+        SidebarTool::Updates => UiAction::OpenUpdates,
+        SidebarTool::CustomizeLayout => UiAction::CustomizeChrome,
+    }
+}
+
+/// The shortcuts at the foot of the sidebar, then a plus to add more.
+///
+/// Each one is dragged sideways to move it, the row making room as it goes,
+/// and right-clicked to take it off. The plus lists the ones not shown.
 fn draw_sidebar_tools(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) {
-    let palette = &chrome.palette;
-    if icons::labelled_button(
-        ui,
-        Icon::History,
-        SIDEBAR_ICON,
-        palette,
-        true,
-        tr("common-history"),
-    )
-    .clicked()
-    {
-        actions.push(UiAction::OpenHistory);
-    }
-    let active = chrome.downloads.active_count();
-    let download = icons::icon_button(ui, Icon::Download, SIDEBAR_ICON, palette, true);
-    let anchor = download.rect;
-    let hint = if active > 0 {
-        ui.painter().circle_filled(
-            pos2(anchor.right() - 4.0, anchor.top() + 4.0),
-            3.5,
-            palette.accent,
+    let palette = chrome.palette;
+    let active_kind = chrome.browser.active_tab().map(|tab| tab.kind);
+    let tools = chrome.settings.sidebar_tools.clone();
+    let size = vec2(SIDEBAR_ICON + 12.0, SIDEBAR_ICON + 8.0);
+    let mut slots = Vec::with_capacity(tools.len());
+    let mut dragged = None;
+    let mut remove = None;
+    let mut downloads_anchor = None;
+    for (index, &tool) in tools.iter().enumerate() {
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        slots.push(rect);
+        // Keyed by the shortcut rather than its place, so a drag carries on
+        // with the same one as the row reorders under it.
+        let response = ui.interact(
+            rect,
+            Id::unique("heion_sidebar_tool").with(tool as u8),
+            Sense::click_and_drag(),
         );
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(250));
-        crate::l10n::message("chrome-downloads-active", [("count", active.into())])
-    } else {
-        tr("common-downloads").to_owned()
-    };
-    download.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hint));
-    if crate::overlay_glass::tooltip(download, palette, hint).clicked() {
-        actions.push(UiAction::OpenDownloads);
+        let lifted = response.dragged();
+        if lifted {
+            ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+            dragged = Some(index);
+        }
+        // The shortcut to the page in front is marked, as Stitch marks it.
+        let current = match tool {
+            SidebarTool::Settings => active_kind == Some(TabKind::Settings),
+            SidebarTool::History => active_kind == Some(TabKind::History),
+            SidebarTool::Downloads => active_kind == Some(TabKind::Downloads),
+            _ => false,
+        };
+        if current {
+            ui.painter().rect_filled(
+                rect,
+                palette.corner(Tier::Row),
+                palette.accent.gamma_multiply(0.16),
+            );
+        }
+        icons::paint_icon_button(
+            ui,
+            &response,
+            sidebar_tool_icon(tool),
+            SIDEBAR_ICON,
+            &palette,
+        );
+        if current {
+            // The page in front, marked the way the address pill marks it.
+            icons::draw_icon(
+                ui.painter(),
+                Rect::from_center_size(rect.center(), vec2(SIDEBAR_ICON, SIDEBAR_ICON)),
+                sidebar_tool_icon(tool),
+                palette.accent,
+            );
+        }
+        let mut hint = tool.label().to_owned();
+        if tool == SidebarTool::Downloads {
+            downloads_anchor = Some(rect);
+            let active = chrome.downloads.active_count();
+            if active > 0 {
+                // A ring round the icon fills as the downloads arrive; one
+                // whose size is unknown goes round instead.
+                let centre = rect.center();
+                let radius = rect.height() * 0.5 - 1.0;
+                ui.painter().circle_stroke(
+                    centre,
+                    radius,
+                    Stroke::new(2.0, palette.accent.gamma_multiply(0.25)),
+                );
+                let (start, sweep) = match chrome.downloads.overall_fraction() {
+                    Some(fraction) => (
+                        -std::f32::consts::FRAC_PI_2,
+                        fraction * std::f32::consts::TAU,
+                    ),
+                    None => {
+                        let time = ui.input(|input| input.time) as f32;
+                        (time * 4.0, 1.4)
+                    },
+                };
+                let points: Vec<_> = (0..=32)
+                    .map(|step| {
+                        let angle = start + sweep * step as f32 / 32.0;
+                        centre + radius * vec2(angle.cos(), angle.sin())
+                    })
+                    .collect();
+                ui.painter()
+                    .add(egui::Shape::line(points, Stroke::new(2.0, palette.accent)));
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(100));
+                hint = crate::l10n::message("chrome-downloads-active", [("count", active.into())]);
+            }
+        }
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hint));
+        crate::overlay_glass::context_menu(&response, |ui| {
+            if ui.button(tr("sidebar-tool-remove")).clicked() {
+                remove = Some(index);
+                ui.close();
+            }
+        });
+        let response = if lifted {
+            response
+        } else {
+            crate::overlay_glass::tooltip(response, &palette, hint)
+        };
+        if response.clicked() {
+            actions.push(sidebar_tool_action(tool));
+        }
+        if response.drag_stopped() {
+            actions.push(UiAction::PersistSettings);
+        }
     }
-    if icons::labelled_button(
-        ui,
-        Icon::Gear,
-        SIDEBAR_ICON,
-        palette,
-        true,
-        tr("common-settings"),
-    )
-    .clicked()
+
+    // A shortcut being dragged moves into whichever slot the pointer is over.
+    if let Some(from) = dragged
+        && let Some(pointer) = ui.ctx().pointer_interact_pos()
+        && let Some(to) = slots
+            .iter()
+            .position(|slot| (slot.left()..=slot.right()).contains(&pointer.x))
+        && to != from
     {
-        actions.push(UiAction::OpenSettings);
+        let tool = chrome.settings.sidebar_tools.remove(from);
+        chrome.settings.sidebar_tools.insert(to, tool);
     }
-    draw_downloads_card(ui, chrome, actions, anchor);
+    if let Some(index) = remove {
+        chrome.settings.sidebar_tools.remove(index);
+        actions.push(UiAction::SettingsChanged);
+    }
+
+    let missing: Vec<SidebarTool> = SidebarTool::ALL
+        .into_iter()
+        .filter(|tool| !chrome.settings.sidebar_tools.contains(tool))
+        .collect();
+    if !missing.is_empty() {
+        let add = icons::labelled_button(
+            ui,
+            Icon::Plus,
+            SIDEBAR_ICON,
+            &palette,
+            true,
+            tr("sidebar-tool-add"),
+        );
+        let popup = egui::Popup::from_toggle_button_response(&add)
+            .gap(6.0)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        crate::overlay_glass::popup(popup, ui.ctx(), |ui| {
+            ui.set_width(210.0);
+            ui.label(
+                RichText::new(tr("sidebar-tool-add"))
+                    .size(11.5)
+                    .color(palette.text_muted),
+            );
+            for tool in missing {
+                let response = menu_row(ui, &palette, sidebar_tool_icon(tool), tool.label());
+                if response.clicked() {
+                    chrome.settings.sidebar_tools.push(tool);
+                    actions.push(UiAction::SettingsChanged);
+                    ui.close();
+                }
+            }
+        });
+    }
+
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        profile_switcher(ui, &palette, actions);
+    });
+
+    if let Some(anchor) = downloads_anchor {
+        draw_downloads_card(ui, chrome, actions, anchor);
+    }
+}
+
+/// The profile in use, at the right end of the sidebar's foot: its picture,
+/// and a menu of every profile to open another, add one or manage them.
+fn profile_switcher(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
+    use crate::profiles;
+    // Shared with the Profiles section of Settings, so a change made there
+    // shows here at once.
+    let id = Id::unique("heion_profiles");
+    let registry = ui
+        .ctx()
+        .data(|data| data.get_temp::<profiles::Registry>(id))
+        .unwrap_or_else(|| {
+            let registry = profiles::load();
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(id, registry.clone()));
+            registry
+        });
+    let in_use = profiles::active();
+    let current = registry
+        .get(in_use)
+        .cloned()
+        .unwrap_or_else(|| profiles::Profile {
+            id: in_use.to_owned(),
+            ..Default::default()
+        });
+    let size = vec2(SIDEBAR_ICON + 12.0, SIDEBAR_ICON + 8.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    if response.hovered() {
+        ui.painter()
+            .rect_filled(rect, palette.corner(Tier::Row), palette.surface_hover);
+    }
+    let avatar =
+        Rect::from_center_size(rect.center(), vec2(SIDEBAR_ICON + 3.0, SIDEBAR_ICON + 3.0));
+    paint_profile_avatar(ui, avatar, &current.id, &current.label());
+    let label = tr("profiles-title");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    let response = crate::overlay_glass::tooltip(response, palette, current.label())
+        .on_hover_cursor(CursorIcon::PointingHand);
+    let popup = egui::Popup::menu(&response)
+        .gap(6.0)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    crate::overlay_glass::popup(popup, ui.ctx(), |ui| {
+        // A menu sizes itself to what it is given, which here is the whole
+        // window; held to the width of a menu instead.
+        ui.set_width(220.0);
+        ui.label(RichText::new(label).size(11.5).color(palette.text_muted));
+        for profile in &registry.profiles {
+            let (row, clicked) = {
+                let (row, response) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
+                if response.hovered() {
+                    ui.painter()
+                        .rect_filled(row, CornerRadius::same(7), palette.surface_hover);
+                }
+                (
+                    row,
+                    response.on_hover_cursor(CursorIcon::PointingHand).clicked(),
+                )
+            };
+            paint_profile_avatar(
+                ui,
+                Rect::from_center_size(pos2(row.left() + 16.0, row.center().y), vec2(24.0, 24.0)),
+                &profile.id,
+                &profile.label(),
+            );
+            ui.painter().text(
+                pos2(row.left() + 36.0, row.center().y),
+                Align2::LEFT_CENTER,
+                profile.label(),
+                FontId::proportional(13.0),
+                palette.text,
+            );
+            if profile.id == in_use {
+                icons::draw_icon(
+                    ui.painter(),
+                    Rect::from_center_size(
+                        pos2(row.right() - 14.0, row.center().y),
+                        vec2(14.0, 14.0),
+                    ),
+                    Icon::Check,
+                    palette.accent,
+                );
+            } else if clicked {
+                actions.push(UiAction::SwitchProfile(profile.id.clone()));
+                ui.close();
+            }
+        }
+        ui.separator();
+        if menu_row(ui, palette, Icon::UserPlus, tr("profiles-add")).clicked()
+            || menu_row(ui, palette, Icon::Gear, tr("profiles-manage")).clicked()
+        {
+            actions.push(UiAction::OpenSettingsSection(
+                crate::state::SettingsSection::General,
+            ));
+            ui.close();
+        }
+    });
+}
+
+/// One row of a small menu: an icon in its own column, then the label, with
+/// a hover fill across the row.
+pub(crate) fn menu_row(ui: &mut Ui, palette: &Palette, icon: Icon, label: &str) -> egui::Response {
+    let width = ui.available_width().max(170.0);
+    let (row, response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
+    if response.hovered() {
+        ui.painter()
+            .rect_filled(row, CornerRadius::same(7), palette.surface_hover);
+    }
+    icons::draw_icon(
+        ui.painter(),
+        Rect::from_center_size(pos2(row.left() + 14.0, row.center().y), vec2(15.0, 15.0)),
+        icon,
+        palette.text_muted,
+    );
+    ui.painter().text(
+        pos2(row.left() + 32.0, row.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(13.0),
+        palette.text,
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MenuItem, true, label));
+    response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 // ── Autohide reveal ────────────────────────────────────────────────────────
@@ -2434,6 +2948,7 @@ fn sidebar_width(ctx: &egui::Context, settings: &Settings) -> f32 {
         .map(|state| state.outer_rect.width())
         .unwrap_or(settings.sidebar_width)
         .clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)
+        .min(sidebar_cap(ctx))
 }
 
 /// Decide whether a collapsed sidebar is revealed, and how wide.
@@ -2712,33 +3227,12 @@ fn draw_sidebar_shelf(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec
         });
 }
 
-/// How long the light takes to cross the address pill once.
+/// How long the light takes to cross the foot of the address pill once.
 ///
 /// Slower than a spinner turns, because it is saying the same thing over a
 /// longer object: a light that crossed a 460pt pill three times a second would
 /// read as an alarm rather than as progress.
 const SWEEP_PERIOD: f64 = 1.5;
-
-/// A band of light, brightest in the middle and gone at both ends.
-fn paint_sweep(painter: &egui::Painter, rect: Rect, colour: Color32) {
-    const STEPS: usize = 16;
-    let mut mesh = Mesh::default();
-    for step in 0..=STEPS {
-        let t = step as f32 / STEPS as f32;
-        // A raised cosine: zero at both ends, one in the middle, and no corner
-        // in the curve where a triangle would have one.
-        let shade = colour.gamma_multiply(0.5 - 0.5 * (t * std::f32::consts::TAU).cos());
-        let x = rect.min.x + rect.width() * t;
-        mesh.colored_vertex(pos2(x, rect.min.y), shade);
-        mesh.colored_vertex(pos2(x, rect.max.y), shade);
-    }
-    for step in 0..STEPS as u32 {
-        let base = step * 2;
-        mesh.add_triangle(base, base + 1, base + 3);
-        mesh.add_triangle(base, base + 3, base + 2);
-    }
-    painter.add(Shape::mesh(mesh));
-}
 
 /// A horizontal fade, for the outer edge of a floating panel.
 fn paint_edge_shadow(painter: &egui::Painter, rect: Rect, colour: Color32) {
@@ -2767,6 +3261,15 @@ fn paint_edge_shadow(painter: &egui::Painter, rect: Rect, colour: Color32) {
 /// stack to grow out of. The two are drawn at opposite ends of the frame.
 const BELL_ANCHOR: &str = "heion_bell_anchor";
 
+fn address_pill_id() -> Id {
+    Id::unique("heion_address_pill_rect")
+}
+
+/// Where the address field was last drawn, if it was.
+pub(crate) fn address_pill_rect(ctx: &egui::Context) -> Option<Rect> {
+    ctx.data(|data| data.get_temp::<Rect>(address_pill_id()))
+}
+
 fn draw_address_pill(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
@@ -2784,6 +3287,9 @@ fn draw_address_pill(
     let pill_id = ui.scope_id().with("heion_address_pill");
 
     let (pill_rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    // Where the address bar is, for the bar that grows out of it when a
+    // new tab is opened.
+    ctx.data_mut(|data| data.insert_temp(address_pill_id(), pill_rect));
 
     let radius = f32::from(palette.radius(Tier::Panel)).min(height * 0.5);
     let docked_glass = chrome.native_glass.sidebar.is_some()
@@ -2864,9 +3370,28 @@ fn draw_address_pill(
     );
     icons::draw_icon(inner.painter(), badge, icon, tint);
     if !hint.is_empty() {
-        inner
-            .interact(badge.expand(4.0), pill_id.with("security"), Sense::hover())
+        let response = inner.interact(badge.expand(5.0), pill_id.with("security"), Sense::click());
+        if response.hovered() {
+            inner
+                .painter()
+                .circle_filled(badge.center(), 12.0, palette.surface_hover);
+            icons::draw_icon(inner.painter(), badge, icon, tint);
+        }
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, hint));
+        let response = response
+            .on_hover_cursor(CursorIcon::PointingHand)
             .on_hover_text(hint);
+        let url = chrome
+            .browser
+            .active_tab()
+            .map(|tab| tab.url.clone())
+            .unwrap_or_default();
+        let popup = egui::Popup::menu(&response)
+            .gap(8.0)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        crate::overlay_glass::popup(popup, ui.ctx(), |ui| {
+            connection_panel(ui, &palette, &url, icon, tint, hint);
+        });
     }
     inner.add_space(22.0);
 
@@ -2937,11 +3462,7 @@ fn draw_address_pill(
         ctx.data_mut(|data| data.remove::<Rect>(Id::unique(BELL_ANCHOR)));
     }
 
-    let right_inset = if loading && !chrome.settings.appearance.pill_progress {
-        24.0
-    } else {
-        0.0
-    };
+    let right_inset = 0.0;
     let width = (inner.available_width() - right_inset).max(1.0);
     let address = &chrome.browser.address_bar;
     // A built-in page reads by its name, the way the sidebar already shows
@@ -2973,36 +3494,136 @@ fn draw_address_pill(
         actions.push(UiAction::OpenCommand(CommandMode::CurrentTab));
     }
     if loading {
-        if chrome.settings.appearance.pill_progress {
-            // The address bar reserves a slot for a spinner that only ever
-            // appears at the end of the field. Put the light in the glass
-            // itself: it travels the pill once every `SWEEP_PERIOD`, the
-            // reserved slot goes back to the text, and progress ends up where
-            // the eye already is.
-            //
-            // Kept inside the pill's straight run — the clip is a rectangle
-            // and the pill is not, so a band allowed to reach the rounded ends
-            // would smear accent into the corner notches.
-            let inset = f32::from(radius);
-            let track = pill_rect.shrink2(vec2(inset, 1.0));
-            if track.width() > 0.0 {
-                let width = track.width() * 0.28;
-                let phase = (ctx.input(|input| input.time) % SWEEP_PERIOD) / SWEEP_PERIOD;
-                let x = track.min.x - width + (track.width() + width) * phase as f32;
-                paint_sweep(
-                    &ui.painter().with_clip_rect(track),
-                    Rect::from_min_size(pos2(x, track.min.y), vec2(width, track.height())),
-                    palette.accent.gamma_multiply(0.55),
-                );
-                // Nothing else is going to wake us to move it.
-                ctx.request_repaint();
-            }
-        } else {
-            inner.add(egui::Spinner::new().size(14.0).color(palette.accent));
+        {
+            // A strip along the pill's foot, the whole width of it, rather
+            // than a spinner in a slot at the end of the text. The strip is
+            // the pill's own outline cut to its bottom few points, so it bends
+            // round the rounded corners instead of poking out past them.
+            const STRIP: f32 = 2.5;
+            let band = Rect::from_min_max(
+                pos2(pill_rect.min.x, pill_rect.max.y - STRIP),
+                pill_rect.max,
+            );
+            let painter = ui.painter().with_clip_rect(band.intersect(ui.clip_rect()));
+            painter.rect_filled(pill_rect, radius, palette.accent.gamma_multiply(0.18));
+            let width = pill_rect.width() * 0.35;
+            let phase = (ctx.input(|input| input.time) % SWEEP_PERIOD) / SWEEP_PERIOD;
+            let eased = {
+                let t = phase as f32;
+                t * t * (3.0 - 2.0 * t)
+            };
+            let x = pill_rect.min.x - width + (pill_rect.width() + width) * eased;
+            let lit = Rect::from_min_max(pos2(x, band.min.y), pos2(x + width, band.max.y));
+            ui.painter()
+                .with_clip_rect(band.intersect(lit).intersect(ui.clip_rect()))
+                .rect_filled(pill_rect, radius, palette.accent);
+            // Nothing else is going to wake us to move it.
+            ctx.request_repaint();
         }
     }
     if let Some(material) = material {
         material.finish(ui, pill_rect, crate::overlay_glass::Role::Field);
+    }
+}
+
+/// What the connection to the page in front is: secure or not, and for a
+/// secure one the TLS it agreed and the certificate it showed.
+fn connection_panel(
+    ui: &mut Ui,
+    palette: &Palette,
+    url: &str,
+    icon: Icon,
+    tint: Color32,
+    hint: &str,
+) {
+    use crate::site_security::{Lookup, lookup};
+    ui.set_width(300.0);
+    let parsed = url::Url::parse(url).ok();
+    let secure = parsed.as_ref().is_some_and(|url| url.scheme() == "https");
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
+        ui.painter()
+            .circle_filled(rect.center(), 15.0, tint.gamma_multiply(0.16));
+        icons::draw_icon(
+            ui.painter(),
+            Rect::from_center_size(rect.center(), vec2(16.0, 16.0)),
+            if secure { Icon::ShieldCheck } else { icon },
+            if secure { palette.success } else { tint },
+        );
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 1.0;
+            ui.label(
+                RichText::new(if secure {
+                    tr("connection-secure")
+                } else {
+                    tr("connection-not-secure")
+                })
+                .size(13.5)
+                .strong()
+                .color(palette.text),
+            );
+            if let Some(host) = parsed.as_ref().and_then(|url| url.host_str()) {
+                ui.label(RichText::new(host).size(12.0).color(palette.text_muted));
+            }
+        });
+    });
+    ui.add_space(4.0);
+    ui.label(RichText::new(hint).size(12.0).color(palette.text_muted));
+    let Some((host, port)) = parsed
+        .as_ref()
+        .filter(|_| secure)
+        .and_then(|url| Some((url.host_str()?.to_owned(), url.port_or_known_default()?)))
+    else {
+        return;
+    };
+    ui.add_space(6.0);
+    ui.separator();
+    ui.label(
+        RichText::new(tr("connection-certificate"))
+            .size(11.5)
+            .color(palette.text_muted),
+    );
+    let row = |ui: &mut Ui, label: &str, value: &str| {
+        ui.horizontal_top(|ui| {
+            ui.add_sized(
+                vec2(92.0, 16.0),
+                egui::Label::new(RichText::new(label).size(12.0).color(palette.text_muted)),
+            );
+            ui.add(egui::Label::new(RichText::new(value).size(12.0).color(palette.text)).wrap());
+        });
+    };
+    match lookup(&host, port, ui.ctx()) {
+        Lookup::Pending => {
+            ui.horizontal(|ui| {
+                ui.add(egui::Spinner::new().size(12.0).color(palette.accent));
+                ui.label(
+                    RichText::new(tr("connection-checking"))
+                        .size(12.0)
+                        .color(palette.text_muted),
+                );
+            });
+        },
+        Lookup::Ready(details) => {
+            row(ui, tr("connection-issued-to"), &details.subject);
+            row(ui, tr("connection-issued-by"), &details.issuer);
+            row(
+                ui,
+                tr("connection-valid"),
+                &format!("{} – {}", details.valid_from, details.valid_until),
+            );
+            row(ui, tr("connection-protocol"), &details.protocol);
+            row(ui, tr("connection-cipher"), &details.cipher);
+        },
+        Lookup::Failed(why) => {
+            ui.label(
+                RichText::new(crate::l10n::message(
+                    "connection-certificate-unavailable",
+                    [("reason", why.into())],
+                ))
+                .size(12.0)
+                .color(palette.text_muted),
+            );
+        },
     }
 }
 
@@ -3128,12 +3749,15 @@ fn selection_shapes(rect: Rect, palette: &Palette, strength: f32) -> Vec<Shape> 
 fn paint_tab_selection(ui: &Ui, rect: Rect, palette: &Palette, strength: f32) {
     ui.painter()
         .extend(selection_shapes(rect, palette, strength));
-    if palette.translucency == theme::Translucency::LiquidGlass {
-        return;
-    }
+    // A bar of the accent at the row's leading edge, as in the Settings
+    // list, growing in as the row is chosen. On every material, Liquid Glass
+    // included: the selection alone is too quiet on glass to find at a glance.
     ui.painter().rect_filled(
-        Rect::from_center_size(pos2(rect.left() + 2.0, rect.center().y), vec2(3.0, 16.0)),
-        1,
+        Rect::from_center_size(
+            pos2(rect.left() + 4.0, rect.center().y),
+            vec2(3.0, 16.0 * strength),
+        ),
+        2,
         palette.accent.gamma_multiply(strength),
     );
 }
@@ -3148,7 +3772,8 @@ fn internal_glyph(kind: TabKind) -> Option<Icon> {
         TabKind::Settings => Some(Icon::Gear),
         TabKind::History => Some(Icon::History),
         TabKind::Downloads => Some(Icon::Download),
-        TabKind::Updates => Some(Icon::Reload),
+        TabKind::Updates => Some(Icon::Sync),
+        TabKind::Tabs => Some(Icon::Tabs),
         TabKind::Trouble(trouble) => Some(trouble.icon()),
         TabKind::NewTab => Some(Icon::Apps),
         TabKind::Web => None,
@@ -3604,8 +4229,6 @@ fn draw_downloads_page(
     content_rect: Rect,
     actions: &mut Vec<UiAction>,
 ) {
-    use crate::downloads::{DownloadState, format_bytes};
-
     let palette = chrome.palette;
     paint_builtin_page(root, content_rect, &palette);
     let page = centre_builtin_column(builtin_page_rect(
@@ -3623,15 +4246,14 @@ fn draw_downloads_page(
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(tr("common-downloads"))
-                        .size(BUILTIN_HEADING)
-                        .strong()
-                        .color(palette.text),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if !chrome.downloads.items.is_empty()
+            let has_items = !chrome.downloads.items.is_empty();
+            settings_page::page_heading(
+                ui,
+                &palette,
+                tr("common-downloads"),
+                Some(tr("downloads-description")),
+                |ui| {
+                    if has_items
                         && icons::labelled_button(
                             ui,
                             Icon::Trash,
@@ -3644,20 +4266,10 @@ fn draw_downloads_page(
                     {
                         actions.push(UiAction::ClearDownloads);
                     }
-                });
-            });
-            let folder = crate::downloads::downloads_dir();
-            ui.add(
-                egui::Label::new(
-                    RichText::new(settings_page::home_relative(&folder))
-                        .size(11.5)
-                        .color(palette.text_muted),
-                )
-                .truncate(),
-            )
-            .on_hover_text(folder.display().to_string());
-            ui.add_space(14.0);
-
+                },
+            );
+            downloads_folder_row(ui, &palette, actions);
+            ui.add_space(16.0);
             if !cfg!(feature = "engine-downloads") {
                 limitation(
                     ui,
@@ -3667,216 +4279,367 @@ fn draw_downloads_page(
                 );
                 ui.add_space(14.0);
             }
-
-            if chrome.downloads.items.is_empty() {
-                ui.add_space(40.0);
-                ui.vertical_centered(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
-                    icons::draw_icon(
-                        ui.painter(),
-                        rect,
-                        Icon::FileArrowDown,
-                        palette.text_muted.gamma_multiply(0.6),
-                    );
-                    ui.label(
-                        RichText::new(tr("chrome-no-downloads-yet"))
-                            .size(14.0)
-                            .color(palette.text_muted),
-                    );
-                    ui.label(
-                        RichText::new(tr("chrome-files-you-download-will-appear-here"))
-                            .size(11.5)
-                            .color(palette.text_muted),
-                    );
-                });
-                return;
-            }
-
-            // A new download grows in at the top and pushes the others down.
-            let list = Id::unique("downloads_list");
-            let duration = palette.material.animation;
-            motion::note_items(
-                ui.ctx(),
-                list,
-                chrome.downloads.items.iter().map(|item| item.id).collect(),
-            );
-            let origin = ui.max_rect().top();
-            for item in chrome.downloads.items.iter().rev() {
-                let height = 62.0;
-                let intro =
-                    motion::intro(ui.ctx(), motion::intro_id(list, item.id), duration * 1.2);
-                // The gap below each card is part of what grows in.
-                let (slot, _) = ui.allocate_exact_size(
-                    vec2(ui.available_width(), (height + 8.0) * intro),
-                    Sense::hover(),
-                );
-                let place = list.with(("place", item.id));
-                let rect =
-                    Rect::from_min_size(slot.min, vec2(slot.width(), height)).translate(vec2(
-                        0.0,
-                        motion::slide(ui.ctx(), place, slot.min.y - origin, duration),
-                    ));
-                let mut row_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-                if intro < 1.0 {
-                    row_ui.set_clip_rect(ui.clip_rect().intersect(slot.expand2(vec2(0.0, 1.0))));
-                    row_ui.multiply_opacity(intro);
-                }
-                let ui = &mut row_ui;
-                let card = builtin_card(&palette);
-                ui.painter().rect(
-                    rect,
-                    card.corner_radius,
-                    card.fill,
-                    card.stroke,
-                    StrokeKind::Inside,
-                );
-
-                let icon_rect = Rect::from_center_size(
-                    pos2(rect.min.x + 26.0, rect.center().y),
-                    vec2(20.0, 20.0),
-                );
-                let (icon, tint) = match &item.state {
-                    DownloadState::Running => (Icon::Download, palette.accent),
-                    DownloadState::Complete => (Icon::CheckCircle, palette.success),
-                    DownloadState::Cancelled => (Icon::XCircle, palette.text_muted),
-                    DownloadState::Failed(_) => (Icon::Warning, palette.warning),
-                };
-                icons::draw_icon(ui.painter(), icon_rect, icon, tint);
-
-                ui.painter().text(
-                    pos2(rect.min.x + 48.0, rect.min.y + 20.0),
-                    Align2::LEFT_CENTER,
-                    truncate(&item.filename, 42),
-                    FontId::proportional(13.5),
-                    palette.text,
-                );
-                let status = match &item.state {
-                    DownloadState::Running => match item.total {
-                        Some(total) => crate::downloads::format_progress(item.received, total),
-                        None => format_bytes(item.received),
-                    },
-                    DownloadState::Complete => format_bytes(item.received),
-                    DownloadState::Cancelled => tr("chrome-cancelled").to_owned(),
-                    DownloadState::Failed(error) => crate::l10n::message(
-                        "chrome-download-failed",
-                        [("error", error.as_str().into())],
-                    ),
-                };
-                ui.painter().text(
-                    pos2(rect.min.x + 48.0, rect.min.y + 40.0),
-                    Align2::LEFT_CENTER,
-                    truncate(&status, 52),
-                    FontId::proportional(11.5),
-                    palette.text_muted,
-                );
-                ui.painter().text(
-                    pos2(rect.max.x - 86.0, rect.min.y + 20.0),
-                    Align2::RIGHT_CENTER,
-                    truncate(
-                        url::Url::parse(&item.url)
-                            .ok()
-                            .and_then(|parsed| parsed.host_str().map(str::to_owned))
-                            .unwrap_or_default()
-                            .as_str(),
-                        24,
-                    ),
-                    FontId::proportional(11.0),
-                    palette.text_muted,
-                );
-
-                // Progress bar for running transfers.
-                if item.state == DownloadState::Running {
-                    let track = Rect::from_min_size(
-                        pos2(rect.min.x + 48.0, rect.max.y - 12.0),
-                        vec2(rect.width() - 110.0, 4.0),
-                    );
-                    ui.painter().rect_filled(
-                        track,
-                        palette.corner(Tier::Hairline),
-                        palette.surface_hover,
-                    );
-                    if let Some(fraction) = item.fraction() {
-                        let filled = Rect::from_min_size(
-                            track.min,
-                            vec2(track.width() * fraction, track.height()),
-                        );
-                        ui.painter().rect_filled(
-                            filled,
-                            palette.corner(Tier::Hairline),
-                            palette.accent,
-                        );
-                    }
-                    ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(33));
-                }
-
-                // Row actions.
-                let mut controls = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(Rect::from_min_size(
-                            pos2(rect.max.x - 78.0, rect.center().y - 14.0),
-                            vec2(70.0, 28.0),
-                        ))
-                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                );
-                match item.state {
-                    DownloadState::Running => {
-                        if icons::labelled_button(
-                            &mut controls,
-                            Icon::XCircle,
-                            15.0,
-                            &palette,
-                            true,
-                            tr("common-cancel"),
-                        )
-                        .clicked()
-                        {
-                            actions.push(UiAction::CancelDownload(item.id));
-                        }
-                    },
-                    DownloadState::Complete => {
-                        if icons::labelled_button(
-                            &mut controls,
-                            Icon::FolderOpen,
-                            15.0,
-                            &palette,
-                            true,
-                            tr("chrome-reveal-in-finder"),
-                        )
-                        .clicked()
-                        {
-                            actions.push(UiAction::RevealDownload(item.id));
-                        }
-                        if icons::labelled_button(
-                            &mut controls,
-                            Icon::ExternalLink,
-                            15.0,
-                            &palette,
-                            true,
-                            tr("common-open"),
-                        )
-                        .clicked()
-                        {
-                            actions.push(UiAction::OpenDownload(item.id));
-                        }
-                    },
-                    _ => {
-                        if icons::labelled_button(
-                            &mut controls,
-                            Icon::Trash,
-                            15.0,
-                            &palette,
-                            true,
-                            tr("common-remove"),
-                        )
-                        .clicked()
-                        {
-                            actions.push(UiAction::RemoveDownload(item.id));
-                        }
-                    },
-                }
-            }
+            downloads_overview(ui, chrome, actions);
+            downloads_list(ui, chrome, actions);
         });
+}
+
+/// Where downloads go, with a way to look in the folder and to change it.
+fn downloads_folder_row(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
+    let folder = crate::downloads::downloads_dir();
+    builtin_card(palette).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.allocate_ui_with_layout(
+            vec2(ui.available_width(), 30.0),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                if ui.button(tr("settings-download-folder-change")).clicked() {
+                    actions.push(UiAction::ChooseDownloadsFolder);
+                }
+                if ui.button(tr("downloads-open-folder")).clicked() {
+                    // On a thread of its own: `open` is waited for, so its
+                    // failure can be reported.
+                    let folder = folder.clone();
+                    std::thread::spawn(move || crate::downloads::open_folder(&folder));
+                }
+                ui.add_space(8.0);
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let (rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+                    icons::draw_icon(ui.painter(), rect, Icon::Folder, palette.accent);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(settings_page::home_relative(&folder))
+                                .size(13.0)
+                                .color(palette.text),
+                        )
+                        .truncate(),
+                    )
+                    .on_hover_text(folder.display().to_string());
+                });
+            },
+        );
+    });
+}
+
+/// Which downloads the list shows.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum DownloadFilter {
+    #[default]
+    All,
+    Active,
+    Finished,
+    Failed,
+}
+
+impl DownloadFilter {
+    const ALL: [Self; 4] = [Self::All, Self::Active, Self::Finished, Self::Failed];
+
+    fn label(self) -> &'static str {
+        tr(match self {
+            Self::All => "downloads-filter-all",
+            Self::Active => "downloads-filter-active",
+            Self::Finished => "downloads-filter-finished",
+            Self::Failed => "downloads-filter-failed",
+        })
+    }
+
+    fn shows(self, state: &crate::downloads::DownloadState) -> bool {
+        use crate::downloads::DownloadState;
+        match self {
+            Self::All => true,
+            Self::Active => *state == DownloadState::Running,
+            Self::Finished => *state == DownloadState::Complete,
+            Self::Failed => matches!(state, DownloadState::Failed(_) | DownloadState::Cancelled),
+        }
+    }
+}
+
+fn download_filter_id() -> Id {
+    Id::unique("heion_download_filter")
+}
+
+/// Figures over the downloads, and the choice of which to list.
+pub(crate) fn downloads_overview(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    _actions: &mut Vec<UiAction>,
+) {
+    use crate::downloads::DownloadState;
+    let palette = chrome.palette;
+    let items = &chrome.downloads.items;
+    if items.is_empty() {
+        return;
+    }
+    let running = items
+        .iter()
+        .filter(|item| item.state == DownloadState::Running)
+        .count();
+    let finished = items
+        .iter()
+        .filter(|item| item.state == DownloadState::Complete)
+        .count();
+    let bytes: u64 = items
+        .iter()
+        .filter(|item| item.state == DownloadState::Complete)
+        .map(|item| item.received)
+        .sum();
+    stat_tiles(
+        ui,
+        &palette,
+        &[
+            (
+                Icon::Download,
+                running.to_string(),
+                tr("downloads-in-progress"),
+            ),
+            (
+                Icon::CheckCircle,
+                finished.to_string(),
+                tr("downloads-finished"),
+            ),
+            (
+                Icon::FileArrowDown,
+                crate::downloads::format_bytes(bytes),
+                tr("downloads-total-size"),
+            ),
+        ],
+    );
+    ui.add_space(12.0);
+    let mut filter = ui
+        .ctx()
+        .data(|data| data.get_temp::<DownloadFilter>(download_filter_id()))
+        .unwrap_or_default();
+    let labels: Vec<&str> = DownloadFilter::ALL
+        .iter()
+        .map(|filter| filter.label())
+        .collect();
+    let selected = DownloadFilter::ALL
+        .iter()
+        .position(|option| *option == filter)
+        .unwrap_or(0);
+    if let Some(index) = crate::widgets::segmented(ui, selected, &labels, &palette) {
+        filter = DownloadFilter::ALL[index];
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(download_filter_id(), filter));
+    }
+    ui.add_space(14.0);
+}
+
+/// The downloads, newest first, as chosen by the filter.
+pub(crate) fn downloads_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) {
+    use crate::downloads::{DownloadState, format_bytes};
+    let palette = chrome.palette;
+    let filter = ui
+        .ctx()
+        .data(|data| data.get_temp::<DownloadFilter>(download_filter_id()))
+        .unwrap_or_default();
+    if chrome.downloads.items.is_empty() {
+        ui.add_space(40.0);
+        ui.vertical_centered(|ui| {
+            let (rect, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
+            icons::draw_icon(
+                ui.painter(),
+                rect,
+                Icon::FileArrowDown,
+                palette.text_muted.gamma_multiply(0.6),
+            );
+            ui.label(
+                RichText::new(tr("chrome-no-downloads-yet"))
+                    .size(14.0)
+                    .color(palette.text_muted),
+            );
+            ui.label(
+                RichText::new(tr("chrome-files-you-download-will-appear-here"))
+                    .size(11.5)
+                    .color(palette.text_muted),
+            );
+        });
+        return;
+    }
+
+    // A new download grows in at the top and pushes the others down.
+    let list = Id::unique("downloads_list");
+    let duration = palette.material.animation;
+    motion::note_items(
+        ui.ctx(),
+        list,
+        chrome
+            .downloads
+            .items
+            .iter()
+            .filter(|item| filter.shows(&item.state))
+            .map(|item| item.id)
+            .collect(),
+    );
+    let origin = ui.max_rect().top();
+    for item in chrome
+        .downloads
+        .items
+        .iter()
+        .rev()
+        .filter(|item| filter.shows(&item.state))
+    {
+        let height = 62.0;
+        let intro = motion::intro(ui.ctx(), motion::intro_id(list, item.id), duration * 1.2);
+        // The gap below each card is part of what grows in.
+        let (slot, _) = ui.allocate_exact_size(
+            vec2(ui.available_width(), (height + 8.0) * intro),
+            Sense::hover(),
+        );
+        let place = list.with(("place", item.id));
+        let rect = Rect::from_min_size(slot.min, vec2(slot.width(), height)).translate(vec2(
+            0.0,
+            motion::slide(ui.ctx(), place, slot.min.y - origin, duration),
+        ));
+        let mut row_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+        if intro < 1.0 {
+            row_ui.set_clip_rect(ui.clip_rect().intersect(slot.expand2(vec2(0.0, 1.0))));
+            row_ui.multiply_opacity(intro);
+        }
+        let ui = &mut row_ui;
+        let card = builtin_card(&palette);
+        ui.painter().rect(
+            rect,
+            card.corner_radius,
+            card.fill,
+            card.stroke,
+            StrokeKind::Inside,
+        );
+
+        let icon_rect =
+            Rect::from_center_size(pos2(rect.min.x + 26.0, rect.center().y), vec2(20.0, 20.0));
+        let (icon, tint) = match &item.state {
+            DownloadState::Running => (Icon::Download, palette.accent),
+            DownloadState::Complete => (Icon::CheckCircle, palette.success),
+            DownloadState::Cancelled => (Icon::XCircle, palette.text_muted),
+            DownloadState::Failed(_) => (Icon::Warning, palette.warning),
+        };
+        icons::draw_icon(ui.painter(), icon_rect, icon, tint);
+
+        ui.painter().text(
+            pos2(rect.min.x + 48.0, rect.min.y + 20.0),
+            Align2::LEFT_CENTER,
+            truncate(&item.filename, 42),
+            FontId::proportional(13.5),
+            palette.text,
+        );
+        let status = match &item.state {
+            DownloadState::Running => match item.total {
+                Some(total) => crate::downloads::format_progress(item.received, total),
+                None => format_bytes(item.received),
+            },
+            DownloadState::Complete => format_bytes(item.received),
+            DownloadState::Cancelled => tr("chrome-cancelled").to_owned(),
+            DownloadState::Failed(error) => {
+                crate::l10n::message("chrome-download-failed", [("error", error.as_str().into())])
+            },
+        };
+        ui.painter().text(
+            pos2(rect.min.x + 48.0, rect.min.y + 40.0),
+            Align2::LEFT_CENTER,
+            truncate(&status, 52),
+            FontId::proportional(11.5),
+            palette.text_muted,
+        );
+        ui.painter().text(
+            pos2(rect.max.x - 86.0, rect.min.y + 20.0),
+            Align2::RIGHT_CENTER,
+            truncate(
+                url::Url::parse(&item.url)
+                    .ok()
+                    .and_then(|parsed| parsed.host_str().map(str::to_owned))
+                    .unwrap_or_default()
+                    .as_str(),
+                24,
+            ),
+            FontId::proportional(11.0),
+            palette.text_muted,
+        );
+
+        // Progress bar for running transfers.
+        if item.state == DownloadState::Running {
+            let track = Rect::from_min_size(
+                pos2(rect.min.x + 48.0, rect.max.y - 12.0),
+                vec2(rect.width() - 110.0, 4.0),
+            );
+            ui.painter()
+                .rect_filled(track, palette.corner(Tier::Hairline), palette.surface_hover);
+            if let Some(fraction) = item.fraction() {
+                let filled =
+                    Rect::from_min_size(track.min, vec2(track.width() * fraction, track.height()));
+                ui.painter()
+                    .rect_filled(filled, palette.corner(Tier::Hairline), palette.accent);
+            }
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(33));
+        }
+
+        // Row actions.
+        let mut controls = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(Rect::from_min_size(
+                    pos2(rect.max.x - 78.0, rect.center().y - 14.0),
+                    vec2(70.0, 28.0),
+                ))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        match item.state {
+            DownloadState::Running => {
+                if icons::labelled_button(
+                    &mut controls,
+                    Icon::XCircle,
+                    15.0,
+                    &palette,
+                    true,
+                    tr("common-cancel"),
+                )
+                .clicked()
+                {
+                    actions.push(UiAction::CancelDownload(item.id));
+                }
+            },
+            DownloadState::Complete => {
+                if icons::labelled_button(
+                    &mut controls,
+                    Icon::FolderOpen,
+                    15.0,
+                    &palette,
+                    true,
+                    tr("chrome-reveal-in-finder"),
+                )
+                .clicked()
+                {
+                    actions.push(UiAction::RevealDownload(item.id));
+                }
+                if icons::labelled_button(
+                    &mut controls,
+                    Icon::ExternalLink,
+                    15.0,
+                    &palette,
+                    true,
+                    tr("common-open"),
+                )
+                .clicked()
+                {
+                    actions.push(UiAction::OpenDownload(item.id));
+                }
+            },
+            _ => {
+                if icons::labelled_button(
+                    &mut controls,
+                    Icon::Trash,
+                    15.0,
+                    &palette,
+                    true,
+                    tr("common-remove"),
+                )
+                .clicked()
+                {
+                    actions.push(UiAction::RemoveDownload(item.id));
+                }
+            },
+        }
+    }
 }
 
 /// The link target, in the corner of the page.

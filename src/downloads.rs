@@ -108,6 +108,22 @@ pub(crate) enum TransferResult {
 }
 
 impl DownloadManager {
+    /// How far the running downloads have got together, when every one of
+    /// them knows its size.
+    pub fn overall_fraction(&self) -> Option<f32> {
+        let mut received = 0_u64;
+        let mut total = 0_u64;
+        for item in self
+            .items
+            .iter()
+            .filter(|item| item.state == DownloadState::Running)
+        {
+            received += item.received;
+            total += item.total?;
+        }
+        (total > 0).then(|| (received as f32 / total as f32).clamp(0.0, 1.0))
+    }
+
     pub fn active_count(&self) -> usize {
         self.items
             .iter()
@@ -427,6 +443,30 @@ fn sanitize(name: &str) -> String {
 }
 
 pub fn downloads_dir() -> PathBuf {
+    if let Some(folder) = FOLDER
+        .read()
+        .ok()
+        .and_then(|folder| folder.clone())
+        .filter(|folder| folder.is_dir())
+    {
+        return folder;
+    }
+    system_downloads_dir()
+}
+
+/// The folder chosen in Settings, if any. A folder that has since gone away
+/// falls back to the system's Downloads folder rather than failing a download.
+static FOLDER: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+/// Send downloads to `folder`, or to the system's Downloads folder for `None`.
+pub fn set_folder(folder: Option<PathBuf>) {
+    if let Ok(mut slot) = FOLDER.write() {
+        *slot = folder;
+    }
+}
+
+/// The system's own Downloads folder.
+pub fn system_downloads_dir() -> PathBuf {
     dirs::download_dir().unwrap_or_else(|| {
         dirs::home_dir()
             .unwrap_or_else(|| PathBuf::from("."))
@@ -515,6 +555,45 @@ pub fn reveal(path: &Path) {
     let _ = std::process::Command::new("xdg-open")
         .arg(path.parent().unwrap_or(path))
         .spawn();
+}
+
+/// Show the downloads folder in the file manager, making it first if it is
+/// not there yet: a new profile, or a Mac whose Downloads was removed, has
+/// none until the first download, and opening a folder that does not exist
+/// fails without a word.
+pub fn open_folder(path: &Path) {
+    if let Err(error) = std::fs::create_dir_all(path) {
+        log::warn!(
+            "Could not make the downloads folder {}: {error}",
+            path.display()
+        );
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    let opened = std::process::Command::new("open").arg(path).status();
+    #[cfg(target_os = "windows")]
+    let opened = std::process::Command::new("explorer")
+        .arg(path)
+        .spawn()
+        .map(|_| ());
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let opened = std::process::Command::new("xdg-open")
+        .arg(path)
+        .spawn()
+        .map(|_| ());
+    #[cfg(target_os = "macos")]
+    let opened = opened.and_then(|status| {
+        status
+            .success()
+            .then_some(())
+            .ok_or_else(|| std::io::Error::other(format!("open exited with {status}")))
+    });
+    if let Err(error) = opened {
+        log::warn!(
+            "Could not open the downloads folder {}: {error}",
+            path.display()
+        );
+    }
 }
 
 /// Open a finished file with its default application.

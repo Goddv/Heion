@@ -64,8 +64,13 @@ pub fn erase_if_scheduled() {
     // adopted in its place.
     let _ = std::fs::create_dir_all(&profile);
 
+    // The app's own caches and preferences are shared by every profile, and
+    // only erasing the first one, the profile Heion had before profiles,
+    // clears them.
     #[cfg(target_os = "macos")]
-    if let Some(id) = bundle_identifier() {
+    if crate::profiles::active() == crate::profiles::DEFAULT
+        && let Some(id) = bundle_identifier()
+    {
         if let Some(caches) = dirs::cache_dir() {
             let _ = std::fs::remove_dir_all(caches.join(&id));
         }

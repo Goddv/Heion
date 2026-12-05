@@ -251,18 +251,37 @@ fn decode(stored: &str) -> Option<String> {
 }
 
 fn service(site: &str) -> String {
-    let namespace = if cfg!(feature = "local-widget-test") {
-        "Heion Widget Test"
-    } else {
-        "Heion"
-    };
+    service_in(
+        &crate::profiles::keychain_namespace(crate::profiles::active()),
+        site,
+    )
+}
+
+/// The service a login for `site` is filed under in the profile whose
+/// Keychain name is `namespace`.
+fn service_in(namespace: &str, site: &str) -> String {
     format!("{namespace} — {site}")
+}
+
+/// Delete the secrets a profile that is not in use filed in the credential
+/// store, read from the index in its folder. On Windows they live in the
+/// folder itself and go with it.
+pub fn forget_profile(dir: &std::path::Path, namespace: &str) {
+    let vault: Vault = crate::store::load_or_default(Some(dir.join("passwords.json")));
+    #[cfg(not(target_os = "windows"))]
+    for login in &vault.logins {
+        let _ = delete_secret_from(&service_in(namespace, &login.site), &login.username);
+    }
+    #[cfg(target_os = "windows")]
+    let _ = (vault, namespace);
 }
 
 /// The keychain service a login was filed under before the rename.
 #[cfg(not(target_os = "windows"))]
 fn legacy_service(site: &str) -> Option<String> {
-    (!cfg!(feature = "local-widget-test")).then(|| format!("Zervo — {site}"))
+    // Only the first profile is old enough to have logins from before it.
+    (!cfg!(feature = "local-widget-test") && crate::profiles::active() == crate::profiles::DEFAULT)
+        .then(|| format!("Zervo — {site}"))
 }
 
 /// Move a login saved before the rename to its current keychain service, and

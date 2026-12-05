@@ -96,6 +96,7 @@ settings-custom-every-value-below-is-yours-pick = Vous pouvez personnaliser tout
 settings-auto-follows-the-system-appearance-and-day = Le mode automatique suit l’apparence du système et l’heure de la journée.
 settings-base-colour = Couleur de base
 settings-base-colour-note = La couleur dont sont faites la fenêtre et ses surfaces, en clair comme en sombre.
+settings-base-colour-shade = Nuance
 ground-neutral = Neutre
 ground-warm = Chaude
 ground-cool = Froide
@@ -110,7 +111,7 @@ tone-classic = Classique
 tone-soft = Doux
 settings-accent-colour = Couleur d’accentuation
 settings-take-the-accent-from-the-active-workspace = Utiliser la couleur d’accentuation de l’espace actif
-settings-the-workspace-s-own-colour-instead-of = Attribuez une couleur d’accentuation à chaque espace.
+settings-the-workspace-s-own-colour-instead-of = Donne à chaque espace sa propre couleur d’accent. Tant que cette option est activée, la couleur ci-dessus est celle de l’espace actuel.
 settings-accent-strength-in-the-chrome = Intensité de l’accent dans l’interface
 settings-accent-strength-help = Définit l’intensité de la couleur d’accentuation dans l’interface du navigateur. La valeur par défaut est de 10 %.
 settings-page-frame = Cadre de page
@@ -133,9 +134,39 @@ settings-restore-defaults-note = Remet chaque réglage tel qu’il est après un
 settings-restore-defaults-confirm = Chaque réglage revient à sa valeur par défaut. Vos espaces, onglets, historique, identifiants enregistrés et données des sites sont conservés.
 settings-restore-defaults-button = Rétablir
 settings-erase-everything = Tout effacer…
-settings-erase-everything-note = Supprime les réglages, les espaces et onglets, l’historique, les favoris, les identifiants enregistrés, les cookies et le stockage des sites, puis rouvre Heion à sa configuration initiale.
-settings-erase-everything-confirm = Cette action supprime tout ce que Heion conserve sur ce Mac, y compris les mots de passe enregistrés, et ne peut pas être annulée. Heion se ferme puis se rouvre à sa configuration initiale.
+settings-erase-everything-note = Supprime les réglages, les espaces et onglets, l’historique, les favoris, les identifiants enregistrés, les cookies et le stockage des sites de ce profil, puis rouvre Heion à sa configuration initiale. Les autres profils sont conservés.
+settings-erase-everything-confirm = Cette action supprime tout ce que ce profil conserve sur ce Mac, y compris ses mots de passe enregistrés, et ne peut pas être annulée. Heion se ferme puis se rouvre à sa configuration initiale.
 settings-erase-everything-button = Effacer et redémarrer
+profiles-title = Profils
+profiles-default-name = Personnel
+profiles-in-use = Utilisé
+profiles-open = Ouvrir
+profiles-rename = Renommer
+profiles-remove = Supprimer
+profiles-new-name = Nom du nouveau profil
+profiles-add = Ajouter un profil
+profiles-note = Chaque profil a ses propres réglages, espaces et onglets, historique, favoris, identifiants enregistrés, cookies et stockage des sites. Ouvrir un autre profil rouvre Heion sur celui-ci.
+profiles-photo = Photo du profil
+profiles-photo-choose = Choisir une photo…
+profiles-photo-generate = Créer avec Image Playground…
+profiles-photo-remove = Utiliser l’initiale
+profiles-manage = Gérer les profils…
+sync-title = Heion Sync
+sync-manage-account = Gérer le compte
+sync-account-name = Connectez-vous pour synchroniser
+sync-work-in-progress = Bientôt
+sync-account-detail = Espaces, onglets, favoris et mots de passe, identiques sur chaque Mac.
+sync-placeholder-note = Ceci est un espace réservé : Heion Sync est encore en développement et ne fait rien pour l’instant. Rien ne quitte ce Mac.
+profiles-remove-title = Supprimer « { $name } » ?
+profiles-remove-confirm = Les réglages, espaces et onglets, l’historique, les identifiants enregistrés, les cookies et le stockage des sites de ce profil seront supprimés de ce Mac. Cette action ne peut pas être annulée.
+sidebar-tool-add = Ajouter un raccourci
+sidebar-tool-remove = Retirer de la barre latérale
+sidebar-tool-new-tab = Nouvel onglet
+sidebar-tool-new-space = Nouvel espace
+sidebar-tool-new-folder = Nouveau dossier
+sidebar-tool-reopen-closed-tab = Rouvrir l’onglet fermé
+sidebar-tool-notifications = Notifications
+sidebar-tool-updates = Mises à jour
 settings-gap-around-the-content = Marge autour du contenu
 settings-material = Matériau
 settings-liquid-glass-native = Heion reprend l’apparence de Liquid Glass choisie dans Réglages Système de macOS.
@@ -227,6 +258,35 @@ settings-graphics-driver = Pilote
 
 settings-language = Langue
 settings-download-location = Enregistré dans { $path }
+settings-download-folder = Dossier de téléchargement
+settings-download-folder-change = Changer de dossier…
+settings-download-folder-reset = Utiliser Téléchargements
+settings-status-up-to-date = À jour
+settings-status-checking = Vérification…
+settings-status-update-available = Mise à jour disponible
+settings-status-update-ready = Redémarrer pour mettre à jour
+settings-general-description = Profils, langue, recherche et trackpad.
+settings-appearance-description = Couleurs, matières et apparence de la fenêtre.
+settings-sidebar-description = Onglets, espaces, barre d’outils et disposition de la fenêtre.
+settings-new-tab-description = Ce qu’affiche un nouvel onglet, et sur quel fond.
+settings-privacy-description = Données de navigation, stockage des sites, mots de passe et compatibilité.
+settings-about-description = La version de Heion, son moteur et les mises à jour.
+history-description = Les pages visitées dans ce profil, par jour.
+history-stat-today = Pages aujourd’hui
+history-stat-week = Cette semaine
+history-sites = Sites
+history-most-visited = Les plus visités
+history-clear-note = Supprime toutes les pages de l’historique de ce profil. Les cookies et identifiants restent.
+history-clear-button = Effacer l’historique
+downloads-description = Les fichiers enregistrés depuis le web, et où ils vont.
+downloads-open-folder = Ouvrir le dossier
+downloads-filter-all = Tous
+downloads-filter-active = En cours
+downloads-filter-finished = Terminés
+downloads-filter-failed = Arrêtés
+downloads-in-progress = En cours
+downloads-finished = Terminés
+downloads-total-size = Téléchargé
 settings-version = Version { $version }
 
 ## Options de réglage
@@ -270,6 +330,16 @@ chrome-nothing-answered-at-this-address = Aucune réponse à cette adresse
 chrome-the-site-did-not-answer = Le site n’a pas répondu
 chrome-the-engine-fell-over-on-this-page = Le moteur a planté sur cette page
 chrome-encrypted-connection = Connexion chiffrée
+connection-secure = La connexion est sécurisée
+connection-not-secure = La connexion n’est pas sécurisée
+connection-certificate = Certificat
+connection-checking = Lecture du certificat…
+connection-issued-to = Délivré à
+connection-issued-by = Délivré par
+connection-valid = Valide
+connection-protocol = Protocole
+connection-cipher = Chiffrement
+connection-certificate-unavailable = Impossible de lire le certificat : { $reason }
 chrome-not-encrypted-anyone-on-the-network-can = La connexion est en clair. Toute personne sur le réseau peut lire ces données.
 chrome-a-file-on-this-computer = Un fichier sur cet ordinateur
 chrome-hide-notifications = Masquer les notifications
@@ -718,3 +788,53 @@ bookmarks-import-failed = Impossible de lire { $path } : { $error }
 bookmarks-import-empty = Ce fichier ne contient aucun signet.
 bookmarks-untitled-folder = Dossier sans titre
 bookmarks-loose-folder = Signets importés
+
+## Tab management (heion://tabs)
+tabs-title = Gestion des onglets
+tabs-description = Tous les onglets de tous les Espaces : lesquels sont actifs, lesquels en veille, et ce qu’utilise Heion.
+tabs-suspend-idle = Mettre en veille l’arrière-plan
+tabs-stat-open = Onglets ouverts
+tabs-stat-asleep = En veille
+tabs-stat-memory = Mémoire de Heion
+tabs-sleep-title = Mettre les onglets en veille
+tabs-sleep-description = Les onglets d’arrière-plan restés invisibles aussi longtemps s’arrêtent et libèrent leur mémoire. Ils se rechargent quand vous les choisissez.
+tabs-sleep-never = Jamais
+tabs-sleep-after-minutes = Après { $count } min
+tabs-sleep-after-hours =
+    { $count ->
+        [one] Après 1 heure
+       *[other] Après { $count } heures
+    }
+tabs-duplicates-title = Onglets en double
+tabs-duplicates-none = Aucune page n’est ouverte deux fois dans un même Espace.
+tabs-duplicates-found =
+    { $count ->
+        [one] 1 onglet répète une page déjà ouverte dans son Espace.
+       *[other] { $count } onglets répètent des pages déjà ouvertes dans leur Espace.
+    }
+tabs-duplicates-close = Fermer les doublons
+tabs-all-spaces = Tous les Espaces
+tabs-search = Filtrer les onglets, sites ou Espaces
+tabs-no-match = Aucun onglet ne correspond.
+tabs-pinned-and-folders = Épinglés et dans des dossiers
+tabs-state-front = Au premier plan
+tabs-state-playing = En lecture
+tabs-state-awake = Actif
+tabs-state-asleep = En veille
+tabs-state-heion = Page Heion
+tabs-seen-now = Vu à l’instant
+tabs-seen-never = Pas ouvert depuis le lancement
+tabs-seen-minutes = Vu il y a { $count } min
+tabs-seen-hours =
+    { $count ->
+        [one] Vu il y a 1 heure
+       *[other] Vu il y a { $count } heures
+    }
+tabs-switch = Aller à l’onglet
+tabs-wake = Réveiller
+tabs-suspend = Mettre en veille
+tabs-pin = Épingler
+tabs-unpin = Désépingler
+tabs-move = Déplacer vers un Espace
+tabs-open-page = Page de gestion des onglets
+tabs-open-button = Ouvrir

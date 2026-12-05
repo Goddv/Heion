@@ -69,6 +69,9 @@ pub struct AppState {
     pub library: RefCell<Library>,
     /// What the page is playing, for the media widgets.
     pub media: RefCell<Media>,
+    /// The view the media widgets are following, so it is never put to
+    /// sleep while it plays.
+    pub media_webview: Cell<Option<servo::WebViewId>>,
     /// Saved logins. The passwords themselves live in the OS credential store.
     pub vault: RefCell<Vault>,
     /// The input method interface Servo currently wants shown, if any. Only a
@@ -421,6 +424,44 @@ impl AppState {
         self.window.request_redraw();
     }
 
+    /// Put background tabs to sleep: their engine views are let go and made
+    /// again when each is next chosen. The tab in front, and the one playing
+    /// media, are left awake. Returns how many went to sleep.
+    pub fn suspend_tabs(&self, tabs: &[TabId]) -> usize {
+        let playing = self
+            .media
+            .borrow()
+            .playing
+            .then(|| self.media_webview.get())
+            .flatten();
+        let released: Vec<WebView> = {
+            let mut browser = self.browser.borrow_mut();
+            let sleepy: Vec<TabId> = tabs
+                .iter()
+                .copied()
+                .filter(|id| {
+                    browser
+                        .tab(*id)
+                        .and_then(|tab| tab.webview.as_ref())
+                        .is_some_and(|webview| Some(webview.id()) != playing)
+                })
+                .collect();
+            sleepy
+                .into_iter()
+                .filter_map(|id| browser.suspend_tab(id))
+                .collect()
+        };
+        // Dropped outside the model borrow, as closing a tab does: releasing
+        // a view can call back into the delegate.
+        for webview in &released {
+            self.controls.borrow_mut().forget(webview.id(), false);
+        }
+        let count = released.len();
+        drop(released);
+        self.window.request_redraw();
+        count
+    }
+
     pub fn close_tab(self: &Rc<Self>, tab_id: TabId) {
         log::debug!("HEION close_tab tab={tab_id}");
         let closing_fullscreen = self.page_fullscreen.get().is_some_and(|(id, _)| {
@@ -620,6 +661,17 @@ impl AppState {
         done(crate::platform::pick_file());
     }
 
+    /// Ask for one folder, for where downloads are saved.
+    #[cfg(target_os = "macos")]
+    pub fn pick_folder(&self, done: impl FnOnce(Option<std::path::PathBuf>) + 'static) {
+        self.panel(false, true, move |paths| done(paths.into_iter().next()));
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn pick_folder(&self, done: impl FnOnce(Option<std::path::PathBuf>) + 'static) {
+        done(crate::platform::pick_folder());
+    }
+
     /// Show the system open panel as a sheet on the window, and hand `done`
     /// the chosen files, none if cancelled, once the user is finished.
     ///
@@ -628,6 +680,17 @@ impl AppState {
     /// of the panel's own events reaches it there.
     #[cfg(target_os = "macos")]
     fn open_panel(&self, multiple: bool, done: impl FnOnce(Vec<std::path::PathBuf>) + 'static) {
+        self.panel(multiple, false, done);
+    }
+
+    /// The open panel, for files or, with `folders`, for folders only.
+    #[cfg(target_os = "macos")]
+    fn panel(
+        &self,
+        multiple: bool,
+        folders: bool,
+        done: impl FnOnce(Vec<std::path::PathBuf>) + 'static,
+    ) {
         use std::cell::Cell;
         use std::path::PathBuf;
 
@@ -641,8 +704,11 @@ impl AppState {
             return;
         };
         let panel = NSOpenPanel::openPanel(mtm);
-        panel.setCanChooseFiles(true);
-        panel.setCanChooseDirectories(false);
+        panel.setCanChooseFiles(!folders);
+        panel.setCanChooseDirectories(folders);
+        if folders {
+            panel.setCanCreateDirectories(true);
+        }
         panel.setAllowsMultipleSelection(multiple);
         let chosen = panel.clone();
         // AppKit calls the handler once; the cell lets a one-shot closure
@@ -1181,7 +1247,8 @@ impl servo::WebViewDelegate for AppState {
         self.window.request_redraw();
     }
 
-    fn notify_media_session_event(&self, _webview: WebView, event: servo::MediaSessionEvent) {
+    fn notify_media_session_event(&self, webview: WebView, event: servo::MediaSessionEvent) {
+        self.media_webview.set(Some(webview.id()));
         use servo::{MediaSessionEvent, MediaSessionPlaybackState};
         let mut media = self.media.borrow_mut();
         match event {

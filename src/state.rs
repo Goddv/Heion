@@ -5,6 +5,8 @@
 use crate::l10n::text as tr;
 use serde::{Deserialize, Serialize};
 use servo::WebView;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 use url::Url;
 
 /// Whether a URL scheme names one of Heion's own pages.
@@ -41,6 +43,10 @@ pub enum TabKind {
     Downloads,
     /// The internal release notes and updater status page.
     Updates,
+    /// Tab management (heion://tabs): every tab in every Space, with what
+    /// each is costing and the means to put it to sleep. Kept out of the
+    /// list of open tabs — the sidebar shows it as a fixed row above them.
+    Tabs,
     /// One of the four pages a page that will not load lands on
     /// (`heion://unsupported` and its three siblings). See [`crate::trouble`].
     ///
@@ -58,6 +64,7 @@ impl TabKind {
             Self::History => Some(tr("common-history")),
             Self::Downloads => Some(tr("common-downloads")),
             Self::Updates => Some(tr("updates-title")),
+            Self::Tabs => Some(tr("tabs-title")),
             Self::NewTab => Some(tr("common-new-tab")),
             Self::Trouble(trouble) => Some(trouble.title()),
             Self::Web => None,
@@ -180,6 +187,21 @@ impl Tab {
         }
     }
 
+    pub fn new_tab_manager(id: TabId) -> Self {
+        Self {
+            kind: TabKind::Tabs,
+            title: tr("tabs-title").to_owned(),
+            ..Self::new(id, "heion://tabs")
+        }
+    }
+
+    /// A web page whose engine view has been let go, to be made again the
+    /// next time the tab is chosen. A tab restored at launch and not yet
+    /// visited is asleep in the same way.
+    pub fn is_asleep(&self) -> bool {
+        self.kind == TabKind::Web && self.webview.is_none()
+    }
+
     pub fn new_heion_page(id: TabId) -> Self {
         Self {
             id,
@@ -208,16 +230,20 @@ pub enum SettingsSection {
     Sidebar,
     NewTab,
     Privacy,
+    History,
+    Downloads,
     About,
 }
 
 impl SettingsSection {
-    pub const ALL: [SettingsSection; 6] = [
+    pub const ALL: [SettingsSection; 8] = [
         SettingsSection::General,
         SettingsSection::Appearance,
         SettingsSection::Sidebar,
         SettingsSection::NewTab,
         SettingsSection::Privacy,
+        SettingsSection::History,
+        SettingsSection::Downloads,
         SettingsSection::About,
     ];
 
@@ -228,6 +254,8 @@ impl SettingsSection {
             SettingsSection::Sidebar => tr("settings-nav-sidebar"),
             SettingsSection::NewTab => tr("common-new-tab"),
             SettingsSection::Privacy => tr("settings-nav-privacy"),
+            SettingsSection::History => tr("common-history"),
+            SettingsSection::Downloads => tr("common-downloads"),
             SettingsSection::About => tr("common-about"),
         }
     }
@@ -272,6 +300,13 @@ pub struct BrowserState {
     /// Which settings category the settings page is showing.
     pub settings_section: SettingsSection,
     pub settings_query: String,
+    /// Search box on the tab management page.
+    pub tabs_query: String,
+    /// The Space the tab management page is narrowed to, or `None` for all.
+    pub tabs_space: Option<usize>,
+    /// When each tab was last in front, this run. A tab not in the map has
+    /// not been visited since launch.
+    pub last_seen: HashMap<TabId, Instant>,
 
     session_dirty: bool,
     next_tab_id: TabId,
@@ -333,6 +368,9 @@ impl BrowserState {
             command_bar: None,
             settings_section: SettingsSection::General,
             settings_query: String::new(),
+            tabs_query: String::new(),
+            tabs_space: None,
+            last_seen: HashMap::new(),
             session_dirty: true,
             next_tab_id: 0,
             next_folder_id: 0,
@@ -423,6 +461,7 @@ impl BrowserState {
                 "settings" => Tab::new_settings(id),
                 "history" => Tab::new_history(id),
                 "downloads" => Tab::new_downloads(id),
+                "tabs" => Tab::new_tab_manager(id),
                 "updates" => Tab {
                     kind: TabKind::Updates,
                     title: tr("updates-title").into(),
@@ -553,6 +592,12 @@ impl BrowserState {
         }
         self.session_dirty |=
             self.active_tab != Some(id) || self.workspaces[index].last_active != Some(id);
+        // The tab being left was in front until now; so is the one chosen.
+        let now = Instant::now();
+        if let Some(leaving) = self.active_tab {
+            self.last_seen.insert(leaving, now);
+        }
+        self.last_seen.insert(id, now);
         self.active_workspace = index;
         self.active_tab = Some(id);
         self.workspaces[index].last_active = Some(id);
@@ -609,12 +654,14 @@ impl BrowserState {
 
     /// Find an existing internal tab of `kind`, or create one in the active
     /// workspace. Returns its id.
+    /// The active Space's tab for one of Heion's own pages, made there if the
+    /// Space has none. Each Space keeps its own: opening Settings never
+    /// carries you off to the Space where it was last open.
     fn find_or_create_internal(&mut self, kind: TabKind) -> TabId {
         if let Some(tab) = self
             .workspaces
-            .iter()
-            .flat_map(|workspace| workspace.tabs.iter())
-            .find(|tab| tab.kind == kind)
+            .get(self.active_workspace)
+            .and_then(|workspace| workspace.tabs.iter().find(|tab| tab.kind == kind))
         {
             return tab.id;
         }
@@ -625,6 +672,7 @@ impl BrowserState {
         let tab = match kind {
             TabKind::Downloads => Tab::new_downloads(id),
             TabKind::History => Tab::new_history(id),
+            TabKind::Tabs => Tab::new_tab_manager(id),
             TabKind::Updates => Tab {
                 kind,
                 title: tr("updates-title").into(),
@@ -647,6 +695,64 @@ impl BrowserState {
 
     pub fn find_or_create_downloads_tab(&mut self) -> TabId {
         self.find_or_create_internal(TabKind::Downloads)
+    }
+
+    pub fn find_or_create_tab_manager(&mut self) -> TabId {
+        self.find_or_create_internal(TabKind::Tabs)
+    }
+
+    /// Let go of a background web tab's engine view, so the page stops
+    /// running and its memory is returned. The tab keeps its place, title and
+    /// address and loads again when it is next chosen. The tab in front is
+    /// never put to sleep.
+    pub fn suspend_tab(&mut self, id: TabId) -> Option<WebView> {
+        if self.active_tab == Some(id) {
+            return None;
+        }
+        let tab = self.tab_mut(id).filter(|tab| tab.kind == TabKind::Web)?;
+        tab.loading = false;
+        tab.webview.take()
+    }
+
+    /// The awake web tabs, other than the one in front, that have not been
+    /// in front for at least `idle`. A tab not seen since launch counts as
+    /// idle for as long as Heion has been running, which `since_launch`
+    /// gives.
+    pub fn idle_tabs(&self, idle: Duration, since_launch: Duration) -> Vec<TabId> {
+        let now = Instant::now();
+        self.workspaces
+            .iter()
+            .flat_map(|space| &space.tabs)
+            .filter(|tab| {
+                tab.kind == TabKind::Web && tab.webview.is_some() && self.active_tab != Some(tab.id)
+            })
+            .filter(|tab| {
+                self.last_seen
+                    .get(&tab.id)
+                    .map_or(since_launch, |seen| now.saturating_duration_since(*seen))
+                    >= idle
+            })
+            .map(|tab| tab.id)
+            .collect()
+    }
+
+    /// Later copies of a web page already open in the same Space, leaving
+    /// the first of each, and never a pinned tab or one in a folder.
+    pub fn duplicate_tabs(&self) -> Vec<TabId> {
+        let mut duplicates = Vec::new();
+        for space in &self.workspaces {
+            let mut seen = std::collections::HashSet::new();
+            for tab in &space.tabs {
+                if tab.kind != TabKind::Web {
+                    continue;
+                }
+                let first = seen.insert(tab.url.trim_end_matches('/'));
+                if !first && !tab.pinned && tab.folder.is_none() {
+                    duplicates.push(tab.id);
+                }
+            }
+        }
+        duplicates
     }
 
     pub fn find_or_create_updates_tab(&mut self) -> TabId {
@@ -1030,6 +1136,71 @@ fn spaces_path() -> Option<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_space_keeps_its_own_settings_tab() {
+        let mut state = BrowserState::new("https://example.com");
+        let second = state.add_workspace("Work");
+        let first_settings = state.find_or_create_settings_tab();
+        assert_eq!(state.find_or_create_settings_tab(), first_settings);
+
+        state.active_workspace = second;
+        let second_settings = state.find_or_create_settings_tab();
+        assert_ne!(second_settings, first_settings);
+        assert!(
+            state.workspaces[second]
+                .tabs
+                .iter()
+                .any(|tab| tab.id == second_settings)
+        );
+    }
+
+    #[test]
+    fn finds_later_copies_of_a_page_in_the_same_space_only() {
+        let mut state = BrowserState::new("https://example.com/");
+        let first = state.workspaces[0].tabs[0].id;
+        let copy = state.add_tab(0, "https://example.com");
+        let pinned_copy = state.add_tab(0, "https://example.com/");
+        state.tab_mut(pinned_copy).unwrap().pinned = true;
+        state.add_tab(0, "https://example.com/other");
+        let work = state.add_workspace("Work");
+        state.add_tab(work, "https://example.com/");
+
+        assert_eq!(state.duplicate_tabs(), vec![copy]);
+        assert!(!state.duplicate_tabs().contains(&first));
+    }
+
+    #[test]
+    fn tab_management_is_its_own_page_and_survives_a_restart() {
+        let mut state = BrowserState::new("https://example.com/");
+        let manager = state.find_or_create_tab_manager();
+        assert_eq!(state.find_or_create_tab_manager(), manager);
+        assert!(state.tab(manager).unwrap().kind == TabKind::Tabs);
+        assert!(!state.tab(manager).unwrap().is_asleep());
+        // Never put to sleep, and nor is the page in front.
+        assert!(state.suspend_tab(manager).is_none());
+        state.select_tab(manager);
+        assert!(state.last_seen.contains_key(&manager));
+
+        let restored = BrowserState::from_saved(state.saved_spaces(), "https://x.test/", "", false);
+        assert!(
+            restored.workspaces[0]
+                .tabs
+                .iter()
+                .any(|tab| tab.kind == TabKind::Tabs && tab.url == "heion://tabs")
+        );
+    }
+
+    #[test]
+    fn a_web_tab_without_an_engine_view_is_asleep() {
+        let mut state = BrowserState::new("https://example.com/");
+        let tab = state.add_tab(0, "https://example.org/");
+        assert!(state.tab(tab).unwrap().is_asleep());
+        assert!(
+            state.idle_tabs(Duration::ZERO, Duration::ZERO).is_empty(),
+            "a sleeping tab is not idle: it has nothing left to free"
+        );
+    }
 
     #[test]
     fn reopens_closed_tabs_where_they_were() {

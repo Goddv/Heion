@@ -226,11 +226,12 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
     tools.spacing_mut().item_spacing.x = 1.0;
     let add = button(&mut tools, Icon::Plus, tr("sidebar-create"), palette);
     crate::overlay_glass::popup(egui::Popup::menu(&add), ui.ctx(), |ui| {
-        if ui.button(tr("sidebar-new-folder")).clicked() {
+        ui.set_width(200.0);
+        if menu_row(ui, palette, Icon::Folder, tr("sidebar-new-folder")).clicked() {
             actions.push(UiAction::NewFolder(None));
             ui.close();
         }
-        if ui.button(tr("chrome-new-workspace")).clicked() {
+        if menu_row(ui, palette, Icon::Stack, tr("chrome-new-workspace")).clicked() {
             actions.push(UiAction::NewWorkspace);
             ui.close();
         }
@@ -266,7 +267,12 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
         let count = ui.painter().text(
             pos2(label_rect.right() - 2.0, label_rect.center().y),
             Align2::RIGHT_CENTER,
-            space.tabs.len().to_string(),
+            space
+                .tabs
+                .iter()
+                .filter(|tab| tab.kind != TabKind::Tabs)
+                .count()
+                .to_string(),
             FontId::proportional(11.0),
             palette.text_muted,
         );
@@ -572,11 +578,11 @@ fn folder_row(
             pos2(row.left() + 18.0 - 5.0 * intro, row.center().y),
             vec2(17.0, 17.0),
         ),
-        if folder.collapsed {
+        folder_icon(&folder.name).unwrap_or(if folder.collapsed {
             Icon::Folder
         } else {
             Icon::FolderOpen
-        },
+        }),
         if palette.dark { ink } else { palette.accent },
     );
     let mut text_rect = row;
@@ -655,6 +661,99 @@ fn folder_row(
             FolderEdit::Unchanged
         },
     )
+}
+
+/// The fixed row that opens tab management: its icon and name, how many
+/// tabs are asleep, and the accent bar when its page is in front.
+fn manager_row(
+    ui: &mut Ui,
+    chrome: &ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    let height = if chrome.settings.compact_sidebar {
+        28.0
+    } else {
+        34.0
+    };
+    let (row, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    let selected = chrome
+        .browser
+        .active_tab()
+        .is_some_and(|tab| tab.kind == TabKind::Tabs);
+    let select_t = glass::ease_out(ui.ctx().animate_bool_with_time(
+        response.id.with("selected"),
+        selected,
+        palette.material.animation,
+    ));
+    if select_t > 0.0 {
+        paint_tab_selection(ui, row, palette, select_t);
+    } else if response.hovered() {
+        ui.painter()
+            .rect_filled(row, palette.corner(Tier::Row), palette.surface_hover);
+    }
+    if response.has_focus() {
+        icons::paint_focus(ui, palette, row, Tier::Row);
+    }
+    let (ink, ink_muted) = row_ink(palette, select_t);
+    icons::draw_icon(
+        ui.painter(),
+        Rect::from_center_size(pos2(row.left() + 19.0, row.center().y), vec2(15.0, 15.0)),
+        Icon::Tabs,
+        if selected { ink } else { palette.text_muted },
+    );
+    let asleep = chrome
+        .browser
+        .workspaces
+        .iter()
+        .flat_map(|space| &space.tabs)
+        .filter(|tab| tab.is_asleep())
+        .count();
+    let mut trailing = 9.0;
+    if asleep > 0 {
+        let count =
+            ui.painter()
+                .layout_no_wrap(asleep.to_string(), FontId::proportional(11.0), ink_muted);
+        let right = row.right() - 9.0;
+        ui.painter().galley(
+            pos2(
+                right - count.size().x,
+                row.center().y - count.size().y / 2.0,
+            ),
+            count.clone(),
+            ink_muted,
+        );
+        icons::draw_icon(
+            ui.painter(),
+            Rect::from_center_size(
+                pos2(right - count.size().x - 9.0, row.center().y),
+                vec2(11.0, 11.0),
+            ),
+            Icon::Moon,
+            ink_muted,
+        );
+        trailing += count.size().x + 18.0;
+    }
+    let mut title = egui::text::LayoutJob::simple_singleline(
+        tr("tabs-title").to_owned(),
+        FontId::proportional(13.0),
+        ink,
+    );
+    title.wrap =
+        egui::text::TextWrapping::truncate_at_width((row.width() - 34.0 - trailing).max(0.0));
+    let title = ui.painter().layout_job(title);
+    ui.painter().galley(
+        pos2(row.left() + 34.0, row.center().y - title.size().y / 2.0),
+        title,
+        ink,
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Tab, true, selected, tr("tabs-title"))
+    });
+    if response.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+        actions.push(UiAction::OpenTabManager);
+    }
 }
 
 fn heading(ui: &mut Ui, label: &str, palette: &Palette) {
@@ -1001,15 +1100,16 @@ pub(super) fn body(
                 ui.separator();
                 ui.add_space(5.0);
             }
+            // Tab management heads the open tabs, always there: it is not a
+            // tab, so it cannot be closed, dragged or put in a folder.
             if chrome.settings.show_open_tabs {
-                let tabs = space
-                    .tabs
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, tab)| tab.folder.is_none() && !tab.pinned);
-                if tabs.clone().next().is_some() {
-                    heading(ui, tr("sidebar-open-tabs"), &palette);
-                }
+                heading(ui, tr("sidebar-open-tabs"), &palette);
+            }
+            manager_row(ui, chrome, &palette, actions);
+            if chrome.settings.show_open_tabs {
+                let tabs = space.tabs.iter().enumerate().filter(|(_, tab)| {
+                    tab.folder.is_none() && !tab.pinned && tab.kind != TabKind::Tabs
+                });
                 for (index, tab) in tabs {
                     target = draw_tab(ui, index, tab, actions).or(target);
                 }
@@ -1113,4 +1213,387 @@ pub(super) fn body(
 enum TabDrop {
     Insert(usize, Option<FolderId>),
     GroupWith(TabId),
+}
+
+/// An icon that says what a folder holds, read from its name: a briefcase for
+/// "Work", a book for "Reading", a fork and knife for "Recipes". `None` keeps
+/// the plain folder. Matched on whole words and word starts, in each
+/// language Heion speaks, so "Workshop" is a work folder and "Network" is not.
+pub(crate) fn folder_icon(name: &str) -> Option<Icon> {
+    const TOPICS: &[(Icon, &[&str])] = &[
+        (
+            Icon::Briefcase,
+            &[
+                "work",
+                "job",
+                "office",
+                "career",
+                "business",
+                "client",
+                "meeting",
+                "travail",
+                "bureau",
+                "работ",
+                "робот",
+                "仕事",
+                "会社",
+            ],
+        ),
+        (
+            Icon::BookOpen,
+            &[
+                "read", "book", "article", "library", "lecture", "livre", "чит", "книг", "чита",
+                "読",
+            ],
+        ),
+        (
+            Icon::Graduation,
+            &[
+                "study", "school", "uni", "college", "course", "class", "learn", "homework",
+                "étude", "école", "cours", "учеб", "навч", "школ", "勉強", "学",
+            ],
+        ),
+        (
+            Icon::Code,
+            &[
+                "code",
+                "dev",
+                "program",
+                "github",
+                "rust",
+                "docs",
+                "api",
+                "код",
+                "разраб",
+                "розроб",
+                "開発",
+            ],
+        ),
+        (Icon::Bug, &["bug", "issue", "debug"]),
+        (
+            Icon::Flask,
+            &[
+                "research",
+                "science",
+                "lab",
+                "paper",
+                "recherche",
+                "наук",
+                "исслед",
+                "дослід",
+                "研究",
+            ],
+        ),
+        (Icon::Brain, &["ai", "ml", "idea", "think"]),
+        (
+            Icon::Lightbulb,
+            &["inspiration", "ideas", "idée", "идеи", "ідеї", "アイデア"],
+        ),
+        (
+            Icon::Cart,
+            &[
+                "shop",
+                "buy",
+                "store",
+                "cart",
+                "wishlist",
+                "achat",
+                "courses",
+                "покуп",
+                "магаз",
+                "買",
+            ],
+        ),
+        (
+            Icon::Gift,
+            &["gift", "present", "cadeau", "подар", "ギフト"],
+        ),
+        (
+            Icon::Airplane,
+            &[
+                "travel",
+                "trip",
+                "flight",
+                "holiday",
+                "vacation",
+                "voyage",
+                "vacances",
+                "путеш",
+                "подор",
+                "отпуск",
+                "旅",
+            ],
+        ),
+        (
+            Icon::Car,
+            &["car", "auto", "drive", "voiture", "машин", "авто", "車"],
+        ),
+        (
+            Icon::Game,
+            &["game", "gaming", "play", "jeu", "игр", "ігр", "ゲーム"],
+        ),
+        (
+            Icon::Film,
+            &[
+                "movie",
+                "film",
+                "cinema",
+                "watch",
+                "video",
+                "кино",
+                "фильм",
+                "фільм",
+                "映画",
+            ],
+        ),
+        (
+            Icon::Television,
+            &["tv", "series", "show", "stream", "сериал", "серіал"],
+        ),
+        (
+            Icon::Music,
+            &[
+                "music",
+                "song",
+                "playlist",
+                "musique",
+                "музык",
+                "музик",
+                "音楽",
+            ],
+        ),
+        (
+            Icon::Newspaper,
+            &[
+                "news",
+                "journal",
+                "blog",
+                "actu",
+                "новост",
+                "новин",
+                "ニュース",
+            ],
+        ),
+        (
+            Icon::ForkKnife,
+            &[
+                "recipe",
+                "food",
+                "cook",
+                "restaurant",
+                "eat",
+                "recette",
+                "cuisine",
+                "рецеп",
+                "еда",
+                "їж",
+                "料理",
+            ],
+        ),
+        (
+            Icon::Barbell,
+            &[
+                "fitness",
+                "gym",
+                "sport",
+                "workout",
+                "training",
+                "спорт",
+                "трен",
+                "スポーツ",
+            ],
+        ),
+        (
+            Icon::Heartbeat,
+            &["health", "medical", "doctor", "santé", "здоров", "医"],
+        ),
+        (
+            Icon::Wallet,
+            &[
+                "finance",
+                "money",
+                "bank",
+                "budget",
+                "invest",
+                "tax",
+                "bill",
+                "argent",
+                "банк",
+                "деньг",
+                "грош",
+                "фінан",
+                "финан",
+                "お金",
+            ],
+        ),
+        (
+            Icon::ChartLine,
+            &["stocks", "market", "analytics", "stats", "crypto"],
+        ),
+        (
+            Icon::Chats,
+            &[
+                "social",
+                "chat",
+                "message",
+                "friends",
+                "community",
+                "соц",
+                "друз",
+                "チャット",
+            ],
+        ),
+        (
+            Icon::Users,
+            &[
+                "team",
+                "family",
+                "people",
+                "équipe",
+                "famille",
+                "семь",
+                "сім",
+                "команд",
+                "家族",
+            ],
+        ),
+        (Icon::Home, &["home", "house", "maison", "дом", "дім", "家"]),
+        (
+            Icon::Palette,
+            &["design", "art", "creative", "inspo", "дизайн", "デザイン"],
+        ),
+        (
+            Icon::Camera,
+            &["photo", "picture", "camera", "фото", "写真"],
+        ),
+        (
+            Icon::PawPrint,
+            &[
+                "pet",
+                "dog",
+                "cat",
+                "animal",
+                "chien",
+                "chat",
+                "собак",
+                "кошк",
+                "кот",
+                "кіт",
+                "ペット",
+            ],
+        ),
+        (
+            Icon::Plant,
+            &[
+                "garden",
+                "plant",
+                "nature",
+                "jardin",
+                "сад",
+                "растен",
+                "рослин",
+            ],
+        ),
+        (
+            Icon::Rocket,
+            &[
+                "project",
+                "launch",
+                "startup",
+                "side",
+                "projet",
+                "проект",
+                "プロジェクト",
+            ],
+        ),
+        (
+            Icon::Wrench,
+            &[
+                "tool",
+                "util",
+                "fix",
+                "diy",
+                "repair",
+                "outil",
+                "инструм",
+                "інструм",
+                "ツール",
+            ],
+        ),
+        (Icon::Cloud, &["cloud", "drive", "storage"]),
+        (
+            Icon::Heart,
+            &[
+                "fav",
+                "love",
+                "like",
+                "personal",
+                "perso",
+                "избран",
+                "обран",
+                "любим",
+                "お気に入り",
+            ],
+        ),
+        (Icon::Star, &["important", "starred", "best", "top"]),
+        (
+            Icon::Calendar,
+            &[
+                "plan",
+                "calendar",
+                "schedule",
+                "event",
+                "agenda",
+                "календ",
+                "план",
+                "予定",
+            ],
+        ),
+        (Icon::Sparkle, &["new", "nouveau", "нов", "新"]),
+    ];
+    let name = name.to_lowercase();
+    // Words split at anything that is not a letter or digit, so "Side-project"
+    // and "work/docs" each read as two words.
+    let words: Vec<&str> = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let ascii = |key: &str| key.is_ascii();
+    TOPICS.iter().find_map(|(icon, keys)| {
+        keys.iter()
+            .any(|key| {
+                words.iter().any(|word| {
+                    if ascii(key) && key.len() <= 3 {
+                        // Short keys only as a whole word: "ai" must not
+                        // light up "email", nor "car" "cards".
+                        *word == *key
+                    } else if ascii(key) {
+                        word.starts_with(key)
+                    } else {
+                        // Cyrillic stems and Japanese words sit inside
+                        // longer words, with no spaces in Japanese at all.
+                        word.contains(key)
+                    }
+                })
+            })
+            .then_some(*icon)
+    })
+}
+
+#[cfg(test)]
+mod folder_icon_tests {
+    use super::*;
+
+    #[test]
+    fn folders_take_an_icon_from_their_name() {
+        assert_eq!(folder_icon("Work"), Some(Icon::Briefcase));
+        assert_eq!(folder_icon("Reading list"), Some(Icon::BookOpen));
+        assert_eq!(folder_icon("Side-project"), Some(Icon::Rocket));
+        assert_eq!(folder_icon("Recipes"), Some(Icon::ForkKnife));
+        assert_eq!(folder_icon("Работа"), Some(Icon::Briefcase));
+        assert_eq!(folder_icon("Путешествия"), Some(Icon::Airplane));
+        assert_eq!(folder_icon("Network"), None);
+        assert_eq!(folder_icon("Email"), None);
+        assert_eq!(folder_icon("Stuff"), None);
+    }
 }

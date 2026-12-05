@@ -103,7 +103,19 @@ impl Surface {
 
 pub(crate) fn text_field(ui: &mut Ui, edit: egui::TextEdit<'_>) -> egui::text_edit::TextEditOutput {
     let surface = Surface::begin(ui);
-    let output = surface.text_edit(edit).show(ui);
+    // Drawn like the search field in Settings: the field fill, lightened over
+    // glass so the glass still shows, the text centred in a field as tall as
+    // a button.
+    let fill = ui.visuals().extreme_bg_color;
+    let edit = edit
+        .align(egui::Align2::LEFT_CENTER)
+        .margin(egui::Margin::symmetric(12, 6));
+    let edit = if surface.is_native() {
+        edit.background_color(fill.gamma_multiply(0.6))
+    } else {
+        edit
+    };
+    let output = edit.show(ui);
     surface.finish(ui, output.response.rect, Role::Field);
     output
 }
@@ -790,6 +802,21 @@ mod macos {
     impl Capture {
         pub(super) fn begin(ui: &Ui) -> Option<Self> {
             if !ui.is_visible() || ui.is_sizing_pass() {
+                return None;
+            }
+            // Native glass sits above everything egui paints, a dialog
+            // included. Under an open dialog a surface is drawn flat, so the
+            // dialog covers it the way it covers the rest of the page.
+            let layer = ui.layer_id();
+            let under_modal = ui.ctx().memory(|memory| {
+                memory.top_modal_layer().is_some_and(|modal| {
+                    // egui keeps the stacking within an order private, so
+                    // anything at the dialog's order but not the dialog
+                    // counts as beneath it.
+                    modal != layer && layer.order <= modal.order
+                })
+            });
+            if under_modal {
                 return None;
             }
             let renderer = ui

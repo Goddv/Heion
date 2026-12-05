@@ -96,6 +96,7 @@ settings-custom-every-value-below-is-yours-pick = Custom — every value below i
 settings-auto-follows-the-system-appearance-and-day = Auto follows the system appearance and time of day.
 settings-base-colour = Base colour
 settings-base-colour-note = The colour the window and its surfaces are built from, in light and dark.
+settings-base-colour-shade = Shade
 ground-neutral = Neutral
 ground-warm = Warm
 ground-cool = Cool
@@ -110,7 +111,7 @@ tone-classic = Classic
 tone-soft = Soft
 settings-accent-colour = Accent colour
 settings-take-the-accent-from-the-active-workspace = Use the active Space’s accent colour
-settings-the-workspace-s-own-colour-instead-of = Give each Space its own accent colour.
+settings-the-workspace-s-own-colour-instead-of = Give each Space its own accent colour. While this is on, the colour above is the Space you are in.
 settings-accent-strength-in-the-chrome = Accent strength in the chrome
 settings-accent-strength-help = Controls how much the accent colour tints the browser chrome. The default is 10%.
 settings-page-frame = Page frame
@@ -135,9 +136,39 @@ settings-restore-defaults-note = Puts every setting back to how a new install st
 settings-restore-defaults-confirm = Every setting goes back to its default. Your Spaces, tabs, history, saved logins and site data are kept.
 settings-restore-defaults-button = Restore Defaults
 settings-erase-everything = Erase Everything…
-settings-erase-everything-note = Deletes settings, Spaces and tabs, history, favourites, saved logins, cookies and website storage, then opens Heion again at its setup.
-settings-erase-everything-confirm = This deletes everything Heion keeps on this Mac, including saved passwords, and cannot be undone. Heion quits and opens again at its setup.
+settings-erase-everything-note = Deletes this profile's settings, Spaces and tabs, history, favourites, saved logins, cookies and website storage, then opens Heion again at its setup. Other profiles are kept.
+settings-erase-everything-confirm = This deletes everything this profile keeps on this Mac, including its saved passwords, and cannot be undone. Heion quits and opens again at its setup.
 settings-erase-everything-button = Erase and Restart
+profiles-title = Profiles
+profiles-default-name = Personal
+profiles-in-use = In use
+profiles-open = Open
+profiles-rename = Rename
+profiles-remove = Remove
+profiles-new-name = New profile name
+profiles-add = Add Profile
+profiles-note = Each profile has its own settings, Spaces and tabs, history, favourites, saved logins, cookies and website storage. Opening another profile reopens Heion on it.
+profiles-photo = Profile photo
+profiles-photo-choose = Choose a Photo…
+profiles-photo-generate = Create with Image Playground…
+profiles-photo-remove = Use the Initial
+profiles-manage = Manage Profiles…
+sync-title = Heion Sync
+sync-manage-account = Manage Account
+sync-account-name = Sign in to sync
+sync-work-in-progress = Coming soon
+sync-account-detail = Spaces, tabs, favourites and passwords, the same on every Mac.
+sync-placeholder-note = This is a placeholder: Heion Sync is still being built and does nothing yet. Nothing leaves this Mac.
+profiles-remove-title = Remove “{ $name }”?
+profiles-remove-confirm = This deletes the profile's settings, Spaces and tabs, history, saved logins, cookies and website storage from this Mac, and cannot be undone.
+sidebar-tool-add = Add a Shortcut
+sidebar-tool-remove = Remove from Sidebar
+sidebar-tool-new-tab = New Tab
+sidebar-tool-new-space = New Space
+sidebar-tool-new-folder = New Folder
+sidebar-tool-reopen-closed-tab = Reopen Closed Tab
+sidebar-tool-notifications = Notifications
+sidebar-tool-updates = Updates
 settings-gap-around-the-content = Gap around the content
 settings-material = Material
 settings-liquid-glass-native = Heion follows the Liquid Glass appearance you choose in macOS System Settings.
@@ -229,6 +260,35 @@ settings-graphics-driver = Driver
 
 settings-language = Language
 settings-download-location = Saved to { $path }
+settings-download-folder = Download folder
+settings-download-folder-change = Change Folder…
+settings-download-folder-reset = Use Downloads
+settings-status-up-to-date = Up to date
+settings-status-checking = Checking…
+settings-status-update-available = Update available
+settings-status-update-ready = Restart to update
+settings-general-description = Profiles, language, search and the trackpad.
+settings-appearance-description = Colours, materials and how the window looks.
+settings-sidebar-description = Tabs, Spaces, the toolbar and the layout of the window.
+settings-new-tab-description = What a new tab shows, and behind what.
+settings-privacy-description = Browsing data, site storage, passwords and compatibility.
+settings-about-description = The version of Heion, its engine, and updates.
+history-description = Pages you have visited in this profile, by day.
+history-stat-today = Pages today
+history-stat-week = This week
+history-sites = Sites
+history-most-visited = Most visited
+history-clear-note = Removes every page from this profile’s history. Cookies and saved logins stay.
+history-clear-button = Clear History
+downloads-description = Files saved from the web, and where they go.
+downloads-open-folder = Open Folder
+downloads-filter-all = All
+downloads-filter-active = In progress
+downloads-filter-finished = Finished
+downloads-filter-failed = Stopped
+downloads-in-progress = In progress
+downloads-finished = Finished
+downloads-total-size = Downloaded
 settings-version = Version { $version }
 
 ## Settings choices
@@ -272,6 +332,16 @@ chrome-nothing-answered-at-this-address = Nothing answered at this address
 chrome-the-site-did-not-answer = The site did not answer
 chrome-the-engine-fell-over-on-this-page = The engine fell over on this page
 chrome-encrypted-connection = Encrypted connection
+connection-secure = Connection is secure
+connection-not-secure = Connection is not secure
+connection-certificate = Certificate
+connection-checking = Reading the certificate…
+connection-issued-to = Issued to
+connection-issued-by = Issued by
+connection-valid = Valid
+connection-protocol = Protocol
+connection-cipher = Cipher
+connection-certificate-unavailable = The certificate could not be read: { $reason }
 chrome-not-encrypted-anyone-on-the-network-can = Not encrypted — anyone on the network can read this
 chrome-a-file-on-this-computer = A file on this computer
 chrome-hide-notifications = Hide notifications
@@ -795,3 +865,53 @@ newtab-wallpaper-animate = Animate wallpapers
 newtab-wallpaper-read-error = Heion couldn’t read this image.
 newtab-wallpaper-format-error = Choose a PNG, JPEG, or WebP image under 32 MB.
 newtab-wallpaper-save-error = Heion couldn’t save the wallpaper.
+
+## Tab management (heion://tabs)
+tabs-title = Tab Management
+tabs-description = Every tab in every Space: which are awake, which asleep, and what Heion is using.
+tabs-suspend-idle = Sleep Background Tabs
+tabs-stat-open = Open tabs
+tabs-stat-asleep = Asleep
+tabs-stat-memory = Heion memory
+tabs-sleep-title = Put tabs to sleep
+tabs-sleep-description = Background tabs left unseen this long stop running and free their memory. They load again when chosen.
+tabs-sleep-never = Never
+tabs-sleep-after-minutes = After { $count } min
+tabs-sleep-after-hours =
+    { $count ->
+        [one] After 1 hour
+       *[other] After { $count } hours
+    }
+tabs-duplicates-title = Duplicate tabs
+tabs-duplicates-none = No page is open twice in the same Space.
+tabs-duplicates-found =
+    { $count ->
+        [one] 1 tab repeats a page already open in its Space.
+       *[other] { $count } tabs repeat pages already open in their Space.
+    }
+tabs-duplicates-close = Close Duplicates
+tabs-all-spaces = All Spaces
+tabs-search = Filter tabs, sites or Spaces
+tabs-no-match = No tabs match that search.
+tabs-pinned-and-folders = Pinned and in folders
+tabs-state-front = In front
+tabs-state-playing = Playing
+tabs-state-awake = Awake
+tabs-state-asleep = Asleep
+tabs-state-heion = Heion page
+tabs-seen-now = Seen just now
+tabs-seen-never = Not opened since launch
+tabs-seen-minutes = Seen { $count } min ago
+tabs-seen-hours =
+    { $count ->
+        [one] Seen 1 hour ago
+       *[other] Seen { $count } hours ago
+    }
+tabs-switch = Go to Tab
+tabs-wake = Wake
+tabs-suspend = Put to Sleep
+tabs-pin = Pin
+tabs-unpin = Unpin
+tabs-move = Move to Space
+tabs-open-page = Tab management page
+tabs-open-button = Open

@@ -13,6 +13,34 @@ pub fn pick_file() -> Option<PathBuf> {
     pick_files(false).into_iter().next()
 }
 
+/// One folder, for where downloads are saved.
+#[cfg(target_os = "windows")]
+pub fn pick_folder() -> Option<PathBuf> {
+    let script = "Add-Type -AssemblyName System.Windows.Forms; \
+         $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
+         if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }";
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()
+        .ok()?;
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    (!path.is_empty()).then(|| PathBuf::from(path))
+}
+
+/// One folder, for where downloads are saved.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub fn pick_folder() -> Option<PathBuf> {
+    let output = std::process::Command::new("zenity")
+        .args(["--file-selection", "--directory"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    (!path.is_empty()).then(|| PathBuf::from(path))
+}
+
 /// Ask the desktop for files. Empty means cancelled, or that there is nothing
 /// here to ask.
 #[cfg(target_os = "windows")]

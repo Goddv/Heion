@@ -23,7 +23,7 @@ pub fn phosphor_font(size: f32) -> FontId {
     FontId::new(size, FAMILY.clone())
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[expect(dead_code)] // The full pack vocabulary; not every glyph is placed yet.
 pub enum Icon {
     Back,
@@ -86,6 +86,47 @@ pub enum Icon {
     Copy,
     SkipBack,
     SkipForward,
+    Sync,
+    LockOpen,
+    ShieldCheck,
+    ShieldWarning,
+    UserCircle,
+    UserPlus,
+    Camera,
+    Sparkle,
+    Tabs,
+    Moon,
+    Sun,
+    Memory,
+    Briefcase,
+    BookOpen,
+    Code,
+    Cart,
+    Airplane,
+    Game,
+    Graduation,
+    Newspaper,
+    Film,
+    ForkKnife,
+    Heart,
+    Wallet,
+    Flask,
+    Chats,
+    Barbell,
+    PawPrint,
+    Car,
+    Lightbulb,
+    Heartbeat,
+    Plant,
+    Rocket,
+    Gift,
+    ChartLine,
+    Wrench,
+    Users,
+    Television,
+    Bug,
+    Cloud,
+    Brain,
     Bell,
     BellRinging,
 }
@@ -154,6 +195,47 @@ impl Icon {
             Icon::Link => glyph::LINK,
             Icon::SkipBack => glyph::SKIPBACK,
             Icon::SkipForward => glyph::SKIPFORWARD,
+            Icon::Sync => glyph::SYNC,
+            Icon::LockOpen => glyph::LOCKOPEN,
+            Icon::ShieldCheck => glyph::SHIELDCHECK,
+            Icon::ShieldWarning => glyph::SHIELDWARNING,
+            Icon::UserCircle => glyph::USERCIRCLE,
+            Icon::UserPlus => glyph::USERPLUS,
+            Icon::Camera => glyph::CAMERA,
+            Icon::Sparkle => glyph::SPARKLE,
+            Icon::Tabs => glyph::TABS,
+            Icon::Moon => glyph::MOON,
+            Icon::Sun => glyph::SUN,
+            Icon::Memory => glyph::MEMORY,
+            Icon::Briefcase => glyph::BRIEFCASE,
+            Icon::BookOpen => glyph::BOOKOPEN,
+            Icon::Code => glyph::CODE,
+            Icon::Cart => glyph::CART,
+            Icon::Airplane => glyph::AIRPLANE,
+            Icon::Game => glyph::GAME,
+            Icon::Graduation => glyph::GRADUATION,
+            Icon::Newspaper => glyph::NEWSPAPER,
+            Icon::Film => glyph::FILM,
+            Icon::ForkKnife => glyph::FORKKNIFE,
+            Icon::Heart => glyph::HEART,
+            Icon::Wallet => glyph::WALLET,
+            Icon::Flask => glyph::FLASK,
+            Icon::Chats => glyph::CHATS,
+            Icon::Barbell => glyph::BARBELL,
+            Icon::PawPrint => glyph::PAWPRINT,
+            Icon::Car => glyph::CAR,
+            Icon::Lightbulb => glyph::LIGHTBULB,
+            Icon::Heartbeat => glyph::HEARTBEAT,
+            Icon::Plant => glyph::PLANT,
+            Icon::Rocket => glyph::ROCKET,
+            Icon::Gift => glyph::GIFT,
+            Icon::ChartLine => glyph::CHARTLINE,
+            Icon::Wrench => glyph::WRENCH,
+            Icon::Users => glyph::USERS,
+            Icon::Television => glyph::TELEVISION,
+            Icon::Bug => glyph::BUG,
+            Icon::Cloud => glyph::CLOUD,
+            Icon::Brain => glyph::BRAIN,
         }
     }
 }
@@ -166,6 +248,26 @@ pub fn draw_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
         icon.glyph(),
         phosphor_font(rect.height()),
         color,
+    );
+}
+
+/// Draw an icon centred on `centre`, `size` high, scaled by `scale` and
+/// turned `angle` radians about its centre.
+pub fn draw_icon_turned(
+    painter: &Painter,
+    centre: egui::Pos2,
+    size: f32,
+    icon: Icon,
+    color: Color32,
+    scale: f32,
+    angle: f32,
+) {
+    let galley =
+        painter.layout_no_wrap(icon.glyph().to_owned(), phosphor_font(size * scale), color);
+    let top_left = centre - galley.size() * 0.5;
+    painter.add(
+        egui::epaint::TextShape::new(top_left, galley, color)
+            .with_angle_and_anchor(angle, Align2::CENTER_CENTER),
     );
 }
 

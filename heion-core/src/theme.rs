@@ -1067,6 +1067,27 @@ impl Ground {
         (Ground::MIDNIGHT, "ground-midnight"),
     ];
 
+    /// The named grounds in four families, each led by the one its card
+    /// shows; the rest are its variants, offered once the family is chosen.
+    /// With the tinted ground before them, that is five choices rather than
+    /// nine.
+    pub const FAMILIES: [&'static [(Ground, &'static str)]; 4] = [
+        &[
+            (Ground::NEUTRAL, "ground-neutral"),
+            (Ground::CRISP, "ground-crisp"),
+        ],
+        &[
+            (Ground::WARM, "ground-warm"),
+            (Ground::BLUSH, "ground-blush"),
+        ],
+        &[
+            (Ground::COOL, "ground-cool"),
+            (Ground::MIDNIGHT, "ground-midnight"),
+            (Ground::LAVENDER, "ground-lavender"),
+        ],
+        &[(Ground::SAGE, "ground-sage")],
+    ];
+
     /// The neutral greys with a breath of `accent` in them, so the window is
     /// built from the same colour as everything that marks a choice in it.
     pub fn tinted(accent: Color32) -> Ground {
@@ -1495,6 +1516,17 @@ impl Palette {
     /// what is behind it competes directly with what you are reading. The
     /// reference makes the same distinction — its panels are a third opaque
     /// and its URL bar is nearly two thirds.
+    /// The fill of a text field, a drop-down and a button: one surface for
+    /// everything you type into or press, a step lighter than a card in dark
+    /// and white in light, where the outline sets it apart.
+    pub fn field_fill(&self) -> Color32 {
+        if self.dark {
+            mix(self.bg, Color32::WHITE, 0.075)
+        } else {
+            Color32::WHITE
+        }
+    }
+
     pub fn input_fill(&self) -> Color32 {
         let tint = self.tint_for(Surface::Input);
         Color32::from_rgba_unmultiplied(
@@ -2360,6 +2392,9 @@ pub fn resolve(
     palette
 }
 
+/// The corner of a field, a drop-down and a button.
+pub const FIELD_RADIUS: u8 = 12;
+
 pub fn apply(ctx: &Context, palette: &Palette) {
     let mut style = (*ctx.global_style()).clone();
     for role in [egui::TextStyle::Body, egui::TextStyle::Button] {
@@ -2374,7 +2409,13 @@ pub fn apply(ctx: &Context, palette: &Palette) {
     // looking like a different application bolted on.
     let material = &palette.material;
     style.spacing.item_spacing = material.item_spacing;
-    style.spacing.button_padding = material.control_padding;
+    // Fields, drop-downs and buttons share a height, so a row of them lines
+    // up, and enough room either side of a label to read as a control.
+    style.spacing.button_padding = Vec2::new(
+        material.control_padding.x.max(12.0),
+        material.control_padding.y,
+    );
+    style.spacing.interact_size.y = style.spacing.interact_size.y.max(30.0);
     style.spacing.window_margin = Margin::same(material.radius.row as i8);
     // egui's default 0.1s reads as flicker; a surface should settle, not pop.
     style.animation_time = material.animation;
@@ -2389,7 +2430,8 @@ pub fn apply(ctx: &Context, palette: &Palette) {
     // egui draws its own popups, menus and tooltips from these, so they have
     // to answer to the material like everything else does.
     visuals.window_fill = palette.surface_fill();
-    visuals.extreme_bg_color = palette.input_fill();
+    // What a text field is filled with. The same as a button's, below.
+    visuals.extreme_bg_color = palette.field_fill();
     visuals.faint_bg_color = palette.input_fill();
     visuals.hyperlink_color = palette.accent;
 
@@ -2423,6 +2465,17 @@ pub fn apply(ctx: &Context, palette: &Palette) {
     ] {
         widget.corner_radius = rounding;
     }
+    // Everything you press or type into is drawn as one kind of control: the
+    // field's corner, the field's fill and a hairline, as in the search
+    // field at the top of Settings.
+    for widget in [
+        &mut visuals.widgets.inactive,
+        &mut visuals.widgets.hovered,
+        &mut visuals.widgets.active,
+        &mut visuals.widgets.open,
+    ] {
+        widget.corner_radius = CornerRadius::same(FIELD_RADIUS);
+    }
     // Interactive stock widgets (checkboxes, radios, combo boxes) need a
     // visible outline or an unchecked box renders as nothing.
     visuals.widgets.noninteractive.bg_stroke = Stroke::NONE;
@@ -2445,16 +2498,18 @@ pub fn apply(ctx: &Context, palette: &Palette) {
     // been, and setting it once means a field added later gets it too.
     visuals.weak_text_color = Some(palette.text_muted);
     visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, palette.text);
-    visuals.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+    let field = palette.field_fill();
+    let raised = mix(field, palette.text, 0.06);
+    visuals.widgets.inactive.weak_bg_fill = field;
     visuals.widgets.inactive.bg_fill = Color32::TRANSPARENT;
     visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, palette.text);
-    visuals.widgets.hovered.weak_bg_fill = palette.surface_hover;
+    visuals.widgets.hovered.weak_bg_fill = raised;
     visuals.widgets.hovered.bg_fill = palette.surface_hover;
     visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, palette.text);
-    visuals.widgets.active.weak_bg_fill = palette.active;
+    visuals.widgets.active.weak_bg_fill = mix(field, palette.accent, 0.14);
     visuals.widgets.active.bg_fill = palette.active;
     visuals.widgets.open.fg_stroke = Stroke::new(1.0_f32, palette.text);
-    visuals.widgets.open.weak_bg_fill = palette.surface_hover;
+    visuals.widgets.open.weak_bg_fill = raised;
 
     ctx.set_global_style(style);
 }
@@ -2463,6 +2518,18 @@ pub fn apply(ctx: &Context, palette: &Palette) {
 mod tests {
     use super::*;
     use egui::{Rect, TextureId, pos2};
+
+    #[test]
+    fn ground_families_offer_every_named_ground_once() {
+        let mut offered: Vec<&str> = Ground::FAMILIES
+            .iter()
+            .flat_map(|family| family.iter().map(|(_, id)| *id))
+            .collect();
+        let mut named: Vec<&str> = Ground::NAMED.iter().map(|(_, id)| *id).collect();
+        offered.sort_unstable();
+        named.sort_unstable();
+        assert_eq!(offered, named);
+    }
 
     /// A page at 100,100 → 900,700 showing the middle half of a picture.
     fn palette_with_backdrop() -> Palette {

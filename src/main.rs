@@ -72,6 +72,7 @@ mod notifications;
 mod overlay_glass;
 mod passwords;
 mod phosphor;
+mod profiles;
 mod pull_refresh;
 mod reset;
 mod transition;
@@ -83,8 +84,10 @@ mod widget_photo;
 // macOS has its own paths inline, using the AppKit bindings it already has.
 #[cfg(not(target_os = "macos"))]
 mod platform;
+mod process_memory;
 mod settings;
 mod shot;
+mod site_security;
 mod state;
 mod ui;
 #[cfg(target_os = "macos")]
@@ -209,6 +212,8 @@ enum App {
 }
 
 struct RunningApp {
+    /// The profile a photo is being chosen or made for.
+    photo_for: Option<String>,
     state: Rc<AppState>,
     egui_glow: EguiGlow,
     settings: Settings,
@@ -271,6 +276,10 @@ struct RunningApp {
     /// Deadline for a deferred egui repaint (e.g. caret blink) — served via
     /// ControlFlow::WaitUntil instead of a max-FPS redraw loop.
     pending_repaint_at: Option<std::time::Instant>,
+    /// When Heion started, and when background tabs were last checked for
+    /// having gone long enough unseen to be put to sleep.
+    launched_at: std::time::Instant,
+    tabs_checked_at: std::time::Instant,
     /// Where egui leaves the delay it actually asked for. See `RepaintAt`.
     repaint_at: RepaintAt,
     animation_waker: Waker,
@@ -368,7 +377,11 @@ impl ApplicationHandler<WakerEvent> for App {
 
         let attributes = Window::default_attributes()
             .with_title(heion_core::APP_NAME)
-            .with_inner_size(LogicalSize::new(1200.0, 800.0))
+            .with_inner_size(
+                shot::window_size().map_or(LogicalSize::new(1200.0, 800.0), |(w, h)| {
+                    LogicalSize::new(w, h)
+                }),
+            )
             .with_min_inner_size(LogicalSize::new(600.0, 400.0))
             // Shown further down, once the AccessKit adapter exists — it
             // refuses to be created for a window that has already been made
@@ -479,6 +492,7 @@ impl ApplicationHandler<WakerEvent> for App {
 
         let settings = settings::load();
         l10n::select(&settings.language);
+        downloads::set_folder(settings.downloads_folder.clone());
         let system_dark = system_is_dark(&window);
         theme::apply(
             &egui_glow.egui_ctx,
@@ -635,6 +649,7 @@ impl ApplicationHandler<WakerEvent> for App {
             controls: RefCell::new(controls::Controls::default()),
             library: RefCell::new(library::Library::load()),
             media: RefCell::new(dashboard::Media::default()),
+            media_webview: Cell::new(None),
             vault: RefCell::new(passwords::Vault::load()),
             visible_input_method: Cell::new(None),
             content_origin: Cell::new((0.0, 0.0)),
@@ -707,6 +722,7 @@ impl ApplicationHandler<WakerEvent> for App {
             favicons: HashMap::new(),
             saved_favicons: favicons::Store::default(),
             wallpaper,
+            photo_for: None,
             photo_refresh: widget_photo::Refresh::default(),
             #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
             widget_composer: widget_composer::Composer::default(),
@@ -725,6 +741,8 @@ impl ApplicationHandler<WakerEvent> for App {
             pointer_owner: PointerOwner::Free,
             library_saved_at: std::time::Instant::now(),
             pending_repaint_at: None,
+            launched_at: std::time::Instant::now(),
+            tabs_checked_at: std::time::Instant::now(),
             repaint_at,
             animation_waker: waker.clone(),
             animation_pending: false,
@@ -843,6 +861,15 @@ impl ApplicationHandler<WakerEvent> for App {
                         }
                     },
                     Err(error) => app.wallpaper.error = Some(error),
+                }
+                app.state.window.request_redraw();
+            },
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            WakerEvent::ProfilePhotoGenerated(result) => {
+                if let (Ok(Some(bytes)), Some(id)) = (result, app.photo_for.take())
+                    && let Err(error) = profiles::set_photo(&id, &bytes)
+                {
+                    log::warn!("could not keep the profile photo: {error}");
                 }
                 app.state.window.request_redraw();
             },
@@ -1020,6 +1047,14 @@ impl RunningApp {
         });
     }
 
+    /// Ask for a folder; the answer comes back as [`WakerEvent::FilePicked`].
+    fn pick_folder(&self, picked: Picked) {
+        let proxy = self.animation_waker.0.clone();
+        self.state.pick_folder(move |path| {
+            let _ = proxy.send_event(WakerEvent::FilePicked(picked, path));
+        });
+    }
+
     fn file_picked(&mut self, picked: Picked, path: std::path::PathBuf) {
         let state = &self.state;
         match picked {
@@ -1041,6 +1076,25 @@ impl RunningApp {
             Picked::Bookmarks => {
                 let notice = import_bookmarks(state, &path);
                 state.browser.borrow_mut().bookmark_notice = notice;
+            },
+            Picked::ProfilePhoto => {
+                let Some(id) = self.photo_for.take() else {
+                    return;
+                };
+                let result = std::fs::read(&path)
+                    .map_err(|error| error.to_string())
+                    .and_then(|bytes| profiles::set_photo(&id, &bytes));
+                if let Err(error) = result {
+                    log::warn!(
+                        "could not use {} as a profile photo: {error}",
+                        path.display()
+                    );
+                }
+            },
+            Picked::DownloadsFolder => {
+                downloads::set_folder(Some(path.clone()));
+                self.settings.downloads_folder = Some(path);
+                self.settings.save();
             },
         }
     }
@@ -1619,6 +1673,7 @@ impl RunningApp {
 
         // Adopt popups, drop script-closed tabs, refresh tab titles/urls.
         state.sync();
+        self.sleep_idle_tabs(frame_now);
 
         let changed_icons = state.favicons_dirty.take();
         if !changed_icons.is_empty() {
@@ -1840,6 +1895,7 @@ impl RunningApp {
                 library: &mut library,
                 vault: &mut vault,
                 media: &media,
+                media_webview: state.media_webview.get(),
                 settings,
                 palette,
                 window_controls,
@@ -2166,6 +2222,12 @@ impl RunningApp {
                 self.apply_action(UiAction::ToggleSidebar);
                 self.draining = false;
             }
+            if self.shot.is_some()
+                && let Some(section) = crate::shot::settings_section()
+                    .and_then(|index| crate::state::SettingsSection::ALL.get(index))
+            {
+                self.state.browser.borrow_mut().settings_section = *section;
+            }
             if self.shot.as_ref().is_some_and(crate::shot::Shot::new_space) {
                 self.draining = true;
                 self.apply_action(UiAction::NewWorkspace);
@@ -2351,6 +2413,28 @@ impl RunningApp {
         }
     }
 
+    /// Put to sleep the background tabs that have gone unseen for as long as
+    /// the reader asked, checking once a minute, and wake for the next check.
+    fn sleep_idle_tabs(&mut self, now: std::time::Instant) {
+        const EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+        let minutes = self.settings.suspend_tabs_after;
+        if minutes == 0 {
+            return;
+        }
+        if now.saturating_duration_since(self.tabs_checked_at) >= EVERY {
+            self.tabs_checked_at = now;
+            let idle = self.state.browser.borrow().idle_tabs(
+                std::time::Duration::from_secs(u64::from(minutes) * 60),
+                now.saturating_duration_since(self.launched_at),
+            );
+            if !idle.is_empty() {
+                self.state.suspend_tabs(&idle);
+            }
+        }
+        let next = self.tabs_checked_at + EVERY;
+        self.pending_repaint_at = Some(self.pending_repaint_at.map_or(next, |at| at.min(next)));
+    }
+
     fn request_animation_frame(&mut self) {
         // Surfman already waits for the display's next swap interval when
         // presenting on macOS. A second display-link wait here halves the
@@ -2456,14 +2540,19 @@ impl RunningApp {
                 (state.browser.borrow().active_tab != Some(*id)).then_some(transition::Way::On)
             },
             UiAction::OpenSettings
+            | UiAction::OpenSettingsSection(_)
             | UiAction::OpenHistory
             | UiAction::OpenDownloads
-            | UiAction::OpenUpdates => {
+            | UiAction::OpenUpdates
+            | UiAction::OpenTabManager => {
                 let kind = state.browser.borrow().active_tab().map(|tab| tab.kind);
                 let already = match action {
-                    UiAction::OpenSettings => Some(TabKind::Settings),
+                    UiAction::OpenSettings | UiAction::OpenSettingsSection(_) => {
+                        Some(TabKind::Settings)
+                    },
                     UiAction::OpenHistory => Some(TabKind::History),
                     UiAction::OpenDownloads => Some(TabKind::Downloads),
+                    UiAction::OpenTabManager => Some(TabKind::Tabs),
                     _ => Some(TabKind::Updates),
                 };
                 (kind != already).then_some(transition::Way::On)
@@ -2481,6 +2570,33 @@ impl RunningApp {
             self.want_crossing(way);
         }
         match action {
+            // A new tab is the new tab page first, with the address bar
+            // growing out of the address field over it to type into. Typing
+            // takes the page where it was asked to go; Escape leaves the new
+            // tab page in front.
+            UiAction::OpenCommand(ui::CommandMode::NewTab)
+                if self.settings.new_tab_page == NewTabPage::HeionPage
+                    && self.settings.seen_setup
+                    && state.controls.borrow().is_empty() =>
+            {
+                self.want_crossing(transition::Way::On);
+                let tab_id = {
+                    let mut browser = state.browser.borrow_mut();
+                    let workspace = browser.active_workspace;
+                    browser.add_heion_page(workspace)
+                };
+                state.activate_tab(tab_id);
+                let ctx = &self.egui_glow.egui_ctx;
+                let origin = ui::address_pill_rect(ctx).unwrap_or_else(|| {
+                    let screen = ctx.content_rect();
+                    egui::Rect::from_center_size(
+                        egui::pos2(screen.center().x, screen.top() + 40.0),
+                        egui::vec2(240.0, 36.0),
+                    )
+                });
+                state.browser.borrow_mut().command_bar = Some(ui::CommandBar::from_new_tab(origin));
+                state.window.request_redraw();
+            },
             UiAction::OpenCommand(_) | UiAction::OpenCommandFrom(_) => {
                 if self.settings.seen_setup && state.controls.borrow().is_empty() {
                     let mut browser = state.browser.borrow_mut();
@@ -2524,6 +2640,8 @@ impl RunningApp {
                     // stops holding the moment one of them names a host.
                     if let Some(trouble) = crate::trouble::Trouble::from_url(page) {
                         self.apply_action(UiAction::OpenTrouble(trouble, page.to_owned()));
+                    } else if url.host_str() == Some("tabs") {
+                        self.apply_action(UiAction::OpenTabManager);
                     } else if url.host_str() == Some("updates") {
                         self.apply_action(UiAction::OpenUpdates);
                     } else if page.contains("downloads") {
@@ -2764,6 +2882,25 @@ impl RunningApp {
             },
             UiAction::ImportPasswords => self.pick_file(Picked::Passwords),
             UiAction::ImportBookmarks => self.pick_file(Picked::Bookmarks),
+            UiAction::ChooseDownloadsFolder => self.pick_folder(Picked::DownloadsFolder),
+            UiAction::ChooseProfilePhoto(id) => {
+                self.photo_for = Some(id);
+                self.pick_file(Picked::ProfilePhoto);
+            },
+            UiAction::GenerateProfilePhoto(id) => {
+                #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                {
+                    self.photo_for = Some(id);
+                    macos_sheet::open_profile_photo(&state.window, self.animation_waker.0.clone());
+                }
+                #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+                let _ = id;
+            },
+            UiAction::ResetDownloadsFolder => {
+                self.settings.downloads_folder = None;
+                downloads::set_folder(None);
+                self.settings.save();
+            },
             UiAction::ExportBookmarks => {
                 let path =
                     downloads::unique_path(&downloads::downloads_dir(), "heion-bookmarks.html");
@@ -2903,6 +3040,60 @@ impl RunningApp {
                 let tab_id = state.browser.borrow_mut().find_or_create_updates_tab();
                 state.activate_tab(tab_id);
             },
+            UiAction::OpenTabManager => {
+                let tab_id = state.browser.borrow_mut().find_or_create_tab_manager();
+                state.activate_tab(tab_id);
+            },
+            UiAction::SuspendTab(tab_id) => {
+                state.suspend_tabs(&[tab_id]);
+            },
+            UiAction::SuspendIdleTabs => {
+                let idle = state
+                    .browser
+                    .borrow()
+                    .idle_tabs(std::time::Duration::ZERO, std::time::Duration::ZERO);
+                state.suspend_tabs(&idle);
+            },
+            UiAction::WakeTab(tab_id) => {
+                let (front, url) = {
+                    let browser = state.browser.borrow();
+                    (
+                        browser.active_tab,
+                        browser
+                            .tab(tab_id)
+                            .filter(|tab| tab.is_asleep())
+                            .map(|tab| tab.url.clone()),
+                    )
+                };
+                if let Some(url) = url {
+                    let url = ui::normalize_url(&url, self.settings.search_engine);
+                    if let Ok(url) = Url::parse(&url) {
+                        state.open_tab(tab_id, url);
+                        // Loaded behind the page that asked for it.
+                        if let Some(front) = front.filter(|front| *front != tab_id) {
+                            state.activate_tab(front);
+                        }
+                    }
+                }
+            },
+            UiAction::CloseDuplicateTabs => {
+                let duplicates = state.browser.borrow().duplicate_tabs();
+                for tab_id in duplicates {
+                    state.close_tab(tab_id);
+                }
+            },
+            UiAction::SendTabToSpace { tab, workspace } => {
+                let mut browser = state.browser.borrow_mut();
+                if browser.active_tab != Some(tab) {
+                    let end = browser
+                        .workspaces
+                        .get(workspace)
+                        .map_or(0, |space| space.tabs.len());
+                    browser.move_tab(tab, workspace, end, None);
+                }
+                drop(browser);
+                state.window.request_redraw();
+            },
             UiAction::CheckForUpdates =>
             {
                 #[cfg(target_os = "macos")]
@@ -2997,6 +3188,15 @@ impl RunningApp {
             UiAction::OpenSystemAppearance => vibrancy::open_appearance_settings(),
             UiAction::OpenSettings => {
                 let tab_id = state.browser.borrow_mut().find_or_create_settings_tab();
+                state.activate_tab(tab_id);
+            },
+            UiAction::OpenSettingsSection(section) => {
+                let tab_id = {
+                    let mut browser = state.browser.borrow_mut();
+                    browser.settings_section = section;
+                    browser.settings_query.clear();
+                    browser.find_or_create_settings_tab()
+                };
                 state.activate_tab(tab_id);
             },
             UiAction::DismissNotification(id) => {
@@ -3149,6 +3349,17 @@ impl RunningApp {
                     reset::relaunch();
                     state.quit_requested.set(true);
                     state.window.request_redraw();
+                }
+            },
+            UiAction::SwitchProfile(id) => {
+                let mut registry = profiles::load();
+                if id != profiles::active() && registry.get(&id).is_some() {
+                    registry.active = id;
+                    if profiles::save(&registry) {
+                        reset::relaunch();
+                        state.quit_requested.set(true);
+                        state.window.request_redraw();
+                    }
                 }
             },
             UiAction::SetSpaceColour(index, colour) => {
@@ -3572,6 +3783,8 @@ enum WakerEvent {
     },
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     WallpaperGenerated(Result<Option<Vec<u8>>, newtab_wallpaper::Error>),
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    ProfilePhotoGenerated(Result<Option<Vec<u8>>, ()>),
     WidgetPhotosRefreshed(Vec<widget_photo::Update>),
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     CustomWidgetGenerated {
@@ -3676,6 +3889,8 @@ fn import_bookmarks(state: &app::AppState, path: &std::path::Path) -> String {
 #[derive(Clone, Copy, Debug)]
 enum Picked {
     Wallpaper,
+    ProfilePhoto,
     Passwords,
     Bookmarks,
+    DownloadsFolder,
 }

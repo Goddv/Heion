@@ -110,8 +110,13 @@ pub fn draw(
     }
 }
 
+/// The new tab page's column: the window less its margins, up to 1040
+/// points, then growing by half of any room beyond that, up to 1320, so a
+/// large window gets larger widgets rather than a wider frame of nothing.
 fn dashboard_width(width: f32) -> f32 {
-    (width - 2.0 * (width * 0.045).clamp(18.0, 48.0)).min(1040.0)
+    let room = width - 2.0 * (width * 0.045).clamp(18.0, 48.0);
+    room.min(1040.0 + (room - 1040.0).max(0.0) * 0.5)
+        .min(1320.0)
 }
 
 fn columns_for_width(width: f32) -> u8 {

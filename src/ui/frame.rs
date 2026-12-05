@@ -12,7 +12,21 @@ use egui::{Color32, CornerRadius, Frame, Margin, Rect, Shape, Stroke, StrokeKind
 use crate::glass::{self};
 use crate::theme::{self, Palette, Tier};
 
+/// The built-in pages' column on an ordinary window.
 pub(crate) const BUILTIN_COLUMN: f32 = 680.0;
+/// The widest the column grows on a large window. Past this a line of text is
+/// too long to read in one sweep.
+const BUILTIN_COLUMN_MAX: f32 = 860.0;
+
+/// How wide the column is with `available` points to sit in: the ordinary
+/// width, growing by half of whatever room there is beyond it, up to the
+/// widest, and never wider than the room.
+pub(crate) fn builtin_column(available: f32) -> f32 {
+    (BUILTIN_COLUMN + (available - BUILTIN_COLUMN).max(0.0) * 0.5)
+        .min(BUILTIN_COLUMN_MAX)
+        .min(available)
+        .max(0.0)
+}
 pub(crate) const BUILTIN_HEADING: f32 = 23.0;
 
 pub(crate) fn paint_builtin_page(root: &Ui, rect: Rect, palette: &Palette) {
@@ -48,7 +62,7 @@ pub(crate) fn builtin_page_rect(content: Rect, controls_room: f32) -> Rect {
 }
 
 pub(crate) fn centre_builtin_column(rect: Rect) -> Rect {
-    let inset = ((rect.width() - BUILTIN_COLUMN) * 0.5).max(0.0);
+    let inset = ((rect.width() - builtin_column(rect.width())) * 0.5).max(0.0);
     rect.shrink2(vec2(inset, 0.0))
 }
 

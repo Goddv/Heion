@@ -116,6 +116,12 @@ pub mod glyph {
     /// Phosphor `sparkle`
     pub const SPARKLE: &str = "\u{e6a2}";
 
+    /// Phosphor `tabs`
+    pub const TABS: &str = "\u{e778}";
+
+    /// Phosphor `memory`
+    pub const MEMORY: &str = "\u{e9c4}";
+
     /// Phosphor `copy`
     pub const COPY: &str = "\u{e1ca}";
 
@@ -208,4 +214,112 @@ pub mod glyph {
 
     /// Phosphor `puzzle-piece`
     pub const PUZZLE: &str = "\u{e596}";
+
+    /// Phosphor `arrows-clockwise`
+    pub const SYNC: &str = "\u{e094}";
+
+    /// Phosphor `lock-open`
+    pub const LOCKOPEN: &str = "\u{e30a}";
+
+    /// Phosphor `shield-check`
+    pub const SHIELDCHECK: &str = "\u{e40c}";
+
+    /// Phosphor `shield-warning`
+    pub const SHIELDWARNING: &str = "\u{e40e}";
+
+    /// Phosphor `user-circle`
+    pub const USERCIRCLE: &str = "\u{e4c4}";
+
+    /// Phosphor `user-circle-plus`
+    pub const USERPLUS: &str = "\u{e4ca}";
+
+    /// Phosphor `camera`
+    pub const CAMERA: &str = "\u{e10e}";
+
+    /// Phosphor `briefcase`
+    pub const BRIEFCASE: &str = "\u{e0ee}";
+
+    /// Phosphor `book-open`
+    pub const BOOKOPEN: &str = "\u{e0e6}";
+
+    /// Phosphor `code`
+    pub const CODE: &str = "\u{e1bc}";
+
+    /// Phosphor `shopping-cart`
+    pub const CART: &str = "\u{e41e}";
+
+    /// Phosphor `airplane`
+    pub const AIRPLANE: &str = "\u{e002}";
+
+    /// Phosphor `game-controller`
+    pub const GAME: &str = "\u{e26e}";
+
+    /// Phosphor `graduation-cap`
+    pub const GRADUATION: &str = "\u{e62c}";
+
+    /// Phosphor `newspaper`
+    pub const NEWSPAPER: &str = "\u{e344}";
+
+    /// Phosphor `film-strip`
+    pub const FILM: &str = "\u{e792}";
+
+    /// Phosphor `fork-knife`
+    pub const FORKKNIFE: &str = "\u{e262}";
+
+    /// Phosphor `heart`
+    pub const HEART: &str = "\u{e2a8}";
+
+    /// Phosphor `wallet`
+    pub const WALLET: &str = "\u{e68a}";
+
+    /// Phosphor `flask`
+    pub const FLASK: &str = "\u{e79e}";
+
+    /// Phosphor `chats`
+    pub const CHATS: &str = "\u{e17c}";
+
+    /// Phosphor `barbell`
+    pub const BARBELL: &str = "\u{e0b6}";
+
+    /// Phosphor `paw-print`
+    pub const PAWPRINT: &str = "\u{e648}";
+
+    /// Phosphor `car`
+    pub const CAR: &str = "\u{e112}";
+
+    /// Phosphor `lightbulb`
+    pub const LIGHTBULB: &str = "\u{e2dc}";
+
+    /// Phosphor `heartbeat`
+    pub const HEARTBEAT: &str = "\u{e2ac}";
+
+    /// Phosphor `plant`
+    pub const PLANT: &str = "\u{ebae}";
+
+    /// Phosphor `rocket`
+    pub const ROCKET: &str = "\u{e3fc}";
+
+    /// Phosphor `gift`
+    pub const GIFT: &str = "\u{e276}";
+
+    /// Phosphor `chart-line`
+    pub const CHARTLINE: &str = "\u{e154}";
+
+    /// Phosphor `wrench`
+    pub const WRENCH: &str = "\u{e5d4}";
+
+    /// Phosphor `users`
+    pub const USERS: &str = "\u{e4d6}";
+
+    /// Phosphor `television`
+    pub const TELEVISION: &str = "\u{e754}";
+
+    /// Phosphor `bug`
+    pub const BUG: &str = "\u{e5f4}";
+
+    /// Phosphor `cloud`
+    pub const CLOUD: &str = "\u{e1aa}";
+
+    /// Phosphor `brain`
+    pub const BRAIN: &str = "\u{e74e}";
 }

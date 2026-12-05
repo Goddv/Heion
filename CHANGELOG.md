@@ -1,5 +1,78 @@
 # Changelog
 
+## Unreleased
+
+- Profiles, in **Settings → General → Profiles**. Each profile keeps its
+  own settings, Spaces and tabs, history, favourites, saved logins, cookies
+  and website storage. Add, rename and remove profiles there; opening one
+  reopens Heion on it. The profile you already had is the first one, so
+  nothing moves. Erase Everything now erases only the profile in use.
+- The Accent colour settings choose a colour the way setup does: an
+  intensity, deep, classic or soft, then ten hues in it, with Mix your own
+  for anything else. While the accent follows the active Space, the colour
+  picked is that Space's.
+- Base colour offers five choices instead of nine: Tinted, Neutral, Warm,
+  Cool and Sage. Crisp, Blush, Midnight and Lavender are shades under the
+  family they belong to, shown once it is picked, in Settings and in setup.
+- Heion fits the window it is in. The sidebar gives way on a narrow window
+  and returns to its width when the window grows; Settings, History and
+  Downloads widen on a large window; the new tab page grows its widgets; and
+  setup's card grows with the window, shows the welcome without its picture
+  on a short one, and scrolls a step that does not fit.
+- Settings has a new look. Each category opens with its name, a line on
+  what is in it and the state of updates; sections have larger headings;
+  options sit in rows with what they do written under them and the
+  control on the right. Search heads the list of categories, with the
+  versions of Heion and Servo at its foot, and Reset Heion is set apart in
+  red. The profile in use leads the Profiles section.
+- Choose where downloads are saved, in **Settings → Downloads**.
+- Tab Management, a fixed row at the top of the sidebar's open tabs that
+  cannot be closed or moved, opens a page of every tab in every Space
+  (also at `heion://tabs` and in the command bar). It shows how many tabs
+  are open and asleep and how much memory Heion is using, narrows to one
+  Space or a search, and lists pinned and folder tabs as rows and open tabs
+  as cards. Each tab can be put to sleep or woken, pinned, moved to another
+  Space, gone to or closed. Sleep Background Tabs frees every tab not in
+  front, Close Duplicates closes later copies of a page in the same Space,
+  and background tabs can go to sleep by themselves after a set time, also
+  in **Settings → Sidebar & Window**. A sleeping tab keeps its place and
+  loads again when chosen; the tab in front and the one playing media are
+  never put to sleep.
+- New Tab opens the new tab page, then grows the address bar out of the
+  address field over it to type where to go. Escape leaves the new tab
+  page open.
+- Open Folder in Downloads works when the folder does not exist yet,
+  making it first, and is in **Settings → Downloads** too.
+- History and Downloads are sections of Settings as well as pages of their
+  own, each with a summary at the top: pages visited today and this week
+  and the sites visited most, or downloads in progress, finished and their
+  size, with a filter.
+- Each Space keeps its own Settings, History and Downloads tabs, so opening
+  one no longer carries you off to another Space.
+- A profile button at the right of the sidebar's foot lists your profiles
+  to switch between and add to. Each profile can have its own photo, chosen
+  from a file or made with Image Playground.
+- Click the lock in the address field for the connection: whether it is
+  secure, who the certificate was issued to and by, how long it is valid,
+  and the TLS version and cipher.
+- The address field shows loading as a strip along its whole bottom edge.
+- Folders take an icon from their name, such as a briefcase for Work or a
+  book for Reading, in English, French, Russian, Ukrainian and Japanese.
+- The tab in front is marked with a bar in the accent, as in Settings.
+- A placeholder for Heion Sync heads **Settings → General**. Sync is still
+  being built and the card does nothing yet.
+- Fields, menus and buttons share one rounded style. Each of Settings'
+  icons acts out its section while pointed at, and springs when chosen:
+  the gear spins, the palette swings, the lock shakes, history winds back
+  and downloads drop. Updates use a two-arrow icon. Pop-ups now
+  cover what is under them, the Heion version card checks for updates, and
+  the accent starts at 20% and follows the active Space.
+- The buttons at the foot of the sidebar can be rearranged by dragging, and
+  removed from their right-click menu. The + button adds them back, along
+  with New Tab, New Space, New Folder, Reopen Closed Tab, Notifications,
+  Updates and Customise Layout. Downloads shows its progress as a ring, and
+  the button for the page in front is highlighted.
+
 ## 0.2.4 — 5 December 2026
 
 - Import bookmarks from another browser and export yours, in

@@ -408,6 +408,7 @@ fn results<'a>(query: &'a str, mode: CommandMode, chrome: &'a ChromeContext) -> 
             UiAction::CustomizeChrome,
         ),
         (tr("common-history"), Icon::History, UiAction::OpenHistory),
+        (tr("tabs-title"), Icon::Tabs, UiAction::OpenTabManager),
         (
             tr("common-downloads"),
             Icon::Download,

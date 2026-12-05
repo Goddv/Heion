@@ -276,8 +276,14 @@ pub(crate) fn draw(root: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<
     } else {
         1.0
     };
-    let width = (window.width() - 64.0).clamp(320.0, if NATIVE_MATERIAL { 760.0 } else { 880.0 });
-    let height = (window.height() - 64.0).clamp(360.0, 600.0);
+    // The card takes a share of a large window rather than staying the size
+    // it is on a small one, and gives way to the margins on a small one.
+    let widest = if NATIVE_MATERIAL { 760.0 } else { 880.0 };
+    let widest = (window.width() * 0.55).clamp(widest, widest + 180.0);
+    let tallest = (window.height() * 0.62).clamp(600.0, 720.0);
+    let margin = (window.width().min(window.height()) * 0.06).clamp(16.0, 32.0) * 2.0;
+    let width = (window.width() - margin).clamp(320.0, widest);
+    let height = (window.height() - margin).clamp(300.0, tallest);
     let card = Rect::from_center_size(
         window.center() + vec2(0.0, 22.0 * (1.0 - open)),
         vec2(width, height) * (0.965 + 0.035 * open),
@@ -329,15 +335,15 @@ pub(crate) fn draw(root: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<
             // Halfway past is not something to answer.
             ui.disable();
         }
-        panel(
-            &mut ui,
-            chrome,
-            actions,
-            Step::at(index),
-            body,
-            colour,
-            motion,
-        );
+        // A window too short for the step scrolls it rather than cutting it
+        // off.
+        egui::ScrollArea::vertical()
+            .id_salt(("heion_setup_step", index))
+            .auto_shrink([false, false])
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+            .show(&mut ui, |ui| {
+                panel(ui, chrome, actions, Step::at(index), body, colour, motion);
+            });
     }
 
     let mut chrome_ui = root.new_child(egui::UiBuilder::new().max_rect(card));
@@ -467,57 +473,61 @@ fn welcome(
 ) {
     let palette = chrome.palette;
     let time = ui.input(|input| input.time) as f32;
-    ui.add_space((body.height() - 400.0).max(0.0) * 0.5);
+    // A short window keeps the words and leaves out the picture.
+    let compact = body.height() < 340.0;
+    ui.add_space((body.height() - if compact { 220.0 } else { 400.0 }).max(0.0) * 0.5);
 
     // The icon floats on a slow breath of the Space's colour, with what the
     // browser does circling it.
-    let (slot, _) =
-        ui.allocate_exact_size(vec2(ui.available_width().min(380.0), 168.0), Sense::hover());
-    let shown = reveal(ui, 0, motion);
-    let (bob, breath) = if motion {
-        ((time * 1.4).sin() * 4.0, 0.5 + 0.5 * (time * 1.1).sin())
-    } else {
-        (0.0, 0.5)
-    };
-    let icon = Rect::from_center_size(
-        slot.center() + vec2(0.0, bob + 10.0 * (1.0 - shown)),
-        vec2(96.0, 96.0),
-    );
-    let bubbles = orbit(ui, slot, motion, shown);
-    let painter = ui.painter().clone();
-    let mut halo = painter.clone();
-    halo.multiply_opacity(shown);
-    for bubble in bubbles.iter().filter(|bubble| !bubble.front) {
-        bubble.paint(&halo, &palette, colour);
-    }
-    halo.add(glass::shadow(
-        icon.shrink(12.0),
-        30.0,
-        colour.gamma_multiply(0.45 + 0.25 * breath),
-        30.0 + 14.0 * breath,
-        glass::Inner::Under,
-    ));
-    for ring in 0..2 {
-        let grow = if motion {
-            ((time * 0.35 + ring as f32 * 0.5).fract()).powf(0.8)
+    if !compact {
+        let (slot, _) =
+            ui.allocate_exact_size(vec2(ui.available_width().min(380.0), 168.0), Sense::hover());
+        let shown = reveal(ui, 0, motion);
+        let (bob, breath) = if motion {
+            ((time * 1.4).sin() * 4.0, 0.5 + 0.5 * (time * 1.1).sin())
         } else {
-            0.4 + 0.3 * ring as f32
+            (0.0, 0.5)
         };
-        halo.circle_stroke(
-            icon.center(),
-            54.0 + 42.0 * grow,
-            Stroke::new(1.2, colour.gamma_multiply(0.45 * (1.0 - grow))),
+        let icon = Rect::from_center_size(
+            slot.center() + vec2(0.0, bob + 10.0 * (1.0 - shown)),
+            vec2(96.0, 96.0),
         );
+        let bubbles = orbit(ui, slot, motion, shown);
+        let painter = ui.painter().clone();
+        let mut halo = painter.clone();
+        halo.multiply_opacity(shown);
+        for bubble in bubbles.iter().filter(|bubble| !bubble.front) {
+            bubble.paint(&halo, &palette, colour);
+        }
+        halo.add(glass::shadow(
+            icon.shrink(12.0),
+            30.0,
+            colour.gamma_multiply(0.45 + 0.25 * breath),
+            30.0 + 14.0 * breath,
+            glass::Inner::Under,
+        ));
+        for ring in 0..2 {
+            let grow = if motion {
+                ((time * 0.35 + ring as f32 * 0.5).fract()).powf(0.8)
+            } else {
+                0.4 + 0.3 * ring as f32
+            };
+            halo.circle_stroke(
+                icon.center(),
+                54.0 + 42.0 * grow,
+                Stroke::new(1.2, colour.gamma_multiply(0.45 * (1.0 - grow))),
+            );
+        }
+        if let Some(texture) = super::application_icon(ui, palette.dark) {
+            egui::Image::new((texture.id(), icon.size()))
+                .tint(Color32::WHITE.gamma_multiply(shown))
+                .paint_at(ui, icon);
+        }
+        for bubble in bubbles.iter().filter(|bubble| bubble.front) {
+            bubble.paint(&halo, &palette, colour);
+        }
+        ui.add_space(22.0);
     }
-    if let Some(texture) = super::application_icon(ui, palette.dark) {
-        egui::Image::new((texture.id(), icon.size()))
-            .tint(Color32::WHITE.gamma_multiply(shown))
-            .paint_at(ui, icon);
-    }
-    for bubble in bubbles.iter().filter(|bubble| bubble.front) {
-        bubble.paint(&halo, &palette, colour);
-    }
-    ui.add_space(22.0);
     staged(ui, 1, motion, |ui| {
         ui.label(
             RichText::new(heion_core::APP_NAME)
@@ -890,80 +900,118 @@ fn choose_colour(chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, colour
 
 /// Deep, classic or soft, then ten hues in that tone. Changing the tone keeps
 /// the hue, so the colour deepens or pales in place rather than being lost.
-fn colour_picker(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, width: f32) {
-    let palette = chrome.palette;
-    let current = chosen_colour(chrome);
+///
+/// Shared by setup and the Accent colour settings. Returns the colour picked
+/// this frame, if one was.
+pub(super) fn tone_picker(
+    ui: &mut Ui,
+    palette: &Palette,
+    current: Color32,
+    width: f32,
+    tone_id: Id,
+    tabs: bool,
+) -> Option<Color32> {
+    let palette = *palette;
+    let mut picked = None;
     let found = theme::Tone::find(current);
-    let tone_id = Id::unique("heion_setup_tone");
     let tone = ui
         .ctx()
         .data(|data| data.get_temp::<theme::Tone>(tone_id))
         .or(found.map(|(tone, _)| tone))
         .unwrap_or_default();
 
-    // The tone, as a segmented control whose thumb slides between them.
-    let (track, _) = ui.allocate_exact_size(vec2(width, 30.0), Sense::hover());
-    ui.painter().rect_filled(
-        track,
-        palette.corner(Tier::Pill),
-        palette.text.gamma_multiply(0.06),
-    );
-    let third = track.width() / 3.0;
-    let at = ui.ctx().animate_value_with_time(
-        tone_id.with("thumb"),
-        theme::Tone::ALL
+    if tabs {
+        // The same tab slider every other choice in Settings uses.
+        let labels: Vec<&str> = theme::Tone::ALL.iter().map(|each| each.label()).collect();
+        let selected = theme::Tone::ALL
             .iter()
             .position(|&each| each == tone)
-            .unwrap_or(1) as f32,
-        palette.material.animation,
-    );
-    let thumb = Rect::from_min_size(
-        pos2(track.min.x + 2.0 + at * third, track.min.y + 2.0),
-        vec2(third - 4.0, track.height() - 4.0),
-    );
-    glass::paint(
-        ui.painter(),
-        thumb,
-        &palette,
-        Glass::tier(Tier::Pill).strength(0.9),
-    );
-    for (index, each) in theme::Tone::ALL.into_iter().enumerate() {
-        let segment = Rect::from_min_size(
-            pos2(track.min.x + index as f32 * third, track.min.y),
-            vec2(third, track.height()),
-        );
-        let response = ui
-            .interact(segment, tone_id.with(index), Sense::click())
-            .on_hover_cursor(CursorIcon::PointingHand);
-        // A strip of the tone's own colours under its name, so the choice
-        // shows what it means.
-        let sample = each.colours();
-        for (dot, colour) in sample.iter().step_by(3).enumerate() {
-            ui.painter().circle_filled(
-                pos2(segment.min.x + 16.0 + dot as f32 * 7.0, segment.center().y),
-                3.0,
-                *colour,
-            );
-        }
-        let ink = if each == tone || response.hovered() {
-            palette.text
-        } else {
-            palette.text_muted
-        };
-        ui.painter().text(
-            pos2(segment.min.x + 46.0, segment.center().y),
-            Align2::LEFT_CENTER,
-            each.label(),
-            FontId::proportional(12.0),
-            ink,
-        );
-        response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::RadioButton, true, each == tone, each.label())
-        });
-        if response.clicked() && each != tone {
+            .unwrap_or(1);
+        let chosen = ui
+            .allocate_ui_with_layout(
+                vec2(width, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| crate::widgets::segmented(ui, selected, &labels, &palette),
+            )
+            .inner;
+        if let Some(index) = chosen
+            && index != selected
+        {
+            let each = theme::Tone::ALL[index];
             ui.ctx().data_mut(|data| data.insert_temp(tone_id, each));
             let hue = found.map_or(0, |(_, hue)| hue);
-            choose_colour(chrome, actions, each.colours()[hue]);
+            picked = Some(each.colours()[hue]);
+        }
+    } else {
+        // The tone, as a segmented control whose thumb slides between them.
+        let (track, _) = ui.allocate_exact_size(vec2(width, 30.0), Sense::hover());
+        ui.painter().rect_filled(
+            track,
+            palette.corner(Tier::Pill),
+            palette.text.gamma_multiply(0.06),
+        );
+        let third = track.width() / 3.0;
+        let at = ui.ctx().animate_value_with_time(
+            tone_id.with("thumb"),
+            theme::Tone::ALL
+                .iter()
+                .position(|&each| each == tone)
+                .unwrap_or(1) as f32,
+            palette.material.animation,
+        );
+        let thumb = Rect::from_min_size(
+            pos2(track.min.x + 2.0 + at * third, track.min.y + 2.0),
+            vec2(third - 4.0, track.height() - 4.0),
+        );
+        glass::paint(
+            ui.painter(),
+            thumb,
+            &palette,
+            Glass::tier(Tier::Pill).strength(0.9),
+        );
+        for (index, each) in theme::Tone::ALL.into_iter().enumerate() {
+            let segment = Rect::from_min_size(
+                pos2(track.min.x + index as f32 * third, track.min.y),
+                vec2(third, track.height()),
+            );
+            let response = ui
+                .interact(segment, tone_id.with(index), Sense::click())
+                .on_hover_cursor(CursorIcon::PointingHand);
+            // A strip of the tone's own colours under its name, so the choice
+            // shows what it means.
+            let sample = each.colours();
+            for (dot, colour) in sample.iter().step_by(3).enumerate() {
+                ui.painter().circle_filled(
+                    pos2(segment.min.x + 16.0 + dot as f32 * 7.0, segment.center().y),
+                    3.0,
+                    *colour,
+                );
+            }
+            let ink = if each == tone || response.hovered() {
+                palette.text
+            } else {
+                palette.text_muted
+            };
+            ui.painter().text(
+                pos2(segment.min.x + 46.0, segment.center().y),
+                Align2::LEFT_CENTER,
+                each.label(),
+                FontId::proportional(12.0),
+                ink,
+            );
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::Role::RadioButton,
+                    true,
+                    each == tone,
+                    each.label(),
+                )
+            });
+            if response.clicked() && each != tone {
+                ui.ctx().data_mut(|data| data.insert_temp(tone_id, each));
+                let hue = found.map_or(0, |(_, hue)| hue);
+                picked = Some(each.colours()[hue]);
+            }
         }
     }
     ui.add_space(14.0);
@@ -1020,8 +1068,25 @@ fn colour_picker(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
             )
         });
         if response.clicked() && !chosen {
-            choose_colour(chrome, actions, colour);
+            picked = Some(colour);
         }
+    }
+    picked
+}
+
+/// The first Space's colour, in setup.
+fn colour_picker(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, width: f32) {
+    let current = chosen_colour(chrome);
+    let palette = chrome.palette;
+    if let Some(colour) = tone_picker(
+        ui,
+        &palette,
+        current,
+        width,
+        Id::unique("heion_setup_tone"),
+        false,
+    ) {
+        choose_colour(chrome, actions, colour);
     }
 }
 
@@ -1042,18 +1107,23 @@ fn base(
         tr("setup-base-description"),
         motion,
     );
-    let grounds = super::settings_page::grounds(&palette);
-    let per_row = 5;
-    const CARD: f32 = 124.0;
+    let families =
+        super::settings_page::ground_families(&palette, chrome.settings.appearance.ground);
     const GAP: f32 = 12.0;
-    for (row, chunk) in grounds.chunks(per_row).enumerate() {
+    // Five in a row, narrowing to fit, and fewer in each row where even
+    // narrow ones do not.
+    let card = super::settings_page::ground_card_width(ui.available_width(), families.len(), GAP);
+    let per_row =
+        (((ui.available_width() + GAP) / (card + GAP)).floor() as usize).clamp(1, families.len());
+    for (row, chunk) in families.chunks(per_row).enumerate() {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = GAP;
-            let width = chunk.len() as f32 * CARD + (chunk.len() - 1) as f32 * GAP;
+            let width = chunk.len() as f32 * card + (chunk.len() - 1) as f32 * GAP;
             ui.add_space(((ui.available_width() - width) * 0.5).max(0.0));
-            for (column, (ground, label)) in chunk.iter().enumerate() {
+            for (column, family) in chunk.iter().enumerate() {
+                let (ground, label) = (&family.shown, family.label);
                 let order = 2 + row * per_row + column;
-                let selected = chrome.settings.appearance.ground == *ground;
+                let selected = family.holds(chrome.settings.appearance.ground);
                 let clicked = staged(ui, order, motion, |ui| {
                     let response = super::settings_page::ground_card(
                         ui,
@@ -1062,6 +1132,7 @@ fn base(
                         *ground,
                         label,
                         selected,
+                        card,
                     );
                     let lit = ui.ctx().animate_bool_with_time(
                         response.id.with("badge"),
@@ -1083,6 +1154,15 @@ fn base(
             }
         });
         ui.add_space(GAP);
+    }
+    // The chosen family's other shades, centred under the cards.
+    let variants = staged(ui, 10, motion, |ui| {
+        let ground = chrome.settings.appearance.ground;
+        super::settings_page::ground_variants(ui, &palette, &families, ground, true)
+    });
+    if let Some(ground) = variants {
+        chrome.settings.appearance.ground = ground;
+        actions.push(UiAction::SettingsChanged);
     }
     staged(ui, 12, motion, |ui| {
         ui.label(

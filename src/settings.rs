@@ -122,6 +122,69 @@ impl Layout {
     }
 }
 
+/// A shortcut in the row of icons at the foot of the sidebar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SidebarTool {
+    History,
+    Downloads,
+    Settings,
+    NewTab,
+    NewSpace,
+    NewFolder,
+    ReopenClosedTab,
+    Notifications,
+    Updates,
+    CustomizeLayout,
+}
+
+impl SidebarTool {
+    /// Every shortcut there is, in the order the add menu offers them.
+    pub const ALL: [SidebarTool; 10] = [
+        SidebarTool::History,
+        SidebarTool::Downloads,
+        SidebarTool::Settings,
+        SidebarTool::NewTab,
+        SidebarTool::NewSpace,
+        SidebarTool::NewFolder,
+        SidebarTool::ReopenClosedTab,
+        SidebarTool::Notifications,
+        SidebarTool::Updates,
+        SidebarTool::CustomizeLayout,
+    ];
+
+    /// What a new install shows.
+    pub const DEFAULT: [SidebarTool; 3] = [
+        SidebarTool::History,
+        SidebarTool::Downloads,
+        SidebarTool::Settings,
+    ];
+
+    pub fn label(self) -> &'static str {
+        tr(match self {
+            SidebarTool::History => "common-history",
+            SidebarTool::Downloads => "common-downloads",
+            SidebarTool::Settings => "common-settings",
+            SidebarTool::NewTab => "sidebar-tool-new-tab",
+            SidebarTool::NewSpace => "sidebar-tool-new-space",
+            SidebarTool::NewFolder => "sidebar-tool-new-folder",
+            SidebarTool::ReopenClosedTab => "sidebar-tool-reopen-closed-tab",
+            SidebarTool::Notifications => "sidebar-tool-notifications",
+            SidebarTool::Updates => "sidebar-tool-updates",
+            SidebarTool::CustomizeLayout => "layout-customize",
+        })
+    }
+}
+
+/// Keep each shortcut once, in the order given.
+pub fn normalise_sidebar_tools(tools: &mut Vec<SidebarTool>) {
+    let mut seen = Vec::new();
+    tools.retain(|tool| {
+        let fresh = !seen.contains(tool);
+        seen.push(*tool);
+        fresh
+    });
+}
+
 /// What a freshly opened tab shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NewTabPage {
@@ -215,6 +278,9 @@ pub struct Settings {
     legacy_new_tab_widgets: Option<Vec<crate::newtab_widgets::Widget>>,
     /// Show tab close buttons always, instead of only on hover.
     pub always_show_tab_close: bool,
+    /// Put background tabs to sleep once they have gone this many minutes
+    /// without being looked at. Zero never does.
+    pub suspend_tabs_after: u32,
     pub show_forward_button: bool,
     pub show_reload_button: bool,
     /// Show global favourites in the sidebar.
@@ -223,6 +289,12 @@ pub struct Settings {
     pub show_tab_favicons: bool,
     pub show_open_tabs: bool,
     pub show_sidebar_tools: bool,
+    /// The shortcuts at the foot of the sidebar, in the order shown.
+    pub sidebar_tools: Vec<SidebarTool>,
+    /// Which [`DEFAULTS_REVISION`] these settings were last brought up to.
+    /// Missing from a file saved before there was one, which reads as zero.
+    #[serde(default)]
+    pub defaults_revision: u32,
     pub show_sidebar_widgets: bool,
     /// Show tab counts next to workspace names.
     pub show_tab_counts: bool,
@@ -270,6 +342,9 @@ pub struct Settings {
     pub user_agent_compat: bool,
     /// Save files without asking where.
     pub downloads_auto: bool,
+    /// Where downloads go, when somebody chose a folder other than the
+    /// system's Downloads folder.
+    pub downloads_folder: Option<std::path::PathBuf>,
     /// Accent-tinted outline around the web content card.
     pub content_border: bool,
     /// A soft shadow around the content card.
@@ -307,7 +382,10 @@ pub struct Settings {
 }
 
 pub const MAX_ACCENT_STRENGTH: f32 = 0.4;
-const DEFAULT_ACCENT_STRENGTH: f32 = 0.1;
+const DEFAULT_ACCENT_STRENGTH: f32 = 0.2;
+
+/// Bumped when a new default ought to reach settings saved before it.
+const DEFAULTS_REVISION: u32 = 1;
 
 fn sidebar_default_appearance() -> crate::theme::Appearance {
     use crate::theme::{Appearance, Preset, Seam, Spine};
@@ -380,6 +458,7 @@ impl Default for Settings {
             new_tab_custom_widgets: Vec::new(),
             legacy_new_tab_widgets: None,
             always_show_tab_close: false,
+            suspend_tabs_after: 0,
             show_forward_button: true,
             show_reload_button: true,
             show_essentials: true,
@@ -387,6 +466,8 @@ impl Default for Settings {
             show_tab_favicons: true,
             show_open_tabs: true,
             show_sidebar_tools: true,
+            sidebar_tools: SidebarTool::DEFAULT.to_vec(),
+            defaults_revision: DEFAULTS_REVISION,
             show_sidebar_widgets: true,
             show_tab_counts: true,
             compact_sidebar: false,
@@ -402,6 +483,7 @@ impl Default for Settings {
             sidebar_widgets: crate::dashboard::Placed::defaults(),
             user_agent_compat: true,
             downloads_auto: true,
+            downloads_folder: None,
             content_border: true,
             content_shadow: false,
             content_shadow_amount: 1.0,
@@ -437,25 +519,17 @@ impl Settings {
     }
 }
 
-/// The name of this build's profile folder.
-fn profile_name() -> &'static str {
-    if cfg!(feature = "local-widget-test") {
-        "Heion Widget Test"
-    } else {
-        "Heion"
-    }
-}
-
-/// Where Heion keeps its own files. Servo is pointed here too, for its cookie
-/// jar, auth cache, HSTS list and site storage.
+/// Where the profile in use keeps its own files. Servo is pointed here too,
+/// for its cookie jar, auth cache, HSTS list and site storage.
 pub fn data_dir() -> Option<PathBuf> {
-    Some(dirs::config_dir()?.join(profile_name()))
+    crate::profiles::dir(crate::profiles::active())
 }
 
-/// Where Servo keeps what it can always fetch again, such as its HTTP disk
-/// cache. It is in the system's caches folder, so a backup leaves it out.
+/// Where Servo keeps what it can always fetch again for the profile in use,
+/// such as its HTTP disk cache. It is in the system's caches folder, so a
+/// backup leaves it out.
 pub fn cache_dir() -> Option<PathBuf> {
-    Some(dirs::cache_dir()?.join(profile_name()))
+    crate::profiles::cache_dir(crate::profiles::active())
 }
 
 fn settings_path() -> Option<PathBuf> {
@@ -470,7 +544,8 @@ fn settings_path() -> Option<PathBuf> {
 /// copied and an interrupted move leaves one complete profile behind. Call this
 /// before anything opens a file in [`data_dir`], the engine included.
 pub fn adopt_legacy_profile() {
-    if cfg!(feature = "local-widget-test") {
+    if cfg!(feature = "local-widget-test") || crate::profiles::active() != crate::profiles::DEFAULT
+    {
         return;
     }
     let (Some(current), Some(config)) = (data_dir(), dirs::config_dir()) else {
@@ -562,7 +637,19 @@ fn migrate(settings: &mut Settings) {
         settings.appearance = Preset::LiquidGlass.appearance();
     }
 
+    if settings.defaults_revision < 1 {
+        // The chrome now takes each Space's colour, at a fifth of its
+        // strength. Settings saved before that had it off at a tenth; a
+        // strength somebody moved away from the old default stays theirs.
+        settings.appearance.workspace_accent = true;
+        if (settings.appearance.candy - 0.1).abs() < 0.001 {
+            settings.appearance.candy = DEFAULT_ACCENT_STRENGTH;
+        }
+    }
+    settings.defaults_revision = DEFAULTS_REVISION;
+
     crate::dashboard::normalize_layout(&mut settings.sidebar_widgets);
+    normalise_sidebar_tools(&mut settings.sidebar_tools);
     if let Some(widgets) = settings.legacy_new_tab_widgets.take() {
         settings.new_tab_widgets = crate::newtab_widgets::migrate_wide_cells(widgets);
     }
@@ -726,15 +813,38 @@ mod tests {
     }
 
     #[test]
-    fn default_accent_is_light_blue_at_low_strength_following_the_space() {
+    fn default_accent_is_light_blue_at_a_fifth_following_the_space() {
         let settings = Settings::default();
         assert_eq!(settings.accent, AccentColor::Custom(90, 165, 210));
         assert_eq!(
             crate::theme::workspace_color(settings.space_colour),
             egui::Color32::from_rgb(90, 165, 210)
         );
-        assert_eq!(settings.appearance.candy, 0.1);
+        assert_eq!(settings.appearance.candy, 0.2);
         assert!(settings.appearance.workspace_accent);
+    }
+
+    #[test]
+    fn older_settings_take_the_space_colour_at_the_new_strength_once() {
+        let mut settings: Settings = serde_json::from_value(serde_json::json!({
+            "appearance": {"candy": 0.1, "workspace_accent": false},
+        }))
+        .unwrap();
+        migrate(&mut settings);
+        assert!(settings.appearance.workspace_accent);
+        assert_eq!(settings.appearance.candy, 0.2);
+
+        // Turned off again afterwards, it stays off.
+        settings.appearance.workspace_accent = false;
+        migrate(&mut settings);
+        assert!(!settings.appearance.workspace_accent);
+
+        let mut tuned: Settings = serde_json::from_value(serde_json::json!({
+            "appearance": {"candy": 0.6},
+        }))
+        .unwrap();
+        migrate(&mut tuned);
+        assert_eq!(tuned.appearance.candy, 0.6);
     }
 
     #[test]
@@ -839,7 +949,8 @@ mod first_run_tests {
         assert!(settings.downloads_auto);
         assert_eq!(settings.search_engine, SearchEngine::Google);
         assert_eq!(settings.appearance.spine, crate::theme::Spine::Favicons);
-        assert_eq!(settings.appearance.candy, 0.10);
+        assert_eq!(settings.appearance.candy, 0.2);
+        assert!(settings.appearance.workspace_accent);
         assert!(!settings.show_pinned_section);
         assert!(settings.show_tab_favicons);
     }
