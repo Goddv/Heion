@@ -34,7 +34,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // The X11 window class, matched against the desktop file's
     // StartupWMClass. Wayland uses the application id.
     glib::set_prgname(Some("heion"));
-    gtk::Window::set_default_icon_name(ICON);
     let app = adw::Application::builder()
         .application_id(APP_ID)
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
@@ -57,7 +56,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         ui.window.present();
     });
-    install_accels(&app);
+    // GTK is initialised by the time `startup` runs, and not before: anything
+    // that touches the display or windows in general belongs here.
+    app.connect_startup(|app| {
+        gtk::Window::set_default_icon_name(ICON);
+        install_accels(app);
+    });
 
     // GApplication rejects options it does not know, and `--frontend=` is
     // Heion's, already read by the time we get here.
