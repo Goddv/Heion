@@ -1882,7 +1882,7 @@ pub(crate) fn settings_general(
     actions: &mut Vec<UiAction>,
 ) {
     sync_placeholder(ui, palette);
-    profile_settings(ui, palette, chrome.wallpaper.can_generate, actions);
+    profile_settings(ui, palette, chrome.wallpaper.can_generate(), actions);
 
     settings_section(ui, palette, tr("settings-language"), |ui| {
         language_picker(ui, chrome.settings, actions);

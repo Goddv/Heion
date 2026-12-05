@@ -57,6 +57,15 @@ pub(crate) struct State {
 }
 
 impl State {
+    /// Whether Image Playground can make pictures here. Only Apple silicon
+    /// Macs have it, so every other build answers no.
+    pub fn can_generate(&self) -> bool {
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        return self.can_generate;
+        #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+        false
+    }
+
     pub fn upload(&mut self, ctx: &Context, image: RgbaImage) {
         self.texture = Some(ctx.load_texture(
             "New Tab wallpaper",

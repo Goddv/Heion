@@ -1,10 +1,10 @@
 name: Release
 run-name: ${{ !inputs.tag && (github.event_name == 'workflow_dispatch' || github.ref_type == 'branch') && format('macOS preview · {0} · {1}', github.ref_name, github.sha) || format('Release {0}', inputs.tag || github.ref_name) }}
 
-# Main builds previews. Version tags build release drafts for review.
+# Version tags build release drafts for review. Pushes to main build nothing;
+# run the workflow by hand to build a preview of a commit.
 on:
   push:
-    branches: [main]
     tags: ["heion-v*"]
   workflow_dispatch:
     inputs:
