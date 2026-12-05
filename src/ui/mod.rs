@@ -698,7 +698,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
                 .browser
                 .active_tab()
                 .and_then(|tab| tab.webview.as_ref())
-                .map(|view| view.id()),
+                .map(servo::WebView::id),
             #[cfg(servo_tooltip)]
             pointer: chrome.page_pointer,
         },

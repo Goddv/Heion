@@ -437,15 +437,25 @@ impl Settings {
     }
 }
 
-/// Where Heion keeps its own files. Servo is pointed here too, for its cookie
-/// jar, auth cache and HSTS list.
-pub fn data_dir() -> Option<PathBuf> {
-    let profile = if cfg!(feature = "local-widget-test") {
+/// The name of this build's profile folder.
+fn profile_name() -> &'static str {
+    if cfg!(feature = "local-widget-test") {
         "Heion Widget Test"
     } else {
         "Heion"
-    };
-    Some(dirs::config_dir()?.join(profile))
+    }
+}
+
+/// Where Heion keeps its own files. Servo is pointed here too, for its cookie
+/// jar, auth cache, HSTS list and site storage.
+pub fn data_dir() -> Option<PathBuf> {
+    Some(dirs::config_dir()?.join(profile_name()))
+}
+
+/// Where Servo keeps what it can always fetch again, such as its HTTP disk
+/// cache. It is in the system's caches folder, so a backup leaves it out.
+pub fn cache_dir() -> Option<PathBuf> {
+    Some(dirs::cache_dir()?.join(profile_name()))
 }
 
 fn settings_path() -> Option<PathBuf> {
@@ -476,6 +486,39 @@ pub fn adopt_legacy_profile() {
             legacy.display(),
             current.display()
         );
+    }
+}
+
+/// Move site storage to where the engine now looks for it.
+///
+/// Servo used to keep IndexedDB and other client storage in
+/// `clientstorage/default_v1`, and now keeps the same files in
+/// `client-storage-v1`. Moving the folder keeps what sites stored across the
+/// update. Call this before the engine starts.
+pub fn adopt_moved_client_storage() {
+    if let Some(profile) = data_dir() {
+        move_client_storage(&profile);
+    }
+}
+
+fn move_client_storage(profile: &std::path::Path) {
+    let legacy = profile.join("clientstorage");
+    let current = profile.join("client-storage-v1");
+    let old = legacy.join("default_v1");
+    if !current.exists()
+        && old.is_dir()
+        && let Err(error) = std::fs::rename(&old, &current)
+    {
+        log::warn!(
+            "could not move site storage from {} to {}: {error}",
+            old.display(),
+            current.display()
+        );
+        return;
+    }
+    // What is left is only ever a private window's scratch space.
+    if !old.exists() && legacy.is_dir() {
+        let _ = std::fs::remove_dir_all(&legacy);
     }
 }
 
@@ -638,6 +681,48 @@ mod tests {
             }
         );
         assert!(Preset::ALL.contains(&Preset::Heion));
+    }
+
+    #[test]
+    fn site_storage_moves_to_the_engines_new_folder() {
+        let profile = tempfile::tempdir().expect("a temporary profile");
+        let old = profile.path().join("clientstorage").join("default_v1");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("reg.sqlite"), b"sites").unwrap();
+        std::fs::create_dir_all(profile.path().join("clientstorage").join("temporary")).unwrap();
+
+        move_client_storage(profile.path());
+        let moved = profile.path().join("client-storage-v1").join("reg.sqlite");
+        assert_eq!(std::fs::read(moved).unwrap(), b"sites");
+        assert!(!profile.path().join("clientstorage").exists());
+
+        // Once moved, a second launch leaves it alone.
+        move_client_storage(profile.path());
+        assert!(
+            profile
+                .path()
+                .join("client-storage-v1")
+                .join("reg.sqlite")
+                .exists()
+        );
+    }
+
+    #[test]
+    fn site_storage_already_moved_is_not_replaced() {
+        let profile = tempfile::tempdir().expect("a temporary profile");
+        let old = profile.path().join("clientstorage").join("default_v1");
+        let current = profile.path().join("client-storage-v1");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::create_dir_all(&current).unwrap();
+        std::fs::write(old.join("reg.sqlite"), b"old").unwrap();
+        std::fs::write(current.join("reg.sqlite"), b"new").unwrap();
+
+        move_client_storage(profile.path());
+        assert_eq!(std::fs::read(current.join("reg.sqlite")).unwrap(), b"new");
+        assert!(
+            old.join("reg.sqlite").exists(),
+            "nothing is deleted that was not moved"
+        );
     }
 
     #[test]

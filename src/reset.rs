@@ -57,6 +57,9 @@ pub fn erase_if_scheduled() {
     if let Err(error) = std::fs::remove_dir_all(&profile) {
         log::warn!("could not erase {}: {error}", profile.display());
     }
+    if let Some(cache) = crate::settings::cache_dir() {
+        let _ = std::fs::remove_dir_all(cache);
+    }
     // An empty profile, so a folder left from before the rename is not
     // adopted in its place.
     let _ = std::fs::create_dir_all(&profile);

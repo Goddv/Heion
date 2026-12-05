@@ -185,6 +185,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // folder before anything, the engine included, opens a file in it.
     reset::erase_if_scheduled();
     settings::adopt_legacy_profile();
+    settings::adopt_moved_client_storage();
 
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
@@ -494,13 +495,18 @@ impl ApplicationHandler<WakerEvent> for App {
         let rendering_context =
             Rc::new(window_rendering_context.offscreen_context(window.inner_size()));
 
-        // Without a config dir Servo keeps the cookie jar, the auth cache and
-        // the HSTS list in memory only and never writes them out, so every
-        // launch starts logged out of everything.
+        // Without a storage directory Servo keeps the cookie jar, the auth
+        // cache, the HSTS list and site storage in a temporary folder that is
+        // gone on the next launch, so every launch would start logged out of
+        // everything.
         let mut opts = servo::Opts::default();
         if let Some(dir) = settings::data_dir() {
             let _ = std::fs::create_dir_all(&dir);
-            opts.config_dir = Some(dir);
+            opts.storage_directory = Some(dir);
+        }
+        if let Some(dir) = settings::cache_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            opts.cache_directory = Some(dir);
         }
         // The colour the engine clears to, and the root default background, so
         // a page that has not painted yet shows the chrome rather than white.

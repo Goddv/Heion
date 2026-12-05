@@ -44,8 +44,6 @@ Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 - [Legacy document collection](https://github.com/Goddv/servo/commit/8cb2d0bcdb17)
   implements `document.all` as a live, callable collection with the JavaScript
   behavior specified for legacy compatibility.
-- [DOM collection property names](https://github.com/Goddv/servo/commit/8307b2df18c4)
-  preserves Unicode names when enumerating named properties on DOM collections.
 - [CSS text overflow](https://github.com/Goddv/servo/commit/57d5cd661320)
   draws single-value `text-overflow: ellipsis` in horizontal text with hidden
   or clipped overflow. It retains the original text and geometry for selection
@@ -77,6 +75,9 @@ Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
   hand back ranges and colours that layout paints behind the text, through
   hidden `textHighlights` and `textHighlightColors` properties on its result.
   Heion's find in page uses them to highlight every match.
+- [The merge with servo/servo 40745e65b0d](https://github.com/Goddv/servo/commit/95e1c2c33665)
+  carries upstream's response backpressure inside the download streaming
+  above, and paints find highlights where upstream now paints the selection.
 - [Load failures](https://github.com/Goddv/servo/commit/dd4a489ba022) adds
   `WebViewDelegate::notify_load_failed` with a `LoadFailure` that tells a
   certificate error, an unknown host, a timeout and a failed connection
@@ -87,7 +88,9 @@ Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
   that asked, so Heion can name a frame that asks rather than the page
   around it.
 - The [larger HTTP/2 header limit](https://github.com/servo/servo/pull/49981)
-  comes from upstream.
+  and [Unicode property names on DOM collections](https://github.com/servo/servo/pull/50348)
+  come from upstream. The fork carried its own fix for the second until
+  upstream's landed.
 
 ## Stylo patches
 

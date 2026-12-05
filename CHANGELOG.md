@@ -44,6 +44,9 @@
 - Choosing a file to import passwords or a wallpaper no longer quits
   Heion. The file panel now opens as a sheet on the window, as it does when
   a page asks for a file to upload.
+- Built on the latest Servo (servo/servo 40745e65b0d). The data sites
+  keep in your browser moves to the engine's new folder on first launch,
+  so nobody is signed out by the update.
 
 ## 0.2.3 — 4 December 2026
 
