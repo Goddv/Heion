@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.5 — 5 December 2026
 
 - Profiles, in **Settings → General → Profiles**. Each profile keeps its
   own settings, Spaces and tabs, history, favourites, saved logins, cookies
