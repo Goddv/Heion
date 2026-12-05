@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.4 — 5 December 2026
 
 - Import bookmarks from another browser and export yours, in
   **Settings → Sidebar & Window → Bookmarks**. Imported bookmarks become
