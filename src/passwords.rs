@@ -313,7 +313,7 @@ fn forget_legacy_secret(site: &str, username: &str) {
 fn forget_legacy_secret(_site: &str, _username: &str) {}
 
 fn index_path() -> Option<std::path::PathBuf> {
-    Some(crate::settings::data_dir()?.join("passwords.json"))
+    Some(crate::profiles::active_data_dir()?.join("passwords.json"))
 }
 
 // ── The OS credential store.
@@ -453,7 +453,7 @@ fn secret_path(site: &str, username: &str) -> Result<std::path::PathBuf, Failure
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { '_' })
         .collect();
-    crate::settings::data_dir()
+    crate::profiles::active_data_dir()
         .map(|dir| dir.join("credentials").join(format!("{safe}.dpapi")))
         .ok_or_else(|| tr("password-no-place-to-keep-credentials").to_owned())
 }

@@ -5,6 +5,14 @@
 //! predictable, and nobody wants to discover their history vanished because a
 //! date arrived.
 
+#![cfg_attr(
+    not(feature = "chrome"),
+    expect(
+        dead_code,
+        reason = "the native Linux frontends use part of the library"
+    )
+)]
+
 use std::collections::HashMap;
 
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
@@ -340,5 +348,5 @@ fn host_of(url: &str) -> Option<String> {
 }
 
 fn path() -> Option<std::path::PathBuf> {
-    Some(crate::settings::data_dir()?.join("library.json"))
+    Some(crate::profiles::active_data_dir()?.join("library.json"))
 }

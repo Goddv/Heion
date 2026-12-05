@@ -10,6 +10,14 @@
 //! when profiles arrive. Others live beside it, under `Heion Profiles`, with
 //! the list of them and which one opens next.
 
+#![cfg_attr(
+    not(feature = "chrome"),
+    expect(
+        dead_code,
+        reason = "the native Linux frontends use part of the profile API"
+    )
+)]
+
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -221,6 +229,19 @@ pub fn active() -> &'static str {
     })
 }
 
+/// Where the profile in use keeps its own files. Servo is pointed here too,
+/// for its cookie jar, auth cache, HSTS list and site storage.
+pub fn active_data_dir() -> Option<PathBuf> {
+    dir(active())
+}
+
+/// Where Servo keeps what it can always fetch again for the profile in use,
+/// such as its HTTP disk cache. It is in the system's caches folder, so a
+/// backup leaves it out.
+pub fn active_cache_dir() -> Option<PathBuf> {
+    cache_dir(active())
+}
+
 /// The folder a profile keeps its files in.
 pub fn dir(id: &str) -> Option<PathBuf> {
     let config = dirs::config_dir()?;
@@ -254,6 +275,7 @@ pub fn keychain_namespace(id: &str) -> String {
 
 /// Delete everything a profile kept: its folder, its cache and the passwords
 /// it filed in the Keychain. Only for a profile that is not running.
+#[cfg(feature = "chrome")]
 pub fn erase(id: &str) {
     if id == active() {
         return;

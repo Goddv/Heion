@@ -15,6 +15,9 @@
 # Options
 #   --profile <name>    cargo profile, default release
 #   --features <list>   cargo features, comma separated
+#   --frontend <name>   gtk (default): the native GTK 4 / libadwaita window,
+#                       built with --no-default-features --features linux-gtk.
+#                       egui: the egui chrome the macOS build ships.
 #   --target <triple>   cross-compile, and look for the binary under it
 #   --no-build          package a binary that is already built
 #   --output <dir>      where the packages go, default target/linux
@@ -37,6 +40,7 @@ cd "$(heion_repo_root)"
 
 PROFILE="release"
 FEATURES=""
+FRONTEND="gtk"
 TRIPLE=""
 BUILD=1
 VERSION_SUFFIX=""
@@ -47,6 +51,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --profile)  PROFILE="${2:?--profile needs a value}"; shift 2 ;;
         --features) FEATURES="${2:?--features needs a value}"; shift 2 ;;
+        --frontend) FRONTEND="${2:?--frontend needs a value}"; shift 2 ;;
         --target)   TRIPLE="${2:?--target needs a value}"; shift 2 ;;
         --output)   OUTPUT="${2:?--output needs a value}"; shift 2 ;;
         --version-suffix) VERSION_SUFFIX="${2:?--version-suffix needs a value}"; shift 2 ;;
@@ -76,6 +81,23 @@ done
 if [ "$((WANT_DEB + WANT_RPM + WANT_TARBALL + WANT_APPIMAGE + WANT_FLATPAK + WANT_PKGBUILD))" = 0 ]; then
     die "nothing to do: pass at least one of --deb --rpm --tarball --appimage --flatpak --pkgbuild --all"
 fi
+
+# The GTK frontend replaces the egui chrome rather than sitting beside it, so
+# the default feature (`chrome`) goes. Exported, because build-appimage.sh
+# builds in its own process through the same heion_cargo_build.
+case "$FRONTEND" in
+    gtk)
+        FEATURES="linux-gtk${FEATURES:+,$FEATURES}"
+        export HEION_CARGO_ARGS="--no-default-features${HEION_CARGO_ARGS:+ $HEION_CARGO_ARGS}"
+        # zenity, xdg-utils and libsecret serve the egui chrome. GTK has its
+        # own file chooser, and the GTK frontend has no downloads or saved
+        # logins yet.
+        HEION_DEB_RECOMMENDS="hicolor-icon-theme, desktop-file-utils"
+        HEION_RPM_RECOMMENDS="hicolor-icon-theme"
+        ;;
+    egui) ;;
+    *) die "unknown frontend: $FRONTEND (gtk or egui)" ;;
+esac
 
 # --pkgbuild renders two text files from templates. It reads no binary and no
 # staging tree, so on its own it needs neither — and demanding an hour of Servo
@@ -108,7 +130,7 @@ UNAME_ARCH="$(uname -m)"
 SOURCE_DATE_EPOCH="$(heion_source_date_epoch)"
 export SOURCE_DATE_EPOCH
 
-say "Heion $VERSION for $UNAME_ARCH (profile: $PROFILE${FEATURES:+, features: $FEATURES})"
+say "Heion $VERSION for $UNAME_ARCH (frontend: $FRONTEND, profile: $PROFILE${FEATURES:+, features: $FEATURES})"
 
 if [ "$NEEDS_BINARY" -gt 0 ]; then
     if [ "$BUILD" = 1 ]; then

@@ -519,18 +519,7 @@ impl Settings {
     }
 }
 
-/// Where the profile in use keeps its own files. Servo is pointed here too,
-/// for its cookie jar, auth cache, HSTS list and site storage.
-pub fn data_dir() -> Option<PathBuf> {
-    crate::profiles::dir(crate::profiles::active())
-}
-
-/// Where Servo keeps what it can always fetch again for the profile in use,
-/// such as its HTTP disk cache. It is in the system's caches folder, so a
-/// backup leaves it out.
-pub fn cache_dir() -> Option<PathBuf> {
-    crate::profiles::cache_dir(crate::profiles::active())
-}
+pub use crate::profiles::{active_cache_dir as cache_dir, active_data_dir as data_dir};
 
 fn settings_path() -> Option<PathBuf> {
     Some(data_dir()?.join("settings.json"))

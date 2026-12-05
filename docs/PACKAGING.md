@@ -238,7 +238,10 @@ Neither package carries a hand-written library list. What they *do* carry, and
 did not before, is the list of programs Heion shells out to — `zenity` for the
 file chooser, `xdg-utils` for opening a download, `libsecret` for the keyring.
 None of those are linked, so no dependency generator finds them, and without
-them the feature silently does nothing.
+them the feature silently does nothing. That list is the egui chrome's: the
+GTK frontend, which `package-linux.sh` builds by default, opens files with
+GTK's own chooser and has no downloads or saved logins yet, so its packages
+recommend only the icon theme and desktop-file-utils.
 
 Neither carries a `%post` scriptlet either: the desktop database, the icon cache
 and the MIME cache are all refreshed by triggers that `desktop-file-utils`,

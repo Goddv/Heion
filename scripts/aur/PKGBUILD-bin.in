@@ -27,7 +27,9 @@ depends=(
     'gst-plugins-bad-libs'
     'gst-plugins-base-libs'
     'gstreamer'
+    'gtk4'
     'hicolor-icon-theme'
+    'libadwaita'
     'libgcc'
     'libglvnd'
     'libstdc++'
@@ -39,12 +41,9 @@ depends=(
     'zlib'
 )
 
-# Everything Heion shells out to. None of them are linked, so nothing derives
-# them from the binary, and without them the feature quietly does nothing.
+# GStreamer plugins, loaded at run time. None of them are linked, so nothing
+# derives them from the binary, and without them media quietly does nothing.
 optdepends=(
-    'zenity: file chooser for <input type=file>'
-    'xdg-utils: opening a finished download'
-    'libsecret: storing passwords in the system keyring'
     'gst-plugins-good: audio and video playback'
     'gst-plugins-ugly: additional media formats'
     'gst-libav: additional media formats'

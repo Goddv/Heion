@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Build the GTK frontend on a Linux machine, from nothing:
+#
+#   curl -fsSL https://raw.githubusercontent.com/Goddv/Heion/heion/linux/scripts/build-linux.sh | bash
+#
+# or, inside a checkout, ./scripts/build-linux.sh. It installs the system
+# packages (Fedora's dnf or Debian and Ubuntu's apt), installs Rust through
+# rustup if there is none, clones or fast-forwards Heion, prepares the patched
+# Servo fork beside it, and builds target/release/heion.
+#
+# Environment
+#   HEION_DIR      where Heion is cloned when run through curl, default ~/Heion
+#   HEION_BRANCH   branch to clone, default heion/linux
+#   HEION_FEATURES extra cargo features, comma separated (e.g. media)
+#   HEION_RUN=1    start Heion when the build finishes
+#   HEION_SERVO_UPSTREAM, HEION_SERVO_FORK
+#                  Servo revisions to build on. Default: the pair this branch
+#                  was checked against. Set both to "latest" for both mains.
+set -euo pipefail
+
+# ── Through curl: there is no checkout yet. Make one and hand over to it. ──
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd -P || true)"
+if [ -z "$here" ] || [ ! -f "$here/lib/common.sh" ]; then
+    dir="${HEION_DIR:-$HOME/Heion}"
+    branch="${HEION_BRANCH:-heion/linux}"
+    if ! command -v git >/dev/null 2>&1; then
+        if command -v dnf >/dev/null 2>&1; then sudo dnf install -y git
+        elif command -v apt-get >/dev/null 2>&1; then sudo apt-get update && sudo apt-get install -y git
+        else echo "install git first" >&2; exit 1
+        fi
+    fi
+    if [ -d "$dir/.git" ]; then
+        git -C "$dir" fetch origin "$branch"
+        git -C "$dir" checkout "$branch"
+        git -C "$dir" merge --ff-only "origin/$branch"
+    else
+        git clone --branch "$branch" https://github.com/Goddv/Heion.git "$dir"
+    fi
+    # stdin is the pipe curl writes this script into; give the real script
+    # the terminal when there is one, so sudo can ask for a password.
+    if (exec </dev/tty) 2>/dev/null; then
+        exec bash "$dir/scripts/build-linux.sh" "$@" </dev/tty
+    fi
+    exec bash "$dir/scripts/build-linux.sh" "$@"
+fi
+
+# shellcheck source=scripts/lib/common.sh
+. "$here/lib/common.sh"
+cd "$(heion_repo_root)"
+
+[ "$(uname -s)" = Linux ] || die "this builds the Linux frontend; run it on Linux"
+
+# The pair of Servo revisions this branch was type-checked against. prepare-
+# servo.sh otherwise takes the newest of both, which can move the engine API
+# under servo-gtk between one run and the next.
+: "${HEION_SERVO_UPSTREAM:=34fde6787bc7a102dce922e9691a2674d29018f2}"
+: "${HEION_SERVO_FORK:=95e1c2c3366553b4b1160fae18ca59d67f775898}"
+[ "$HEION_SERVO_UPSTREAM" = latest ] && unset HEION_SERVO_UPSTREAM
+[ "$HEION_SERVO_FORK" = latest ] && unset HEION_SERVO_FORK
+export HEION_SERVO_UPSTREAM HEION_SERVO_FORK
+
+checkout="$(heion_servo_checkout)"
+say "preparing Servo in $checkout"
+scripts/prepare-servo.sh "$checkout" >/dev/null
+export HEION_SERVO_CHECKOUT="$checkout"
+
+# ── System packages: Servo's own list, then what the GTK frontend adds ────
+packages="$checkout/python/servo/platform/linux_packages"
+if command -v dnf >/dev/null 2>&1; then
+    say "installing packages with dnf"
+    # --skip-unavailable: Servo's list names a few packages a given Fedora
+    # release may not carry, and none of those are needed to build.
+    # shellcheck disable=SC2046
+    sudo dnf install -y --skip-unavailable $(cat "$packages/dnf/dnf_base.txt") \
+        gtk4-devel libadwaita-devel protobuf-compiler libepoxy-devel \
+        git python3 curl
+elif command -v apt-get >/dev/null 2>&1; then
+    say "installing packages with apt"
+    sudo apt-get update
+    # shellcheck disable=SC2046
+    sudo apt-get install -y $(cat "$packages/apt/apt_common.txt") \
+        libgtk-4-dev libadwaita-1-dev protobuf-compiler libepoxy-dev \
+        git python3 curl
+else
+    warn "neither dnf nor apt: install Servo's build dependencies, GTK 4, libadwaita and protoc yourself"
+fi
+
+# ── Rust: rustup reads rust-toolchain.toml and fetches the pinned compiler ─
+if ! command -v rustup >/dev/null 2>&1; then
+    say "installing Rust with rustup"
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+fi
+# shellcheck disable=SC1091
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+
+features="linux-gtk${HEION_FEATURES:+,$HEION_FEATURES}"
+say "building Heion ($features)"
+heion_cargo build --release --no-default-features --features "$features"
+
+binary="$(heion_binary_path release "")"
+say "built $binary"
+note "run it with: $binary"
+note "if the window draws badly in a VM: GSK_RENDERER=cairo $binary"
+if [ "${HEION_RUN:-0}" = 1 ]; then
+    exec "$binary"
+fi

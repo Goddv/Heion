@@ -22,7 +22,9 @@ depends=(
     'gst-plugins-bad-libs'
     'gst-plugins-base-libs'
     'gstreamer'
+    'gtk4'
     'hicolor-icon-theme'
+    'libadwaita'
     'libgcc'
     'libglvnd'
     'libstdc++'
@@ -46,6 +48,8 @@ depends=(
 # Debian metapackage with no equivalent here; it is expanded below.
 makedepends=(
     'cargo'
+    # servo-gtk's build script: its IPC protocol and its resource bundle.
+    'protobuf'
     'clang'
     'cmake'
     'dbus'
@@ -75,13 +79,10 @@ makedepends=(
     'xz'
 )
 
-# None of these are linked — the GStreamer plugins are dlopened by name, and
-# the three programs are shelled out to — so nothing derives them from the
-# built binary. Without them the feature silently does nothing.
+# None of these are linked — the GStreamer plugins are dlopened by name — so
+# nothing derives them from the built binary. Without them media silently does
+# nothing.
 optdepends=(
-    'zenity: file chooser for <input type=file>'
-    'xdg-utils: opening a finished download'
-    'libsecret: storing passwords in the system keyring'
     'gst-plugins-good: audio and video playback'
     'gst-plugins-ugly: additional media formats'
     'gst-libav: additional media formats'
@@ -114,10 +115,10 @@ prepare() {
 build() {
     cd "$pkgname-$pkgver"
     export CARGO_TARGET_DIR=target
-    # Not --all-features: `engine-downloads` and `media` are both wanted, but a
-    # blanket --all-features would also pick up anything added later without
-    # anyone deciding to.
-    cargo build --frozen --release --features engine-downloads,media
+    # The native GTK frontend in place of the egui chrome, with media
+    # (docs/LINUX_NATIVE.md). Not --all-features, which would also pick up
+    # anything added later without anyone deciding to.
+    cargo build --frozen --release --no-default-features --features linux-gtk,media
 }
 
 check() {
@@ -129,7 +130,7 @@ check() {
     # second time in a second profile, which on this package means hours —
     # and the tests are arithmetic, colour and file handling, none of which
     # is what a browser's engine build is for.
-    cargo test --frozen --release --workspace
+    cargo test --frozen --release --workspace --no-default-features --features linux-gtk,media
 }
 
 package() {

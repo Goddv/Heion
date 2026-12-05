@@ -6,10 +6,11 @@ use egui::{LayerId, Order, Rect, Stroke, Ui, pos2, vec2};
 use servo::{JSValue, WebViewId};
 use winit::event::TouchPhase;
 
+use super::RunningApp;
+use crate::WakerEvent;
 use crate::gestures::GestureAction;
 use crate::icons::{self, Icon};
 use crate::theme::Palette;
-use crate::{RunningApp, WakerEvent};
 
 pub(crate) struct Pending {
     stroke: Instant,

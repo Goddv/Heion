@@ -12,11 +12,12 @@ use egui::{
 };
 use servo::{JSValue, LoadStatus, WebViewId};
 
+use super::RunningApp;
+use crate::WakerEvent;
 use crate::glass::{self, Glass};
 use crate::icons::{self, Icon};
 use crate::l10n::text as tr;
 use crate::theme::{Palette, Surface, Tier};
-use crate::{RunningApp, WakerEvent};
 
 const SCRIPT: &str = include_str!("find.js");
 const FIELD: &str = "heion_find_field";

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Heion for Linux has a native window, built with GTK 4 and libadwaita: a
+  sidebar with Spaces, favourites and tabs, a header bar with the address
+  field, a new tab page, history and Preferences. It runs Heion's own Servo
+  engine, the one the macOS build uses, in a separate process for each tab,
+  and it uses the same profile, so Spaces, tabs, favourites and history
+  carry over from the egui build. Settings that only mean something on macOS
+  are not shown. Downloads, find in page, input methods and saved logins are
+  not there yet. See docs/LINUX_NATIVE.md.
+
 ## 0.2.5 — 5 December 2026
 
 - Profiles, in **Settings → General → Profiles**. Each profile keeps its
