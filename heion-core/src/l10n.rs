@@ -35,6 +35,10 @@ impl Catalogue {
             })
             .collect();
         let mut bundle = FluentBundle::new_concurrent(vec![locale]);
+        // Fluent wraps every placeable in invisible bidi isolation marks. The
+        // chrome does not lay out by them, and they end up wherever a formatted
+        // string is kept, such as inside the name of a new Space.
+        bundle.set_use_isolating(false);
         bundle
             .add_resource(resource)
             .map_err(|errors| format!("{errors:?}"))?;
@@ -268,6 +272,21 @@ mod tests {
                 }
             })
             .collect()
+    }
+
+    #[test]
+    fn formatted_messages_carry_no_isolation_marks() {
+        let catalogue = Catalogue::new(
+            ENGLISH,
+            "language-name = English\nnamed = Space { $number }\n".to_owned(),
+        )
+        .expect("a one-line catalogue");
+        let mut args = FluentArgs::new();
+        args.set("number", 2);
+        assert_eq!(
+            catalogue.format("named", Some(&args)).as_deref(),
+            Some("Space 2")
+        );
     }
 
     #[test]

@@ -685,7 +685,13 @@ fn material(
                 preset_card(ui, &palette, preset, chosen).clicked()
             });
             if clicked && !chosen {
-                chrome.settings.appearance = preset.appearance();
+                // A material, not a colour scheme: whether the accent follows
+                // the Space is left as it was.
+                let workspace_accent = chrome.settings.appearance.workspace_accent;
+                chrome.settings.appearance = theme::Appearance {
+                    workspace_accent,
+                    ..preset.appearance()
+                };
                 actions.push(UiAction::SettingsChanged);
             }
         }
@@ -1151,10 +1157,12 @@ fn layout(
                     option,
                     acting,
                 );
+                // Bottom right, clear of the sketch and beside the
+                // description.
                 check_badge(
                     ui.painter(),
                     &palette,
-                    pos2(rect.max.x - 12.0, rect.min.y + 12.0),
+                    rect.max - vec2(BADGE_INSET, BADGE_INSET),
                     lit,
                 );
                 ui.painter().text(
@@ -1828,6 +1836,10 @@ fn selection_ring(painter: &egui::Painter, palette: &Palette, rect: Rect, tier: 
         );
     }
 }
+
+/// How far a card's check sits in from its corner, to its centre: the same
+/// from the side and from the bottom, so it sits square in the corner.
+const BADGE_INSET: f32 = 16.0;
 
 /// A tick in an accent disc, growing in from nothing as `lit` rises, so a
 /// choice is marked by a shape as well as by colour.

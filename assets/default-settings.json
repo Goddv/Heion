@@ -3,9 +3,9 @@
   "theme": "Auto",
   "accent": {
     "Custom": [
-      0,
-      122,
-      255
+      90,
+      165,
+      210
     ]
   },
   "homepage": "https://servo.org",
@@ -26,7 +26,7 @@
   "layout": "Sidebar",
   "seen_setup": false,
   "first_space": "",
-  "space_colour": 0,
+  "space_colour": 1,
   "saved": [],
   "sidebar_width": 248.0,
   "favourites_grid": false,
@@ -61,7 +61,7 @@
     "motion": 0.19634147,
     "pill_progress": true,
     "candy": 0.1,
-    "workspace_accent": false,
+    "workspace_accent": true,
     "spine": "Favicons",
     "align_nav": true
   },

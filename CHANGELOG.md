@@ -23,6 +23,17 @@
   everywhere, from the first frame of setup on, rather than the default
   blue. Setup offers ten colours in three tones, deep, classic and soft, and
   asks for a base colour too.
+- Heion now starts in light blue, the classic sky colour from setup, rather
+  than a deep system blue.
+- The accent now follows the active Space from the start, so each Space
+  tints the window its own colour. Choosing a material in setup keeps this,
+  and **Settings → Appearance → Use the active Space's accent colour** turns
+  it off.
+- Making a new Space asks for its colour under its name, with the next
+  colour in turn already picked, so saving the name keeps it. The Spaces
+  section in Settings now shows just the Space you are in, and the "First
+  automatic colour" choice is gone. Any Space can still be recoloured from
+  its menu in the sidebar.
 - Base colour, in Settings → Appearance, shows each choice as a small window
   in its light and dark versions. Sage, Blush, Midnight and Tinted, which
   takes a breath of your accent, join the five there were.

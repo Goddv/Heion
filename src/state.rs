@@ -252,6 +252,9 @@ pub struct BrowserState {
     pub favourite_edit: Option<(String, String)>,
     /// The workspace or folder being named, and the draft name.
     pub workspace_edit: Option<(usize, String)>,
+    /// Set while `workspace_edit` is naming a Space that was only just made,
+    /// so the editor also asks for its colour.
+    pub workspace_is_new: bool,
     pub folder_edit: Option<(FolderId, String)>,
     /// Search box on the history page.
     pub history_query: String,
@@ -319,6 +322,7 @@ impl BrowserState {
             address_bar: initial_url.to_owned(),
             favourite_edit: None,
             workspace_edit: None,
+            workspace_is_new: false,
             folder_edit: None,
             history_query: String::new(),
             browsing_data_cleared: false,

@@ -332,7 +332,9 @@ fn sidebar_default_appearance() -> crate::theme::Appearance {
         // Appearance page, not something a new install should spring on
         // anyone.
         ground: crate::theme::Ground::NEUTRAL,
-        workspace_accent: false,
+        // Each Space tints the chrome its own colour, so changing Space is
+        // seen as well as read.
+        workspace_accent: true,
         spine: Spine::Nothing,
         ..preset.appearance()
     }
@@ -367,7 +369,7 @@ impl Default for Settings {
         Self {
             language: String::new(),
             theme: ThemeMode::Auto,
-            accent: AccentColor::Blue,
+            accent: AccentColor::Custom(90, 165, 210),
             homepage: "https://servo.org".to_owned(),
             search_engine: SearchEngine::DuckDuckGo,
             new_tab_page: NewTabPage::HeionPage,
@@ -392,7 +394,7 @@ impl Default for Settings {
             sidebar_material: SidebarMaterial::Glass,
             seen_setup: true,
             first_space: String::new(),
-            space_colour: 0,
+            space_colour: 1,
             saved: Vec::new(),
             sidebar_width: crate::ui::SIDEBAR_DEFAULT_WIDTH,
             favourites_grid: false,
@@ -639,11 +641,15 @@ mod tests {
     }
 
     #[test]
-    fn default_accent_is_blue_at_low_strength() {
+    fn default_accent_is_light_blue_at_low_strength_following_the_space() {
         let settings = Settings::default();
-        assert_eq!(settings.accent, AccentColor::Blue);
+        assert_eq!(settings.accent, AccentColor::Custom(90, 165, 210));
+        assert_eq!(
+            crate::theme::workspace_color(settings.space_colour),
+            egui::Color32::from_rgb(90, 165, 210)
+        );
         assert_eq!(settings.appearance.candy, 0.1);
-        assert!(!settings.appearance.workspace_accent);
+        assert!(settings.appearance.workspace_accent);
     }
 
     #[test]

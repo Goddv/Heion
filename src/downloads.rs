@@ -677,7 +677,7 @@ mod tests {
 
     #[test]
     fn bytes_are_reported_in_units_a_person_reads() {
-        let visible_bytes = |bytes| format_bytes(bytes).replace(['\u{2068}', '\u{2069}'], "");
+        let visible_bytes = format_bytes;
         assert_eq!(visible_bytes(0), "0 B");
         assert_eq!(visible_bytes(1023), "1023 B");
         assert_eq!(visible_bytes(1024), "1.0 KB");

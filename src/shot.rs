@@ -129,6 +129,18 @@ impl Shot {
             .is_some_and(|every| self.frame > 0 && self.frame.is_multiple_of(every))
     }
 
+    /// Whether this frame should make a new Space.
+    ///
+    /// `HEION_SHOT_NEW_SPACE=<n>` does what **New Space** does on frame `n`,
+    /// so the name and colour asked of a new Space can be photographed
+    /// without a pointer to open the menu it is in.
+    pub fn new_space(&self) -> bool {
+        std::env::var("HEION_SHOT_NEW_SPACE")
+            .ok()
+            .and_then(|frame| frame.parse::<u32>().ok())
+            .is_some_and(|frame| self.frame == frame)
+    }
+
     /// Where to go this frame, if this is the frame to go.
     ///
     /// Called at the top of a redraw, before anything is drawn, so the

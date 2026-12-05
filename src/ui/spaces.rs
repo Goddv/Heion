@@ -186,7 +186,7 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
     name_rect.min.x += 22.0;
     let editor_id = ui.scope_id().with(("workspace_name", active));
     if let (Some((_, name)), Some(material)) = (editing, material) {
-        if edit_name(
+        let done = edit_name(
             ui,
             row,
             (name_rect.left(), 14.0),
@@ -196,10 +196,24 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
             |name| {
                 actions.push(UiAction::RenameWorkspace(active, name));
             },
-        ) {
-            browser.workspace_edit = None;
-        }
+        );
         material.finish(ui, row, crate::overlay_glass::Role::Tab);
+        // A Space that was only just made is asked for its colour as well as
+        // its name. The next colour in turn starts out picked, so saving the
+        // name straight away keeps it.
+        if browser.workspace_is_new {
+            let chosen = browser
+                .workspaces
+                .get(active)
+                .and_then(|space| space.colour);
+            if let Some(colour) = new_space_colour(ui, palette, shown, chosen) {
+                actions.push(UiAction::SetSpaceColour(active, Some(colour)));
+            }
+        }
+        if done {
+            browser.workspace_edit = None;
+            browser.workspace_is_new = false;
+        }
         return;
     }
 
@@ -296,8 +310,67 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
     if rename {
         browser.folder_edit = None;
         browser.workspace_edit = Some((active, name.clone()));
+        browser.workspace_is_new = false;
     }
     response.on_hover_text(name);
+}
+
+/// One round colour swatch: it swells a little under the pointer and is
+/// ringed when it is the one chosen.
+fn colour_swatch(
+    ui: &mut Ui,
+    palette: &Palette,
+    colour: Color32,
+    selected: bool,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::click());
+    let t = ui.ctx().animate_bool(response.id, selected);
+    let hover = ui
+        .ctx()
+        .animate_bool(response.id.with("hover"), response.hovered());
+    ui.painter()
+        .circle_filled(rect.center(), 8.0 + t + hover, colour);
+    if t > 0.0 {
+        ui.painter()
+            .circle_stroke(rect.center(), 11.0, Stroke::new(1.5 * t, palette.text));
+    }
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, tr("space-colour"))
+    });
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+/// The colour row under a new Space's name: the swatches, with the one it is
+/// shown in marked, so the colour it would get anyway reads as the choice.
+fn new_space_colour(
+    ui: &mut Ui,
+    palette: &Palette,
+    shown: Color32,
+    chosen: Option<[u8; 3]>,
+) -> Option<[u8; 3]> {
+    let mut picked = None;
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.add_space(8.0);
+        ui.label(
+            RichText::new(tr("space-colour"))
+                .size(11.5)
+                .color(palette.text_muted),
+        );
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(4.0);
+        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+        for colour in theme::SPACE_SWATCHES {
+            let rgb = [colour.r(), colour.g(), colour.b()];
+            let selected = chosen.map_or(colour == shown, |chosen| chosen == rgb);
+            if colour_swatch(ui, palette, colour, selected).clicked() {
+                picked = Some(rgb);
+            }
+        }
+    });
+    ui.add_space(4.0);
+    picked
 }
 
 /// A row of swatches for a Space's colour, with "Automatic" to return to the
@@ -313,20 +386,8 @@ pub(super) fn space_colour_swatches(
     custom: bool,
 ) -> Option<Option<[u8; 3]>> {
     let mut picked = None;
-    let swatch = |ui: &mut Ui, colour: Color32, selected: bool| {
-        let (rect, response) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::click());
-        let t = ui.ctx().animate_bool(response.id, selected);
-        let hover = ui
-            .ctx()
-            .animate_bool(response.id.with("hover"), response.hovered());
-        ui.painter()
-            .circle_filled(rect.center(), 8.0 + t + hover, colour);
-        if t > 0.0 {
-            ui.painter()
-                .circle_stroke(rect.center(), 11.0, Stroke::new(1.5 * t, palette.text));
-        }
-        response.on_hover_cursor(CursorIcon::PointingHand)
-    };
+    let swatch =
+        |ui: &mut Ui, colour: Color32, selected: bool| colour_swatch(ui, palette, colour, selected);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
         for colour in theme::SPACE_SWATCHES {

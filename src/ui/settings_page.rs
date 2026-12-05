@@ -1732,77 +1732,40 @@ pub(crate) fn settings_sidebar(
     });
 }
 
-/// Each Space with its colour, which marks it in the sidebar and becomes the
-/// accent when the accent follows the active Space.
+/// The colour of the Space you are in, which marks it in the sidebar and
+/// becomes the accent when the accent follows the active Space. Other Spaces
+/// are coloured from their own menu, or when they are made.
 fn space_colour_settings(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    let first = chrome.settings.space_colour;
-    let spaces: Vec<(String, Option<[u8; 3]>, egui::Color32)> = chrome
+    let index = chrome.browser.active_workspace;
+    let Some(space) = chrome.browser.workspaces.get(index) else {
+        return;
+    };
+    let name = space.name.clone();
+    let chosen = space.colour;
+    let shown = chrome
         .browser
-        .workspaces
-        .iter()
-        .enumerate()
-        .map(|(index, space)| {
-            (
-                space.name.clone(),
-                space.colour,
-                chrome.browser.space_colour(index, first),
-            )
-        })
-        .collect();
-    let mut first_colour = first;
+        .space_colour(index, chrome.settings.space_colour);
     settings_section(ui, palette, tr("settings-spaces"), |ui| {
         note(ui, palette, tr("settings-spaces-note"));
         ui.add_space(8.0);
-        ui.label(
-            RichText::new(tr("settings-space-default-colour"))
-                .size(12.0)
-                .color(palette.text_muted),
-        );
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-            for (index, colour) in theme::WORKSPACE_COLORS.into_iter().enumerate() {
-                let (rect, response) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::click());
-                let selected = first_colour % theme::WORKSPACE_COLORS.len() == index;
-                let t = ui.ctx().animate_bool(response.id, selected);
-                ui.painter().circle_filled(rect.center(), 8.0 + t, colour);
-                if t > 0.0 {
-                    ui.painter().circle_stroke(
-                        rect.center(),
-                        11.0,
-                        Stroke::new(1.5 * t, palette.text),
-                    );
-                }
-                if response.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                    first_colour = index;
-                }
+        ui.push_id(("space_colour", index), |ui| {
+            ui.horizontal(|ui| {
+                let (dot, _) = ui.allocate_exact_size(vec2(14.0, 18.0), Sense::hover());
+                ui.painter().circle_filled(dot.center(), 5.0, shown);
+                ui.label(RichText::new(&name).size(13.0).color(palette.text));
+            });
+            if let Some(colour) =
+                super::spaces::space_colour_swatches(ui, palette, shown, chosen, true)
+            {
+                actions.push(UiAction::SetSpaceColour(index, colour));
             }
         });
-        note(ui, palette, tr("settings-space-default-colour-note"));
-        for (index, (name, chosen, shown)) in spaces.iter().enumerate() {
-            ui.add_space(8.0);
-            ui.push_id(("space_colour", index), |ui| {
-                ui.horizontal(|ui| {
-                    let (dot, _) = ui.allocate_exact_size(vec2(14.0, 18.0), Sense::hover());
-                    ui.painter().circle_filled(dot.center(), 5.0, *shown);
-                    ui.label(RichText::new(name).size(13.0).color(palette.text));
-                });
-                if let Some(colour) =
-                    super::spaces::space_colour_swatches(ui, palette, *shown, *chosen, true)
-                {
-                    actions.push(UiAction::SetSpaceColour(index, colour));
-                }
-            });
-        }
     });
-    if first_colour != first {
-        chrome.settings.space_colour = first_colour;
-        actions.push(UiAction::SettingsChanged);
-    }
 }
 
 /// Bookmark files: the pinned tabs, folders and favourites, in and out.

@@ -2160,6 +2160,11 @@ impl RunningApp {
                 self.apply_action(UiAction::ToggleSidebar);
                 self.draining = false;
             }
+            if self.shot.as_ref().is_some_and(crate::shot::Shot::new_space) {
+                self.draining = true;
+                self.apply_action(UiAction::NewWorkspace);
+                self.draining = false;
+            }
             self.draining = true;
             for action in output.actions {
                 self.apply_action(action);
@@ -3154,6 +3159,7 @@ impl RunningApp {
                     );
                     let index = browser.add_workspace(&name);
                     browser.workspace_edit = Some((index, name));
+                    browser.workspace_is_new = true;
                     index
                 };
                 self.apply_action(UiAction::SelectWorkspace(index));
