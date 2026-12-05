@@ -608,83 +608,76 @@ impl AppState {
         );
     }
 
-    /// Ask for one file with the system panel. Used by the settings page for
-    /// importing, where there is no engine request to answer.
+    /// Ask for one file, for the settings page's imports, and hand the
+    /// answer to `done` once the user has chosen or cancelled.
     #[cfg(target_os = "macos")]
-    pub fn pick_file(&self) -> Option<std::path::PathBuf> {
-        use objc2::MainThreadMarker;
-        use objc2_app_kit::NSOpenPanel;
-
-        const RESPONSE_OK: isize = 1;
-        let mtm = MainThreadMarker::new()?;
-        let panel = NSOpenPanel::openPanel(mtm);
-        panel.setCanChooseFiles(true);
-        panel.setCanChooseDirectories(false);
-        panel.setAllowsMultipleSelection(false);
-        if panel.runModal() != RESPONSE_OK {
-            return None;
-        }
-        panel
-            .URLs()
-            .iter()
-            .filter_map(|url| url.path())
-            .map(|path| std::path::PathBuf::from(path.to_string()))
-            .next()
+    pub fn pick_file(&self, done: impl FnOnce(Option<std::path::PathBuf>) + 'static) {
+        self.open_panel(false, move |paths| done(paths.into_iter().next()));
     }
 
     #[cfg(not(target_os = "macos"))]
-    pub fn pick_file(&self) -> Option<std::path::PathBuf> {
-        let output = std::process::Command::new("zenity")
-            .arg("--file-selection")
-            .output()
-            .ok()?;
-        output
-            .status
-            .success()
-            .then(|| std::path::PathBuf::from(String::from_utf8_lossy(&output.stdout).trim()))
+    pub fn pick_file(&self, done: impl FnOnce(Option<std::path::PathBuf>) + 'static) {
+        done(crate::platform::pick_file());
     }
 
-    /// Answer a `<input type=file>` request with the system open panel.
+    /// Show the system open panel as a sheet on the window, and hand `done`
+    /// the chosen files, none if cancelled, once the user is finished.
     ///
-    /// `runModal` blocks until the user is done, which is what the engine
-    /// expects here, and matches how every other macOS app behaves.
+    /// A sheet and not `runModal`: a modal panel runs the event loop inside
+    /// the winit event being handled, and winit aborts Heion the moment one
+    /// of the panel's own events reaches it there.
     #[cfg(target_os = "macos")]
-    fn run_file_picker(&self, mut picker: servo::FilePicker) {
+    fn open_panel(&self, multiple: bool, done: impl FnOnce(Vec<std::path::PathBuf>) + 'static) {
+        use std::cell::Cell;
         use std::path::PathBuf;
 
+        use block2::RcBlock;
         use objc2::MainThreadMarker;
-        use objc2_app_kit::NSOpenPanel;
+        use objc2_app_kit::{NSModalResponse, NSModalResponseOK, NSOpenPanel};
 
-        /// `NSModalResponseOK`, which objc2-app-kit does not re-export.
-        const RESPONSE_OK: isize = 1;
-
-        let Some(mtm) = MainThreadMarker::new() else {
-            // Off the main thread there is no safe way to show a panel, and an
-            // unanswered picker would hang the page.
-            picker.dismiss();
+        let window = crate::vibrancy::content_view(&self.window).and_then(|view| view.window());
+        let (Some(mtm), Some(window)) = (MainThreadMarker::new(), window) else {
+            done(Vec::new());
             return;
         };
         let panel = NSOpenPanel::openPanel(mtm);
         panel.setCanChooseFiles(true);
         panel.setCanChooseDirectories(false);
-        panel.setAllowsMultipleSelection(picker.allow_select_multiple());
+        panel.setAllowsMultipleSelection(multiple);
+        let chosen = panel.clone();
+        // AppKit calls the handler once; the cell lets a one-shot closure
+        // live in a block it could in principle call again.
+        let done = Cell::new(Some(done));
+        let handler = RcBlock::new(move |response: NSModalResponse| {
+            let paths = if response == NSModalResponseOK {
+                chosen
+                    .URLs()
+                    .iter()
+                    .filter_map(|url| url.path())
+                    .map(|path| PathBuf::from(path.to_string()))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            if let Some(done) = done.take() {
+                done(paths);
+            }
+        });
+        panel.beginSheetModalForWindow_completionHandler(&window, &handler);
+    }
 
-        if panel.runModal() != RESPONSE_OK {
-            picker.dismiss();
-            return;
-        }
-        let paths: Vec<PathBuf> = panel
-            .URLs()
-            .iter()
-            .filter_map(|url| url.path())
-            .map(|path| PathBuf::from(path.to_string()))
-            .collect();
-        if paths.is_empty() {
-            picker.dismiss();
-            return;
-        }
-        picker.select(&paths);
-        picker.submit();
+    /// Answer a `<input type=file>` request with the system open panel.
+    #[cfg(target_os = "macos")]
+    fn run_file_picker(&self, mut picker: servo::FilePicker) {
+        let multiple = picker.allow_select_multiple();
+        self.open_panel(multiple, move |paths| {
+            if paths.is_empty() {
+                picker.dismiss();
+            } else {
+                picker.select(&paths);
+                picker.submit();
+            }
+        });
     }
 
     /// No native panel outside macOS, so ask the desktop for one. The right

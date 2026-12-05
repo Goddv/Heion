@@ -41,7 +41,6 @@ common-new-tab-action = New tab
 
 setup-welcome-description = Browse with Servo. Organise your tabs into Spaces and folders.
 setup-system-glass = Liquid Glass follows your macOS appearance.
-setup-step-1-of-4 = Step 1 of 4
 setup-pick-how-it-should-feel = Pick how it should feel
 setup-this-is-one-material-and-every-surface = This is one material, and every surface in Heion is drawn through it. Heion's own is the one that is finished and settled — the other four came out of a design study and are worth your time. Nothing here is a decision you are stuck with: every field is on the Appearance page afterwards, one at a time.
 setup-quiet-settled-finished = Quiet, settled, finished
@@ -49,13 +48,10 @@ setup-frosted-lit-colourful = Frosted, lit, colourful
 setup-no-blur-no-sheen-square = No blur, no sheen, square
 setup-native-glass-on-supported-macs = Native glass on supported Macs
 setup-generous-corners-no-glass = Generous corners, no glass
-setup-step-2-of-4 = Step 2 of 4
 setup-name-your-first-space = Name your first space
 setup-spaces-description = Each Space has its own tabs and folders. Swipe across the sidebar to switch Spaces.
 setup-spaces-color-note = Pick a colour for the Space indicator.
-setup-step-3-of-4 = Step 3 of 4
 setup-choose-a-layout = Choose a layout
-setup-step-4-of-4 = Step 4 of 4
 setup-before-you-start = Before you start
 setup-platform-compatibility = Servo is still developing web compatibility.
 setup-streaming-compatibility = Protected video can't play yet
@@ -70,7 +66,19 @@ setup-open-page-elsewhere = You can open a page in your default browser if it fa
 setup-start-over = Start over
 setup-start-browsing = Start browsing
 setup-set-it-up = Set it up
-setup-four-questions-about-a-minute = Four questions. About a minute.
+setup-skip = Skip
+setup-return-hint = Return to continue · Esc to go back
+setup-grid-hint = Move the pointer over the dots, or click them.
+setup-step-welcome = Welcome
+setup-step-look = Look
+setup-step-space = Space
+setup-step-layout = Layout
+setup-step-heads-up = Heads-up
+setup-step-ready = Ready
+setup-step-base = Base
+setup-pick-a-base = Pick a base
+setup-base-description = The colour the window and its surfaces are built from. Each one is shown in light and dark.
+setup-base-note = Tinted takes a breath of your colour. Change it any time in Settings → Appearance.
 setup-finish = Finish
 setup-next = Next
 
@@ -93,6 +101,13 @@ ground-warm = Warm
 ground-cool = Cool
 ground-crisp = Crisp
 ground-lavender = Lavender
+ground-tinted = Tinted
+ground-sage = Sage
+ground-blush = Blush
+ground-midnight = Midnight
+tone-deep = Deep
+tone-classic = Classic
+tone-soft = Soft
 settings-accent-colour = Accent colour
 settings-take-the-accent-from-the-active-workspace = Use the active Space’s accent colour
 settings-the-workspace-s-own-colour-instead-of = Give each Space its own accent colour.
@@ -112,6 +127,8 @@ space-colour-automatic = Automatic
 space-colour-custom = Custom colour
 settings-spaces = Spaces
 settings-spaces-note = A Space’s colour marks it in the sidebar and becomes the accent when the accent follows the active Space. Automatic Spaces take the next colour in turn.
+settings-bookmarks = Bookmarks
+settings-bookmarks-note = Heion’s bookmarks are your pinned tabs, folders and favourites. Import a bookmarks file from another browser to add its bookmarks to folders in the active Space, or export yours as a file any browser can import.
 settings-space-default-colour = First automatic colour
 settings-space-default-colour-note = Spaces on Automatic take colours in turn, starting from this one.
 settings-reset-heion = Reset Heion
@@ -501,6 +518,26 @@ password-imported =
         [one] Imported one login.
        *[other] Imported { $count } logins.
     }
+bookmarks-exported =
+    { $count ->
+        [one] Exported one bookmark to { $path }.
+       *[other] Exported { $count } bookmarks to { $path }.
+    }
+bookmarks-export-failed = Could not write { $path }: { $error }
+bookmarks-imported =
+    { $count ->
+        [one] Added one bookmark to the sidebar.
+       *[other] Added { $count } bookmarks to the sidebar.
+    }
+bookmarks-skipped =
+    { $count ->
+        [one] One was already there or is not a web address.
+       *[other] { $count } were already there or are not web addresses.
+    }
+bookmarks-import-failed = Could not read { $path }: { $error }
+bookmarks-import-empty = That file has no bookmarks in it.
+bookmarks-untitled-folder = Untitled folder
+bookmarks-loose-folder = Imported bookmarks
 password-export-secret-unavailable = Export cancelled. The credential store could not retrieve the password for { $username } at { $site }.
 password-export-encode-error = Could not prepare the export: { $error }
 password-import-format-error = Could not read the Heion export: { $error }

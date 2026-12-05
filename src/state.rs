@@ -263,6 +263,8 @@ pub struct BrowserState {
     pub password_draft: (String, String, String),
     /// What the passwords page last did, shown under the form.
     pub password_notice: String,
+    /// What the last bookmark import or export did.
+    pub bookmark_notice: String,
     pub command_bar: Option<crate::ui::CommandBar>,
     /// Which settings category the settings page is showing.
     pub settings_section: SettingsSection,
@@ -323,6 +325,7 @@ impl BrowserState {
             site_data: None,
             password_draft: (String::new(), String::new(), String::new()),
             password_notice: String::new(),
+            bookmark_notice: String::new(),
             command_bar: None,
             settings_section: SettingsSection::General,
             settings_query: String::new(),
@@ -715,6 +718,43 @@ impl BrowserState {
             name,
             collapsed: false,
         });
+        id
+    }
+
+    /// The Space's folder called `name`, made if it has none.
+    pub fn folder_named(&mut self, workspace: usize, name: &str) -> FolderId {
+        match self.workspaces[workspace]
+            .folders
+            .iter()
+            .find(|folder| folder.name == name)
+        {
+            Some(folder) => folder.id,
+            None => self.add_folder(workspace, name.to_owned()),
+        }
+    }
+
+    /// Add a bookmark to a Space as a tab that loads when first opened: in
+    /// `folder`, or pinned when there is none.
+    pub fn add_bookmark(
+        &mut self,
+        workspace: usize,
+        folder: Option<FolderId>,
+        url: &str,
+        title: &str,
+    ) -> TabId {
+        let id = self.next_tab_id;
+        self.next_tab_id += 1;
+        self.session_dirty = true;
+        let title = if title.is_empty() { url } else { title };
+        let mut tab = Tab::new(id, url);
+        tab.title = title.to_owned();
+        tab.folder = folder;
+        tab.pinned = folder.is_none();
+        tab.pin_anchor = tab.pinned.then(|| crate::library::Favourite {
+            url: url.to_owned(),
+            title: title.to_owned(),
+        });
+        self.workspaces[workspace].tabs.push(tab);
         id
     }
 

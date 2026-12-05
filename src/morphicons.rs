@@ -141,6 +141,27 @@ pub static DONE: [Part<'static>; 2] = [
     },
 ];
 
+// ── Onward ⇄ done ─────────────────────────────────────────────────────────
+//
+// The same tick as above, reached from an arrow pointing on: the shaft draws
+// back into the tick's stub and the head opens out into the tick. It is the
+// way forward through a series of steps becoming the end of it.
+
+static ONWARD_SHAFT: Path<'static> = polyline!(pos2(4.5, 12.0), pos2(15.5, 12.0));
+
+static ONWARD_HEAD: Path<'static> = polyline!(pos2(11.5, 6.5), pos2(17.0, 12.0), pos2(11.5, 17.5));
+
+pub static ONWARD: [Part<'static>; 2] = [
+    Part {
+        path: ONWARD_SHAFT,
+        filled: false,
+    },
+    Part {
+        path: ONWARD_HEAD,
+        filled: false,
+    },
+];
+
 /// Draw `from` on its way to `to`, `t` of the way across, inside `rect`.
 ///
 /// `t` of zero is exactly the first figure and one is exactly the second, so a

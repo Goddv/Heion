@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+- Import bookmarks from another browser and export yours, in
+  **Settings → Sidebar & Window → Bookmarks**. Imported bookmarks become
+  tabs in folders in the active Space, with a nested folder named by its
+  path, such as "Work / Docs", and load when you first open them.
+  Bookmarks already there are skipped, so importing twice adds nothing. An
+  export holds your favourites and each Space's pinned tabs and folders,
+  and importing it into Heion brings back the same Spaces and favourites.
+- A new first-run setup. One glass card floats over the new tab page's dot
+  grid, which lights up under the pointer and sends a ring across itself
+  when clicked, while a glow in your first Space's colour drifts behind it
+  and changes colour as soon as you pick one. Heion's features circle its
+  icon on the welcome step, the Space step shows the sidebar as you name it,
+  the layout cards act out their layout under the pointer, and the last
+  step draws a tick and sums up your choices, each one a link back to its
+  step. A stepper across the top marks each step done, the way forward
+  turns from an arrow into a tick, and Skip, Return and Escape always work.
+  With Reduce Motion on, it all simply appears.
+- The colour you pick for your first Space in setup is now Heion's accent
+  everywhere, from the first frame of setup on, rather than the default
+  blue. Setup offers ten colours in three tones, deep, classic and soft, and
+  asks for a base colour too.
+- Base colour, in Settings → Appearance, shows each choice as a small window
+  in its light and dark versions. Sage, Blush, Midnight and Tinted, which
+  takes a breath of your accent, join the five there were.
+- Menus, text fields and other standard controls now follow the accent when
+  it comes from the active Space, instead of staying blue.
+- Clicking an empty part of the new tab page sends a ring of light across
+  the dot grid, as it does in setup.
+- Choosing a file to import passwords or a wallpaper no longer quits
+  Heion. The file panel now opens as a sheet on the window, as it does when
+  a page asks for a file to upload.
+
 ## 0.2.3 — 4 December 2026
 
 - When a page cannot load, Heion now says why: you're offline, the site's

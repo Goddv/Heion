@@ -41,7 +41,6 @@ common-new-tab-action = Nouvel onglet
 
 setup-welcome-description = Naviguez avec Servo. Organisez vos onglets en espaces et en dossiers.
 setup-system-glass = Liquid Glass suit l’apparence de macOS.
-setup-step-1-of-4 = Étape 1 sur 4
 setup-pick-how-it-should-feel = Choisissez une apparence
 setup-this-is-one-material-and-every-surface = Un même matériau habille toutes les surfaces de Heion. Le style maison est le plus abouti des cinq. Les quatre autres sont issus d’une étude de design et méritent un coup d’œil. Vous pourrez ensuite ajuster chaque paramètre dans Apparence.
 setup-quiet-settled-finished = Sobre, équilibré et abouti
@@ -49,13 +48,10 @@ setup-frosted-lit-colourful = Dépoli, lumineux et coloré
 setup-no-blur-no-sheen-square = Angles droits, sans flou ni reflet
 setup-native-glass-on-supported-macs = Verre natif sur les Mac compatibles
 setup-generous-corners-no-glass = Angles très arrondis, sans verre
-setup-step-2-of-4 = Étape 2 sur 4
 setup-name-your-first-space = Nommez votre premier espace
 setup-spaces-description = Chaque espace a ses propres onglets et dossiers. Balayez la barre latérale pour passer d’un espace à l’autre.
 setup-spaces-color-note = Choisissez une couleur pour l’indicateur d’espace.
-setup-step-3-of-4 = Étape 3 sur 4
 setup-choose-a-layout = Choisissez une disposition
-setup-step-4-of-4 = Étape 4 sur 4
 setup-before-you-start = Avant de commencer
 setup-platform-compatibility = La compatibilité de Servo avec les sites web est encore en cours de développement.
 setup-streaming-compatibility = Les vidéos protégées ne sont pas encore lisibles
@@ -70,7 +66,19 @@ setup-open-page-elsewhere = Si une page ne se charge pas, vous pouvez l’ouvrir
 setup-start-over = Recommencer
 setup-start-browsing = Commencer à naviguer
 setup-set-it-up = Configurer
-setup-four-questions-about-a-minute = Quatre questions. Environ une minute.
+setup-skip = Passer
+setup-return-hint = Entrée pour continuer · Échap pour revenir
+setup-grid-hint = Passez le pointeur sur les points, ou cliquez dessus.
+setup-step-welcome = Bienvenue
+setup-step-look = Apparence
+setup-step-space = Espace
+setup-step-layout = Disposition
+setup-step-heads-up = À savoir
+setup-step-ready = Prêt
+setup-step-base = Base
+setup-pick-a-base = Choisissez une base
+setup-base-description = La couleur dont sont faites la fenêtre et ses surfaces, en clair et en sombre.
+setup-base-note = Teinté reprend un souffle de votre couleur. Modifiable à tout moment dans Réglages → Apparence.
 setup-finish = Terminer
 setup-next = Suivant
 
@@ -93,6 +101,13 @@ ground-warm = Chaude
 ground-cool = Froide
 ground-crisp = Contrastée
 ground-lavender = Lavande
+ground-tinted = Teinté
+ground-sage = Sauge
+ground-blush = Rosé
+ground-midnight = Minuit
+tone-deep = Profond
+tone-classic = Classique
+tone-soft = Doux
 settings-accent-colour = Couleur d’accentuation
 settings-take-the-accent-from-the-active-workspace = Utiliser la couleur d’accentuation de l’espace actif
 settings-the-workspace-s-own-colour-instead-of = Attribuez une couleur d’accentuation à chaque espace.
@@ -682,3 +697,26 @@ site-data-cookies-and-storage = Cookies et stockage
 site-data-remove = Supprimer les données de ce site
 dialog-save-login = Enregistrer le mot de passe de { $username } pour { $host } ?
 dialog-save-login-where = Heion le conserve dans le trousseau du système et demande avant de l’envoyer.
+
+settings-bookmarks = Signets
+settings-bookmarks-note = Les signets de Heion sont vos onglets épinglés, vos dossiers et vos favoris. Importez un fichier de signets d’un autre navigateur pour ajouter ses signets à des dossiers de l’Espace actif, ou exportez les vôtres dans un fichier que tout navigateur sait importer.
+bookmarks-exported =
+    { $count ->
+        [one] Un signet exporté vers { $path }.
+       *[other] { $count } signets exportés vers { $path }.
+    }
+bookmarks-export-failed = Impossible d’écrire { $path } : { $error }
+bookmarks-imported =
+    { $count ->
+        [one] Un signet ajouté à la barre latérale.
+       *[other] { $count } signets ajoutés à la barre latérale.
+    }
+bookmarks-skipped =
+    { $count ->
+        [one] Un signet était déjà là ou n’est pas une adresse web.
+       *[other] { $count } signets étaient déjà là ou ne sont pas des adresses web.
+    }
+bookmarks-import-failed = Impossible de lire { $path } : { $error }
+bookmarks-import-empty = Ce fichier ne contient aucun signet.
+bookmarks-untitled-folder = Dossier sans titre
+bookmarks-loose-folder = Signets importés

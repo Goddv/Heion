@@ -34,12 +34,14 @@ mod discrete_gpu {
 
 mod app;
 mod backdrop;
+mod bookmarks;
 mod browsing_data;
 mod compositor;
 mod controls;
 mod dashboard;
 #[cfg(target_os = "macos")]
 mod display_link;
+mod dot_grid;
 mod downloads;
 mod favicons;
 mod find;
@@ -851,6 +853,12 @@ impl ApplicationHandler<WakerEvent> for App {
                 }
                 app.state.window.request_redraw();
             },
+            WakerEvent::FilePicked(picked, path) => {
+                if let Some(path) = path {
+                    app.file_picked(picked, path);
+                }
+                app.state.window.request_redraw();
+            },
             WakerEvent::WidgetPhotosRefreshed(updates) => {
                 if app
                     .photo_refresh
@@ -998,6 +1006,39 @@ impl ApplicationHandler<WakerEvent> for App {
 }
 
 impl RunningApp {
+    /// Ask for a file; the answer comes back as [`WakerEvent::FilePicked`].
+    fn pick_file(&self, picked: Picked) {
+        let proxy = self.animation_waker.0.clone();
+        self.state.pick_file(move |path| {
+            let _ = proxy.send_event(WakerEvent::FilePicked(picked, path));
+        });
+    }
+
+    fn file_picked(&mut self, picked: Picked, path: std::path::PathBuf) {
+        let state = &self.state;
+        match picked {
+            Picked::Wallpaper => {
+                if !self.wallpaper.busy {
+                    self.wallpaper.load(
+                        newtab_wallpaper::Input::File(path),
+                        self.animation_waker.0.clone(),
+                    );
+                }
+            },
+            Picked::Passwords => {
+                let notice = match state.vault.borrow_mut().import(&path) {
+                    Ok(count) => l10n::message("password-imported", [("count", count.into())]),
+                    Err(why) => why,
+                };
+                state.browser.borrow_mut().password_notice = notice;
+            },
+            Picked::Bookmarks => {
+                let notice = import_bookmarks(state, &path);
+                state.browser.borrow_mut().bookmark_notice = notice;
+            },
+        }
+    }
+
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     fn start_widget_dictation(&mut self) {
         use widget_composer::Dictation;
@@ -1584,6 +1625,15 @@ impl RunningApp {
             let browser = self.state.browser.borrow();
             self.space_colour =
                 browser.space_colour(browser.active_workspace, self.settings.space_colour);
+        }
+        // A Space's colour can move the accent without any setting changing —
+        // switching Spaces, or the first Space's colour picked at setup — and
+        // egui's own widgets, the combo boxes and text fields, are styled from
+        // it too, so they have to be restyled when it does.
+        let accent = self.accent();
+        if accent != self.applied_theme.1 {
+            self.applied_theme.1 = accent;
+            self.start_theme_fade();
         }
 
         let showing = state
@@ -2624,15 +2674,9 @@ impl RunningApp {
                 state.window.request_redraw();
             },
             UiAction::ImportWallpaper => {
-                if !self.wallpaper.busy
-                    && let Some(path) = state.pick_file()
-                {
-                    self.wallpaper.load(
-                        newtab_wallpaper::Input::File(path),
-                        self.animation_waker.0.clone(),
-                    );
+                if !self.wallpaper.busy {
+                    self.pick_file(Picked::Wallpaper);
                 }
-                state.window.request_redraw();
             },
             #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
             UiAction::GenerateWallpaper => {
@@ -2707,18 +2751,34 @@ impl RunningApp {
                 self.close_widget_composer();
                 state.window.request_redraw();
             },
-            UiAction::ImportPasswords => {
-                let picked = state.pick_file();
-                let notice = match picked {
-                    Some(path) => match state.vault.borrow_mut().import(&path) {
-                        Ok(count) => l10n::message("password-imported", [("count", count.into())]),
-                        Err(why) => why,
-                    },
-                    None => String::new(),
+            UiAction::ImportPasswords => self.pick_file(Picked::Passwords),
+            UiAction::ImportBookmarks => self.pick_file(Picked::Bookmarks),
+            UiAction::ExportBookmarks => {
+                let path =
+                    downloads::unique_path(&downloads::downloads_dir(), "heion-bookmarks.html");
+                let file = {
+                    let browser = state.browser.borrow();
+                    let library = state.library.borrow();
+                    let root =
+                        bookmarks::collect(&browser, &library, l10n::text("common-favourites"));
+                    (bookmarks::count(&root), bookmarks::render(&root))
                 };
-                if !notice.is_empty() {
-                    state.browser.borrow_mut().password_notice = notice;
-                }
+                state.browser.borrow_mut().bookmark_notice = match std::fs::write(&path, file.1) {
+                    Ok(()) => l10n::message(
+                        "bookmarks-exported",
+                        [
+                            ("count", file.0.into()),
+                            ("path", path.display().to_string().into()),
+                        ],
+                    ),
+                    Err(error) => l10n::message(
+                        "bookmarks-export-failed",
+                        [
+                            ("path", path.display().to_string().into()),
+                            ("error", error.to_string().into()),
+                        ],
+                    ),
+                };
                 state.window.request_redraw();
             },
             UiAction::AddWidget(kind) => {
@@ -3481,6 +3541,8 @@ struct Waker(winit::event_loop::EventLoopProxy<WakerEvent>);
 enum WakerEvent {
     /// The engine has something to do; spin its event loop.
     Engine,
+    /// A file chosen for one of the settings page's imports, or none.
+    FilePicked(Picked, Option<std::path::PathBuf>),
     #[cfg(feature = "engine-downloads")]
     Download(downloads::Event),
     PullRefreshChecked {
@@ -3553,4 +3615,55 @@ impl EventLoopWaker for Waker {
             log::warn!("Failed to wake event loop: {error:?}");
         }
     }
+}
+
+/// Pin the bookmarks in the file at `path`, and say what happened.
+fn import_bookmarks(state: &app::AppState, path: &std::path::Path) -> String {
+    use std::io::Read;
+
+    /// Far past any real bookmarks file; a larger one is something else.
+    const LIMIT: u64 = 64 * 1024 * 1024;
+    let described = path.display().to_string();
+    let mut bytes = Vec::new();
+    if let Err(error) =
+        std::fs::File::open(path).and_then(|file| file.take(LIMIT + 1).read_to_end(&mut bytes))
+    {
+        return l10n::message(
+            "bookmarks-import-failed",
+            [
+                ("path", described.into()),
+                ("error", error.to_string().into()),
+            ],
+        );
+    }
+    let root = bookmarks::parse(&String::from_utf8_lossy(&bytes));
+    if bytes.len() as u64 > LIMIT || bookmarks::count(&root) == 0 {
+        return l10n::text("bookmarks-import-empty").to_owned();
+    }
+    let outcome = bookmarks::import(
+        &mut state.browser.borrow_mut(),
+        &mut state.library.borrow_mut(),
+        &root,
+        &bookmarks::Names {
+            untitled: l10n::text("bookmarks-untitled-folder"),
+            loose: l10n::text("bookmarks-loose-folder"),
+        },
+    );
+    let mut notice = l10n::message("bookmarks-imported", [("count", outcome.added.into())]);
+    if outcome.skipped > 0 {
+        notice.push(' ');
+        notice.push_str(&l10n::message(
+            "bookmarks-skipped",
+            [("count", outcome.skipped.into())],
+        ));
+    }
+    notice
+}
+
+/// What a file is being chosen for.
+#[derive(Clone, Copy, Debug)]
+enum Picked {
+    Wallpaper,
+    Passwords,
+    Bookmarks,
 }

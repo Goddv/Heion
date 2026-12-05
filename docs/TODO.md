@@ -122,9 +122,16 @@ then add a small regression fixture and run the affected
 - [ ] **Add a native menu and multiple windows.** Verify keyboard commands,
   moving tabs between windows, independent fullscreen, and multi-window
   recovery.
-- [ ] **Add bookmark transfer.** Import and export bookmark HTML with nested
-  folders and duplicate entries. Verify the result by reimporting it into a
-  clean profile.
+- [ ] **Add bookmark transfer.** Done in code: Settings → Sidebar &
+  Window → Bookmarks imports and exports the Netscape bookmark HTML other
+  browsers use. An import adds bookmarks as tabs in folders in the active Space,
+  naming nested folders by their path, and skips duplicates and
+  non-web addresses; an export holds the favourites and each Space's
+  pinned tabs and folders, marked so a reimport restores the same Spaces
+  and favourites. Unit tests cover a Chrome-style file with nested and
+  empty folders and duplicates, and a round trip into a clean profile.
+  Left: import real Safari, Chrome and Firefox exports in packaged Heion,
+  and reimport an export into a clean profile by hand.
 - [ ] **Integrate notifications and protocol handlers with macOS.** Reopen
   the correct tab from a system notification and preserve the in-window
   history. Ask before registering a web handler, verify the requested

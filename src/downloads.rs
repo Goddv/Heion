@@ -435,7 +435,7 @@ pub fn downloads_dir() -> PathBuf {
 }
 
 /// Never overwrite: `file.zip` → `file (1).zip`.
-fn unique_path(dir: &Path, filename: &str) -> PathBuf {
+pub(crate) fn unique_path(dir: &Path, filename: &str) -> PathBuf {
     let candidate = dir.join(filename);
     if matches!(candidate.symlink_metadata(), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
     {

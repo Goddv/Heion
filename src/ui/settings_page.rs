@@ -868,9 +868,17 @@ pub(crate) fn settings_appearance(
         subhead(ui, palette, tr("settings-base-colour"));
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
-            for (ground, message) in theme::Ground::NAMED {
+            ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
+            for (ground, label) in grounds(palette) {
                 let selected = chrome.settings.appearance.ground == ground;
-                let response = ground_button(ui, palette, ground, tr(message), selected);
+                let response = ground_card(
+                    ui,
+                    palette,
+                    &chrome.settings.appearance,
+                    ground,
+                    label,
+                    selected,
+                );
                 if response.clicked() && !selected {
                     chrome.settings.appearance.ground = ground;
                     actions.push(UiAction::SettingsChanged);
@@ -1132,77 +1140,119 @@ pub(crate) fn settings_appearance(
 /// Lifted out of the section that used to hold it so the Accent section can
 /// also carry the workspace switch and the strength slider without becoming a
 /// hundred lines of closure.
-/// A base colour to choose: its light and dark grounds side by side, then
-/// its name.
-fn ground_button(
+/// Every ground on offer: one tinted with the accent in force, then the
+/// named ones.
+pub(super) fn grounds(palette: &Palette) -> Vec<(theme::Ground, &'static str)> {
+    std::iter::once((theme::Ground::tinted(palette.accent), tr("ground-tinted")))
+        .chain(
+            theme::Ground::NAMED
+                .into_iter()
+                .map(|(ground, message)| (ground, tr(message))),
+        )
+        .collect()
+}
+
+/// A base colour to choose, shown as a small window in it, light half and
+/// dark half: the ground, a surface on it and the accent, each resolved the
+/// way the browser would resolve them, then its name.
+pub(super) fn ground_card(
     ui: &mut Ui,
     palette: &Palette,
+    appearance: &theme::Appearance,
     ground: theme::Ground,
     label: &str,
     selected: bool,
 ) -> egui::Response {
-    let text =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), FontId::proportional(12.5), palette.text);
-    let size = vec2(text.size().x + 48.0, 30.0);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    let t = ui.ctx().animate_bool_with_time(
+    const SIZE: egui::Vec2 = vec2(124.0, 96.0);
+    let (rect, response) = ui.allocate_exact_size(SIZE, Sense::click());
+    let animation = palette.material.animation;
+    let lit = glass::ease_out(ui.ctx().animate_bool_with_time(
         response.id.with("selected"),
         selected,
-        palette.material.animation,
-    );
-    let hover = ui.ctx().animate_bool_with_time(
+        animation,
+    ));
+    let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
         response.id.with("hover"),
         response.hovered(),
-        palette.material.animation,
-    );
+        animation.min(0.14),
+    ));
+    let rect = rect.translate(vec2(0.0, -3.0 * hover.max(lit)));
+    let corner = palette.corner(Tier::Card);
     let painter = ui.painter();
-    let corner = palette.corner(Tier::Control);
     painter.rect_filled(
         rect,
         corner,
-        palette.surface_hover.gamma_multiply(0.5 + 0.5 * hover),
+        palette.surface_hover.gamma_multiply(0.35 + 0.5 * hover),
     );
     painter.rect_stroke(
         rect,
         corner,
-        Stroke::new(1.0 + t, theme::mix(palette.border, palette.accent, t)),
+        Stroke::new(1.0 + lit, theme::mix(palette.border, palette.accent, lit)),
         StrokeKind::Inside,
     );
-    let chip = Rect::from_center_size(pos2(rect.min.x + 18.0, rect.center().y), vec2(18.0, 18.0));
-    let [lr, lg, lb] = ground.light;
-    let [dr, dg, db] = ground.dark;
-    painter.rect_filled(
-        chip.with_max_x(chip.center().x),
-        egui::CornerRadius {
-            nw: 4,
-            sw: 4,
-            ne: 0,
-            se: 0,
-        },
-        egui::Color32::from_rgb(lr, lg, lb),
-    );
-    painter.rect_filled(
-        chip.with_min_x(chip.center().x),
-        egui::CornerRadius {
-            nw: 0,
-            sw: 0,
-            ne: 4,
-            se: 4,
-        },
-        egui::Color32::from_rgb(dr, dg, db),
-    );
+
+    let accent = AccentColor::Custom(palette.accent.r(), palette.accent.g(), palette.accent.b());
+    let with = theme::Appearance {
+        ground,
+        ..*appearance
+    };
+    let preview = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(SIZE.x - 16.0, 56.0));
+    let clip = painter.with_clip_rect(preview);
+    for (half, dark) in [(0.0, false), (1.0, true)] {
+        let mode = if dark {
+            ThemeMode::Dark
+        } else {
+            ThemeMode::Light
+        };
+        let shown = theme::resolve(mode, dark, accent, &with);
+        let side = Rect::from_min_size(
+            pos2(preview.min.x + half * preview.width() * 0.5, preview.min.y),
+            vec2(preview.width() * 0.5, preview.height()),
+        );
+        let radius = CornerRadius {
+            nw: if dark { 0 } else { 6 },
+            sw: if dark { 0 } else { 6 },
+            ne: if dark { 6 } else { 0 },
+            se: if dark { 6 } else { 0 },
+        };
+        clip.rect_filled(side, radius, shown.bg);
+        // A surface on the ground, and the accent marking a row on it.
+        let surface =
+            Rect::from_min_size(side.min + vec2(6.0, 8.0), vec2(side.width() - 12.0, 40.0));
+        clip.rect_filled(surface, CornerRadius::same(4), shown.surface);
+        clip.rect_filled(
+            Rect::from_min_size(
+                surface.min + vec2(5.0, 7.0),
+                vec2(surface.width() - 10.0, 7.0),
+            ),
+            CornerRadius::same(3),
+            shown.active,
+        );
+        for row in 0..2 {
+            clip.rect_filled(
+                Rect::from_min_size(
+                    surface.min + vec2(5.0, 19.0 + row as f32 * 9.0),
+                    vec2((surface.width() - 10.0) * (0.8 - 0.25 * row as f32), 4.0),
+                ),
+                CornerRadius::same(2),
+                shown.text_muted.gamma_multiply(0.5),
+            );
+        }
+    }
     painter.rect_stroke(
-        chip,
-        4,
+        preview,
+        CornerRadius::same(6),
         Stroke::new(1.0_f32, palette.border),
         StrokeKind::Inside,
     );
-    painter.galley(
-        pos2(rect.min.x + 34.0, rect.center().y - text.size().y / 2.0),
-        text,
+    painter.text(
+        pos2(rect.center().x, rect.max.y - 16.0),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(12.0),
         palette.text,
     );
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
     response
         .widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, label));
     response
@@ -1620,6 +1670,7 @@ pub(crate) fn settings_sidebar(
         }
     });
     space_colour_settings(ui, chrome, palette, actions);
+    bookmark_settings(ui, chrome, palette, actions);
     settings_section(ui, palette, tr("settings-toolbar"), |ui| {
         for (value, label) in [
             (
@@ -1752,6 +1803,30 @@ fn space_colour_settings(
         chrome.settings.space_colour = first_colour;
         actions.push(UiAction::SettingsChanged);
     }
+}
+
+/// Bookmark files: the pinned tabs, folders and favourites, in and out.
+fn bookmark_settings(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    settings_section(ui, palette, tr("settings-bookmarks"), |ui| {
+        note(ui, palette, tr("settings-bookmarks-note"));
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if ui.button(tr("settings-import")).clicked() {
+                actions.push(UiAction::ImportBookmarks);
+            }
+            if ui.button(tr("settings-export")).clicked() {
+                actions.push(UiAction::ExportBookmarks);
+            }
+        });
+        if !chrome.browser.bookmark_notice.is_empty() {
+            note(ui, palette, chrome.browser.bookmark_notice.clone());
+        }
+    });
 }
 
 /// How the page sits in the window: the card or edge-to-edge frame, the gap,

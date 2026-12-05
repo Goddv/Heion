@@ -204,6 +204,8 @@ pub enum UiAction {
     RemovePassword(String, String),
     ExportPasswords,
     ImportPasswords,
+    ExportBookmarks,
+    ImportBookmarks,
     ToggleSidebar,
     CancelDownload(u64),
     RemoveDownload(u64),

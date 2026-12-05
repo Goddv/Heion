@@ -506,149 +506,24 @@ fn backdrop(
     } else if !chrome.native_glass.new_tab_backdrop {
         painter.rect_filled(page, corners, theme::page_base(palette));
     }
-    let glow = GridGlow::sample(
-        ui,
-        content,
-        background == NewTabBackground::Grid && motion_enabled,
-    );
+    let glow_id = ui.scope_id().with("new_tab_grid_glow");
+    let lit = background == NewTabBackground::Grid && motion_enabled;
+    let glow = crate::dot_grid::Glow::sample(ui, glow_id, content, lit);
+    if lit {
+        // Registered before anything on the page, so only a click on the
+        // page's empty space reaches it: that sends a ring across the grid.
+        let click = ui.interact(content, glow_id.with("click"), egui::Sense::click());
+        if click.clicked()
+            && let Some(at) = click.interact_pointer_pos()
+        {
+            crate::dot_grid::Glow::ripple(ui, glow_id, at);
+        }
+    }
     if background == NewTabBackground::Grid {
-        paint_grid(&painter, page, corners, palette, &glow);
+        crate::dot_grid::paint(&painter, page, corners, palette, palette.accent, &glow);
     }
     if let Some(capture) = &chrome.capture {
         crate::backdrop::capture_into(&painter, page, capture);
-    }
-}
-
-const GRID_TRAIL_SECONDS: f64 = 0.38;
-
-#[derive(Clone, Copy, Default)]
-struct GridGlow {
-    cursor: Option<Pos2>,
-    trail: [Option<(Pos2, f64)>; 8],
-    time: f64,
-}
-
-impl GridGlow {
-    fn sample(ui: &Ui, content: Rect, enabled: bool) -> Self {
-        let id = ui.scope_id().with("new_tab_grid_glow");
-        let (cursor, time, focused) =
-            ui.input(|input| (input.pointer.hover_pos(), input.time, input.focused));
-        if !enabled || !focused {
-            ui.ctx().data_mut(|data| data.remove::<Self>(id));
-            return Self::default();
-        }
-
-        let cursor = cursor.filter(|point| content.contains(*point));
-        let glow = ui.ctx().data_mut(|data| {
-            let glow = data.get_temp_mut_or_default::<Self>(id);
-            glow.update(cursor, time);
-            *glow
-        });
-        // Pointer events move the glow. The trail alone needs timed repaints.
-        if glow.trail[0].is_some() {
-            ui.ctx().request_repaint_after(Duration::from_millis(16));
-        }
-        glow
-    }
-
-    fn update(&mut self, cursor: Option<Pos2>, time: f64) {
-        self.time = time;
-        for sample in &mut self.trail {
-            if sample.is_some_and(|(_, at)| time - at >= GRID_TRAIL_SECONDS) {
-                *sample = None;
-            }
-        }
-        if let Some(previous) = self.cursor
-            && cursor != self.cursor
-            && (cursor.is_none()
-                || self.trail[0]
-                    .is_none_or(|(last, _)| last.distance_sq(previous) > 16.0_f32.powi(2)))
-        {
-            self.trail.rotate_right(1);
-            self.trail[0] = Some((previous, time));
-        }
-        self.cursor = cursor;
-    }
-
-    fn brightness(&self, point: Pos2) -> f32 {
-        let falloff = |center: Pos2, radius: f32| {
-            (1.0 - point.distance_sq(center) / (radius * radius))
-                .max(0.0)
-                .powi(2)
-        };
-        let head = self.cursor.map_or(0.0, |cursor| falloff(cursor, 112.0));
-        self.trail
-            .iter()
-            .flatten()
-            .fold(head, |light, &(center, at)| {
-                let life = (1.0 - (self.time - at) / GRID_TRAIL_SECONDS) as f32;
-                light.max(falloff(center, 80.0) * life * life * 0.65)
-            })
-    }
-}
-
-fn paint_grid(
-    painter: &egui::Painter,
-    page: Rect,
-    corners: egui::CornerRadius,
-    palette: &Palette,
-    glow: &GridGlow,
-) {
-    const SPACING: f32 = 29.0;
-    const DOT: f32 = 1.15;
-    let opacity = if palette.dark { 0.55 } else { 0.42 };
-    let tint = palette.accent.gamma_multiply(opacity);
-    let highlight = if palette.dark {
-        theme::mix(palette.accent, Color32::WHITE, 0.36)
-    } else {
-        palette.accent
-    };
-    let active = glow.cursor.is_some() || glow.trail[0].is_some();
-    let mut y = page.top() + SPACING;
-    while y < page.bottom() - DOT {
-        // Leave room for the entire dot at the corners, even with large
-        // custom corner radii. The rest of the grid keeps its spacing.
-        let inset = |top: u8, bottom: u8| {
-            let top = f32::from(top) + DOT;
-            let bottom = f32::from(bottom) + DOT;
-            if y < page.top() + top {
-                top
-            } else if y > page.bottom() - bottom {
-                bottom
-            } else {
-                DOT
-            }
-        };
-        let left = page.left() + inset(corners.nw, corners.sw);
-        let right = page.right() - inset(corners.ne, corners.se);
-        let mut x = page.left() + SPACING;
-        while x < right {
-            if x > left {
-                let dot = pos2(x, y);
-                let light = if active { glow.brightness(dot) } else { 0.0 };
-                if light > 0.0 {
-                    let room = (x - left)
-                        .min(right - x)
-                        .min(page.bottom() - y - DOT)
-                        .max(DOT);
-                    painter.circle_filled(
-                        dot,
-                        (3.0 + 4.0 * light).min(room),
-                        highlight.gamma_multiply(light * 0.18),
-                    );
-                    painter.circle_filled(
-                        dot,
-                        (DOT + 1.45 * light).min(room),
-                        theme::mix(palette.accent, highlight, light)
-                            .gamma_multiply(opacity + (1.0 - opacity) * light),
-                    );
-                } else {
-                    painter.circle_filled(dot, DOT, tint);
-                }
-            }
-            x += SPACING;
-        }
-        y += SPACING;
     }
 }
 

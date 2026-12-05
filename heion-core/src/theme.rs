@@ -1039,14 +1039,46 @@ impl Ground {
         dark: [28, 26, 32],
     };
 
+    /// A grey with green in it, like stone in shade.
+    pub const SAGE: Ground = Ground {
+        light: [232, 237, 232],
+        dark: [24, 29, 26],
+    };
+    /// A grey with a little rose in it.
+    pub const BLUSH: Ground = Ground {
+        light: [242, 234, 236],
+        dark: [31, 25, 27],
+    };
+    /// Deep blue at night and a cool paper by day.
+    pub const MIDNIGHT: Ground = Ground {
+        light: [231, 234, 244],
+        dark: [15, 18, 30],
+    };
+
     /// The grounds the Appearance page offers, with their message ids.
-    pub const NAMED: [(Ground, &'static str); 5] = [
+    pub const NAMED: [(Ground, &'static str); 8] = [
         (Ground::NEUTRAL, "ground-neutral"),
         (Ground::WARM, "ground-warm"),
         (Ground::COOL, "ground-cool"),
         (Ground::CRISP, "ground-crisp"),
         (Ground::LAVENDER, "ground-lavender"),
+        (Ground::SAGE, "ground-sage"),
+        (Ground::BLUSH, "ground-blush"),
+        (Ground::MIDNIGHT, "ground-midnight"),
     ];
+
+    /// The neutral greys with a breath of `accent` in them, so the window is
+    /// built from the same colour as everything that marks a choice in it.
+    pub fn tinted(accent: Color32) -> Ground {
+        let pull = |base: [u8; 3], by: f32| {
+            let tinted = mix(Color32::from_rgb(base[0], base[1], base[2]), accent, by);
+            [tinted.r(), tinted.g(), tinted.b()]
+        };
+        Ground {
+            light: pull(Ground::NEUTRAL.light, 0.10),
+            dark: pull(Ground::NEUTRAL.dark, 0.12),
+        }
+    }
 
     pub fn for_mode(self, dark: bool) -> [u8; 3] {
         if dark { self.dark } else { self.light }
@@ -2058,6 +2090,83 @@ pub const WORKSPACE_COLORS: [Color32; 5] = [
     Color32::from_rgb(222, 160, 84),
     Color32::from_rgb(219, 120, 140),
 ];
+
+/// How strong a set of colours is: deep and rich, the classic middle, or soft
+/// and pale. The same ten hues in each, so a tone is a temperament rather
+/// than a different set of choices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Tone {
+    Deep,
+    #[default]
+    Classic,
+    Soft,
+}
+
+impl Tone {
+    pub const ALL: [Tone; 3] = [Tone::Deep, Tone::Classic, Tone::Soft];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Tone::Deep => tr("tone-deep"),
+            Tone::Classic => tr("tone-classic"),
+            Tone::Soft => tr("tone-soft"),
+        }
+    }
+
+    /// Violet, blue, sky, teal, green, olive, amber, orange, red and rose.
+    pub fn colours(self) -> [Color32; 10] {
+        let rgb = |[r, g, b]: [u8; 3]| Color32::from_rgb(r, g, b);
+        match self {
+            Tone::Deep => [
+                [98, 64, 190],
+                [40, 82, 182],
+                [28, 110, 160],
+                [18, 118, 114],
+                [36, 120, 74],
+                [98, 118, 32],
+                [168, 108, 22],
+                [180, 82, 32],
+                [166, 46, 48],
+                [164, 50, 96],
+            ],
+            Tone::Classic => [
+                [150, 120, 240],
+                [92, 134, 236],
+                [90, 165, 210],
+                [78, 172, 168],
+                [100, 180, 135],
+                [158, 178, 88],
+                [222, 160, 84],
+                [230, 128, 80],
+                [214, 98, 88],
+                [219, 120, 140],
+            ],
+            Tone::Soft => [
+                [196, 180, 250],
+                [170, 192, 248],
+                [168, 212, 238],
+                [164, 220, 214],
+                [176, 222, 190],
+                [210, 226, 160],
+                [244, 210, 160],
+                [248, 190, 160],
+                [244, 170, 164],
+                [244, 182, 200],
+            ],
+        }
+        .map(rgb)
+    }
+
+    /// The tone and place of `colour` in the sets, if it is one of them.
+    pub fn find(colour: Color32) -> Option<(Tone, usize)> {
+        Tone::ALL.into_iter().find_map(|tone| {
+            tone.colours()
+                .iter()
+                .position(|&each| each == colour)
+                .map(|index| (tone, index))
+        })
+    }
+}
 
 /// Every colour a Space can be given from a swatch: the ring first, in its
 /// order, then three more that sit apart from it.

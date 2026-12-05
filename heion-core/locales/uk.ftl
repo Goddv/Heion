@@ -41,7 +41,6 @@ common-new-tab-action = Нова вкладка
 
 setup-welcome-description = Переглядайте вебсторінки з Servo. Упорядковуйте вкладки в просторах і папках.
 setup-system-glass = Liquid Glass підлаштовується під вигляд macOS.
-setup-step-1-of-4 = Крок 1 із 4
 setup-pick-how-it-should-feel = Виберіть оформлення
 setup-this-is-one-material-and-every-surface = Один матеріал визначає вигляд усіх поверхонь Heion. Фірмовий стиль Heion вже доведено до ладу, а решта чотири з’явилися під час пошуку дизайну. Варто спробувати кожен. Згодом кожен параметр можна окремо змінити в розділі «Вигляд».
 setup-quiet-settled-finished = Стриманий, гармонійний, довершений
@@ -49,13 +48,10 @@ setup-frosted-lit-colourful = Матовий, сяйливий, барвисти
 setup-no-blur-no-sheen-square = Прямі кути, без розмиття й відблисків
 setup-native-glass-on-supported-macs = Системне скло на сумісних Mac
 setup-generous-corners-no-glass = Сильно заокруглені кути, без скла
-setup-step-2-of-4 = Крок 2 із 4
 setup-name-your-first-space = Назвіть свій перший простір
 setup-spaces-description = Кожен простір має власні вкладки й папки. Проведіть пальцями по бічній панелі, щоб перемкнути простір.
 setup-spaces-color-note = Виберіть колір індикатора простору.
-setup-step-3-of-4 = Крок 3 із 4
 setup-choose-a-layout = Виберіть компонування
-setup-step-4-of-4 = Крок 4 із 4
 setup-before-you-start = Перш ніж почати
 setup-platform-compatibility = Сумісність Servo з вебсайтами ще вдосконалюється.
 setup-streaming-compatibility = Захищене відео поки не відтворюється
@@ -70,7 +66,19 @@ setup-open-page-elsewhere = Якщо сторінка не завантажує�
 setup-start-over = Почати спочатку
 setup-start-browsing = Почати перегляд
 setup-set-it-up = Налаштувати
-setup-four-questions-about-a-minute = Чотири запитання. Приблизно хвилина.
+setup-skip = Пропустити
+setup-return-hint = Return — далі · Esc — назад
+setup-grid-hint = Проведіть вказівником по крапках або натисніть на них.
+setup-step-welcome = Вітаємо
+setup-step-look = Вигляд
+setup-step-space = Простір
+setup-step-layout = Макет
+setup-step-heads-up = Важливо
+setup-step-ready = Готово
+setup-step-base = Основа
+setup-pick-a-base = Оберіть основу
+setup-base-description = Колір, з якого побудовано вікно та його поверхні, — у світлій і темній темі.
+setup-base-note = «Відтінок» додає трохи вашого кольору. Змінити можна в Налаштування → Вигляд.
 setup-finish = Завершити
 setup-next = Далі
 
@@ -93,6 +101,13 @@ ground-warm = Теплий
 ground-cool = Холодний
 ground-crisp = Контрастний
 ground-lavender = Лавандовий
+ground-tinted = Відтінок
+ground-sage = Шавлія
+ground-blush = Рум’янець
+ground-midnight = Північ
+tone-deep = Глибокі
+tone-classic = Класичні
+tone-soft = М’які
 settings-accent-colour = Акцентний колір
 settings-take-the-accent-from-the-active-workspace = Використовувати акцентний колір активного простору
 settings-the-workspace-s-own-colour-instead-of = Задайте акцентний колір для кожного простору.
@@ -696,3 +711,29 @@ site-data-cookies-and-storage = Файли cookie та сховище
 site-data-remove = Видалити дані цього сайту
 dialog-save-login = Зберегти пароль { $username } для { $host }?
 dialog-save-login-where = Heion зберігає його в системній в’язці ключів і питає перед надсиланням.
+
+settings-bookmarks = Закладки
+settings-bookmarks-note = Закладки Heion — це закріплені вкладки, теки й улюблене. Імпортуйте файл закладок з іншого браузера, щоб додати його закладки до тек активного простору, або експортуйте свої у файл, який може імпортувати будь-який браузер.
+bookmarks-exported =
+    { $count ->
+        [one] Експортовано { $count } закладку до { $path }.
+        [few] Експортовано { $count } закладки до { $path }.
+       *[other] Експортовано { $count } закладок до { $path }.
+    }
+bookmarks-export-failed = Не вдалося записати { $path }: { $error }
+bookmarks-imported =
+    { $count ->
+        [one] Додано { $count } закладку на бічну панель.
+        [few] Додано { $count } закладки на бічну панель.
+       *[other] Додано { $count } закладок на бічну панель.
+    }
+bookmarks-skipped =
+    { $count ->
+        [one] { $count } закладка вже була на місці або не є веб-адресою.
+        [few] { $count } закладки вже були на місці або не є веб-адресами.
+       *[other] { $count } закладок уже були на місці або не є веб-адресами.
+    }
+bookmarks-import-failed = Не вдалося прочитати { $path }: { $error }
+bookmarks-import-empty = У цьому файлі немає закладок.
+bookmarks-untitled-folder = Тека без назви
+bookmarks-loose-folder = Імпортовані закладки
