@@ -215,6 +215,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 enum App {
     Initial(Waker),
     Running(RunningApp),
+    /// After `exiting`: everything has been torn down while the event loop
+    /// was still alive.
+    Exited,
 }
 
 struct RunningApp {
@@ -1086,6 +1089,14 @@ impl ApplicationHandler<WakerEvent> for App {
         if let Self::Running(app) = self {
             app.state.shutdown();
         }
+        // Tear the running app down here rather than when `main` drops it.
+        // `run_app` consumes the event loop, so by the time it returns winit
+        // has closed its display connection, and egui-winit's Wayland
+        // clipboard — which only borrows that connection — then destroys its
+        // objects on a freed `wl_display` and the process dies with SIGSEGV
+        // on every quit. The engine and the GL state go the same way, while
+        // the window they were made for still exists.
+        *self = Self::Exited;
     }
 }
 

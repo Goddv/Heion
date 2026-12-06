@@ -66,8 +66,8 @@ cd "$(heion_repo_root)"
 # The pair of Servo revisions this branch was checked against. prepare-
 # servo.sh otherwise takes the newest of both, which can move the engine API
 # under the frontend between one run and the next.
-: "${HEION_SERVO_UPSTREAM:=34fde6787bc7a102dce922e9691a2674d29018f2}"
-: "${HEION_SERVO_FORK:=95e1c2c3366553b4b1160fae18ca59d67f775898}"
+: "${HEION_SERVO_UPSTREAM:=73ddfed28c42e47a67de7e116ea3dbda8cb508d4}"
+: "${HEION_SERVO_FORK:=a070edb5a332d5a6764c7ecbfbdc2e5c166733a9}"
 [ "$HEION_SERVO_UPSTREAM" = latest ] && unset HEION_SERVO_UPSTREAM
 [ "$HEION_SERVO_FORK" = latest ] && unset HEION_SERVO_FORK
 export HEION_SERVO_UPSTREAM HEION_SERVO_FORK
