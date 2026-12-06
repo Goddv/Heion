@@ -86,6 +86,8 @@ mod widget_composer;
 mod widget_photo;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod window_buttons;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod window_shadow;
 // macOS has its own paths inline, using the AppKit bindings it already has,
 // and Linux asks its desktop through `freedesktop`.
 #[cfg(target_os = "windows")]
@@ -302,6 +304,9 @@ struct RunningApp {
     /// until the pointer comes near, as the Mac's traffic lights do.
     #[cfg(all(unix, not(target_os = "macos")))]
     controls_opacity: Cell<f32>,
+    /// The shadow under the window, on Wayland. See `window_shadow`.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    window_shadow: Option<window_shadow::Shadow>,
     /// The window edge under the pointer, which a press would resize from.
     /// Linux only: the window has no frame of the desktop's to resize by.
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -434,13 +439,20 @@ impl ApplicationHandler<WakerEvent> for App {
                 WindowAttributesExtWayland::with_name(attributes, freedesktop::APP_ID, "heion");
             let attributes =
                 WindowAttributesExtX11::with_name(attributes, freedesktop::APP_ID, "heion");
+            use winit::platform::wayland::ActiveEventLoopExtWayland as _;
             attributes
                 .with_decorations(false)
                 .with_window_icon(linux_window_icon())
+                // On Wayland the window rounds its own corners, as GNOME's
+                // windows do, so the compositor has to honour its alpha. See
+                // `round_window_corners`.
+                .with_transparent(event_loop.is_wayland())
         };
         let window = event_loop
             .create_window(attributes)
             .expect("Failed to create winit Window");
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let window_shadow = window_shadow::Shadow::new(&window);
         #[cfg(all(unix, not(target_os = "macos")))]
         {
             freedesktop::set_parent_window(&window);
@@ -795,6 +807,8 @@ impl ApplicationHandler<WakerEvent> for App {
             controls_hover_rect: None,
             #[cfg(all(unix, not(target_os = "macos")))]
             controls_opacity: Cell::new(1.0),
+            #[cfg(all(unix, not(target_os = "macos")))]
+            window_shadow,
             #[cfg(all(unix, not(target_os = "macos")))]
             resize_edge: None,
             applied_theme,
@@ -1762,6 +1776,14 @@ impl RunningApp {
             return;
         }
         let gl = state.window_rendering_context.glow_gl_api();
+        // Whether the window's corners are rounded this frame, decided before
+        // anything is laid out against them.
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let window_rounded = self.window_shadow.is_some()
+            && !state.window.is_maximized()
+            && state.window.fullscreen().is_none();
+        #[cfg(all(unix, not(target_os = "macos")))]
+        theme::set_linux_window_rounded(window_rounded);
 
         // One reading of the clock for the whole frame. What gets drawn and
         // what gets scheduled have to agree about what time it is, or a toast
@@ -1848,8 +1870,19 @@ impl RunningApp {
             self._vibrancy.as_ref().map_or((None, false), |backdrop| {
                 backdrop.window_controls(self.egui_glow.egui_ctx.zoom_factor())
             });
+        // The desktop's start-side buttons take the chrome's window-control
+        // space at the top left; its end-side ones sit at the top right.
         #[cfg(all(unix, not(target_os = "macos")))]
-        let window_controls = window_buttons::rect(&state.window, window_buttons::buttons().len());
+        let (start_buttons, end_buttons) = window_buttons::buttons();
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let window_width_points = state.window.inner_size().width as f32
+            / (state.window.scale_factor() as f32 * self.egui_glow.egui_ctx.zoom_factor());
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let window_controls =
+            window_buttons::rect(&state.window, start_buttons.len(), false, window_width_points);
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let end_controls =
+            window_buttons::rect(&state.window, end_buttons.len(), true, window_width_points);
         #[cfg(not(any(target_os = "macos", unix)))]
         let window_controls = None;
         if self.theme_fade.is_some() {
@@ -2027,15 +2060,35 @@ impl RunningApp {
             };
             let output = ui::draw(root, &mut chrome);
             #[cfg(all(unix, not(target_os = "macos")))]
-            if let Some(rect) = window_controls {
-                window_buttons::show(
-                    root.ctx(),
-                    &state.window,
-                    rect,
-                    &palette,
-                    self.controls_opacity.get(),
-                    &state.quit_requested,
-                );
+            {
+                if let Some(rect) = window_controls {
+                    window_buttons::show(
+                        root.ctx(),
+                        &state.window,
+                        &start_buttons,
+                        rect,
+                        &palette,
+                        self.controls_opacity.get(),
+                        &state.quit_requested,
+                    );
+                }
+                // Always shown, over the page as well: GNOME keeps its close
+                // button in sight.
+                if let Some(rect) = end_controls {
+                    window_buttons::show(
+                        root.ctx(),
+                        &state.window,
+                        &end_buttons,
+                        rect,
+                        &palette,
+                        1.0,
+                        &state.quit_requested,
+                    );
+                }
+            }
+            #[cfg(all(unix, not(target_os = "macos")))]
+            if window_rounded {
+                window_outline(root.ctx());
             }
             pull_refresh::paint(root, output.content_rect, &palette, pull_progress);
             if find_open && !output.settings_open {
@@ -2146,11 +2199,20 @@ impl RunningApp {
             // Rounded-corner masks and border, drawn over the blit.
             let new_tab_without_frame = new_tab_native_backdrop
                 || (new_tab && ui::new_tab_fills_native_window(root, output.page_rect));
+            // Where the card's round corners are the window's own, a rounded
+            // Linux window erases them itself. An opaque mask there first
+            // leaves its colour in the erase's antialiasing, a grey rim
+            // round every corner.
+            #[cfg(all(unix, not(target_os = "macos")))]
+            let window_cuts_corners = window_rounded
+                && (palette.fills_window || palette.appearance.seam.closes_gap());
+            #[cfg(not(all(unix, not(target_os = "macos"))))]
+            let window_cuts_corners = false;
             ui::finish_content_frame(
                 root,
                 content_rect,
                 &palette,
-                if !blitted || page_fullscreen {
+                if !blitted || page_fullscreen || window_cuts_corners {
                     ui::Corners::NoMask
                 } else if translucent_window {
                     ui::Corners::Cut
@@ -2394,6 +2456,17 @@ impl RunningApp {
             let full = [0, 0, size[0] as i32, size[1] as i32];
             compositor::blit(&gl, frame.framebuffer, full, full);
         }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if self.window_shadow.is_some() {
+            round_window_corners(
+                &gl,
+                &self.corner_eraser,
+                size,
+                window_rounded.then(|| {
+                    theme::LINUX_WINDOW_RADIUS * state.window.scale_factor() as f32
+                }),
+            );
+        }
         // The picture of a page on its way out, taken in the one moment it can
         // be: the chrome has just been painted, the framebuffer still holds the
         // page the reader is leaving, and the buffers have not swapped. The
@@ -2503,6 +2576,10 @@ impl RunningApp {
             {
                 backdrop.update_window_controls(opacity);
             }
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if let Some(shadow) = &mut self.window_shadow {
+            shadow.update(&state.window, window_rounded);
         }
         state.window.pre_present_notify();
         state.window_rendering_context.present();
@@ -3928,6 +4005,61 @@ fn install_fonts(ctx: &egui::Context) {
     );
 
     ctx.set_fonts(fonts);
+}
+
+/// Make the window opaque, then take its corners away.
+///
+/// The window is transparent on Wayland only so that its corners can be: the
+/// chrome was composed for an opaque window, with translucent tints laid over
+/// nothing, and the compositor used to ignore the alpha that left. Setting it
+/// back to one everywhere shows exactly what that did; the four corners are
+/// then erased to GNOME's radius, with a pixel of antialiasing, unless the
+/// window is maximized or fullscreen and has square corners.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn round_window_corners(
+    gl: &glow::Context,
+    eraser: &Arc<Mutex<backdrop::Eraser>>,
+    size: [u32; 2],
+    radius_px: Option<f32>,
+) {
+    use glow::HasContext as _;
+    // SAFETY: the window's context is current and its framebuffer bound, as
+    // the blit before this left them; the state changed is put back.
+    unsafe {
+        let scissor = gl.is_enabled(glow::SCISSOR_TEST);
+        gl.disable(glow::SCISSOR_TEST);
+        gl.color_mask(false, false, false, true);
+        gl.clear_color(0.0, 0.0, 0.0, 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT);
+        gl.color_mask(true, true, true, true);
+        gl.viewport(0, 0, size[0] as i32, size[1] as i32);
+        if scissor {
+            gl.enable(glow::SCISSOR_TEST);
+        }
+    }
+    if let Some(radius) = radius_px
+        && let Ok(mut eraser) = eraser.lock()
+    {
+        eraser.cut_corners(gl, [0, 0, size[0] as i32, size[1] as i32], [radius; 4]);
+    }
+}
+
+/// libadwaita's window outline, a hairline of white just inside the edge,
+/// which keeps a dark window's edge from melting into a dark desktop.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn window_outline(ctx: &egui::Context) {
+    let rect = ctx.content_rect();
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Debug,
+        egui::Id::unique("heion_window_outline"),
+    ));
+    // In points, which the reader's zoom scales; the window's corners are not.
+    painter.rect_stroke(
+        rect,
+        theme::LINUX_WINDOW_RADIUS / ctx.zoom_factor(),
+        egui::Stroke::new(1.0 / ctx.zoom_factor(), egui::Color32::from_white_alpha(18)),
+        egui::StrokeKind::Inside,
+    );
 }
 
 impl Drop for RunningApp {

@@ -3,8 +3,10 @@
 //! Heion's sidebar runs to the top of the window, as it does on the Mac, so
 //! the window has no title bar for the desktop to put its buttons in. Where
 //! macOS lends its traffic lights, here Heion draws the buttons itself: the
-//! ones the desktop's button layout asks for, in its order, in the place the
-//! chrome keeps for window controls. The shapes are the symbolic glyphs
+//! ones the desktop's button layout asks for, in its order: its start side in
+//! the place the chrome keeps for window controls at the top left, its end
+//! side at the top right, over the page, as a GNOME header bar has them. The
+//! shapes are the symbolic glyphs
 //! GNOME and Plasma both draw, on a round hover fill.
 //!
 //! Without a title bar the window also has no frame to resize it by, so the
@@ -26,40 +28,49 @@ const INSET: Pos2 = pos2(12.0, 11.0);
 /// How far in from the window's edge the resize frame reaches, in points.
 const FRAME: f32 = 6.0;
 
-/// The buttons to draw, in order: the layout's start side, then its end.
-pub fn buttons() -> Vec<Button> {
-    let (start, end) = freedesktop::look().buttons;
-    start.into_iter().chain(end).collect()
+/// The buttons the desktop's layout puts at the start of the title bar, and
+/// those it puts at the end, each in its order.
+pub fn buttons() -> (Vec<Button>, Vec<Button>) {
+    freedesktop::look().buttons
 }
 
-/// The rectangle the buttons take, in points, for the chrome to keep clear.
-/// `None` when there are none to draw, or the window is fullscreen.
-pub fn rect(window: &Window, count: usize) -> Option<Rect> {
+/// The rectangle a row of `count` buttons takes, in points: the start side's
+/// at the top left, the end side's at the top right of a window
+/// `window_width` points wide. `None` when there are none to draw, or the
+/// window is fullscreen.
+pub fn rect(window: &Window, count: usize, end: bool, window_width: f32) -> Option<Rect> {
     if count == 0 || window.fullscreen().is_some() {
         return None;
     }
     let width = count as f32 * SIZE + (count - 1) as f32 * GAP;
-    Some(Rect::from_min_size(INSET, vec2(width, SIZE)))
+    let left = if end {
+        window_width - INSET.x - width
+    } else {
+        INSET.x
+    };
+    Some(Rect::from_min_size(pos2(left, INSET.y), vec2(width, SIZE)))
 }
 
-/// Draw the buttons over everything else and do what a pressed one asks.
+/// Draw a row of buttons over everything else and do what a pressed one
+/// asks.
+#[allow(clippy::too_many_arguments)]
 pub fn show(
     ctx: &egui::Context,
     window: &Window,
+    buttons: &[Button],
     rect: Rect,
     palette: &Palette,
     opacity: f32,
     quit: &std::cell::Cell<bool>,
 ) {
     // Faded out over a page, and out of the way of it while they are.
-    if opacity <= 0.01 {
+    if opacity <= 0.01 || buttons.is_empty() {
         return;
     }
-    let buttons = buttons();
     let maximized = window.is_maximized();
     let plasma = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| desktop.contains("KDE"));
     let mut pressed = None;
-    egui::Area::new(Id::unique("heion_window_buttons"))
+    egui::Area::new(Id::unique(("heion_window_buttons", buttons[0] as u8)))
         .order(Order::Foreground)
         .fixed_pos(rect.min)
         .show(ctx, |ui| {
@@ -78,7 +89,7 @@ pub fn show(
                 let response = ui
                     .interact(
                         square,
-                        Id::unique(("heion_window_button", index)),
+                        Id::unique(("heion_window_button", *button as u8)),
                         Sense::click(),
                     )
                     .on_hover_text(label);

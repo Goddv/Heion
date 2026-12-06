@@ -125,6 +125,13 @@ webpki-roots = "1.0"
 # manager. Already in the Linux build as AccessKit's AT-SPI transport, so this
 # adds no crate; its blocking API keeps the portal code free of an executor.
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
+# The window's shadow on Wayland, a subsurface under winit's own surface on
+# winit's own connection — see `window_shadow`. Both are already in the build
+# through winit, which also turns on `client_system`; asking for it here only
+# says this code needs it.
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+libc = "0.2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # Windows draws through ANGLE (EGL on Direct3D 11) rather than WGL, which is

@@ -2048,13 +2048,16 @@ fn rung(candy: f32, shipped: f32, study: f32) -> f32 {
 /// There is no API for it on any of the three. macOS has masked windows at
 /// 10pt since Big Sur; Windows 11 rounds at 8 device-independent pixels and
 /// Windows 10 does not round at all, so the smaller of the two is the safe
-/// answer where a square corner is the failure that shows. On X11 and Wayland
-/// Heion's window has no title bar and an opaque surface, so nothing rounds
-/// it: the corner is square, and a page flush against it has to be square
-/// too, or its arc leaves a notch of window background in each corner.
+/// answer where a square corner is the failure that shows. On Wayland nothing
+/// decorates a window without a title bar, so Heion rounds its own the way
+/// GNOME's windows are rounded — [`LINUX_WINDOW_RADIUS`] while the window
+/// floats, square when it is maximized or fullscreen — and says which through
+/// [`set_linux_window_rounded`]. On X11 it stays square, and a page flush
+/// against a square corner has to be square too, or its arc leaves a notch of
+/// window background in each corner.
 ///
 /// `None` means "no platform opinion, use the ladder".
-pub const fn platform_window_radius() -> Option<f32> {
+pub fn platform_window_radius() -> Option<f32> {
     #[cfg(target_os = "macos")]
     {
         Some(10.0)
@@ -2065,8 +2068,26 @@ pub const fn platform_window_radius() -> Option<f32> {
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        Some(0.0)
+        Some(if LINUX_WINDOW_ROUNDED.load(std::sync::atomic::Ordering::Relaxed) {
+            LINUX_WINDOW_RADIUS
+        } else {
+            0.0
+        })
     }
+}
+
+/// libadwaita's `--window-radius`, which every GNOME window has.
+pub const LINUX_WINDOW_RADIUS: f32 = 15.0;
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+static LINUX_WINDOW_ROUNDED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Whether Heion's window currently has rounded corners on Linux: on Wayland
+/// while it floats. Set by the window, once a frame.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub fn set_linux_window_rounded(rounded: bool) {
+    LINUX_WINDOW_ROUNDED.store(rounded, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The radius a surface flush with the window's edge must take.
