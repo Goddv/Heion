@@ -319,6 +319,13 @@ pub enum UiAction {
     ResetLayout,
     /// Pointer started dragging empty chrome — move the OS window.
     DragWindow,
+    /// Empty chrome was double-clicked, which maximises or restores a window
+    /// that has no title bar of the desktop's.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    ToggleMaximize,
+    /// Empty chrome was right-clicked: the desktop's window menu, there.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    WindowMenu(egui::Pos2),
     /// A setting changed: persist and re-apply (theme, etc.).
     SettingsChanged,
     ChangeLanguage,
@@ -1051,13 +1058,26 @@ fn sidebar_body(
     native_overlay: bool,
 ) {
     let palette = chrome.palette;
-    let drag = ui.interact(
-        ui.max_rect(),
-        ui.scope_id().with("sidebar_drag"),
-        Sense::drag(),
-    );
+    // On Linux the sidebar's empty space is the title bar as well: a double
+    // click maximises and a right click opens the desktop's window menu.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let sense = Sense::click_and_drag();
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    let sense = Sense::drag();
+    let drag = ui.interact(ui.max_rect(), ui.scope_id().with("sidebar_drag"), sense);
     if drag.drag_started() {
         actions.push(UiAction::DragWindow);
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if drag.double_clicked() {
+            actions.push(UiAction::ToggleMaximize);
+        }
+        if drag.secondary_clicked()
+            && let Some(point) = drag.interact_pointer_pos()
+        {
+            actions.push(UiAction::WindowMenu(point));
+        }
     }
 
     // Bottom utility bar first, so the scroll area gets the rest; then the

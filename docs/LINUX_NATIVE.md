@@ -1,42 +1,79 @@
-# Native Linux frontends
+# Heion on Linux
 
-Heion can share browser behavior, profile data and visual identity across the
-current macOS app and Linux frontends. Native widgets should own each Linux
-window, the browser chrome, input, dialogs and accessibility. Servo should
-render the page in the space provided by the toolkit.
+Heion on Linux is the same browser as on the Mac: the same egui interface,
+the same in-process Servo built from the Heion fork (`docs/SERVO.md`), the
+same profile on disk. What differs is what the desktop provides, and on Linux
+Heion asks the desktop for it rather than imitating it. The code for that is
+`src/freedesktop.rs` and `src/window_buttons.rs`.
 
-## Reusable work
+## Wayland
 
-- [servo-gtk](https://github.com/nacho/servo-gtk) has a Rust GTK4 widget,
-  OpenGL rendering, HiDPI, keyboard and navigation support, and native dialogs.
-  Its Servo runner re-executes the host binary in a subprocess. Its current
-  [Servo pin](https://raw.githubusercontent.com/nacho/servo-gtk/main/Cargo.toml)
-  differs from Heion's. The first prototype needs one shared Servo revision and
-  a decision about where Heion's download and notification delegates run.
-- [KDAB's Qt demo](https://github.com/KDABLabs/cxx-qt-servo-webview) gives us
-  the shape of the QML item, CXX-Qt bindings and frame handoff. Its documented
-  setup targets Wayland and uses a 2024 Rust nightly. The rendering path uses
-  `QQuickFramebufferObject` and OpenGL. Port the viewport to Heion's current
-  Servo API and test Qt's render thread and frame lifetime before wiring the
-  rest of the browser. [KDAB integration walkthrough](https://www.kdab.com/embedding-servo-in-qt/)
+winit makes Heion a Wayland client whenever `WAYLAND_DISPLAY` is set, and an
+X11 client otherwise. On Wayland it uses the compositor's fractional scaling,
+`text-input-v3` for input methods and the Wayland clipboard; Servo renders
+through EGL on the same surface.
 
-## Port sequence
+The window's application id is `app.heion.Heion` (the X11 class too), the
+name of the desktop file in `assets/linux`. That is how a compositor finds
+Heion's name and icon for the dock, the window switcher and notifications.
 
-1. Move tab, Space, folder, history, download and settings operations out of
-   the window and rendering state where they are coupled today. Give
-   frontends the same browser commands, observable state and profile schema.
-2. Start with a GTK4 slice that opens a real page, switches tabs and restores a
-   Space after restart. Keep the page frame, tab rows and sidebar proportion
-   familiar. Use GTK for focus, shortcuts, native menus and dialogs.
-3. Exercise resize, HiDPI, IME, clipboard, downloads, and accessibility under
-   Wayland and X11. Check that scrolling and sidebar transitions avoid copying
-   the page back to CPU memory each frame. Publish a Linux build once this
-   slice is reliable on a real desktop.
-4. Add Qt Quick for KDE against the same contracts. Ship toolkit-specific
-   Linux artifacts under the Heion name with compatible profiles. The macOS
-   app can keep AppKit controls and Liquid Glass.
+Heion asks for no title bar. The sidebar runs to the top of the window, as
+it does on the Mac, and `window_buttons` draws the window's buttons where the
+Mac shows its traffic lights. Which buttons, and in what order, follows the
+desktop's `button-layout`, GNOME's setting, where the portal publishes it.
+Where it does not, GNOME gets a close button and every other desktop gets
+minimise, maximise and close. Over a page the buttons fade out until the
+pointer comes near.
 
-Use shared labels, sizing, semantic colours and navigation behavior to give
-all frontends a consistent identity. Let the toolkit supply each platform's
-window chrome, accessibility, theme and input behavior. GTK and Qt ports
-still need Linux runtime verification.
+With no title bar the window also has no frame from the desktop, so Heion
+keeps one itself: the outermost six points of the window resize it, and the
+compositor does the resizing. Dragging the sidebar's empty space moves the
+window, a double click maximises it and a right click opens the desktop's
+window menu.
+
+To try X11 on a Wayland session: `env -u WAYLAND_DISPLAY heion`.
+
+## What comes from the desktop
+
+Nearly all of it goes through
+[xdg-desktop-portal](https://flatpak.github.io/xdg-desktop-portal/) over
+D-Bus (`zbus`, already in the build for AccessKit). The portal is answered by
+whatever the session runs, so one call shows GTK's dialog on GNOME and
+Plasma's on KDE, and the same code works inside Flatpak.
+
+| What | How |
+| --- | --- |
+| Light or dark | `org.freedesktop.appearance color-scheme`, followed live |
+| Accent colour | `org.freedesktop.appearance accent-color`, as **Desktop accent** |
+| Interface font | GNOME's `font-name` or Plasma's `font`, resolved by fontconfig |
+| Window buttons | `org.gnome.desktop.wm.preferences button-layout` |
+| Open and choose files | the FileChooser portal; zenity or kdialog without one |
+| Revealing a download | `org.freedesktop.FileManager1.ShowItems`, else its folder |
+| Notifications | `org.freedesktop.Notifications`, while Heion is in the background |
+| Saved logins | the Secret Service through `secret-tool`: GNOME Keyring or KWallet |
+
+Portal calls that wait on the user run on threads of their own and come
+back to the event loop as `WakerEvent::Desktop`, so a file chooser never
+stops the window. Changes to the desktop's settings arrive the same way and
+crossfade the chrome to the new colours.
+
+## Building
+
+On Fedora or Ubuntu one line installs what is needed, prepares Servo and
+builds `target/release/heion`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Goddv/Heion/heion/linux/scripts/build-linux.sh | bash
+```
+
+From a checkout, `./scripts/build-linux.sh` does the same, and
+`HEION_RUN=1 ./scripts/build-linux.sh` starts Heion when it finishes.
+`scripts/package-linux.sh` and the AppImage and Flatpak scripts package it.
+
+## Not on Linux
+
+The Mac's Liquid Glass and window vibrancy are AppKit's; on Linux the chrome
+uses Heion's own frosted material instead. Image Playground, the Sparkle
+updater and the macOS appearance shortcuts are macOS only. A compositor that
+draws no shadow for undecorated windows, GNOME's among them, shows Heion's
+window without one.

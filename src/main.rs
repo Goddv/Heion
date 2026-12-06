@@ -45,6 +45,9 @@ mod dot_grid;
 mod downloads;
 mod favicons;
 mod find;
+// The desktop's own services on Linux: portals, appearance, notifications.
+#[cfg(all(unix, not(target_os = "macos")))]
+mod freedesktop;
 // The engine-independent half of the browser, in its own crate so that clippy
 // and the tests can run on a pull request without compiling Servo first.
 // Re-exported at the root rather than referred to by its own name, so every
@@ -81,8 +84,11 @@ mod updates;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 mod widget_composer;
 mod widget_photo;
-// macOS has its own paths inline, using the AppKit bindings it already has.
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
+mod window_buttons;
+// macOS has its own paths inline, using the AppKit bindings it already has,
+// and Linux asks its desktop through `freedesktop`.
+#[cfg(target_os = "windows")]
 mod platform;
 mod process_memory;
 mod settings;
@@ -289,6 +295,14 @@ struct RunningApp {
     composition: Option<compositor::ColorTarget>,
     /// Area where page pointer motion also reveals the native traffic lights.
     controls_hover_rect: Option<egui::Rect>,
+    /// How visible Heion's own window buttons are: they fade out over a page
+    /// until the pointer comes near, as the Mac's traffic lights do.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    controls_opacity: Cell<f32>,
+    /// The window edge under the pointer, which a press would resize from.
+    /// Linux only: the window has no frame of the desktop's to resize by.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    resize_edge: Option<winit::window::ResizeDirection>,
     /// What `apply_theme` was last run for. Reapplying the theme
     /// means restyling egui, retuning the window's appearance and the frosted
     /// material, and telling every webview its prefers-color-scheme changed —
@@ -402,9 +416,36 @@ impl ApplicationHandler<WakerEvent> for App {
                 // the only lever that makes translucent chrome possible.
                 .with_transparent(true)
         };
+        // A Wayland client, or an X11 one where there is no Wayland. Either
+        // way the window carries Heion's application id, which is how the
+        // desktop matches it to its desktop file for the icon, the name and
+        // the dock; and it has no title bar, because the sidebar runs to the
+        // top of the window and draws the window's buttons itself — see
+        // `window_buttons`.
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let attributes = {
+            use winit::platform::{
+                wayland::WindowAttributesExtWayland, x11::WindowAttributesExtX11,
+            };
+            let attributes =
+                WindowAttributesExtWayland::with_name(attributes, freedesktop::APP_ID, "heion");
+            let attributes =
+                WindowAttributesExtX11::with_name(attributes, freedesktop::APP_ID, "heion");
+            attributes
+                .with_decorations(false)
+                .with_window_icon(linux_window_icon())
+        };
         let window = event_loop
             .create_window(attributes)
             .expect("Failed to create winit Window");
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            freedesktop::set_parent_window(&window);
+            // Before the palette is resolved, so the first frame is already
+            // in the desktop's light or dark and its accent.
+            freedesktop::start(waker.0.clone());
+            theme::set_system_accent(freedesktop::look().accent);
+        }
 
         #[cfg(target_os = "macos")]
         vibrancy::configure_titlebar(&window);
@@ -749,6 +790,10 @@ impl ApplicationHandler<WakerEvent> for App {
             painted_webview: None,
             composition: None,
             controls_hover_rect: None,
+            #[cfg(all(unix, not(target_os = "macos")))]
+            controls_opacity: Cell::new(1.0),
+            #[cfg(all(unix, not(target_os = "macos")))]
+            resize_edge: None,
             applied_theme,
             applied_appearance,
             shot: shot::Shot::from_env(),
@@ -803,6 +848,12 @@ impl ApplicationHandler<WakerEvent> for App {
         };
         match event {
             WakerEvent::Engine => app.state.servo.spin_event_loop(),
+            #[cfg(all(unix, not(target_os = "macos")))]
+            WakerEvent::Desktop(event) => {
+                if freedesktop::handle(event) {
+                    app.desktop_look_changed();
+                }
+            },
             #[cfg(feature = "engine-downloads")]
             WakerEvent::Download(event) => {
                 app.downloads.apply_event(event);
@@ -1179,7 +1230,11 @@ impl RunningApp {
                 #[cfg(target_os = "macos")]
                 let dark = macos_appearance::system_is_dark()
                     .unwrap_or(new_theme == winit::window::Theme::Dark);
-                #[cfg(not(target_os = "macos"))]
+                #[cfg(all(unix, not(target_os = "macos")))]
+                let dark = freedesktop::look()
+                    .dark
+                    .unwrap_or(new_theme == winit::window::Theme::Dark);
+                #[cfg(not(unix))]
                 let dark = matches!(new_theme, winit::window::Theme::Dark);
                 self.update_system_theme(dark);
                 return;
@@ -1188,6 +1243,37 @@ impl RunningApp {
                 self.modifiers = modifiers.state();
                 let _ = self.egui_glow.on_window_event(&state.window, &event);
                 return;
+            },
+            _ => {},
+        }
+
+        // The outermost points of the window are its frame on Linux: a resize
+        // cursor over them, and a press there hands the resize to the
+        // compositor rather than to the chrome or the page.
+        #[cfg(all(unix, not(target_os = "macos")))]
+        match &event {
+            WindowEvent::CursorMoved { position, .. } => {
+                let edge = window_buttons::edge(&state.window, *position);
+                if edge != self.resize_edge {
+                    self.resize_edge = edge;
+                    state.window.set_cursor(
+                        edge.map_or(winit::window::CursorIcon::Default, window_buttons::cursor),
+                    );
+                }
+                if edge.is_some() {
+                    return;
+                }
+            },
+            WindowEvent::CursorLeft { .. } => self.resize_edge = None,
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                ..
+            } => {
+                if let Some(direction) = self.resize_edge {
+                    let _ = state.window.drag_resize_window(direction);
+                    return;
+                }
             },
             _ => {},
         }
@@ -1751,7 +1837,9 @@ impl RunningApp {
             self._vibrancy.as_ref().map_or((None, false), |backdrop| {
                 backdrop.window_controls(self.egui_glow.egui_ctx.zoom_factor())
             });
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let window_controls = window_buttons::rect(&state.window, window_buttons::buttons().len());
+        #[cfg(not(any(target_os = "macos", unix)))]
         let window_controls = None;
         if self.theme_fade.is_some() {
             // egui's own style has to follow the crossfade frame by frame:
@@ -1927,6 +2015,17 @@ impl RunningApp {
                 },
             };
             let output = ui::draw(root, &mut chrome);
+            #[cfg(all(unix, not(target_os = "macos")))]
+            if let Some(rect) = window_controls {
+                window_buttons::show(
+                    root.ctx(),
+                    &state.window,
+                    rect,
+                    &palette,
+                    self.controls_opacity.get(),
+                    &state.quit_requested,
+                );
+            }
             pull_refresh::paint(root, output.content_rect, &palette, pull_progress);
             if find_open && !output.settings_open {
                 find_command = find::show(root, output.content_rect, &palette, &mut self.find);
@@ -2174,8 +2273,10 @@ impl RunningApp {
             {
                 self.leave_webview();
             }
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", unix))]
             {
+                #[cfg(not(target_os = "macos"))]
+                let fullscreen = state.window.fullscreen().is_some();
                 let ctx = &self.egui_glow.egui_ctx;
                 let zoom = ctx.zoom_factor();
                 let controls_over_page = !fullscreen
@@ -2198,7 +2299,13 @@ impl RunningApp {
                     !controls_over_page || controls_hovered,
                     palette.material.animation.min(0.16),
                 );
-                native_geometry = Some((output.native_glass, zoom, opacity));
+                #[cfg(target_os = "macos")]
+                {
+                    native_geometry = Some((output.native_glass, zoom, opacity));
+                }
+                // Drawn by Heion on Linux, next frame, at this opacity.
+                #[cfg(not(target_os = "macos"))]
+                self.controls_opacity.set(opacity);
             }
             state
                 .content_origin
@@ -3402,6 +3509,18 @@ impl RunningApp {
             UiAction::DragWindow => {
                 let _ = state.window.drag_window();
             },
+            #[cfg(all(unix, not(target_os = "macos")))]
+            UiAction::ToggleMaximize => {
+                state.window.set_maximized(!state.window.is_maximized());
+            },
+            #[cfg(all(unix, not(target_os = "macos")))]
+            UiAction::WindowMenu(point) => {
+                let scale = self.egui_glow.egui_ctx.pixels_per_point();
+                state.window.show_window_menu(PhysicalPosition::new(
+                    f64::from(point.x * scale),
+                    f64::from(point.y * scale),
+                ));
+            },
             UiAction::PersistSettings => {
                 self.settings.save();
             },
@@ -3536,6 +3655,22 @@ impl RunningApp {
         .filling_window(self.settings.layout == crate::settings::Layout::FullPage)
     }
 
+    /// The desktop's light or dark, accent or interface font changed.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn desktop_look_changed(&mut self) {
+        let look = freedesktop::look();
+        let accent_moved = theme::system_accent() != look.accent;
+        theme::set_system_accent(look.accent);
+        install_fonts(&self.egui_glow.egui_ctx);
+        if let Some(dark) = look.dark {
+            self.update_system_theme(dark);
+        }
+        if accent_moved && self.accent() == theme::AccentColor::System {
+            self.start_theme_fade();
+        }
+        self.state.window.request_redraw();
+    }
+
     fn update_system_theme(&mut self, dark: bool) {
         if self.settings.theme != theme::ThemeMode::Auto || self.system_dark == dark {
             return;
@@ -3653,9 +3788,26 @@ fn sync_window_theme(window: &Window, mode: theme::ThemeMode) {
     window.set_theme(override_theme);
 }
 
+/// The icon for X11 window managers, which read it off the window. Wayland
+/// compositors take the icon from the desktop file instead.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn linux_window_icon() -> Option<winit::window::Icon> {
+    let image = image::load_from_memory(include_bytes!("../assets/icon/heion-128.png"))
+        .ok()?
+        .into_rgba8();
+    let (width, height) = image.dimensions();
+    winit::window::Icon::from_rgba(image.into_raw(), width, height).ok()
+}
+
 fn system_is_dark(window: &Window) -> bool {
     #[cfg(target_os = "macos")]
     if let Some(dark) = macos_appearance::system_is_dark() {
+        return dark;
+    }
+    // The portal's colour scheme is what GNOME's and Plasma's own apps
+    // follow; winit's guess is only for desktops that publish none.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if let Some(dark) = freedesktop::look().dark {
         return dark;
     }
     window.theme() == Some(winit::window::Theme::Dark)
@@ -3713,6 +3865,33 @@ fn install_fonts(ctx: &egui::Context) {
         }
     }
 
+    // The desktop's interface font — Adwaita Sans or Cantarell on GNOME,
+    // Noto Sans on Plasma — found through fontconfig, as GTK and Qt find it.
+    // Heion keeps its own sizes, which the whole layout is drawn against.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if let Some((family, _size)) = freedesktop::look().font
+        && let Some(path) = freedesktop::font_file(&family)
+        && let Ok(bytes) = std::fs::read(&path)
+    {
+        add(
+            &mut fonts,
+            "Desktop",
+            egui::FontData::from_owned(bytes),
+            &[(Proportional, true), (Monospace, false)],
+        );
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if let Some(path) = freedesktop::font_file("monospace")
+        && let Ok(bytes) = std::fs::read(&path)
+    {
+        add(
+            &mut fonts,
+            "Desktop Mono",
+            egui::FontData::from_owned(bytes),
+            &[(Monospace, true)],
+        );
+    }
+
     // Phosphor icon set, vendored — registered as its own family so icons are
     // drawn as text (crisp at any DPI) rather than hand-traced paths, and as a
     // fallback on the text families, after the text faces, so an icon glyph
@@ -3764,6 +3943,10 @@ struct Waker(winit::event_loop::EventLoopProxy<WakerEvent>);
 enum WakerEvent {
     /// The engine has something to do; spin its event loop.
     Engine,
+    /// The Linux desktop answered: a file chooser closed, or its appearance
+    /// changed.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    Desktop(freedesktop::Event),
     /// A file chosen for one of the settings page's imports, or none.
     FilePicked(Picked, Option<std::path::PathBuf>),
     #[cfg(feature = "engine-downloads")]

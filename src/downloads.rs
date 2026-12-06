@@ -552,9 +552,7 @@ pub fn reveal(path: &Path) {
         .arg(format!("/select,{}", path.display()))
         .spawn();
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let _ = std::process::Command::new("xdg-open")
-        .arg(path.parent().unwrap_or(path))
-        .spawn();
+    crate::freedesktop::reveal(path);
 }
 
 /// Show the downloads folder in the file manager, making it first if it is

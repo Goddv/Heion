@@ -119,6 +119,13 @@ url = "2.5"
 # anchors it needs to verify a host on its own.
 webpki-roots = "1.0"
 
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+# D-Bus, for xdg-desktop-portal and the desktop's other services: the file
+# chooser, light or dark, the accent colour, notifications and the file
+# manager. Already in the Linux build as AccessKit's AT-SPI transport, so this
+# adds no crate; its blocking API keeps the portal code free of an executor.
+zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
+
 [target.'cfg(target_os = "windows")'.dependencies]
 # Windows draws through ANGLE (EGL on Direct3D 11) rather than WGL, which is
 # what Servo's own Windows builds do.

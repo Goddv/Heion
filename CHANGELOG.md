@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Heion on Linux is a native Wayland client, with the same interface as
+  on the Mac, and runs on X11 where there is no Wayland. The window carries
+  Heion's application id, so the desktop shows its name and icon, and the
+  sidebar runs to the top of the window with the window's buttons in it,
+  the ones your desktop's button layout asks for, in its order. Drag the
+  sidebar to move the window, double-click it to maximise, right-click it
+  for the window menu, and resize from any edge.
+- On Linux Heion follows the desktop through its portal: light or dark,
+  the accent colour (turn on **Desktop accent** under Accent colour), and
+  the interface font. File choosers, the downloads folder picker and pages'
+  file inputs open the desktop's own dialog, GNOME's on GNOME and Plasma's
+  on Plasma, without stopping the window. Revealing a download selects it in
+  the file manager, and a page's notification reaches the desktop when
+  Heion is not the window in front.
+
 ## 0.2.5 — 5 December 2026
 
 - Profiles, in **Settings → General → Profiles**. Each profile keeps its

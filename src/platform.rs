@@ -1,10 +1,9 @@
-//! The handful of things that differ per platform outside macOS.
+//! The file dialogs on Windows.
 //!
 //! macOS has its own paths inline, where they can use the AppKit bindings the
-//! chrome already depends on. This is for everywhere else: a file dialog and a
-//! credential store, each reached through whatever the desktop provides rather
-//! than through a binding, so no platform pulls in a dependency the others do
-//! not need.
+//! chrome already depends on, and Linux asks its desktop portal in
+//! `freedesktop`. Windows reaches its dialog through PowerShell rather than a
+//! binding, so no platform pulls in a dependency the others do not need.
 
 use std::path::PathBuf;
 
@@ -23,20 +22,6 @@ pub fn pick_folder() -> Option<PathBuf> {
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .output()
         .ok()?;
-    let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    (!path.is_empty()).then(|| PathBuf::from(path))
-}
-
-/// One folder, for where downloads are saved.
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub fn pick_folder() -> Option<PathBuf> {
-    let output = std::process::Command::new("zenity")
-        .args(["--file-selection", "--directory"])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
     let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
     (!path.is_empty()).then(|| PathBuf::from(path))
 }
@@ -64,28 +49,6 @@ pub fn pick_files(multiple: bool) -> Vec<PathBuf> {
     String::from_utf8_lossy(&output.stdout)
         .lines()
         .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(PathBuf::from)
-        .collect()
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub fn pick_files(multiple: bool) -> Vec<PathBuf> {
-    let mut command = std::process::Command::new("zenity");
-    command.arg("--file-selection");
-    if multiple {
-        command.args(["--multiple", "--separator=\n"]);
-    }
-    let Ok(output) = command.output() else {
-        log::warn!("no file dialog available: install zenity to choose files");
-        return Vec::new();
-    };
-    if !output.status.success() {
-        // A non-zero exit is how zenity reports that the user cancelled.
-        return Vec::new();
-    }
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
         .filter(|line| !line.is_empty())
         .map(PathBuf::from)
         .collect()

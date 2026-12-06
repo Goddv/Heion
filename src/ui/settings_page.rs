@@ -1332,6 +1332,22 @@ pub(crate) fn settings_appearance(
     settings_section(ui, palette, tr("settings-accent-colour"), |ui| {
         accent_swatches(ui, chrome, palette, actions);
 
+        // The desktop's own accent, where the desktop has one: GNOME and
+        // Plasma both publish it through the portal.
+        if theme::system_accent().is_some() && !chrome.settings.appearance.workspace_accent {
+            ui.add_space(10.0);
+            let mut follow = chrome.settings.accent == AccentColor::System;
+            if switch(ui, &mut follow, tr("theme-system-accent"), None, palette) {
+                chrome.settings.accent = if follow {
+                    AccentColor::System
+                } else {
+                    let [r, g, b] = AccentColor::System.rgb(palette.dark);
+                    AccentColor::Custom(r, g, b)
+                };
+                actions.push(UiAction::SettingsChanged);
+            }
+        }
+
         ui.add_space(10.0);
         if switch(
             ui,
@@ -2538,7 +2554,9 @@ pub(crate) fn settings_sidebar(
                 actions.push(UiAction::SettingsChanged);
             }
         }
-        if cfg!(target_os = "macos") {
+        // Wherever the window's buttons sit in the sidebar: the Mac's traffic
+        // lights, or the buttons Heion draws on Linux.
+        if chrome.window_controls.is_some() {
             ui.add_space(6.0);
             if switch(
                 ui,

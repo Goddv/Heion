@@ -656,7 +656,16 @@ impl AppState {
         self.open_panel(false, move |paths| done(paths.into_iter().next()));
     }
 
-    #[cfg(not(target_os = "macos"))]
+    /// The desktop's own file chooser, through its portal: GTK's on GNOME,
+    /// Plasma's on KDE.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    pub fn pick_file(&self, done: impl FnOnce(Option<std::path::PathBuf>) + 'static) {
+        crate::freedesktop::choose(crate::freedesktop::Choose::File, move |paths| {
+            done(paths.into_iter().next());
+        });
+    }
+
+    #[cfg(target_os = "windows")]
     pub fn pick_file(&self, done: impl FnOnce(Option<std::path::PathBuf>) + 'static) {
         done(crate::platform::pick_file());
     }
@@ -667,7 +676,14 @@ impl AppState {
         self.panel(false, true, move |paths| done(paths.into_iter().next()));
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(all(unix, not(target_os = "macos")))]
+    pub fn pick_folder(&self, done: impl FnOnce(Option<std::path::PathBuf>) + 'static) {
+        crate::freedesktop::choose(crate::freedesktop::Choose::Folder, move |paths| {
+            done(paths.into_iter().next());
+        });
+    }
+
+    #[cfg(target_os = "windows")]
     pub fn pick_folder(&self, done: impl FnOnce(Option<std::path::PathBuf>) + 'static) {
         done(crate::platform::pick_folder());
     }
@@ -746,10 +762,27 @@ impl AppState {
         });
     }
 
-    /// No native panel outside macOS, so ask the desktop for one. The right
-    /// answer is the XDG desktop portal over D-Bus; zenity is what almost every
-    /// GNOME and Fedora install already has, and it is a great deal less code.
-    #[cfg(not(target_os = "macos"))]
+    /// Answer a `<input type=file>` request with the desktop's file chooser.
+    /// The page waits while the chooser is open; the window does not.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn run_file_picker(&self, mut picker: servo::FilePicker) {
+        let what = if picker.allow_select_multiple() {
+            crate::freedesktop::Choose::Files
+        } else {
+            crate::freedesktop::Choose::File
+        };
+        crate::freedesktop::choose(what, move |paths| {
+            if paths.is_empty() {
+                picker.dismiss();
+            } else {
+                picker.select(&paths);
+                picker.submit();
+            }
+        });
+    }
+
+    /// Windows asks its own dialog, through PowerShell.
+    #[cfg(target_os = "windows")]
     fn run_file_picker(&self, mut picker: servo::FilePicker) {
         let paths = crate::platform::pick_files(picker.allow_select_multiple());
         if paths.is_empty() {
@@ -893,6 +926,12 @@ impl servo::WebViewDelegate for AppState {
     /// are dropped: they arrive as decoded rasters that would each need
     /// uploading as a texture, and the title and body carry the message.
     fn show_notification(&self, _webview: WebView, notification: servo::Notification) {
+        // On Linux the desktop's notifications reach somebody who is in
+        // another window; in front, the toast over the page is enough.
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if !self.window.has_focus() {
+            crate::freedesktop::notify(&notification.title, &notification.body);
+        }
         self.toasts.borrow_mut().raise(
             notification.title,
             notification.body,

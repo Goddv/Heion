@@ -26,6 +26,9 @@ pub enum AccentColor {
     /// somebody's own colour by lightening it in one theme would be worse than
     /// showing them what they picked.
     Custom(u8, u8, u8),
+    /// Whatever accent the desktop has — see [`set_system_accent`]. Blue
+    /// where it has none.
+    System,
     Blue,
     Lavender,
     Sky,
@@ -60,6 +63,7 @@ impl AccentColor {
     pub fn label(&self) -> &'static str {
         match self {
             AccentColor::Custom(..) => tr("common-custom"),
+            AccentColor::System => tr("theme-system-accent"),
             AccentColor::Blue => tr("theme-blue"),
             AccentColor::Lavender => tr("theme-lavender"),
             AccentColor::Sky => tr("theme-sky"),
@@ -107,8 +111,31 @@ impl AccentColor {
             (AccentColor::Graphite, true) => Color32::from_rgb(172, 178, 188),
             (AccentColor::Graphite, false) => Color32::from_rgb(84, 92, 104),
             (AccentColor::Custom(red, green, blue), _) => Color32::from_rgb(*red, *green, *blue),
+            (AccentColor::System, dark) => system_accent().map_or_else(
+                || AccentColor::Blue.color(dark),
+                |[red, green, blue]| Color32::from_rgb(red, green, blue),
+            ),
         }
     }
+}
+
+/// The desktop's accent colour, packed, or `u32::MAX` for none.
+static SYSTEM_ACCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
+
+/// Tell the theme what accent the desktop has, if any. The platform code
+/// that reads the desktop calls this, and again whenever it changes.
+pub fn set_system_accent(rgb: Option<[u8; 3]>) {
+    let packed = rgb.map_or(u32::MAX, |[red, green, blue]| {
+        u32::from_be_bytes([0, red, green, blue])
+    });
+    SYSTEM_ACCENT.store(packed, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The desktop's accent colour, where the desktop has one.
+pub fn system_accent() -> Option<[u8; 3]> {
+    let packed = SYSTEM_ACCENT.load(std::sync::atomic::Ordering::Relaxed);
+    let [_, red, green, blue] = packed.to_be_bytes();
+    (packed != u32::MAX).then_some([red, green, blue])
 }
 
 /// Linear per-channel mix of two opaque colors.
@@ -1175,8 +1202,8 @@ pub struct Appearance {
 
     // ── What shape it is
     pub spine: Spine,
-    /// Centre the sidebar's nav row on the window controls. macOS only; there
-    /// is nothing to centre on anywhere else.
+    /// Centre the sidebar's nav row on the window controls: the Mac's
+    /// traffic lights, or the buttons Heion draws itself on Linux.
     pub align_nav: bool,
 }
 

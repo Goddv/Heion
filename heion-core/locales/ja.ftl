@@ -32,6 +32,13 @@ common-remove = 削除
 common-done = 完了
 common-offline = ネットワークに接続されていません
 common-custom = カスタム
+common-choose-file = ファイルを選択
+common-choose-folder = フォルダを選択
+theme-system-accent = デスクトップのアクセント
+window-minimize = 最小化
+window-maximize = 最大化
+window-restore = 元に戻す
+window-close = ウインドウを閉じる
 common-none = なし
 common-no-downloads = ダウンロードはまだありません。
 
