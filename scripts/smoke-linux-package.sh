@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Start a Linux package in Xvfb and wait for Servo to load a local HTML page.
+# Start a Linux package in Xvfb, on a local HTML page, and check it opens
+# its window and stays up.
 #
 #   ./scripts/smoke-linux-package.sh <executable> [launcher options...]
 #
@@ -31,9 +32,12 @@ timeout --kill-after=5s 90s xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX
     app_pid=$!
     trap '\''kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true'\'' EXIT
     for attempt in {1..60}; do
-        if xdotool search --onlyvisible --name "^Heion package smoke test.*Heion$" >/dev/null; then
+        # The window is titled "Heion" whatever the page is, so this waits
+        # for the window and then for the browser to stay up past loading.
+        if xdotool search --onlyvisible --name "^Heion$" >/dev/null; then
+            sleep 10
             kill -0 "$app_pid"
-            echo "Packaged Heion opened a window and loaded the local page"
+            echo "Packaged Heion opened its window and kept running"
             exit 0
         fi
         if ! kill -0 "$app_pid" 2>/dev/null; then
@@ -43,6 +47,6 @@ timeout --kill-after=5s 90s xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX
         fi
         sleep 1
     done
-    echo "Heion did not show the test page within 60 seconds" >&2
+    echo "Heion did not open a window within 60 seconds" >&2
     exit 1
 ' bash "$@"

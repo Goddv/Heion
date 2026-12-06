@@ -9,6 +9,7 @@
 #   --tarball    portable .tar.gz             (what the AUR -bin package eats)
 #   --appimage   single-file AppImage         (delegates to build-appimage.sh)
 #   --flatpak    single-file Flatpak          (needs flatpak-builder and Flathub)
+#   --snap       snap, packed on the host     (needs snapcraft and root; see build-snap.sh)
 #   --pkgbuild   PKGBUILD + .SRCINFO for the AUR
 #   --all        everything the machine has the tools for
 #
@@ -41,7 +42,7 @@ TRIPLE=""
 BUILD=1
 VERSION_SUFFIX=""
 OUTPUT="$(heion_target_dir)/linux"
-WANT_DEB=0 WANT_RPM=0 WANT_TARBALL=0 WANT_APPIMAGE=0 WANT_FLATPAK=0 WANT_PKGBUILD=0
+WANT_DEB=0 WANT_RPM=0 WANT_TARBALL=0 WANT_APPIMAGE=0 WANT_FLATPAK=0 WANT_SNAP=0 WANT_PKGBUILD=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -56,6 +57,7 @@ while [ $# -gt 0 ]; do
         --tarball)  WANT_TARBALL=1; shift ;;
         --appimage) WANT_APPIMAGE=1; shift ;;
         --flatpak)  WANT_FLATPAK=1; shift ;;
+        --snap)     WANT_SNAP=1; shift ;;
         --pkgbuild) WANT_PKGBUILD=1; shift ;;
         --all)
             WANT_TARBALL=1
@@ -73,14 +75,14 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-if [ "$((WANT_DEB + WANT_RPM + WANT_TARBALL + WANT_APPIMAGE + WANT_FLATPAK + WANT_PKGBUILD))" = 0 ]; then
-    die "nothing to do: pass at least one of --deb --rpm --tarball --appimage --flatpak --pkgbuild --all"
+if [ "$((WANT_DEB + WANT_RPM + WANT_TARBALL + WANT_APPIMAGE + WANT_FLATPAK + WANT_SNAP + WANT_PKGBUILD))" = 0 ]; then
+    die "nothing to do: pass at least one of --deb --rpm --tarball --appimage --flatpak --snap --pkgbuild --all"
 fi
 
 # --pkgbuild renders two text files from templates. It reads no binary and no
 # staging tree, so on its own it needs neither — and demanding an hour of Servo
 # build to produce a PKGBUILD was absurd.
-NEEDS_BINARY=$((WANT_DEB + WANT_RPM + WANT_TARBALL + WANT_APPIMAGE + WANT_FLATPAK))
+NEEDS_BINARY=$((WANT_DEB + WANT_RPM + WANT_TARBALL + WANT_APPIMAGE + WANT_FLATPAK + WANT_SNAP))
 
 # Whether this build has media in it, which decides whether the packages ask
 # for the GStreamer plugins. Normalised, because cargo takes both
@@ -378,6 +380,12 @@ fi
 if [ "$WANT_FLATPAK" = 1 ]; then
     [ -z "$TRIPLE" ] || die "build the Flatpak natively without --target"
     ./scripts/build-flatpak.sh --binary "$BUILT" --output "$OUTPUT"
+fi
+
+# ── snap ──────────────────────────────────────────────────────────────────
+if [ "$WANT_SNAP" = 1 ]; then
+    [ -z "$TRIPLE" ] || die "build the snap natively without --target"
+    ./scripts/build-snap.sh --binary "$BUILT" --output "$OUTPUT"
 fi
 
 # ── PKGBUILD ──────────────────────────────────────────────────────────────

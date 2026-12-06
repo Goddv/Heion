@@ -162,6 +162,14 @@ jobs:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
 
+  linux:
+    needs: draft
+    # Tagged releases only: a preview of a commit is a macOS preview.
+    if: needs.draft.outputs.tag != ''
+    uses: ./.github/workflows/linux.yml
+    with:
+      release-assets: true
+
   updates:
     name: Sign ${{ matrix.arch }} update assets
     needs: [draft, macos]
@@ -216,10 +224,11 @@ jobs:
 
   publish:
     name: Checksums, provenance and publish
-    needs: [draft, source, macos, updates]
+    needs: [draft, source, macos, linux, updates]
     if: >-
       ${{ !cancelled() && needs.draft.outputs.tag != '' &&
           needs.source.result == 'success' && needs.macos.result == 'success' &&
+          needs.linux.result == 'success' &&
           (needs.updates.result == 'success' || needs.updates.result == 'skipped') }}
     runs-on: ubuntu-26.04
     permissions:
@@ -243,6 +252,8 @@ jobs:
           cp incoming/heion-macos-arm64/Heion-*-arm64.dmg release/
           cp incoming/heion-macos-x86_64/Heion-*-x86_64.dmg release/
           cp incoming/heion-source/*-src.tar.gz release/
+          cp incoming/heion-linux-packages-*/* incoming/heion-linux-rpm-*/* \
+             incoming/heion-linux-flatpak-*/* release/
           cp incoming/heion-servo-build/servo-revisions.txt release/
           cp incoming/heion-servo-build/Cargo.lock release/Heion-Cargo.lock
           if [ "$UPDATE_ASSETS" = true ]; then

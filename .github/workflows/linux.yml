@@ -1,0 +1,410 @@
+name: Linux
+run-name: ${{ inputs.release-tag && format('Linux packages for {0}', inputs.release-tag) || format('Linux packages · {0}', github.ref_name) }}
+
+# One build of Heion per architecture, on Ubuntu 24.04, and every package made
+# from that one binary: .deb, portable tarball, AppImage and snap on the build
+# host, the .rpm in a Fedora container, the Flatpak in an Ubuntu container
+# privileged enough for bubblewrap. Building Servo is the hours-long part, so
+# it happens twice rather than once per format.
+#
+# Ubuntu 24.04's glibc is the floor: the packages run on it, Debian 13, Fedora
+# 40 and anything newer. It is also the release core24 snaps are made from,
+# which is what lets the snap be packed on the host from the same binary.
+on:
+  workflow_call:
+    inputs:
+      profile:
+        type: string
+        default: release
+      engine-downloads:
+        type: boolean
+        default: true
+      media:
+        type: boolean
+        default: true
+      release-assets:
+        description: Include AppImage update metadata, for a tagged release
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Cargo profile
+        type: choice
+        options: [release, dev-fast]
+        default: release
+      engine-downloads:
+        description: Build with engine-backed downloads (uses the patched engine)
+        type: boolean
+        default: true
+      media:
+        description: Build with audio and video (system GStreamer)
+        type: boolean
+        default: true
+      release-tag:
+        description: >
+          Existing release to attach the packages to, refreshing its SHA256SUMS.
+          Leave blank to keep them as workflow artifacts only.
+        type: string
+        default: ""
+
+# Read-only, except the one job at the end that attaches to a release.
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  servo:
+    name: Resolve Servo and Cargo dependencies
+    runs-on: ubuntu-24.04
+    outputs:
+      upstream: ${{ steps.revisions.outputs.upstream }}
+      fork: ${{ steps.revisions.outputs.fork }}
+      tree: ${{ steps.lockfile.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-build
+        with:
+          key: servo-linux
+          sccache: "false"
+      - name: Take the Servo pair the Linux build was checked against
+        # The pins build-linux.sh carries, rather than both mains: the
+        # Linux frontend is checked against a pair by hand, and a newer
+        # engine can move its API between one run and the next.
+        id: revisions
+        run: |
+          pin() { sed -n "s/^: \"\${$1:=\([0-9a-f]\{40\}\)}\"$/\1/p" scripts/build-linux.sh; }
+          upstream="$(pin HEION_SERVO_UPSTREAM)"
+          fork="$(pin HEION_SERVO_FORK)"
+          [ -n "$upstream" ] && [ -n "$fork" ] || { echo "no Servo pins in build-linux.sh"; exit 1; }
+          echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
+          echo "fork=$fork" >> "$GITHUB_OUTPUT"
+      - name: Prepare Servo and generate the shared Cargo lockfile
+        id: lockfile
+        env:
+          HEION_SERVO_UPSTREAM: ${{ steps.revisions.outputs.upstream }}
+          HEION_SERVO_FORK: ${{ steps.revisions.outputs.fork }}
+        run: |
+          # shellcheck source=scripts/lib/common.sh
+          source scripts/lib/common.sh
+          scripts/prepare-servo.sh ../servo
+          heion_resolve_servo ../servo x86_64-unknown-linux-gnu
+          tree="$(git -C ../servo write-tree)"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/servo-build"
+          cp Cargo.lock "$RUNNER_TEMP/servo-build/Cargo.lock"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heion-linux-servo-build
+          path: ${{ runner.temp }}/servo-build/
+          if-no-files-found: error
+          overwrite: true
+
+  build:
+    name: Build ${{ matrix.arch }}, .deb, tarball, AppImage and snap
+    needs: servo
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04,     arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, arch: aarch64 }
+    env:
+      DEBIAN_FRONTEND: noninteractive
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Free some disk
+        # A Servo target directory is tens of gigabytes.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /usr/local/share/boost "${AGENT_TOOLSDIRECTORY:-}" || true
+          df -h /
+
+      - uses: ./.github/actions/setup-build
+        with:
+          key: linux-${{ matrix.arch }}
+
+      - name: Prepare the resolved Servo source
+        env:
+          HEION_SERVO_UPSTREAM: ${{ needs.servo.outputs.upstream }}
+          HEION_SERVO_FORK: ${{ needs.servo.outputs.fork }}
+          SERVO_TREE: ${{ needs.servo.outputs.tree }}
+        run: |
+          scripts/prepare-servo.sh ../servo
+          test "$(git -C ../servo write-tree)" = "$SERVO_TREE"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: heion-linux-servo-build
+          path: ${{ runner.temp }}/servo-build
+
+      - name: Use the shared lockfile
+        run: cp "$RUNNER_TEMP/servo-build/Cargo.lock" Cargo.lock
+
+      - name: Install build dependencies
+        timeout-minutes: 20
+        run: |
+          sudo systemctl stop unattended-upgrades apt-daily.service apt-daily-upgrade.service || true
+          sudo apt-get -o DPkg::Lock::Timeout=300 update
+          # Servo's own list, then what Heion and the packaging add.
+          # shellcheck disable=SC2046
+          sudo apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
+            $(cat ../servo/python/servo/platform/linux_packages/apt/apt_common.txt) \
+            protobuf-compiler libwayland-dev libxkbcommon-dev fontconfig \
+            dpkg-dev fakeroot lintian file patchelf zsync desktop-file-utils \
+            xvfb xdotool xauth
+
+      - name: Point bindgen at a matching libclang
+        # bindgen loads libclang at runtime while reading the headers that
+        # `clang` resolves to; derive one from the other so they agree.
+        run: |
+          RESOURCE_DIR="$(clang -print-resource-dir)"
+          echo "LIBCLANG_PATH=${RESOURCE_DIR%/clang/*}" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          FEATURES_ENGINE_DOWNLOADS: ${{ inputs.engine-downloads }}
+          FEATURES_MEDIA: ${{ inputs.media }}
+          HEION_SERVO_CHECKOUT: ../servo
+          HEION_LOCKED: "1"
+          # Through the environment: `profile` is free-form on workflow_call.
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -o pipefail
+          # shellcheck source=scripts/lib/common.sh
+          source scripts/lib/common.sh
+          FEATURES=""
+          if [ "$FEATURES_ENGINE_DOWNLOADS" = "true" ]; then FEATURES="engine-downloads"; fi
+          if [ "$FEATURES_MEDIA" = "true" ]; then FEATURES="${FEATURES:+$FEATURES,}media"; fi
+          heion_cargo_build "$PROFILE" "$FEATURES" "" 2>&1 | tee build.log
+          if grep -q "Failed to link pre-built archive" build.log; then
+            echo "::warning::mozjs could not fetch its prebuilt SpiderMonkey and built it from source"
+          fi
+          mkdir -p target/portable
+          install -m755 "$(heion_binary_path "$PROFILE" "")" target/portable/heion
+          strip --strip-unneeded target/portable/heion
+          ldd target/portable/heion
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heion-linux-elf-${{ matrix.arch }}
+          path: target/portable/heion
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: .deb, tarball and AppImage
+        env:
+          HEION_APPIMAGE_UPDATES: ${{ (inputs.release-assets || inputs.release-tag != '') && '1' || '0' }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          ./scripts/package-linux.sh --profile "$PROFILE" --no-build \
+            --deb --tarball --appimage --output target/linux
+
+      - name: Inspect and install the .deb
+        run: |
+          dpkg-deb --info target/linux/*.deb
+          lintian --no-tag-display-limit target/linux/*.deb || true
+          sudo apt-get install -y ./target/linux/*.deb
+          command -v heion
+
+      - name: Launch the installed .deb and the AppImage
+        # Under Xvfb with software GL. Advisory: a headless runner is not a
+        # desktop, and the packages are checked by installing them above.
+        continue-on-error: true
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          ./scripts/smoke-linux-package.sh heion
+          ./scripts/smoke-linux-package.sh "$PWD"/target/linux/*.AppImage
+
+      - name: Snap
+        run: |
+          sudo snap install snapcraft --classic
+          # The script runs as root, and git refuses a checkout root does not own.
+          sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sudo ./scripts/build-snap.sh --binary target/portable/heion --output target/linux
+          sudo chown -R "$(id -u):$(id -g)" target/linux
+          sudo snap install --dangerous target/linux/*.snap
+          snap info --verbose heion | head -20 || true
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heion-linux-packages-${{ matrix.arch }}
+          path: |
+            target/linux/*.deb
+            target/linux/*.tar.gz
+            target/linux/*.AppImage
+            target/linux/*.zsync
+            target/linux/*.snap
+          if-no-files-found: error
+
+  rpm:
+    name: Fedora ${{ matrix.arch }} .rpm
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    # rpmbuild works the library requirements out from the binary, as
+    # Fedora's sonames; installing the result below checks they resolve.
+    container: quay.io/fedora/fedora:44
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04,     arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, arch: aarch64 }
+
+    steps:
+      - name: Install packaging tools
+        run: |
+          dnf install -y --setopt=install_weak_deps=False --no-docs \
+            rpm-build rpmlint desktop-file-utils libappstream-glib \
+            binutils git gzip findutils
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Let git own the checkout
+        # SOURCE_DATE_EPOCH comes from git, which refuses a checkout owned
+        # by another uid, as a container's is.
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: heion-linux-elf-${{ matrix.arch }}
+          path: target/release
+
+      - name: Package
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          chmod +x target/release/heion
+          [ "$PROFILE" = release ] || mv target/release target/"$PROFILE"
+          ./scripts/package-linux.sh --profile "$PROFILE" --no-build --rpm --output target/linux
+
+      - name: Inspect and install
+        run: |
+          rpm -qip target/linux/*.rpm
+          rpm -qRp target/linux/*.rpm
+          rpmlint target/linux/*.rpm || true
+          dnf install -y ./target/linux/*.rpm
+          command -v heion
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heion-linux-rpm-${{ matrix.arch }}
+          path: target/linux/*.rpm
+          if-no-files-found: error
+
+  flatpak:
+    name: Flatpak ${{ matrix.arch }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    # Bubblewrap needs namespaces to build and launch the sandbox.
+    container:
+      image: ubuntu:24.04
+      options: --privileged
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04,     arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, arch: aarch64 }
+    env:
+      DEBIAN_FRONTEND: noninteractive
+
+    steps:
+      - name: Install Flatpak tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            binutils ca-certificates dbus-daemon elfutils flatpak flatpak-builder git \
+            librsvg2-common xauth xdotool xvfb xz-utils
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: heion-linux-elf-${{ matrix.arch }}
+          path: target/portable
+
+      - name: Build and install the single-file bundle
+        run: |
+          chmod +x target/portable/heion
+          ./scripts/build-flatpak.sh --binary target/portable/heion --output target/linux
+          flatpak install --user --noninteractive -y target/linux/*.flatpak
+
+      - name: Launch the installed sandbox
+        continue-on-error: true
+        run: |
+          dbus-uuidgen --ensure
+          install -d /run/dbus
+          dbus-daemon --system --fork --nopidfile
+          XDG_RUNTIME_DIR="$(mktemp -d)"
+          export XDG_RUNTIME_DIR
+          # shellcheck disable=SC2016
+          dbus-run-session -- ./scripts/smoke-linux-package.sh bash -ec '
+            exec flatpak run --user --env=LIBGL_ALWAYS_SOFTWARE=1 \
+              --filesystem="$HEION_SMOKE_DIR:ro" app.heion.Heion "$@"
+          ' bash
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heion-linux-flatpak-${{ matrix.arch }}
+          path: target/linux/*.flatpak
+          if-no-files-found: error
+
+  attach:
+    name: Attach to ${{ inputs.release-tag }}
+    needs: [build, rpm, flatpak]
+    if: inputs.release-tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: heion-linux-{packages,rpm,flatpak}-*
+          path: release
+          merge-multiple: true
+
+      - name: Upload and refresh the checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.release-tag }}
+        run: |
+          cd release
+          ls -la
+          gh release view "$TAG" > /dev/null
+          gh release download "$TAG" --pattern SHA256SUMS --output SHA256SUMS.old
+          # Every line for a file not being replaced, then these files' sums.
+          files=(*.deb *.rpm *.tar.gz *.AppImage *.zsync *.flatpak *.snap)
+          printf '%s\n' "${files[@]}" > names
+          awk 'NR == FNR { new[$0] = 1; next } !(($2) in new)' names SHA256SUMS.old > SHA256SUMS
+          sha256sum -- "${files[@]}" >> SHA256SUMS
+          rm names SHA256SUMS.old
+          cat SHA256SUMS
+          gh release upload "$TAG" --clobber "${files[@]}" SHA256SUMS

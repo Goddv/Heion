@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build Heion for Linux on a Linux machine, from nothing:
 #
-#   curl -fsSL https://raw.githubusercontent.com/Goddv/Heion/heion/linux/scripts/build-linux.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/Goddv/Heion/main/scripts/build-linux.sh | bash
 #
 # or, inside a checkout, ./scripts/build-linux.sh. It installs the system
 # packages (Fedora's dnf or Debian and Ubuntu's apt), installs Rust through
@@ -13,7 +13,7 @@
 #
 # Environment
 #   HEION_DIR      where Heion is cloned when run through curl, default ~/Heion
-#   HEION_BRANCH   branch to clone, default heion/linux
+#   HEION_BRANCH   branch to clone, default main
 #   HEION_FEATURES extra cargo features, comma separated (e.g. media)
 #   HEION_RUN=1    start Heion when the build finishes
 #   HEION_SERVO_UPSTREAM, HEION_SERVO_FORK
@@ -25,7 +25,7 @@ set -euo pipefail
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd -P || true)"
 if [ -z "$here" ] || [ ! -f "$here/lib/common.sh" ]; then
     dir="${HEION_DIR:-$HOME/Heion}"
-    branch="${HEION_BRANCH:-heion/linux}"
+    branch="${HEION_BRANCH:-main}"
     if ! command -v git >/dev/null 2>&1; then
         if command -v dnf >/dev/null 2>&1; then sudo dnf install -y git
         elif command -v apt-get >/dev/null 2>&1; then sudo apt-get update && sudo apt-get install -y git

@@ -1,0 +1,42 @@
+# Heion's snap. scripts/build-snap.sh copies this beside a staged install tree
+# in `stage/`, fills in the version, and packs it.
+name: heion
+title: Heion
+base: core24
+version: '@VERSION@'
+summary: A sidebar-first browser built on the Servo engine
+description: |
+  Heion is a browser chrome (sidebar, workspaces, tabs, settings) wrapped
+  around Servo, the independent web engine written in Rust. There is no
+  Chromium and no Gecko underneath.
+
+  Servo is not yet a complete web engine, so some sites will not work. This is
+  an experiment rather than a browser to depend on.
+license: MPL-2.0
+website: https://github.com/Goddv/Heion
+issues: https://github.com/Goddv/Heion/issues
+icon: stage/usr/share/icons/hicolor/scalable/apps/heion.svg
+grade: stable
+confinement: strict
+
+apps:
+  heion:
+    command: usr/bin/heion
+    desktop: usr/share/applications/app.heion.Heion.desktop
+    common-id: app.heion.Heion
+    # GTK's runtime libraries, GStreamer, fontconfig and the desktop plugs
+    # (wayland, x11, opengl, desktop) come from the GNOME content snap.
+    extensions: [gnome]
+    plugs:
+      - home
+      - network
+      - audio-playback
+      - removable-media
+      - browser-support
+      - password-manager-service
+
+parts:
+  heion:
+    # Built ahead of time on Ubuntu 24.04, the release core24 is made from.
+    plugin: dump
+    source: stage
