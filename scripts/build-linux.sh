@@ -35,7 +35,17 @@ if [ -z "$here" ] || [ ! -f "$here/lib/common.sh" ]; then
     if [ -d "$dir/.git" ]; then
         git -C "$dir" fetch origin "$branch"
         git -C "$dir" checkout "$branch"
-        git -C "$dir" merge --ff-only "origin/$branch"
+        if ! git -C "$dir" merge --ff-only "origin/$branch"; then
+            # The branch was rewritten upstream. A clone this script made has
+            # nothing of its own, so follow it; one with changes is left alone.
+            if [ -z "$(git -C "$dir" status --porcelain)" ] &&
+                [ -z "$(git -C "$dir" log --oneline "origin/$branch..HEAD" --author="$(git -C "$dir" config user.email || echo none)")" ]; then
+                git -C "$dir" reset --hard "origin/$branch"
+            else
+                echo "$dir has changes of its own; update it by hand" >&2
+                exit 1
+            fi
+        fi
     else
         git clone --branch "$branch" https://github.com/Goddv/Heion.git "$dir"
     fi
