@@ -22,6 +22,10 @@ pub(crate) enum Status {
 }
 
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(
+    not(target_os = "macos"),
+    expect(dead_code, reason = "the values are read only by the macOS updater")
+)]
 pub(crate) enum Preference {
     AutomaticChecks(bool),
     AutomaticInstall(bool),

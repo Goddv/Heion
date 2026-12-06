@@ -188,6 +188,17 @@ pub fn languages() -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
+/// The key of a message that names the machine Heion runs on: `mac`, which
+/// says "this Mac", on the Mac, and `elsewhere`, which says "this computer",
+/// everywhere else.
+pub fn on_this_device(mac: &'static str, elsewhere: &'static str) -> &'static str {
+    if cfg!(target_os = "macos") {
+        mac
+    } else {
+        elsewhere
+    }
+}
+
 /// Preformatted labels keep the existing drawing paths allocation-free.
 pub fn text(key: &'static str) -> &'static str {
     CATALOGUES

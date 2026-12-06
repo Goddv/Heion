@@ -2117,7 +2117,14 @@ fn profile_settings(
                 [("name", name.clone().into())],
             ));
             ui.add_space(4.0);
-            note(ui, palette, tr("profiles-remove-confirm"));
+            note(
+                ui,
+                palette,
+                tr(crate::l10n::on_this_device(
+                    "profiles-remove-confirm",
+                    "profiles-remove-confirm-computer",
+                )),
+            );
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 if ui.button(tr("common-cancel")).clicked() {
@@ -2244,15 +2251,25 @@ fn sync_placeholder(ui: &mut Ui, palette: &Palette) {
                             status_pill(ui, palette, tr("sync-work-in-progress"), palette.warning);
                         });
                         ui.label(
-                            RichText::new(tr("sync-account-detail"))
-                                .size(12.5)
-                                .color(palette.text_muted),
+                            RichText::new(tr(crate::l10n::on_this_device(
+                                "sync-account-detail",
+                                "sync-account-detail-computer",
+                            )))
+                            .size(12.5)
+                            .color(palette.text_muted),
                         );
                     });
                 });
             },
         );
-        note(ui, palette, tr("sync-placeholder-note"));
+        note(
+            ui,
+            palette,
+            tr(crate::l10n::on_this_device(
+                "sync-placeholder-note",
+                "sync-placeholder-note-computer",
+            )),
+        );
     });
 }
 
@@ -2308,7 +2325,10 @@ fn reset_settings(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
             ),
             Confirm::Erase => (
                 tr("settings-erase-everything"),
-                tr("settings-erase-everything-confirm"),
+                tr(crate::l10n::on_this_device(
+                    "settings-erase-everything-confirm",
+                    "settings-erase-everything-confirm-computer",
+                )),
                 tr("settings-erase-everything-button"),
             ),
         };
@@ -2905,7 +2925,14 @@ fn site_data_settings(
     actions: &mut Vec<UiAction>,
 ) {
     settings_section(ui, palette, tr("site-data-title"), |ui| {
-        note(ui, palette, tr("site-data-description"));
+        note(
+            ui,
+            palette,
+            tr(crate::l10n::on_this_device(
+                "site-data-description",
+                "site-data-description-computer",
+            )),
+        );
         ui.add_space(8.0);
         let Some(sites) = &chrome.browser.site_data else {
             // Read once when the page is first shown, and again after

@@ -560,12 +560,20 @@ fn body(
             message("error-offline-queue", [("count", count.into())])
         },
         Trouble::Certificate => match (host, detail) {
-            (Some(host), Some("expired")) => {
-                message("error-certificate-expired", [("host", host.into())])
-            },
-            (Some(host), Some("untrusted")) => {
-                message("error-certificate-untrusted", [("host", host.into())])
-            },
+            (Some(host), Some("expired")) => message(
+                crate::l10n::on_this_device(
+                    "error-certificate-expired",
+                    "error-certificate-expired-computer",
+                ),
+                [("host", host.into())],
+            ),
+            (Some(host), Some("untrusted")) => message(
+                crate::l10n::on_this_device(
+                    "error-certificate-untrusted",
+                    "error-certificate-untrusted-computer",
+                ),
+                [("host", host.into())],
+            ),
             (Some(host), Some(name)) => message(
                 "error-certificate-name-mismatch",
                 [("host", host.into()), ("name", name.into())],
