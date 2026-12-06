@@ -189,7 +189,7 @@ pub(crate) fn draw_settings_page(
                     ui.label(RichText::new(tr("settings-no-results")).color(palette.text_muted));
                 }
             } else {
-                if !cfg!(target_os = "macos") && section == SettingsSection::Appearance {
+                if cfg!(windows) && section == SettingsSection::Appearance {
                     let (rect, _) = ui.allocate_exact_size(
                         vec2(ui.available_width(), SPECIMEN_HEIGHT),
                         Sense::hover(),
@@ -738,7 +738,7 @@ pub(super) fn builtin_search(
 /// study argues for. This is the other half of the answer to "a theme is a
 /// Rust constant": not only is every value settable, an arrangement somebody
 /// tuned can be put somewhere and come back.
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
 fn save_as_preset(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
@@ -799,7 +799,7 @@ fn save_as_preset(
 /// Not `widgets::segmented`: five names of unequal length in equal slots reads
 /// as a table of contents rather than as five things to press, and the row has
 /// to wrap on a narrow window.
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
 fn preset_button(ui: &mut Ui, palette: &Palette, label: &str, selected: bool) -> egui::Response {
     widgets::label_button(ui, palette, label, 30.0, 26.0, selected)
 }
@@ -953,7 +953,7 @@ fn tuning(
 }
 
 /// A ghost button in the "This arrangement" row.
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
 fn ghost_button(ui: &mut Ui, palette: &Palette, icon: Icon, label: &str) -> egui::Response {
     let text =
         ui.painter()
@@ -1212,10 +1212,10 @@ pub(crate) fn settings_appearance(
     // any of them moves, the row of presets at the top is naming something
     // that is no longer true. Rather than have twenty call sites remember to
     // say so, the page is compared against what it started the frame as.
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
     let (opened_as, mut chose_preset) = (chrome.settings.appearance, false);
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
     settings_section(ui, palette, tr("settings-preset"), |ui| {
         ui.horizontal_wrapped(|ui| {
             for preset in theme::Preset::ALL {
@@ -1376,7 +1376,7 @@ pub(crate) fn settings_appearance(
         note(ui, palette, tr("settings-accent-strength-help"));
     });
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
     settings_section(ui, palette, tr("settings-material"), |ui| {
         if choose(
             ui,
@@ -1387,12 +1387,8 @@ pub(crate) fn settings_appearance(
         ) {
             actions.push(UiAction::SettingsChanged);
         }
-        let material_note = match chrome.settings.appearance.translucency {
-            theme::Translucency::LiquidGlass => {
-                tr("settings-heion-s-frosted-material-is-used-here")
-            },
-            translucency => translucency.note(),
-        };
+        // On Windows every material is Heion's own, and the notes say so.
+        let material_note = chrome.settings.appearance.translucency.note();
         note(ui, palette, material_note);
         if chrome.settings.appearance.frost_is_capped() {
             note(
@@ -1534,7 +1530,7 @@ pub(crate) fn settings_appearance(
         );
     });
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
     settings_section(ui, palette, tr("settings-this-arrangement"), |ui| {
         ui.horizontal_wrapped(|ui| {
             if ghost_button(ui, palette, Icon::Reset, tr("settings-reset-to-heion")).clicked() {
@@ -1561,7 +1557,7 @@ pub(crate) fn settings_appearance(
         note(ui, palette, tr("settings-a-theme-used-to-be-a-rust"));
     });
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
     if !chose_preset && chrome.settings.appearance != opened_as {
         chrome.settings.appearance.customised();
     }
@@ -2672,7 +2668,9 @@ fn page_frame_settings(
 ) {
     use theme::Seam;
 
-    let frame_options: &[Seam] = if cfg!(target_os = "macos") {
+    // The Mac's two frames on Linux too, so Heion looks the same there;
+    // Windows keeps the full set its designer page was built around.
+    let frame_options: &[Seam] = if !cfg!(windows) {
         &[Seam::Card, Seam::EdgeToEdge]
     } else {
         &Seam::ALL
@@ -2861,7 +2859,7 @@ fn settings_new_tab(
                     .texture
                     .is_some()
                     .then_some(NewTabBackground::CustomImage);
-                for choice in NewTabBackground::ALL.into_iter().chain(photo) {
+                for choice in NewTabBackground::offered().iter().copied().chain(photo) {
                     if ui
                         .selectable_value(
                             &mut chrome.settings.new_tab_background,

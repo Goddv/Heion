@@ -62,8 +62,11 @@ pub enum SidebarMaterial {
 }
 
 impl SidebarMaterial {
+    // Only the Mac offers a choice: elsewhere there is no system material.
+    #[cfg(target_os = "macos")]
     pub const ALL: [SidebarMaterial; 2] = [SidebarMaterial::Solid, SidebarMaterial::Glass];
 
+    #[cfg(target_os = "macos")]
     pub fn label(self) -> &'static str {
         match self {
             SidebarMaterial::Solid => tr("theme-solid"),
@@ -71,6 +74,7 @@ impl SidebarMaterial {
         }
     }
 
+    #[cfg(target_os = "macos")]
     pub fn note(self) -> &'static str {
         match self {
             SidebarMaterial::Solid => tr("settings-sidebar-material-solid-note"),
@@ -218,6 +222,22 @@ impl NewTabBackground {
         Self::Tidelight,
         Self::Afterglow,
     ];
+
+    /// The backgrounds this platform can draw. Liquid Glass is the Mac's own
+    /// window glass; elsewhere it would only be Frosted under another name.
+    pub fn offered() -> &'static [Self] {
+        if cfg!(target_os = "macos") {
+            &Self::ALL
+        } else {
+            &[
+                Self::Grid,
+                Self::Frosted,
+                Self::Aurora,
+                Self::Tidelight,
+                Self::Afterglow,
+            ]
+        }
+    }
 
     pub fn animated(self) -> bool {
         matches!(self, Self::Aurora | Self::Tidelight | Self::Afterglow)

@@ -54,7 +54,17 @@ pub(crate) struct Snapshot {
     pub system_notifications: bool,
     pub notifications_blocked: bool,
     pub reminder_scheduled: bool,
+    // What the macOS updater asks the window to show; Sparkle is the only
+    // updater there is.
+    #[cfg_attr(
+        not(target_os = "macos"),
+        expect(dead_code, reason = "read only when the macOS updater changes")
+    )]
     pub notice_version: String,
+    #[cfg_attr(
+        not(target_os = "macos"),
+        expect(dead_code, reason = "read only when the macOS updater changes")
+    )]
     pub open_updates: bool,
     pub version: String,
     pub notes: String,

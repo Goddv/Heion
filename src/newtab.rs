@@ -597,7 +597,7 @@ fn wallpaper_settings(
     ui.label(egui::RichText::new(label).strong().color(palette.text));
     ui.add_space(6.0);
     let mut chosen = chrome.settings.new_tab_background;
-    for row in NewTabBackground::ALL.chunks(columns) {
+    for row in NewTabBackground::offered().chunks(columns) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             for &background in row {

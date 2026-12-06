@@ -403,7 +403,10 @@ impl Translucency {
         match self {
             Translucency::Solid => tr("theme-surfaces-are-their-own-colour-the-most"),
             Translucency::Frosted => tr("theme-softens-the-content-and-wallpaper-behind-surfaces"),
-            Translucency::LiquidGlass => tr("theme-uses-apple-s-glass-for-docked-chrome"),
+            Translucency::LiquidGlass if cfg!(target_os = "macos") => {
+                tr("theme-uses-apple-s-glass-for-docked-chrome")
+            },
+            Translucency::LiquidGlass => tr("theme-heion-s-frosted-glass"),
         }
     }
 
@@ -900,7 +903,11 @@ impl Preset {
             Preset::Heion => tr("theme-the-one-that-is-finished-glass-laid"),
             Preset::Candy => tr("theme-the-accent-is-the-light-source-the"),
             Preset::Flat => tr("theme-solid-a-small-radius-and-no-sheen"),
-            Preset::LiquidGlass => tr("theme-apple-s-glass-for-docked-controls-on"),
+            // AppKit's glass on the Mac; Heion's own everywhere else.
+            Preset::LiquidGlass if cfg!(target_os = "macos") => {
+                tr("theme-apple-s-glass-for-docked-controls-on")
+            },
+            Preset::LiquidGlass => tr("theme-glass-preset-elsewhere"),
             Preset::Material => tr("theme-a-generous-radius-a-longer-shadow-no"),
         }
     }
@@ -2041,9 +2048,10 @@ fn rung(candy: f32, shipped: f32, study: f32) -> f32 {
 /// There is no API for it on any of the three. macOS has masked windows at
 /// 10pt since Big Sur; Windows 11 rounds at 8 device-independent pixels and
 /// Windows 10 does not round at all, so the smaller of the two is the safe
-/// answer where a square corner is the failure that shows; X11 and Wayland
-/// leave it to the compositor and most draw nothing, so the theme keeps its
-/// own value there and nothing is being contradicted.
+/// answer where a square corner is the failure that shows. On X11 and Wayland
+/// Heion's window has no title bar and an opaque surface, so nothing rounds
+/// it: the corner is square, and a page flush against it has to be square
+/// too, or its arc leaves a notch of window background in each corner.
 ///
 /// `None` means "no platform opinion, use the ladder".
 pub const fn platform_window_radius() -> Option<f32> {
@@ -2057,7 +2065,7 @@ pub const fn platform_window_radius() -> Option<f32> {
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        None
+        Some(0.0)
     }
 }
 

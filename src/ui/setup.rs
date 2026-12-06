@@ -29,9 +29,11 @@ use crate::theme::{self, Palette, Preset, Surface, Tier};
 
 use super::{ChromeContext, UiAction};
 
-const NATIVE_MATERIAL: bool = cfg!(target_os = "macos");
+/// Whether setup skips the Look step and its presets. The Mac and Linux share
+/// one Heion, the arrangement it ships; only Windows asks for a preset.
+const SKIP_LOOK: bool = !cfg!(windows);
 /// The welcome screen, the questions, and the final screen.
-const STEPS: u8 = if NATIVE_MATERIAL { 6 } else { 7 };
+const STEPS: u8 = if SKIP_LOOK { 6 } else { 7 };
 /// A full-card change is allowed to take longer than a hover.
 const SLIDE: f32 = 0.42;
 /// How far a panel is offset when it is one step away.
@@ -58,7 +60,7 @@ enum Step {
 
 impl Step {
     fn at(index: u8) -> Self {
-        match index + u8::from(NATIVE_MATERIAL && index > 0) {
+        match index + u8::from(SKIP_LOOK && index > 0) {
             0 => Self::Welcome,
             1 => Self::Look,
             2 => Self::Space,
@@ -72,7 +74,7 @@ impl Step {
     /// Where this step sits in the stepper; the inverse of [`Step::at`].
     fn index(self) -> u8 {
         let raw = self as u8;
-        raw - u8::from(NATIVE_MATERIAL && raw > 1)
+        raw - u8::from(SKIP_LOOK && raw > 1)
     }
 
     fn icon(self) -> Icon {
@@ -278,7 +280,7 @@ pub(crate) fn draw(root: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<
     };
     // The card takes a share of a large window rather than staying the size
     // it is on a small one, and gives way to the margins on a small one.
-    let widest = if NATIVE_MATERIAL { 760.0 } else { 880.0 };
+    let widest = if SKIP_LOOK { 760.0 } else { 880.0 };
     let widest = (window.width() * 0.55).clamp(widest, widest + 180.0);
     let tallest = (window.height() * 0.62).clamp(600.0, 720.0);
     let margin = (window.width().min(window.height()) * 0.06).clamp(16.0, 32.0) * 2.0;
@@ -1499,7 +1501,7 @@ fn summary(ui: &mut Ui, chrome: &ChromeContext, colour: Color32, motion: bool) {
         name
     };
     let mut chips: Vec<(Icon, &str, Option<Color32>, Step)> = Vec::new();
-    if !NATIVE_MATERIAL && let Some(preset) = chrome.settings.appearance.preset {
+    if !SKIP_LOOK && let Some(preset) = chrome.settings.appearance.preset {
         chips.push((Icon::Palette, preset.label(), None, Step::Look));
     }
     chips.push((Icon::Folder, name, Some(colour), Step::Space));
@@ -1947,7 +1949,10 @@ fn preset_blurb(preset: Preset) -> &'static str {
         Preset::Heion => tr("setup-quiet-settled-finished"),
         Preset::Candy => tr("setup-frosted-lit-colourful"),
         Preset::Flat => tr("setup-no-blur-no-sheen-square"),
-        Preset::LiquidGlass => tr("setup-native-glass-on-supported-macs"),
+        Preset::LiquidGlass if cfg!(target_os = "macos") => {
+            tr("setup-native-glass-on-supported-macs")
+        },
+        Preset::LiquidGlass => tr("setup-frosted-glass-everywhere"),
         Preset::Material => tr("setup-generous-corners-no-glass"),
     }
 }
