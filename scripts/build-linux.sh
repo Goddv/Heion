@@ -79,21 +79,36 @@ export HEION_SERVO_CHECKOUT="$checkout"
 
 # ── System packages: Servo's own list, then what Heion adds ───────────────
 packages="$checkout/python/servo/platform/linux_packages"
+# Only what is missing is installed, so a rebuild on a machine that already
+# has everything does not stop to ask sudo for a password.
 if command -v dnf >/dev/null 2>&1; then
-    say "installing packages with dnf"
-    # --skip-unavailable: Servo's list names a few packages a given Fedora
-    # release may not carry, and none of those are needed to build.
     # shellcheck disable=SC2046
-    sudo dnf install -y --skip-unavailable $(cat "$packages/dnf/dnf_base.txt") \
+    missing=$(rpm -q $(cat "$packages/dnf/dnf_base.txt") \
         protobuf-compiler fontconfig libsecret xdg-desktop-portal \
-        git python3 curl
+        git python3 curl | sed -n 's/^package \(.*\) is not installed$/\1/p')
+    # Servo's list names a few packages a given Fedora release does not
+    # carry, and none of those are needed to build: they stay missing, so
+    # only ask for the ones the repositories have.
+    # shellcheck disable=SC2086
+    if [ -n "$missing" ] && [ -n "$(dnf -q repoquery --available $missing 2>/dev/null)" ]; then
+        say "installing packages with dnf"
+        # shellcheck disable=SC2086
+        sudo dnf install -y --skip-unavailable $missing
+    fi
 elif command -v apt-get >/dev/null 2>&1; then
-    say "installing packages with apt"
-    sudo apt-get update
+    missing=
     # shellcheck disable=SC2046
-    sudo apt-get install -y $(cat "$packages/apt/apt_common.txt") \
+    for package in $(cat "$packages/apt/apt_common.txt") \
         protobuf-compiler fontconfig libsecret-tools xdg-desktop-portal \
-        git python3 curl
+        git python3 curl; do
+        dpkg -s "$package" >/dev/null 2>&1 || missing="$missing $package"
+    done
+    if [ -n "$missing" ]; then
+        say "installing packages with apt"
+        sudo apt-get update
+        # shellcheck disable=SC2086
+        sudo apt-get install -y $missing
+    fi
 else
     warn "neither dnf nor apt: install Servo's build dependencies and protoc yourself"
 fi
