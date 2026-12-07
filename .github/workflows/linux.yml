@@ -161,10 +161,11 @@ jobs:
         run: |
           sudo systemctl stop unattended-upgrades apt-daily.service apt-daily-upgrade.service || true
           sudo apt-get -o DPkg::Lock::Timeout=300 update
-          # Servo's own list, then what Heion and the packaging add.
+          # Servo's own list, less its comments, then what Heion and the
+          # packaging add.
           # shellcheck disable=SC2046
           sudo apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
-            $(cat ../servo/python/servo/platform/linux_packages/apt/apt_common.txt) \
+            $(sed 's/#.*//' ../servo/python/servo/platform/linux_packages/apt/apt_common.txt) \
             protobuf-compiler libwayland-dev libxkbcommon-dev fontconfig \
             dpkg-dev fakeroot lintian file patchelf zsync desktop-file-utils \
             xvfb xdotool xauth
