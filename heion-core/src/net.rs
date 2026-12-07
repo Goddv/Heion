@@ -156,10 +156,38 @@ fn is_public(address: IpAddr) -> bool {
             if v6.is_loopback() || v6.is_unspecified() || v6.is_multicast() {
                 return false;
             }
-            // fc00::/7 unique-local and fe80::/10 link-local. std knows both,
-            // but only behind unstable methods, so they are spelled out.
-            let first = v6.segments()[0];
-            first & 0xfe00 != 0xfc00 && first & 0xffc0 != 0xfe80
+            let segments = v6.segments();
+            // 6to4 carries an IPv4 address in its second and third segments,
+            // and is only as public as that address is.
+            if segments[0] == 0x2002 {
+                let [a, b] = segments[1].to_be_bytes();
+                let [c, d] = segments[2].to_be_bytes();
+                return is_public(IpAddr::V4(std::net::Ipv4Addr::new(a, b, c, d)));
+            }
+            let first = segments[0];
+            // Ranges that are not a host out on the internet, or that hand
+            // the address to a translator this side of it. std knows some of
+            // these, but only behind unstable methods, so they are spelled out.
+            let refused =
+                // fc00::/7 unique-local.
+                first & 0xfe00 == 0xfc00
+                // fe80::/10 link-local, and fec0::/10, the deprecated
+                // site-local.
+                || first & 0xffc0 == 0xfe80
+                || first & 0xffc0 == 0xfec0
+                // ::/96, the deprecated IPv4-compatible addresses.
+                || segments[..6] == [0; 6]
+                // 64:ff9b::/96 and 64:ff9b:1::/48, NAT64: a gateway on this
+                // network turns them into whatever IPv4 address they carry.
+                || segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0]
+                || segments[..3] == [0x64, 0xff9b, 1]
+                // 100::/64, the discard prefix.
+                || segments[..4] == [0x100, 0, 0, 0]
+                // 2001::/32, Teredo, another tunnel to an IPv4 address.
+                || segments[..2] == [0x2001, 0]
+                // 2001:db8::/32, documentation.
+                || segments[..2] == [0x2001, 0xdb8];
+            !refused
         },
     }
 }
@@ -173,11 +201,17 @@ fn fetch_once(
     if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
         return Err(format!("{url}: HTTPS without credentials is required"));
     }
-    let host = url
-        .host_str()
-        .ok_or_else(|| format!("{url}: no host"))?
-        .to_owned();
+    // The name to look up and to check the certificate against, which for
+    // an IPv6 address is the address without its brackets...
+    let host = match url.host() {
+        Some(url::Host::Ipv6(address)) => address.to_string(),
+        Some(host) => host.to_string(),
+        None => return Err(format!("{url}: no host")),
+    };
     let port = url.port_or_known_default().unwrap_or(443);
+    // ...and the `Host` header, which keeps them, and names the port when it
+    // is not the scheme's own.
+    let host_header = host_header(url).ok_or_else(|| format!("{url}: no host"))?;
 
     // `to_socket_addrs` is a blocking `getaddrinfo` with no deadline of its own
     // — there is no way to give it one without a thread — so on a network that
@@ -246,7 +280,7 @@ fn fetch_once(
     // there is no second request to keep the connection for.
     let request = format!(
         "GET {path} HTTP/1.1\r\n\
-         Host: {host}\r\n\
+         Host: {host_header}\r\n\
          User-Agent: {USER_AGENT}\r\n\
          Accept: {accept}\r\n\
          Accept-Encoding: identity\r\n\
@@ -259,6 +293,16 @@ fn fetch_once(
     let raw = read_capped(&mut tls, limit + MAX_HEADERS, deadline)
         .map_err(|error| format!("{host}: {error}"))?;
     parse(&raw, limit)
+}
+
+/// What a request's `Host` header says: the host as the URL spells it, with
+/// brackets round an IPv6 address, and the port when it is not the default.
+fn host_header(url: &url::Url) -> Option<String> {
+    let host = url.host_str()?;
+    Some(match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_owned(),
+    })
 }
 
 /// Read until the peer hangs up, or until `limit` bytes have arrived.
@@ -511,7 +555,14 @@ mod tests {
     /// browser at something inside the network it is running on.
     #[test]
     fn only_addresses_out_on_the_internet_are_fetched_from() {
-        let public = ["1.1.1.1", "93.184.216.34", "2606:4700:4700::1111"];
+        let public = [
+            "1.1.1.1",
+            "93.184.216.34",
+            "2606:4700:4700::1111",
+            "2001:4860:4860::8888",
+            "2002:5db8:d822::1", // 6to4 of 93.184.216.34
+            "2a00:1450:4001::1",
+        ];
         for address in public {
             assert!(
                 is_public(address.parse().unwrap()),
@@ -534,6 +585,19 @@ mod tests {
             "fe80::1",          // v6 link-local
             "::ffff:127.0.0.1", // v4 loopback wearing a v6 coat
             "::ffff:10.0.0.1",
+            "64:ff9b::a00:1",   // NAT64 of 10.0.0.1
+            "64:ff9b::808:808", // NAT64 of a public address, still a gateway's
+            "64:ff9b:1::1",     // local-use NAT64
+            "2001::1",          // Teredo
+            "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+            "2001:db8::1",      // documentation
+            "100::1",           // discard
+            "::7f00:1",         // IPv4-compatible 127.0.0.1
+            "::a00:1",          // IPv4-compatible 10.0.0.1
+            "fec0::1",          // site-local
+            "2002:c0a8:101::1", // 6to4 of 192.168.1.1
+            "2002:7f00:1::1",   // 6to4 of 127.0.0.1
+            "ff02::1",          // multicast
         ];
         for address in private {
             assert!(
@@ -541,5 +605,21 @@ mod tests {
                 "{address} should be refused"
             );
         }
+    }
+
+    /// The `Host` header names the port unless it is the scheme's own, and
+    /// keeps an IPv6 address in brackets.
+    #[test]
+    fn the_host_header_names_what_the_url_names() {
+        let header = |url: &str| host_header(&url::Url::parse(url).unwrap()).unwrap();
+        assert_eq!(header("https://example.com/a"), "example.com");
+        assert_eq!(header("https://example.com:443/a"), "example.com");
+        assert_eq!(header("https://example.com:8443/a"), "example.com:8443");
+        assert_eq!(header("https://[2606:4700::1]/"), "[2606:4700::1]");
+        assert_eq!(
+            header("https://[2606:4700::1]:8443/"),
+            "[2606:4700::1]:8443"
+        );
+        assert_eq!(header("https://Bücher.example/"), "xn--bcher-kva.example");
     }
 }
