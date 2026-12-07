@@ -332,6 +332,17 @@ if ($CertificatePfx) {
     $SignThumbprint = $pfxCert.Thumbprint
     $Publisher = $pfxCert.Subject
     Say "signing as $Publisher"
+    # A certificate that issued itself is Heion's own, long-lived, so a
+    # machine trusts it once rather than once per build. Nothing vouches for
+    # it, so its .cer is published beside the packages, as for one made per
+    # build. It is still timestamped: the signatures outlive it.
+    if ($pfxCert.Subject -eq $pfxCert.Issuer) {
+        Note 'the certificate is self-signed; publishing its .cer'
+        # Resolved: .NET writes relative to the process's directory, which
+        # Set-Location does not change.
+        [IO.File]::WriteAllBytes((Join-Path (Resolve-Path $Output).Path "Heion-$Version-windows-$Arch.cer"),
+            $pfxCert.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+    }
 
     # Every program and library in the package that is not already signed:
     # Heion.exe, ANGLE and GStreamer. Smart App Control judges each DLL a
