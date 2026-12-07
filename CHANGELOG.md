@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.6 — 7 December 2026
 
 - Heion on Linux plays adaptive streams through Media Source Extensions, as
   on the Mac. The packages carry GStreamer 1.28 with Heion's MSE fix, about
