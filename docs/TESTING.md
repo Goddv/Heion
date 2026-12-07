@@ -207,8 +207,8 @@ motions rather than one. Settings → Sidebar & Window → Page frame, then navi
 - [ ] Full-page mode, `heion://settings`, `heion://history` and
       `heion://downloads`: each page's heading clears the close, minimise and
       zoom buttons. A web page is deliberately *not* inset.
-- [ ] Appearance: the specimen's four corners are all round and all the same,
-      and scrolling the page does not smear its bottom edge.
+- [ ] Appearance shows the same sections on macOS, Linux and Windows: theme,
+      accent and motion, with Card and Edge to Edge the only page frames.
 
 ## When a page will not load
 

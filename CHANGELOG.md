@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- (Windows) Settings › Appearance matches macOS and Linux: the Material
+  section, the specimen and the extra page frames are gone, and a material
+  chosen on the old page returns to Heion's own on the next launch.
+
 ## 0.2.6.2 — 7 December 2026
 
 - (Windows) The first Windows release, for x86_64; Windows 11 on ARM runs it

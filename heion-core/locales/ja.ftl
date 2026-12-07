@@ -135,7 +135,6 @@ setup-next = 次へ
 ## 設定
 
 settings-language = 言語
-settings-material = マテリアル
 settings-base-colour = ベースカラー
 settings-base-colour-note = ウインドウと各サーフェスの元になる色です。ライトとダークの両方に適用されます。
 settings-base-colour-shade = 色合い
@@ -152,11 +151,6 @@ tone-deep = ディープ
 tone-classic = クラシック
 tone-soft = ソフト
 settings-accent-colour = アクセントカラー
-settings-blur = ぼかし
-settings-fill = 塗りつぶし
-settings-sheen = 光沢
-settings-edge = 縁取り
-settings-corner-scale = 角の丸み
 settings-motion = アニメーション
 settings-startup = 起動時
 settings-homepage = ホームページ

@@ -343,7 +343,7 @@ content card.
 | --- | --- |
 | [`heion-core/src/theme.rs`](../heion-core/src/theme.rs) | `Appearance`, `Preset`, `Palette`, `Material`, `Surface`, `Tier`, `Edge`, `Seam`, `Spine`, `Translucency`, `Backdrop` |
 | [`heion-core/src/glass.rs`](../heion-core/src/glass.rs) | `glass::shapes` — every surface is drawn here, the bevel included |
-| [`src/ui/settings_page/appearance.rs`](../src/ui/settings_page/appearance.rs) | The Appearance page: the pinned specimen, one control per field |
+| [`src/ui/settings_page/appearance.rs`](../src/ui/settings_page/appearance.rs) | The Appearance page: theme, ground, accent and motion, the same on every platform |
 | [`src/backdrop.rs`](../src/backdrop.rs) | The framebuffer copy, and the per-corner erase |
 | [`src/ui/`](../src/ui/) | The chrome; `ui/frame.rs` holds the card's frame and corner masks |
 

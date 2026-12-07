@@ -214,6 +214,11 @@ then add a small regression fixture and run the affected
   plus 30 locale keys no code read and `page_ground`/`page_veil`. Presets
   stay as the starting points defaults and migrations use. A saved
   `"saved"` list in an old `settings.json` is ignored on load.
+- Windows Appearance (December 2026). Removed the Material section, the
+  specimen and the extra page frames that only Windows still drew, so its
+  Settings match macOS and Linux. On Linux and Windows a saved appearance
+  keeps its frame, gap, ground, accent and motion; everything an older page
+  set beyond those returns to the shipped Heion on load, as macOS already did.
 - Engine checks on pull requests. The macOS release build already runs
   clippy and the tests against the engine, but pull requests check only
   `heion-core`. Caching the engine's `target/` does not fit: its build

@@ -234,13 +234,9 @@ pub(super) fn page_frame_settings(
 ) {
     use theme::Seam;
 
-    // The Mac's two frames on Linux too, so Heion looks the same there;
-    // Windows keeps the full set its designer page was built around.
-    let frame_options: &[Seam] = if !cfg!(windows) {
-        &[Seam::Card, Seam::EdgeToEdge]
-    } else {
-        &Seam::ALL
-    };
+    // The Mac's two frames, on every platform, so Heion looks the same
+    // everywhere.
+    let frame_options: &[Seam] = &[Seam::Card, Seam::EdgeToEdge];
     let sidebar = chrome.settings.layout.is_sidebar();
     settings_section(ui, palette, tr("settings-page-frame"), |ui| {
         if sidebar {

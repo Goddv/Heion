@@ -454,6 +454,41 @@ fn use_native_material(appearance: &mut crate::theme::Appearance) {
     };
 }
 
+/// Linux and Windows share the Heion that ships: the Appearance page there
+/// offers only the frame, ground, accent and motion, so whatever an older page
+/// set beyond those (a preset, the material, edge, corners or another frame)
+/// goes back to what a new install has, and every install looks the same.
+#[cfg(not(target_os = "macos"))]
+fn use_shipped_material(appearance: &mut crate::theme::Appearance) {
+    use crate::theme::Seam;
+
+    *appearance = crate::theme::Appearance {
+        seam: if appearance.seam.closes_gap() {
+            Seam::EdgeToEdge
+        } else {
+            Seam::Card
+        },
+        gap: appearance.gap,
+        motion: appearance.motion,
+        pill_progress: appearance.pill_progress,
+        candy: appearance.candy,
+        ground: appearance.ground,
+        workspace_accent: appearance.workspace_accent,
+        spine: appearance.spine,
+        align_nav: appearance.align_nav,
+        ..sidebar_default_appearance()
+    };
+}
+
+/// The material this platform always draws with: Liquid Glass on the Mac,
+/// Heion's shipped one elsewhere.
+fn use_platform_material(appearance: &mut crate::theme::Appearance) {
+    #[cfg(target_os = "macos")]
+    use_native_material(appearance);
+    #[cfg(not(target_os = "macos"))]
+    use_shipped_material(appearance);
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -614,8 +649,7 @@ pub fn defaults() -> Settings {
     let mut settings = Settings::new_install();
     settings.seen_setup = true;
     migrate(&mut settings);
-    #[cfg(target_os = "macos")]
-    use_native_material(&mut settings.appearance);
+    use_platform_material(&mut settings.appearance);
     settings
 }
 
@@ -632,8 +666,7 @@ pub fn load() -> Settings {
         settings
     };
     migrate(&mut settings);
-    #[cfg(target_os = "macos")]
-    use_native_material(&mut settings.appearance);
+    use_platform_material(&mut settings.appearance);
     settings
 }
 
@@ -890,6 +923,33 @@ mod tests {
         ] {
             assert!(written.get(key).is_none());
         }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn an_older_appearance_page_s_choices_give_way_to_the_shipped_heion() {
+        let mut appearance = Preset::LiquidGlass.appearance();
+        appearance.seam = crate::theme::Seam::OneSurface;
+        appearance.gap = 11.0;
+        appearance.corners = 1.7;
+        appearance.workspace_accent = false;
+        use_shipped_material(&mut appearance);
+        let shipped = sidebar_default_appearance();
+        assert_eq!(appearance.preset, shipped.preset);
+        assert_eq!(appearance.translucency, shipped.translucency);
+        assert_eq!(appearance.corners, shipped.corners);
+        assert_eq!(appearance.edge, shipped.edge);
+        assert_eq!(appearance.seam, crate::theme::Seam::EdgeToEdge);
+        assert_eq!(appearance.gap, 11.0);
+        assert!(!appearance.workspace_accent);
+
+        appearance.seam = crate::theme::Seam::Frosted;
+        use_shipped_material(&mut appearance);
+        assert_eq!(appearance.seam, crate::theme::Seam::Card);
+
+        let mut fresh = shipped;
+        use_shipped_material(&mut fresh);
+        assert_eq!(fresh, shipped);
     }
 
     #[cfg(target_os = "macos")]

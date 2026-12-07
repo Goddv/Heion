@@ -10,7 +10,7 @@ use egui::{
     Stroke, TextEdit, Ui, Vec2, pos2, vec2,
 };
 
-use crate::glass::{self, Glass};
+use crate::glass;
 use crate::icons::{self, Icon};
 use crate::settings::{MAX_ACCENT_STRENGTH, NewTabBackground, NewTabPage, SearchEngine};
 use crate::theme::{self, AccentColor, Palette, ThemeMode, Tier};
@@ -34,8 +34,6 @@ use history::*;
 use new_tab::*;
 pub(in crate::ui) use privacy::*;
 pub(in crate::ui) use sidebar_window::*;
-
-const SPECIMEN_HEIGHT: f32 = 190.0;
 
 pub(crate) fn draw_settings_page(
     root: &mut Ui,
@@ -206,14 +204,6 @@ pub(crate) fn draw_settings_page(
                     ui.label(RichText::new(tr("settings-no-results")).color(palette.text_muted));
                 }
             } else {
-                if cfg!(windows) && section == SettingsSection::Appearance {
-                    let (rect, _) = ui.allocate_exact_size(
-                        vec2(ui.available_width(), SPECIMEN_HEIGHT),
-                        Sense::hover(),
-                    );
-                    appearance_specimen(ui, &palette, rect);
-                    ui.add_space(14.0);
-                }
                 draw_settings_cards(ui, section, chrome, &palette, actions);
             }
         });
