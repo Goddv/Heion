@@ -178,9 +178,9 @@ jobs:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
 
-  # Tagged releases only: a preview of a commit is a macOS preview. Linux
-  # ships in the same release but never holds it back: publish waits for
-  # these jobs to finish and takes whatever packages they produced.
+  # Tagged releases only: a preview of a commit is a macOS preview. Linux and
+  # Windows ship in the same release but never hold it back: publish waits for
+  # their jobs to finish and takes whatever packages they produced.
   linux:
     needs: [draft, engine]
     if: needs.draft.outputs.tag != ''
@@ -195,6 +195,21 @@ jobs:
       servo-upstream: ${{ needs.engine.outputs.upstream }}
       servo-fork: ${{ needs.engine.outputs.fork }}
       release-assets: true
+
+  # Windows, the same way: tagged releases only, never holding the release
+  # back. windows.yml needs no write access, and gets only the two signing
+  # secrets, which are optional (without them the MSIX is self-signed per
+  # build).
+  windows:
+    needs: [draft, engine]
+    if: needs.draft.outputs.tag != ''
+    uses: ./.github/workflows/windows.yml
+    with:
+      servo-upstream: ${{ needs.engine.outputs.upstream }}
+      servo-fork: ${{ needs.engine.outputs.fork }}
+    secrets:
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
 
   updates:
     name: Sign ${{ matrix.arch }} update assets
@@ -292,9 +307,53 @@ jobs:
           path: feed/
           if-no-files-found: ignore
 
+  # The Windows updater's feed, as the Linux one: signed on macOS with the
+  # release key, and skipped when no Windows package was built.
+  windows-feed:
+    name: Sign the Windows update feed
+    needs: [draft, windows]
+    if: >-
+      ${{ !cancelled() && needs.draft.outputs.tag != '' &&
+          github.repository == 'Goddv/Heion' && vars.HEION_SPARKLE_PUBLIC_KEY != '' }}
+    runs-on: macos-26
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: heion-windows-*-msix-zip
+          path: windows
+          merge-multiple: true
+
+      - name: Fetch Sparkle release tools
+        run: scripts/fetch-sparkle-tools.sh "$RUNNER_TEMP/sparkle"
+
+      - name: Write and sign the feed
+        env:
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+          SPARKLE_PRIVATE_ED_KEY: ${{ secrets.SPARKLE_PRIVATE_ED_KEY }}
+        run: |
+          if [ -z "$(ls -A windows 2>/dev/null)" ]; then
+            echo "::warning::no Windows packages were built, so there is no Windows update feed"
+            exit 0
+          fi
+          scripts/make-update-feed.sh windows "$RUNNER_TEMP/sparkle/bin" windows "$VERSION" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" feed
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heion-windows-feed
+          path: feed/
+          if-no-files-found: ignore
+
   publish:
     name: Checksums, provenance and publish
-    needs: [draft, source, macos, linux, linux-feed, updates]
+    needs: [draft, source, macos, linux, linux-feed, windows, windows-feed, updates]
     if: >-
       ${{ !cancelled() && needs.draft.outputs.tag != '' &&
           needs.source.result == 'success' && needs.macos.result == 'success' &&
@@ -317,6 +376,7 @@ jobs:
         env:
           UPDATE_ASSETS: ${{ needs.updates.result == 'success' }}
           LINUX: ${{ needs.linux.result }}
+          WINDOWS: ${{ needs.windows.result }}
         run: |
           mkdir -p release
           cp incoming/heion-macos-arm64/Heion-*-arm64.dmg release/
@@ -343,6 +403,14 @@ jobs:
           done
           if [ "$LINUX" != success ]; then
             echo "::warning::Linux finished with '$LINUX'; this release carries only the Linux packages that were built"
+          fi
+          # Windows likewise: the MSIX, the zip, the NSIS installer, the
+          # certificate a self-signed MSIX needs trusting, and the feed.
+          for file in incoming/heion-windows-*-msix-zip/* incoming/heion-windows-feed/*; do
+            cp "$file" release/
+          done
+          if [ "$WINDOWS" != success ]; then
+            echo "::warning::Windows finished with '$WINDOWS'; this release carries only the Windows packages that were built"
           fi
 
       - name: Checksums

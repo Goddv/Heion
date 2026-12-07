@@ -9,10 +9,11 @@ Build a macOS app and disk image for the current architecture.
 GitHub Actions builds Apple Silicon and Intel disk images on every push to
 `main`. A tagged release adds the source archive, `SHA256SUMS`, and signed
 appcasts and deltas for updater-enabled builds. Linux packages are built by
-[`linux.yml`](../.github/workflows/linux.yml). Windows is being brought back:
-[`windows.yml`](../.github/workflows/windows.yml) builds an x86_64 zip and
-installer and launches the packaged exe, run by hand for now and not yet part
-of a release.
+[`linux.yml`](../.github/workflows/linux.yml). Windows packages are built by
+[`windows.yml`](../.github/workflows/windows.yml): an x86_64 MSIX, zip and NSIS
+installer, each launched on the runner before it is released. A tagged
+release builds them beside Linux and, like Linux, never waits on them to ship
+macOS.
 
 ## macOS
 
