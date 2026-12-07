@@ -17,6 +17,14 @@ pub(crate) fn is_internal_scheme(scheme: &str) -> bool {
     matches!(scheme, "heion" | "zervo")
 }
 
+/// What follows the scheme of one of Heion's own addresses, under either the
+/// current scheme or the old one. Matches the scheme without regard to case,
+/// as a URL parser would.
+pub(crate) fn internal_rest(url: &str) -> Option<&str> {
+    let (scheme, rest) = url.split_once("://")?;
+    is_internal_scheme(&scheme.to_ascii_lowercase()).then_some(rest)
+}
+
 pub type TabId = u64;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -168,7 +176,7 @@ impl Tab {
     /// failure in its query string, so the address bar and the page agree and
     /// either can be typed back in.
     pub fn new_trouble(id: TabId, trouble: crate::trouble::Trouble, url: String) -> Self {
-        let url = match url.strip_prefix("heion://") {
+        let url = match internal_rest(&url) {
             Some(rest) => format!("heion://{rest}"),
             None => url,
         };

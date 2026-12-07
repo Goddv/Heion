@@ -134,11 +134,7 @@ impl Library {
     /// reports the URL more than once for a single navigation, and a history
     /// listing full of consecutive duplicates is useless.
     pub fn record(&mut self, url: &str, title: &str, now: i64) {
-        if url.is_empty()
-            || url.starts_with("heion://")
-            || url.starts_with("heion://")
-            || url == "about:blank"
-        {
+        if url.is_empty() || crate::state::internal_rest(url).is_some() || url == "about:blank" {
             return;
         }
         if let Some(last) = self.history.last_mut()
