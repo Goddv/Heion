@@ -431,7 +431,10 @@ impl Worker {
         let feed: Feed =
             serde_json::from_slice(&body).map_err(|error| format!("unreadable feed: {error}"))?;
         if !feed.base.starts_with(DOWNLOADS) || !feed.base.ends_with('/') {
-            return Err(format!("the feed points somewhere unexpected: {}", feed.base));
+            return Err(format!(
+                "the feed points somewhere unexpected: {}",
+                feed.base
+            ));
         }
         Ok(feed)
     }
@@ -601,10 +604,7 @@ fn system_install(command: &[&str], package: &Path) -> Result<(), Failure> {
 fn notify(version: &str) {
     crate::freedesktop::notify(
         crate::l10n::text("updates-notification-title"),
-        &crate::l10n::message(
-            "updates-notification-body",
-            [("version", version.into())],
-        ),
+        &crate::l10n::message("updates-notification-body", [("version", version.into())]),
     );
 }
 
@@ -616,7 +616,9 @@ fn decode_key() -> Option<Vec<u8>> {
 }
 
 fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
-    state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn now() -> u64 {
