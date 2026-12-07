@@ -576,6 +576,7 @@ password-read-file-error = Не вдалося прочитати { $path }: { $
 password-write-file-error = Не вдалося записати дані у файл { $path }: { $error }
 password-keychain-save-error = Не вдалося зберегти пароль у в’язці ключів: { $error }
 password-keychain-remove-error = Не вдалося вилучити пароль із в’язки ключів: { $error }
+password-no-line-breaks = Сайт або ім’я користувача не можуть містити розрив рядка.
 
 ## Параметри вигляду
 

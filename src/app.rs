@@ -161,8 +161,9 @@ impl AppState {
     /// good: the vault already holds the credential, and `evaluate_javascript`
     /// is how it reaches the page.
     ///
-    /// Deliberately narrow. It runs only when asked, only for a host with an
-    /// exact saved login, and the values reach the page as JSON literals
+    /// Deliberately narrow. It runs only when asked, only for a host with a
+    /// login saved for that very host (`www.` aside; see
+    /// [`crate::passwords::Vault::for_fill`]), and the values reach the page as JSON literals
     /// rather than spliced into source — a password containing a quote or a
     /// newline is data, not syntax.
     pub fn fill_saved_login(&self) -> Result<String, String> {
@@ -181,7 +182,7 @@ impl AppState {
             .ok_or_else(|| crate::l10n::text("password-fill-https-only").to_owned())?;
 
         let vault = self.vault.borrow();
-        let login = vault.for_host(&host).ok_or_else(|| {
+        let login = vault.for_fill(&host).ok_or_else(|| {
             crate::l10n::message("password-fill-no-login", [("host", host.as_str().into())])
         })?;
         let password = vault

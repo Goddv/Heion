@@ -556,6 +556,7 @@ password-imported =
     }
 password-export-secret-unavailable = Exportation annulée. Le gestionnaire d’identifiants n’a pas pu récupérer le mot de passe de { $username } sur { $site }.
 password-export-encode-error = Impossible de préparer l’exportation : { $error }
+password-no-line-breaks = Un site ou un nom d’utilisateur ne peut pas contenir de saut de ligne.
 password-import-format-error = Impossible de lire le fichier exporté par Heion : { $error }
 password-encrypt-error = Impossible d’exécuter PowerShell pour chiffrer le mot de passe : { $error }
 password-save-error = Impossible d’enregistrer le mot de passe : { $error }

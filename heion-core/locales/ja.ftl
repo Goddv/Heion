@@ -419,3 +419,4 @@ tabs-unpin = ピン留めを外す
 tabs-move = スペースへ移動
 tabs-open-page = タブ管理ページ
 tabs-open-button = 開く
+password-no-line-breaks = サイトとユーザー名に改行は使えません。

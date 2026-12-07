@@ -119,6 +119,25 @@ impl Vault {
             .cloned()
     }
 
+    /// The login to fill into the page on `host`, when the user asks for one.
+    ///
+    /// Narrower than [`Vault::for_host`]: filling puts the password into a
+    /// page without a prompt naming the login, so only a login saved for this
+    /// very host qualifies, with `www.` and no `www.` counted as one site.
+    /// A login for `example.com` is not filled into `user.example.com`,
+    /// which may be a host anyone can publish on.
+    pub fn for_fill(&self, host: &str) -> Option<Login> {
+        let host = normalise(host);
+        let bare = |site: &str| site.strip_prefix("www.").unwrap_or(site).to_owned();
+        let wanted = bare(&host);
+        self.logins
+            .iter()
+            .filter(|login| bare(&login.site) == wanted)
+            // The exact spelling first, should both be saved.
+            .max_by_key(|login| login.site == host)
+            .cloned()
+    }
+
     /// The secret behind a login, read at the moment it is wanted.
     pub fn secret(&self, login: &Login) -> Option<String> {
         read_secret(&login.site, &login.username)
@@ -216,13 +235,28 @@ struct Exported {
 
 /// Compare hosts, not URLs: `https://example.com/login` and `example.com` are
 /// the same site as far as a saved login is concerned.
+///
+/// Parsed as a URL, so a port, `user:pass@`, a query or a fragment never
+/// becomes part of the site, an IPv6 address keeps its brackets, and an
+/// internationalised name is compared in the same ASCII form a challenge
+/// names it in. Input that does not parse is kept as typed, lowercased.
 fn normalise(site: &str) -> String {
-    let site = site.trim().to_lowercase();
-    let site = site
-        .split_once("://")
-        .map(|(_, rest)| rest)
-        .unwrap_or(&site);
-    site.split('/').next().unwrap_or("").to_owned()
+    let site = site.trim();
+    if site.is_empty() {
+        return String::new();
+    }
+    let with_scheme = if site.contains("://") {
+        site.to_owned()
+    } else {
+        format!("https://{site}")
+    };
+    match url::Url::parse(&with_scheme) {
+        Ok(url) => url
+            .host_str()
+            .map(|host| host.trim_end_matches('.').to_ascii_lowercase())
+            .unwrap_or_default(),
+        Err(_) => site.to_lowercase(),
+    }
 }
 
 /// Secrets go into the store hex-encoded.
@@ -320,26 +354,72 @@ fn index_path() -> Option<std::path::PathBuf> {
 //
 // Shelling out to the platform tool rather than binding its library: the
 // commands are stable, this is not a hot path, and it keeps a security-critical
-// dependency out of the build. The cost is that the password is an argument for
-// as long as the command runs, so it is briefly visible to anyone who can list
-// processes on the machine.
+// dependency out of the build. On macOS it also keeps the Keychain from asking
+// again after every update: the items trust `/usr/bin/security`, whose
+// signature never changes, rather than Heion's.
+//
+// A secret never goes on a command line, where anyone who can list processes
+// could read it. secret-tool takes it on stdin; on macOS, `security -i` reads
+// the whole command from stdin.
 
 #[cfg(target_os = "macos")]
 fn store_secret(site: &str, username: &str, password: &str) -> Result<(), Failure> {
-    run(
-        Command::new("security").args([
-            "add-generic-password",
-            "-s",
-            &service(site),
-            "-a",
-            username,
-            "-w",
-            &encode(password),
-            // Update in place if it is already there.
-            "-U",
-        ]),
-        "password-keychain-save-error",
-    )
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let failed = |detail: String| {
+        crate::l10n::message("password-keychain-save-error", [("error", detail.into())])
+    };
+    let line = format!(
+        "add-generic-password -s {} -a {} -w {} -U\n",
+        security_quote(&service(site))
+            .ok_or_else(|| failed(tr("password-no-line-breaks").to_owned()))?,
+        security_quote(username).ok_or_else(|| failed(tr("password-no-line-breaks").to_owned()))?,
+        // Hex, so always a single plain word.
+        encode(password),
+    );
+    let mut child = Command::new("security")
+        .arg("-i")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| failed(error.to_string()))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(line.as_bytes())
+            .map_err(|error| failed(error.to_string()))?;
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|error| failed(error.to_string()))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(failed(
+            String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        ))
+    }
+}
+
+/// One argument for a line of `security -i`, which splits on spaces and
+/// reads `"…"` with backslash escapes. `None` for a line break, which would
+/// end the command early.
+#[cfg(any(target_os = "macos", test))]
+fn security_quote(argument: &str) -> Option<String> {
+    if argument.contains(['\n', '\r', '\0']) {
+        return None;
+    }
+    let mut quoted = String::with_capacity(argument.len() + 2);
+    quoted.push('"');
+    for c in argument.chars() {
+        if matches!(c, '"' | '\\') {
+            quoted.push('\\');
+        }
+        quoted.push(c);
+    }
+    quoted.push('"');
+    Some(quoted)
 }
 
 #[cfg(target_os = "macos")]
@@ -582,6 +662,53 @@ mod tests {
         assert_eq!(normalise("  HTTPS://Example.COM/  "), "example.com");
         assert_eq!(normalise("example.com"), "example.com");
         assert_eq!(normalise("example.com/path"), "example.com");
+        assert_eq!(normalise("example.com:8443"), "example.com");
+        assert_eq!(normalise("https://user:pass@example.com/x"), "example.com");
+        assert_eq!(normalise("example.com?next=/a#top"), "example.com");
+        assert_eq!(normalise("example.com#frag"), "example.com");
+        assert_eq!(normalise("http://[::1]:8080/"), "[::1]");
+        assert_eq!(normalise("[2001:DB8::1]"), "[2001:db8::1]");
+        assert_eq!(normalise("Bücher.example"), "xn--bcher-kva.example");
+        assert_eq!(normalise("example.com."), "example.com");
+        assert_eq!(normalise(""), "");
+    }
+
+    /// Filling has no prompt naming the login, so it never reaches across
+    /// hosts the way the authentication prompt does.
+    #[test]
+    fn filling_wants_the_same_host() {
+        let vault = Vault {
+            logins: vec![
+                Login {
+                    site: "example.com".to_owned(),
+                    username: "bare".to_owned(),
+                },
+                Login {
+                    site: "sub.example.com".to_owned(),
+                    username: "sub".to_owned(),
+                },
+            ],
+        };
+        assert_eq!(vault.for_fill("example.com").unwrap().username, "bare");
+        assert_eq!(vault.for_fill("www.example.com").unwrap().username, "bare");
+        assert_eq!(vault.for_fill("sub.example.com").unwrap().username, "sub");
+        assert!(vault.for_fill("user.example.com").is_none());
+        assert!(vault.for_fill("deep.sub.example.com").is_none());
+        assert!(vault.for_fill("notexample.com").is_none());
+    }
+
+    #[test]
+    fn keychain_arguments_are_quoted_for_the_interactive_tool() {
+        assert_eq!(security_quote("plain").as_deref(), Some("\"plain\""));
+        assert_eq!(
+            security_quote("Heion — a b.com").as_deref(),
+            Some("\"Heion — a b.com\"")
+        );
+        assert_eq!(
+            security_quote(r#"we'ird "user" \ x"#).as_deref(),
+            Some(r#""we'ird \"user\" \\ x""#)
+        );
+        assert_eq!(security_quote("two\nlines"), None);
     }
 
     /// The rule that decides which saved password a challenge is offered.

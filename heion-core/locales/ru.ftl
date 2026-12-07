@@ -576,6 +576,7 @@ password-read-file-error = Не удалось прочитать { $path }: { $
 password-write-file-error = Не удалось записать данные в файл { $path }: { $error }
 password-keychain-save-error = Не удалось сохранить пароль в связке ключей: { $error }
 password-keychain-remove-error = Не удалось удалить пароль из связки ключей: { $error }
+password-no-line-breaks = Сайт или имя пользователя не могут содержать перевод строки.
 
 ## Настройки оформления
 

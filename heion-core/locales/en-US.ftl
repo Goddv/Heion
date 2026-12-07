@@ -625,6 +625,7 @@ bookmarks-untitled-folder = Untitled folder
 bookmarks-loose-folder = Imported bookmarks
 password-export-secret-unavailable = Export cancelled. The credential store could not retrieve the password for { $username } at { $site }.
 password-export-encode-error = Could not prepare the export: { $error }
+password-no-line-breaks = A site or username cannot contain a line break.
 password-import-format-error = Could not read the Heion export: { $error }
 password-encrypt-error = Could not run PowerShell to encrypt the password: { $error }
 password-save-error = Could not save the password: { $error }
