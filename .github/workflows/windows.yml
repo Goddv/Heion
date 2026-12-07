@@ -324,6 +324,7 @@ jobs:
             dist/*.msix
             dist/*.cer
             dist/*setup.exe
+            dist/*install.exe
           if-no-files-found: error
 
       - name: Check the signatures
@@ -338,7 +339,7 @@ jobs:
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
             Where-Object { $_.FullName -like '*\x64\*' } | Sort-Object FullName -Descending | Select-Object -First 1
           $files = @(Get-ChildItem $env:HEION_STAGE -File -Include *.exe, *.dll -Recurse) +
-            @(Get-ChildItem "$env:GITHUB_WORKSPACE\dist\*" -File -Include *.msix, *setup.exe)
+            @(Get-ChildItem "$env:GITHUB_WORKSPACE\dist\*" -File -Include *.msix, *setup.exe, *install.exe)
           # Heion's own self-signed certificate, when that is the secret:
           # trusted on this runner only, so the check below is of the
           # signatures rather than of who vouches for the certificate.
@@ -371,20 +372,20 @@ jobs:
             -Screenshot "$env:GITHUB_WORKSPACE\smoke\heion-windows-x86_64.png"
 
       - name: Install the MSIX and launch it from Start
-        # The way a user gets it: trust the certificate if it is the
-        # self-signed one (only on this runner), install, and start the app
-        # through shell:AppsFolder. Catches a manifest Windows rejects, and a
-        # package that starts differently from the zip.
+        # The way a user gets it: through the -install.exe that trusts the
+        # self-signed certificate and installs the package (silently here),
+        # or straight from the MSIX when there is no such installer. Then
+        # start the app through shell:AppsFolder. Catches a manifest Windows
+        # rejects, and a package that starts differently from the zip.
         shell: pwsh
         run: |
-          $cer = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Filter *.cer | Select-Object -First 1
-          if ($cer) {
-            Import-Certificate -FilePath $cer.FullName -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $installer = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Filter *-install.exe | Select-Object -First 1
+          if ($installer) {
+            $run = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
+            if ($run.ExitCode -ne 0) { throw "$($installer.Name) exited with $($run.ExitCode)" }
+          } else {
+            Add-AppxPackage -Path $env:HEION_MSIX
           }
-          # Add-AppxPackage checks the signature itself, against
-          # TrustedPeople, where a self-signed certificate belongs and where
-          # signtool's Authenticode policy would not look.
-          Add-AppxPackage -Path $env:HEION_MSIX
           $package = Get-AppxPackage -Name app.heion.browser
           if (-not $package) { throw 'the MSIX did not install' }
           Write-Host "installed $($package.PackageFullName)"

@@ -109,6 +109,19 @@ function Find-SdkTool {
 # certificate. A self-signed one is not: nothing checks it against a clock.
 $TimestampUrl = 'http://timestamp.digicert.com'
 
+# makensis, from PATH or where the NSIS installer puts it, which is not on
+# PATH on the GitHub runner images.
+function Find-MakeNsis {
+    $onPath = Get-Command makensis -ErrorAction SilentlyContinue
+    if ($onPath) { return $onPath.Source }
+    foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+        if (-not $root) { continue }
+        $guess = Join-Path $root 'NSIS\makensis.exe'
+        if (Test-Path $guess) { return $guess }
+    }
+    return $null
+}
+
 # Sign files with the certificate $SignThumbprint names in the user's store.
 # By thumbprint rather than with /f and /p, so no password is ever on a
 # command line, and makensis can be handed the same command to sign the
@@ -473,6 +486,33 @@ if ($Msix) {
     Invoke-Sign $Package
     (Get-FileHash $Package -Algorithm SHA256).Hash.ToLower() + '  ' + (Split-Path -Leaf $Package) | Write-Host
     Note $Package
+
+    # The MSIX in one step, for a certificate nothing vouches for: an
+    # installer that trusts the certificate, installs the package and opens
+    # Heion. A publicly trusted certificate needs none of that.
+    $Cer = Join-Path $Output "Heion-$Version-windows-$Arch.cer"
+    if (Test-Path $Cer) {
+        Say 'msix installer'
+        $makensisPath = Find-MakeNsis
+        if (-not $makensisPath) { Die 'makensis not found: the MSIX installer needs NSIS' }
+        $InstallName = "Heion-$Version-windows-$Arch-install.exe"
+        $installArgs = @(
+            '/NOCD'
+            "/DVERSION=$Version"
+            "/DFILEVERSION=$FileVersion"
+            "/DMSIX=$((Resolve-Path $Package).Path)"
+            "/DCER=$((Resolve-Path $Cer).Path)"
+            "/DOUTFILE=$(Join-Path $Output $InstallName)"
+        )
+        if ($SignThumbprint -and -not $SelfSigned) {
+            $installArgs += @("/DSIGNTOOL=$SignTool", "/DSIGN_THUMBPRINT=$SignThumbprint", "/DSIGN_TIMESTAMP=$TimestampUrl")
+        }
+        & $makensisPath @installArgs "$RepoRoot\scripts\windows\heion-msix-install.nsi"
+        if ($LASTEXITCODE -ne 0) { Die "makensis failed on the MSIX installer with $LASTEXITCODE" }
+        $Install = Join-Path $Output $InstallName
+        (Get-FileHash $Install -Algorithm SHA256).Hash.ToLower() + '  ' + $InstallName | Write-Host
+        Note $Install
+    }
 }
 Remove-SigningCertificate
 

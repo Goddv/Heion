@@ -397,16 +397,25 @@ one issued before then. A publicly trusted one would come through a signing
 service such as Azure Artifact Signing, which signtool reaches through a
 plug-in.
 Without one, the package is signed with a self-signed certificate made for the
-build, the counterpart of an ad-hoc signature, and its `.cer` is published
-beside it. To install that build, trust the certificate first, from an
-administrator PowerShell:
+build, the counterpart of an ad-hoc signature. Heion's releases use a
+long-lived self-signed certificate of their own, from the signing secrets, so a
+machine trusts it once. Either way its `.cer` is published beside the package.
+
+Nothing inside an MSIX can make Windows trust its certificate: the signature
+is checked before anything in the package runs. So a self-signed MSIX also
+comes as `Heion-<version>-windows-<arch>-install.exe`
+(`scripts/windows/heion-msix-install.nsi`), which carries the package and the
+certificate. It asks for administrator rights once, puts the certificate in
+the machine's Trusted People store, installs the package and opens Heion.
+Updates after that are MSIX packages signed with the same certificate and
+install on their own. By hand, from an administrator PowerShell, it is:
 
 ```powershell
 Import-Certificate -FilePath Heion-0.2.6.1-windows-x64.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
 Add-AppxPackage Heion-0.2.6.1-windows-x64.msix
 ```
 
-CI does exactly this on the runner, then starts Heion from `shell:AppsFolder`
+CI installs through the `-install.exe`, silently, then starts Heion from `shell:AppsFolder`
 and checks it opens its window.
 
 Three things travel beside the exe because they have to:
