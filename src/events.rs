@@ -77,10 +77,10 @@ impl RunningApp {
             _ => {},
         }
 
-        // The outermost points of the window are its frame on Linux: a resize
-        // cursor over them, and a press there hands the resize to the
-        // compositor rather than to the chrome or the page.
-        #[cfg(all(unix, not(target_os = "macos")))]
+        // The outermost points of the window are its frame on Linux and
+        // Windows: a resize cursor over them, and a press there hands the
+        // resize to the compositor rather than to the chrome or the page.
+        #[cfg(not(target_os = "macos"))]
         match &event {
             WindowEvent::CursorMoved { position, .. } => {
                 let edge = window_buttons::edge(&state.window, *position);
@@ -780,9 +780,31 @@ impl ApplicationHandler<WakerEvent> for App {
                 // `round_window_corners`.
                 .with_transparent(event_loop.is_wayland())
         };
+        // No title bar on Windows either, for the same reason as on Linux:
+        // the sidebar runs to the top, and Heion draws the caption buttons
+        // (`window_buttons`). The undecorated shadow keeps the frame Windows
+        // draws around every window. The icon is the exe's own, which
+        // build.rs embeds as resource 1.
+        #[cfg(target_os = "windows")]
+        let attributes = {
+            use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
+            let icon = winit::window::Icon::from_resource(1, None).ok();
+            attributes
+                .with_decorations(false)
+                .with_undecorated_shadow(true)
+                .with_window_icon(icon.clone())
+                .with_taskbar_icon(icon)
+        };
         let window = event_loop
             .create_window(attributes)
             .expect("Failed to create winit Window");
+        // Windows 11 rounds a window's corners only when it has a title bar,
+        // unless asked; the chrome's corner radius on Windows assumes it does.
+        #[cfg(target_os = "windows")]
+        {
+            use winit::platform::windows::{CornerPreference, WindowExtWindows};
+            window.set_corner_preference(CornerPreference::Round);
+        }
         #[cfg(all(unix, not(target_os = "macos")))]
         let window_shadow = window_shadow::Shadow::new(&window);
         #[cfg(all(unix, not(target_os = "macos")))]
@@ -1081,14 +1103,14 @@ impl ApplicationHandler<WakerEvent> for App {
             settings.appearance.translucency,
         );
         let applied_appearance = settings.appearance;
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
         let updater = updates::Updater::install(waker.0.clone());
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
         let update_snapshot = updater
             .as_ref()
             .map(updates::Updater::snapshot)
             .unwrap_or_default();
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
         let update_snapshot = updates::Snapshot::default();
         let mut wallpaper = newtab_wallpaper::State::default();
         #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -1105,7 +1127,7 @@ impl ApplicationHandler<WakerEvent> for App {
             system_dark,
             #[cfg(target_os = "macos")]
             _appearance_observer: macos_appearance::AppearanceObserver::install(waker.0.clone()),
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
             updater,
             update_snapshot,
             favicons: HashMap::new(),
@@ -1138,11 +1160,11 @@ impl ApplicationHandler<WakerEvent> for App {
             painted_webview: None,
             composition: None,
             controls_hover_rect: None,
-            #[cfg(all(unix, not(target_os = "macos")))]
+            #[cfg(not(target_os = "macos"))]
             controls_opacity: Cell::new(1.0),
             #[cfg(all(unix, not(target_os = "macos")))]
             window_shadow,
-            #[cfg(all(unix, not(target_os = "macos")))]
+            #[cfg(not(target_os = "macos"))]
             resize_edge: None,
             applied_theme,
             applied_appearance,
@@ -1231,7 +1253,7 @@ impl ApplicationHandler<WakerEvent> for App {
                 app.update_system_theme(system_is_dark(&app.state.window));
                 app.state.servo.spin_event_loop();
             },
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
             WakerEvent::UpdaterChanged => {
                 if let Some(updater) = &app.updater {
                     let snapshot = updater.snapshot();

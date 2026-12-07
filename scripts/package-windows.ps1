@@ -31,6 +31,25 @@
     Also build an NSIS installer. Needs makensis on PATH (NSIS 3.10 is
     preinstalled on both the x64 and arm64 GitHub runner images).
 
+.PARAMETER Msix
+    Also build an MSIX package, signed. Needs makeappx and signtool from the
+    Windows SDK.
+
+.PARAMETER CertificatePfx
+    A code-signing certificate, as a .pfx. When given, Heion.exe is signed
+    with it before anything is packed, and so is the MSIX, whose publisher is
+    taken from the certificate's subject. Its password comes from the
+    WINDOWS_CERTIFICATE_PASSWORD environment variable, not the command line.
+
+    Without one, the MSIX is signed with a self-signed certificate made for
+    the purpose, the counterpart of the Mac build's ad-hoc signature, and
+    the .cer beside it is what a machine must trust before installing it.
+    Heion.exe stays unsigned.
+
+.PARAMETER Publisher
+    The self-signed certificate's subject, and so the MSIX publisher, when no
+    -CertificatePfx is given. Default CN=Heion Development.
+
 .PARAMETER GStreamerRoot
     Root of an MSVC GStreamer installation, e.g.
     C:\gstreamer\1.0\msvc_x86_64. When given, its libraries and plugins are
@@ -48,6 +67,9 @@ param(
     [string] $Output   = '',
     [switch] $NoBuild,
     [switch] $Installer,
+    [switch] $Msix,
+    [string] $CertificatePfx = '',
+    [string] $Publisher = 'CN=Heion Development',
     [string] $GStreamerRoot = ''
 )
 
@@ -57,7 +79,75 @@ $PSNativeCommandUseErrorActionPreference = $true
 
 function Say  { param($m) Write-Host "==> $m" -ForegroundColor Cyan }
 function Note { param($m) Write-Host "    $m" }
-function Die  { param($m) Write-Error $m; exit 1 }
+function Die  {
+    param($m)
+    if (Get-Command Remove-SigningCertificate -ErrorAction SilentlyContinue) { Remove-SigningCertificate }
+    Write-Error $m
+    exit 1
+}
+
+# A tool from the newest Windows SDK installed. They are not on PATH, and
+# their directory is named after the SDK's version.
+function Find-SdkTool {
+    param([string] $Name)
+    $onPath = Get-Command $Name -ErrorAction SilentlyContinue
+    if ($onPath) { return $onPath.Source }
+    $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+    if (-not (Test-Path $kits)) { Die "no Windows SDK at $kits for $Name" }
+    $hostArch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
+    $found = Get-ChildItem $kits -Directory |
+        Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' } |
+        Sort-Object { [version] $_.Name } -Descending |
+        ForEach-Object { Join-Path $_.FullName "$hostArch\$Name" } |
+        Where-Object { Test-Path $_ } |
+        Select-Object -First 1
+    if (-not $found) { Die "$Name not found in any Windows SDK under $kits" }
+    return $found
+}
+
+# Where a real certificate's signatures are timestamped, so they outlive the
+# certificate. A self-signed one is not: nothing checks it against a clock.
+$TimestampUrl = 'http://timestamp.digicert.com'
+
+# makensis, from PATH or where the NSIS installer puts it, which is not on
+# PATH on the GitHub runner images.
+function Find-MakeNsis {
+    $onPath = Get-Command makensis -ErrorAction SilentlyContinue
+    if ($onPath) { return $onPath.Source }
+    foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+        if (-not $root) { continue }
+        $guess = Join-Path $root 'NSIS\makensis.exe'
+        if (Test-Path $guess) { return $guess }
+    }
+    return $null
+}
+
+# Sign files with the certificate $SignThumbprint names in the user's store.
+# By thumbprint rather than with /f and /p, so no password is ever on a
+# command line, and makensis can be handed the same command to sign the
+# uninstaller it builds.
+function Invoke-Sign {
+    param([string[]] $Paths)
+    if (-not $Paths) { return }
+    $signArgs = @('sign', '/fd', 'SHA256', '/s', 'My', '/sha1', $SignThumbprint)
+    if (-not $SelfSigned) { $signArgs += @('/tr', $TimestampUrl, '/td', 'SHA256') }
+    & $SignTool @signArgs @Paths
+    if ($LASTEXITCODE -ne 0) { Die "signtool failed with $LASTEXITCODE" }
+    foreach ($path in $Paths) { Note "signed $(Split-Path -Leaf $path)" }
+}
+
+# Take the signing certificate back out of the user's store: a build should
+# not leave a code-signing key behind on the machine it ran on.
+function Remove-SigningCertificate {
+    if (-not $script:SignThumbprint) { return }
+    $store = [Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
+    $store.Open('ReadWrite')
+    foreach ($cert in @($store.Certificates.Find('FindByThumbprint', $script:SignThumbprint, $false))) {
+        $store.Remove($cert)
+    }
+    $store.Close()
+    $script:SignThumbprint = $null
+}
 
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSCommandPath)
 Set-Location $RepoRoot
@@ -74,13 +164,18 @@ foreach ($line in Get-Content Cargo.toml) {
 }
 if (-not $Version) { Die 'no version in the [package] section of Cargo.toml' }
 
-# NSIS's VIProductVersion takes exactly four numeric components, and the
-# installer script builds it as "$Version.0". Anything that is not three plain
-# numbers — a 0.5.0-rc.1, or the 0.3.3.1 this repository tagged once — makes
-# makensis fail at the end of the build rather than the start of it.
-if ($Installer -and $Version -notmatch '^\d+\.\d+\.\d+$') {
-    Die "the NSIS installer needs a three-component numeric version; Cargo.toml says $Version"
+# The version a package carries: Cargo build metadata, as in 0.2.6+1, is a
+# fourth release component, written 0.2.6.1. This is heion_package_version in
+# scripts/lib/common.sh, and the release tag uses the same number.
+$Version = $Version -replace '\+', '.'
+
+# NSIS's VIProductVersion takes exactly four numeric components. Three are
+# padded with a zero; anything else — a 0.5.0-rc.1 — would make makensis fail
+# at the end of the build rather than the start of it.
+if ($Version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
+    Die "a Windows package needs a three- or four-component numeric version; Cargo.toml says $Version"
 }
+$FileVersion = if ($Version -match '^\d+\.\d+\.\d+$') { "$Version.0" } else { $Version }
 
 # ── Where cargo put things ────────────────────────────────────────────────
 $TargetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }
@@ -230,6 +325,62 @@ if ($GStreamerRoot) {
     Note "GStreamer: $n DLLs"
 }
 
+# ── Signing ───────────────────────────────────────────────────────────────
+# As on the Mac: a real certificate when one is given, which signs everything
+# Heion ships; otherwise, for the MSIX alone, a self-signed one made for this
+# build, the counterpart of an ad-hoc signature.
+$SignThumbprint = $null
+$SelfSigned = $false
+if ($CertificatePfx) {
+    if (-not (Test-Path $CertificatePfx)) { Die "no certificate at $CertificatePfx" }
+    $SignTool = Find-SdkTool 'signtool.exe'
+    $flags = [Security.Cryptography.X509Certificates.X509KeyStorageFlags]'UserKeySet, PersistKeySet'
+    $pfxCert = [Security.Cryptography.X509Certificates.X509Certificate2]::new(
+        (Resolve-Path $CertificatePfx).Path, $env:WINDOWS_CERTIFICATE_PASSWORD, $flags)
+    if (-not $pfxCert.HasPrivateKey) { Die "$CertificatePfx has no private key to sign with" }
+    $store = [Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
+    $store.Open('ReadWrite')
+    $store.Add($pfxCert)
+    $store.Close()
+    $SignThumbprint = $pfxCert.Thumbprint
+    $Publisher = $pfxCert.Subject
+    Say "signing as $Publisher"
+    # A certificate that issued itself is Heion's own, long-lived, so a
+    # machine trusts it once rather than once per build. Nothing vouches for
+    # it, so its .cer is published beside the packages, as for one made per
+    # build. It is still timestamped: the signatures outlive it.
+    if ($pfxCert.Subject -eq $pfxCert.Issuer) {
+        Note 'the certificate is self-signed; publishing its .cer'
+        # Resolved: .NET writes relative to the process's directory, which
+        # Set-Location does not change.
+        [IO.File]::WriteAllBytes((Join-Path (Resolve-Path $Output).Path "Heion-$Version-windows-$Arch.cer"),
+            $pfxCert.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+    }
+
+    # Every program and library in the package that is not already signed:
+    # Heion.exe, ANGLE and GStreamer. Smart App Control judges each DLL a
+    # process loads, not only the exe. The C runtime comes signed by
+    # Microsoft and keeps that signature.
+    $unsigned = Get-ChildItem $Stage -File -Include *.exe, *.dll -Recurse |
+        Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' } |
+        ForEach-Object { $_.FullName }
+    # In batches: signtool takes many files, but a command line has a limit.
+    for ($i = 0; $i -lt $unsigned.Count; $i += 50) {
+        Invoke-Sign $unsigned[$i..([Math]::Min($i + 49, $unsigned.Count - 1))]
+    }
+} elseif ($Msix) {
+    # Never trusted on this machine. Only its .cer leaves the build.
+    $SignTool = Find-SdkTool 'signtool.exe'
+    $SelfSigned = $true
+    Say "no certificate given: signing the MSIX self-signed as $Publisher"
+    $cert = New-SelfSignedCertificate -Type Custom -Subject $Publisher `
+        -KeyUsage DigitalSignature -FriendlyName 'Heion development' `
+        -CertStoreLocation 'Cert:\CurrentUser\My' `
+        -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+    $SignThumbprint = $cert.Thumbprint
+    Export-Certificate -Cert $cert -FilePath (Join-Path $Output "Heion-$Version-windows-$Arch.cer") | Out-Null
+}
+
 Get-ChildItem $Stage | Format-Table Name, Length
 
 # ── Zip ───────────────────────────────────────────────────────────────────
@@ -289,19 +440,81 @@ if ($Installer) {
         # the repository root. Without this the documented local invocation —
         # which does not pass -Output — fails inside NSIS with "no files
         # found", pointing at scripts\windows\target\windows.
-        & $makensisPath `
-            '/NOCD' `
-            "/DVERSION=$Version" `
-            "/DARCH=$Arch" `
-            "/DSTAGE=$Stage" `
-            "/DOUTFILE=$(Join-Path $Output $SetupName)" `
-            "$RepoRoot\scripts\windows\heion.nsi"
+        $nsisArgs = @(
+            '/NOCD'
+            "/DVERSION=$Version"
+            "/DFILEVERSION=$FileVersion"
+            "/DARCH=$Arch"
+            "/DSTAGE=$Stage"
+            "/DOUTFILE=$(Join-Path $Output $SetupName)"
+        )
+        # With a real certificate, makensis signs the uninstaller it writes
+        # into the installer, and then the installer itself.
+        if ($SignThumbprint -and -not $SelfSigned) {
+            $nsisArgs += @("/DSIGNTOOL=$SignTool", "/DSIGN_THUMBPRINT=$SignThumbprint", "/DSIGN_TIMESTAMP=$TimestampUrl")
+        }
+        & $makensisPath @nsisArgs "$RepoRoot\scripts\windows\heion.nsi"
         if ($LASTEXITCODE -ne 0) { Die "makensis failed with $LASTEXITCODE" }
         $Setup = Join-Path $Output $SetupName
         (Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() + '  ' + $SetupName | Write-Host
         Note $Setup
     }
 }
+
+# ── MSIX ──────────────────────────────────────────────────────────────────
+if ($Msix) {
+    Say 'msix'
+    $MakeAppx = Find-SdkTool 'makeappx.exe'
+    $Layout = Join-Path $Output "$Name-msix"
+    if (Test-Path $Layout) { Remove-Item -Recurse -Force $Layout }
+    Copy-Item -Recurse $Stage $Layout
+    $assets = Join-Path $Layout 'Assets'
+    New-Item -ItemType Directory -Force -Path $assets | Out-Null
+    Copy-Item assets/windows/msix/*.png $assets
+    # MSIX knows x64 and arm64 by those names, as the package script does.
+    $manifest = Get-Content -Raw scripts/windows/AppxManifest.xml
+    $manifest = $manifest.Replace('@VERSION@', $FileVersion)
+    $manifest = $manifest.Replace('@ARCH@', $Arch)
+    $manifest = $manifest.Replace('@PUBLISHER@', [Security.SecurityElement]::Escape($Publisher))
+    Set-Content -Encoding utf8 -NoNewline -Path (Join-Path $Layout 'AppxManifest.xml') -Value $manifest
+
+    $Package = Join-Path $Output "$Name.msix"
+    if (Test-Path $Package) { Remove-Item -Force $Package }
+    & $MakeAppx pack /o /h SHA256 /d $Layout /p $Package
+    if ($LASTEXITCODE -ne 0) { Die "makeappx failed with $LASTEXITCODE" }
+    Remove-Item -Recurse -Force $Layout
+    Invoke-Sign $Package
+    (Get-FileHash $Package -Algorithm SHA256).Hash.ToLower() + '  ' + (Split-Path -Leaf $Package) | Write-Host
+    Note $Package
+
+    # The MSIX in one step, for a certificate nothing vouches for: an
+    # installer that trusts the certificate, installs the package and opens
+    # Heion. A publicly trusted certificate needs none of that.
+    $Cer = Join-Path $Output "Heion-$Version-windows-$Arch.cer"
+    if (Test-Path $Cer) {
+        Say 'msix installer'
+        $makensisPath = Find-MakeNsis
+        if (-not $makensisPath) { Die 'makensis not found: the MSIX installer needs NSIS' }
+        $InstallName = "Heion-$Version-windows-$Arch-install.exe"
+        $installArgs = @(
+            '/NOCD'
+            "/DVERSION=$Version"
+            "/DFILEVERSION=$FileVersion"
+            "/DMSIX=$((Resolve-Path $Package).Path)"
+            "/DCER=$((Resolve-Path $Cer).Path)"
+            "/DOUTFILE=$(Join-Path $Output $InstallName)"
+        )
+        if ($SignThumbprint -and -not $SelfSigned) {
+            $installArgs += @("/DSIGNTOOL=$SignTool", "/DSIGN_THUMBPRINT=$SignThumbprint", "/DSIGN_TIMESTAMP=$TimestampUrl")
+        }
+        & $makensisPath @installArgs "$RepoRoot\scripts\windows\heion-msix-install.nsi"
+        if ($LASTEXITCODE -ne 0) { Die "makensis failed on the MSIX installer with $LASTEXITCODE" }
+        $Install = Join-Path $Output $InstallName
+        (Get-FileHash $Install -Algorithm SHA256).Hash.ToLower() + '  ' + $InstallName | Write-Host
+        Note $Install
+    }
+}
+Remove-SigningCertificate
 
 Say "in $Output"
 Get-ChildItem $Output | Format-Table Name, Length

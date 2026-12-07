@@ -23,6 +23,10 @@ fn main() {
         }
     }
 
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        windows_resources();
+    }
+
     println!("cargo:rerun-if-changed=Cargo.lock");
     let lock = fs::read_to_string("Cargo.lock").expect("read Cargo.lock");
     for (name, variable) in [
@@ -32,4 +36,47 @@ fn main() {
     ] {
         println!("cargo:rustc-env={variable}={}", version(&lock, name));
     }
+}
+
+/// Heion.exe's icon (resource 1, which the window and taskbar load), its
+/// version information and its manifest.
+#[cfg(windows)]
+fn windows_resources() {
+    use winresource::{VersionInfo, WindowsResource};
+
+    println!("cargo:rerun-if-changed=assets/icon/heion.ico");
+    println!("cargo:rerun-if-changed=assets/windows/heion.exe.manifest");
+    // 0.2.6+1 is release 0.2.6.1; Windows keeps all four parts.
+    let version = env::var("CARGO_PKG_VERSION")
+        .expect("CARGO_PKG_VERSION")
+        .replace('+', ".");
+    let mut parts = version
+        .split('.')
+        .map(|part| part.parse::<u64>().unwrap_or(0));
+    let mut packed = 0u64;
+    for _ in 0..4 {
+        packed = (packed << 16) | parts.next().unwrap_or(0);
+    }
+    let mut resource = WindowsResource::new();
+    resource
+        .set_icon_with_id("assets/icon/heion.ico", "1")
+        .set_manifest_file("assets/windows/heion.exe.manifest")
+        .set("ProductName", "Heion")
+        .set("FileDescription", "Heion")
+        .set("OriginalFilename", "Heion.exe")
+        .set("LegalCopyright", "Mozilla Public License 2.0")
+        .set("FileVersion", &version)
+        .set("ProductVersion", &version)
+        .set_version_info(VersionInfo::FILEVERSION, packed)
+        .set_version_info(VersionInfo::PRODUCTVERSION, packed);
+    resource
+        .compile()
+        .expect("compile Heion.exe's Windows resources");
+}
+
+/// Windows resources are compiled with the Windows SDK's resource compiler,
+/// so a Windows build is a native one.
+#[cfg(not(windows))]
+fn windows_resources() {
+    panic!("Heion builds for Windows on Windows only");
 }

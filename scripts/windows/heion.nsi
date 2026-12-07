@@ -38,7 +38,12 @@ InstallDirRegKey HKCU "Software\Heion" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
-VIProductVersion "${VERSION}.0"
+; Exactly four numeric parts, which VERSION may not be: 0.2.6.1 already
+; has four, 0.2.6 needs a fourth. The packaging script works it out.
+!ifndef FILEVERSION
+  !define FILEVERSION "${VERSION}.0"
+!endif
+VIProductVersion "${FILEVERSION}"
 VIAddVersionKey "ProductName"     "${APPNAME}"
 VIAddVersionKey "FileDescription" "Heion installer"
 VIAddVersionKey "FileVersion"     "${VERSION}"
@@ -46,9 +51,20 @@ VIAddVersionKey "ProductVersion"  "${VERSION}"
 VIAddVersionKey "CompanyName"     "${PUBLISHER}"
 VIAddVersionKey "LegalCopyright"  "Mozilla Public License 2.0"
 
+; With a real certificate, package-windows.ps1 passes signtool, the
+; certificate's thumbprint and a timestamp server: makensis then signs the
+; uninstaller as it writes it into the installer, and the installer last.
+!ifdef SIGN_THUMBPRINT
+  !define SIGNCMD '"${SIGNTOOL}" sign /fd SHA256 /s My /sha1 ${SIGN_THUMBPRINT} /tr ${SIGN_TIMESTAMP} /td SHA256'
+  !uninstfinalize '${SIGNCMD} "%1"' = 0
+  !finalize '${SIGNCMD} "%1"' = 0
+!endif
+
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !insertmacro GetSize
+!insertmacro GetParameters
+!insertmacro GetOptions
 
 !define MUI_ICON   "${__FILEDIR__}\..\..\assets\icon\heion.ico"
 !define MUI_UNICON "${__FILEDIR__}\..\..\assets\icon\heion.ico"
@@ -119,6 +135,16 @@ Section "Heion" SecMain
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${REGKEY}" "EstimatedSize" "$0"
 SectionEnd
+
+; Heion's updater runs this installer silently once Heion has quit, with
+; /RELAUNCH, so the update ends with Heion open again on the new version.
+Function .onInstSuccess
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RELAUNCH" $R1
+  IfErrors +2
+    Exec '"$INSTDIR\Heion.exe"'
+FunctionEnd
 
 Section "Desktop shortcut" SecDesktop
   CreateShortCut "$DESKTOP\Heion.lnk" "$INSTDIR\Heion.exe" "" "$INSTDIR\Heion.exe" 0

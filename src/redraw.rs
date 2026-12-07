@@ -109,23 +109,21 @@ impl RunningApp {
             });
         // The desktop's start-side buttons take the chrome's window-control
         // space at the top left; its end-side ones sit at the top right.
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(not(target_os = "macos"))]
         let (start_buttons, end_buttons) = window_buttons::buttons();
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(not(target_os = "macos"))]
         let window_width_points = state.window.inner_size().width as f32
             / (state.window.scale_factor() as f32 * self.egui_glow.egui_ctx.zoom_factor());
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(not(target_os = "macos"))]
         let window_controls = window_buttons::rect(
             &state.window,
             start_buttons.len(),
             false,
             window_width_points,
         );
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(not(target_os = "macos"))]
         let end_controls =
             window_buttons::rect(&state.window, end_buttons.len(), true, window_width_points);
-        #[cfg(not(any(target_os = "macos", unix)))]
-        let window_controls = None;
         if self.theme_fade.is_some() {
             // egui's own style has to follow the crossfade frame by frame:
             // stock widgets take their colors from there rather than from the
@@ -330,7 +328,7 @@ impl RunningApp {
                 page_zoom,
             };
             let output = ui::draw(root, &mut chrome);
-            #[cfg(all(unix, not(target_os = "macos")))]
+            #[cfg(not(target_os = "macos"))]
             {
                 if let Some(rect) = window_controls {
                     window_buttons::show(

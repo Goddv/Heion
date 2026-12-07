@@ -703,37 +703,37 @@ impl RunningApp {
             },
             UiAction::CheckForUpdates =>
             {
-                #[cfg(any(target_os = "macos", target_os = "linux"))]
+                #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
                 if let Some(updater) = &self.updater {
                     updater.check();
                 }
             },
             UiAction::ConfigureUpdates(preference) => {
-                #[cfg(any(target_os = "macos", target_os = "linux"))]
+                #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
                 if let Some(updater) = &self.updater {
                     updater.configure(preference);
                     if matches!(preference, updates::Preference::RemindTomorrow) {
                         state.toasts.borrow_mut().clear_update();
                     }
                 }
-                #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+                #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
                 let _ = preference;
             },
             UiAction::InstallUpdate =>
             {
-                #[cfg(target_os = "linux")]
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if let Some(updater) = &self.updater {
                     updater.install_now();
                 }
             },
             UiAction::RestartToUpdate => {
-                #[cfg(target_os = "linux")]
-                if let Some(target) = self
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
+                if let Some((target, arguments)) = self
                     .updater
                     .as_ref()
                     .and_then(updates::Updater::relaunch_target)
                 {
-                    reset::relaunch_path(&target);
+                    reset::relaunch_with(&target, &arguments);
                     state.quit_requested.set(true);
                     state.window.request_redraw();
                 }
@@ -1082,11 +1082,11 @@ impl RunningApp {
             UiAction::DragWindow => {
                 let _ = state.window.drag_window();
             },
-            #[cfg(all(unix, not(target_os = "macos")))]
+            #[cfg(not(target_os = "macos"))]
             UiAction::ToggleMaximize => {
                 state.window.set_maximized(!state.window.is_maximized());
             },
-            #[cfg(all(unix, not(target_os = "macos")))]
+            #[cfg(not(target_os = "macos"))]
             UiAction::WindowMenu(point) => {
                 let scale = self.egui_glow.egui_ctx.pixels_per_point();
                 state.window.show_window_menu(PhysicalPosition::new(

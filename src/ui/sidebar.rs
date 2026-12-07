@@ -213,17 +213,18 @@ pub(super) fn sidebar_body(
     native_overlay: bool,
 ) {
     let palette = chrome.palette;
-    // On Linux the sidebar's empty space is the title bar as well: a double
-    // click maximises and a right click opens the desktop's window menu.
-    #[cfg(all(unix, not(target_os = "macos")))]
+    // On Linux and Windows the sidebar's empty space is the title bar as
+    // well: a double click maximises and a right click opens the system's
+    // window menu.
+    #[cfg(not(target_os = "macos"))]
     let sense = Sense::click_and_drag();
-    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    #[cfg(target_os = "macos")]
     let sense = Sense::drag();
     let drag = ui.interact(ui.max_rect(), ui.scope_id().with("sidebar_drag"), sense);
     if drag.drag_started() {
         actions.push(UiAction::DragWindow);
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     {
         if drag.double_clicked() {
             actions.push(UiAction::ToggleMaximize);

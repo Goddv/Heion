@@ -34,6 +34,24 @@ Preferences are kept in `~/.config/heion/updates.json`, shared by every
 profile. Builds without the release key, such as forks and local builds, do
 not check for updates.
 
+## Windows updates
+
+Windows releases publish `heion-windows-feed.json` and its `.sig`, made and
+signed exactly as the Linux feed is (`scripts/make-update-feed.sh windows`),
+listing the MSIX, the NSIS installer and the zip. Settings › About and
+`heion://updates` work as they do on Linux. What happens to an update depends
+on how Heion was installed:
+
+| Install | Update |
+| --- | --- |
+| MSIX | Downloads the new package and hands it to Windows with `Add-AppxPackage -DeferRegistrationWhenPackagesAreInUse`, which registers it as soon as Heion quits. **Restart to Update** quits and starts it from the Start menu entry. With **Install updates automatically** on, this happens on its own. The new package must be signed with the same certificate. |
+| NSIS installer | Downloads the new setup. **Restart to Update** quits, runs it silently over the existing install, and it starts Heion again. |
+| Zip | Says a new version exists and links to the download. |
+
+Preferences are kept in `%APPDATA%\heion\updates.json`, shared by every
+profile. As on Linux, builds without the release key do not check for
+updates.
+
 ## What an update changes
 
 Heion publishes a separate signed feed for Apple Silicon and Intel. Sparkle

@@ -1,21 +1,22 @@
 # Releasing Heion
 
-Heion is developed on macOS and released for macOS and Linux together. Every
-release carries every feature on both platforms, except features gated to one
-platform, such as Image Playground profile photos and wallpapers or Liquid
-Glass.
+Heion is developed on macOS and released for macOS and Linux together, with
+Windows packages built beside them. Every release carries every feature on
+every platform, except features gated to one platform, such as the macOS menu
+bar, Image Playground profile photos and wallpapers or Liquid Glass.
 
 ## One codebase
 
 - All work lands on `main`. There is no backport branch: shared code builds on
-  both platforms, so a release backports itself.
-- Gate platform-only code with `cfg(target_os = "macos")` or
-  `cfg(target_os = "linux")`, and give the other platform a fallback that still
-  compiles. Gate by architecture too where Apple does, as with Image
+  every platform, so a release backports itself.
+- Gate platform-only code with `cfg(target_os = "macos")`,
+  `cfg(target_os = "linux")` or `cfg(target_os = "windows")`, and give the
+  other platforms a fallback that still compiles. Gate by architecture too where Apple does, as with Image
   Playground, which is Apple silicon only.
-- `heion/linux` tracks `main`. `scripts/build-linux.sh` builds that branch by
-  default, and it is the place for Linux-only work if it is ever needed.
-  Fast-forward it to `main` when you tag a release.
+- `heion/linux` and `heion/windows` track `main`: they point at the same
+  commit, so every platform builds from the same code. `scripts/build-linux.sh`
+  builds `heion/linux` by default. Fast-forward both to `main` when you tag a
+  release, and do platform work on `main` behind `cfg` rather than on them.
 
 ## Before tagging
 
@@ -35,7 +36,7 @@ Glass.
 ```sh
 git tag -a heion-vX.Y.Z -m "Heion X.Y.Z"
 git push origin main refs/tags/heion-vX.Y.Z
-git push origin main:heion/linux
+git push origin main:heion/linux main:heion/windows
 ```
 
 Pushing the tag runs the Release workflow. Pushes to `main` build nothing; run
@@ -51,12 +52,18 @@ the workflow by hand to build a preview of a commit.
    tarball, for x86_64 and aarch64.
 5. **Sign the Linux update feed** writes `heion-linux-feed.json` for the Linux
    packages that were built and signs it with the release key.
-6. **Checksums, provenance and publish** gathers everything into the draft with
+6. **Windows** builds the MSIX, a zip and an NSIS installer for x86_64,
+   signed with the `WINDOWS_CERTIFICATE` secret (Heion's own self-signed
+   certificate, whose `.cer` is published beside them). It installs the MSIX
+   on the runner and launches it.
+7. **Sign the Windows update feed** writes `heion-windows-feed.json` the same
+   way.
+8. **Checksums, provenance and publish** gathers everything into the draft with
    one `SHA256SUMS`.
 
-A Linux failure never holds back macOS. The publish job waits for the Linux
-jobs to finish and attaches whichever packages were built, with a warning when
-any are missing. A macOS failure stops the release. To add Linux packages to a
+A Linux or Windows failure never holds back macOS. The publish job waits for
+their jobs to finish and attaches whichever packages were built, with a
+warning when any are missing. A macOS failure stops the release. To add Linux packages to a
 draft after a fix, run the Linux workflow by hand with the release's tag as
 `release-tag`. It attaches the packages and refreshes `SHA256SUMS`.
 
@@ -73,3 +80,7 @@ fixed commit by moving its tag and pushing it again.
   through polkit. Flatpak bundles, snaps and the tarball are told to download
   the new version. See [UPDATES.md](UPDATES.md#linux-updates).
 - The AppImage also carries zsync update information for AppImageUpdate.
+- Windows installs check the release's signed `heion-windows-feed.json`. The
+  MSIX is registered by Windows as Heion quits, and the NSIS install runs the
+  new setup silently on Restart to Update. The zip is told to download the new
+  version. See [UPDATES.md](UPDATES.md#windows-updates).

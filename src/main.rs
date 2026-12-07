@@ -92,7 +92,7 @@ mod updates;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 mod widget_composer;
 mod widget_photo;
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(not(target_os = "macos"))]
 mod window_buttons;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod window_shadow;
@@ -250,7 +250,7 @@ struct RunningApp {
     system_dark: bool,
     #[cfg(target_os = "macos")]
     _appearance_observer: Option<macos_appearance::AppearanceObserver>,
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     updater: Option<updates::Updater>,
     update_snapshot: updates::Snapshot,
     /// A picture of the window, when one was asked for. Debug builds only.
@@ -320,14 +320,14 @@ struct RunningApp {
     controls_hover_rect: Option<egui::Rect>,
     /// How visible Heion's own window buttons are: they fade out over a page
     /// until the pointer comes near, as the Mac's traffic lights do.
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     controls_opacity: Cell<f32>,
     /// The shadow under the window, on Wayland. See `window_shadow`.
     #[cfg(all(unix, not(target_os = "macos")))]
     window_shadow: Option<window_shadow::Shadow>,
     /// The window edge under the pointer, which a press would resize from.
     /// Linux only: the window has no frame of the desktop's to resize by.
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     resize_edge: Option<winit::window::ResizeDirection>,
     /// What `apply_theme` was last run for. Reapplying the theme
     /// means restyling egui, retuning the window's appearance and the frosted
@@ -489,7 +489,7 @@ enum WakerEvent {
     /// Something was chosen from the menu bar.
     #[cfg(target_os = "macos")]
     Menu(macos_menu::Command),
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     UpdaterChanged,
     /// The platform's accessibility client is asking for the tree, or asking
     /// for something in it to be activated. `accesskit_winit` delivers these

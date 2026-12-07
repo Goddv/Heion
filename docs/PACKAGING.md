@@ -8,9 +8,12 @@ Build a macOS app and disk image for the current architecture.
 
 GitHub Actions builds Apple Silicon and Intel disk images on every push to
 `main`. A tagged release adds the source archive, `SHA256SUMS`, and signed
-appcasts and deltas for updater-enabled builds. Linux and
-Windows packaging is paused. Their scripts and [workflow definitions](../.github/paused-workflows)
-are retained for resuming support.
+appcasts and deltas for updater-enabled builds. Linux packages are built by
+[`linux.yml`](../.github/workflows/linux.yml). Windows packages are built by
+[`windows.yml`](../.github/workflows/windows.yml): an x86_64 MSIX, zip and NSIS
+installer, each launched on the runner before it is released. A tagged
+release builds them beside Linux and, like Linux, never waits on them to ship
+macOS.
 
 ## macOS
 
@@ -357,11 +360,63 @@ known distribution and then installs nothing — so the `makedepends` array in
 ## Windows
 
 ```powershell
-pwsh scripts/package-windows.ps1 -Features engine-downloads,media -Installer
+pwsh scripts/package-windows.ps1 -Features engine-downloads,media -Msix -Installer
 ```
 
-Produces a directory, a `.zip` of it, and — with `-Installer` — an NSIS setup
-executable.
+Produces a directory, a `.zip` of it, and with `-Msix` an MSIX package, which
+is the main Windows package. `-Installer` adds the NSIS setup executable, kept
+as a fallback until the MSIX has proved itself.
+
+### MSIX
+
+`scripts/windows/AppxManifest.xml` is filled in with the version (four parts:
+`0.2.6+1` is `0.2.6.1`), the architecture and the publisher, and packed with
+the staged folder and the logos in `assets/windows/msix/`
+(`scripts/make-icons.py` renders them). It declares `http`, `https`, `.html`
+and `.htm`, which puts Heion in Settings → Default apps, and a `heion` command.
+File and registry virtualization are off, so the package uses the real
+`%APPDATA%\Heion` and `%LOCALAPPDATA%\Heion`. The zip and the package share
+one profile, and uninstalling keeps it.
+
+An MSIX installs only when Windows trusts its signature. Signing works as it
+does on the Mac. With a certificate (`-CertificatePfx`, its password in
+`WINDOWS_CERTIFICATE_PASSWORD`; in CI the `WINDOWS_CERTIFICATE` and
+`WINDOWS_CERTIFICATE_PASSWORD` secrets), everything shipped is signed and
+timestamped: `Heion.exe`, every DLL not already signed (ANGLE and GStreamer;
+Smart App Control judges each library a process loads), the NSIS installer
+and the uninstaller inside it, and the MSIX, whose publisher is the
+certificate's subject. The certificate is added to the user's store for the
+build and removed after it, and signtool uses it by thumbprint, so the
+password never appears on a command line. CI then checks every file with
+`signtool verify /pa`.
+
+Certificate authorities stopped issuing code-signing keys as exportable
+`.pfx` files in June 2023; a trusted key now lives in a hardware token or a
+cloud HSM. A `.pfx` secret therefore suits a certificate you made yourself or
+one issued before then. A publicly trusted one would come through a signing
+service such as Azure Artifact Signing, which signtool reaches through a
+plug-in.
+Without one, the package is signed with a self-signed certificate made for the
+build, the counterpart of an ad-hoc signature. Heion's releases use a
+long-lived self-signed certificate of their own, from the signing secrets, so a
+machine trusts it once. Either way its `.cer` is published beside the package.
+
+Nothing inside an MSIX can make Windows trust its certificate: the signature
+is checked before anything in the package runs. So a self-signed MSIX also
+comes as `Heion-<version>-windows-<arch>-install.exe`
+(`scripts/windows/heion-msix-install.nsi`), which carries the package and the
+certificate. It asks for administrator rights once, puts the certificate in
+the machine's Trusted People store, installs the package and opens Heion.
+Updates after that are MSIX packages signed with the same certificate and
+install on their own. By hand, from an administrator PowerShell, it is:
+
+```powershell
+Import-Certificate -FilePath Heion-0.2.6.1-windows-x64.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+Add-AppxPackage Heion-0.2.6.1-windows-x64.msix
+```
+
+CI installs through the `-install.exe`, silently, then starts Heion from `shell:AppsFolder`
+and checks it opens its window.
 
 Three things travel beside the exe because they have to:
 
@@ -534,7 +589,4 @@ otherwise surface three hours into a release build.
   feature; the other platforms draw the same chrome without the frosted backdrop
   behind it.
 - **Wayland versus X11** has had no testing at all.
-- **The Windows exe has no icon of its own.** The installer's shortcuts do;
-  Explorer shows the generic one, because embedding it needs a build script and
-  a resource compiler.
 - **Nothing is signed**, on any platform.

@@ -97,8 +97,71 @@ pub fn relaunch() {
     relaunch_path(&executable);
 }
 
+/// Start `program` with `arguments` once this process has gone: Heion after
+/// an update, or on Windows the installer that updates it. Not on macOS,
+/// where Sparkle restarts Heion itself.
+#[cfg(not(target_os = "macos"))]
+pub fn relaunch_with(program: &std::path::Path, arguments: &[std::ffi::OsString]) {
+    #[cfg(not(windows))]
+    {
+        if arguments.is_empty() {
+            relaunch_path(program);
+            return;
+        }
+        let script =
+            "pid=$1; shift; while kill -0 \"$pid\" 2>/dev/null; do sleep 0.2; done; exec \"$@\"";
+        if let Err(error) = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg(script)
+            .arg("heion-relaunch")
+            .arg(std::process::id().to_string())
+            .arg(program)
+            .args(arguments)
+            .spawn()
+        {
+            log::warn!("could not reopen Heion: {error}");
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        // PowerShell waits for this process to exit, then starts the program.
+        // Everything is passed as single-quoted literals, where only a quote
+        // needs doubling. Windows PowerShell joins -ArgumentList with spaces
+        // and quotes nothing, which is what NSIS wants of its /D= path.
+        let quote =
+            |text: &std::ffi::OsStr| format!("'{}'", text.to_string_lossy().replace('\'', "''"));
+        let mut command = format!(
+            "Wait-Process -Id {} -ErrorAction SilentlyContinue; Start-Process -FilePath {}",
+            std::process::id(),
+            quote(program.as_os_str())
+        );
+        if !arguments.is_empty() {
+            let list: Vec<String> = arguments.iter().map(|argument| quote(argument)).collect();
+            command.push_str(" -ArgumentList ");
+            command.push_str(&list.join(","));
+        }
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        if let Err(error) = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &command])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+        {
+            log::warn!("could not reopen Heion: {error}");
+        }
+    }
+}
+
 /// Start `executable` again once this process has gone: Heion itself after a
 /// reset, or the new AppImage after an update replaced the running one.
+#[cfg(windows)]
+pub fn relaunch_path(executable: &std::path::Path) {
+    relaunch_with(executable, &[]);
+}
+
+/// Start `executable` again once this process has gone: Heion itself after a
+/// reset, or the new AppImage after an update replaced the running one.
+#[cfg(not(windows))]
 pub fn relaunch_path(executable: &std::path::Path) {
     let executable = executable.to_path_buf();
     // Inside an app bundle, reopen the bundle so macOS treats it as the app.

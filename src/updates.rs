@@ -27,7 +27,7 @@ pub(crate) enum Status {
 
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(
-    not(any(target_os = "macos", target_os = "linux")),
+    not(any(target_os = "macos", target_os = "linux", target_os = "windows")),
     expect(dead_code, reason = "the values are read only by an updater")
 )]
 pub(crate) enum Preference {
@@ -64,12 +64,12 @@ pub(crate) struct Snapshot {
     pub reminder_scheduled: bool,
     // What the updater asks the window to show.
     #[cfg_attr(
-        not(any(target_os = "macos", target_os = "linux")),
+        not(any(target_os = "macos", target_os = "linux", target_os = "windows")),
         expect(dead_code, reason = "read only when an updater changes")
     )]
     pub notice_version: String,
     #[cfg_attr(
-        not(any(target_os = "macos", target_os = "linux")),
+        not(any(target_os = "macos", target_os = "linux", target_os = "windows")),
         expect(dead_code, reason = "read only when an updater changes")
     )]
     pub open_updates: bool,
@@ -131,8 +131,8 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub(crate) use macos::Updater;
 
-#[cfg(target_os = "linux")]
-mod linux;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod feed;
 
-#[cfg(target_os = "linux")]
-pub(crate) use linux::Updater;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) use feed::Updater;

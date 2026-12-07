@@ -1,0 +1,420 @@
+name: Windows
+run-name: ${{ format('Windows packages · {0}', github.ref_name) }}
+
+# One build of Heion for Windows on x86_64: a portable zip and a per-user NSIS
+# installer, both from one binary, then a launch of the packaged exe to check
+# it opens its window. Like linux.yml, a release calls this and never waits on
+# it: the macOS release does not depend on Windows.
+#
+# x86_64 only, and that is a decision rather than an omission.
+#
+# aarch64-pc-windows-msvc is Rust tier 1, mozjs already publishes a prebuilt
+# SpiderMonkey for it, and mozangle guards its SSE2 flags by architecture — but
+# Servo does not build there. The blocker is a header collision: MSVC's
+# <arm_fp16.h> typedefs float16_t, and glslopt's vendored glsl-optimizer
+# declares a struct of the same name. Both the fix (jamienicol/glslopt-rs#11)
+# and the Servo PR that carries it (servo/servo#42312) are open and unmerged,
+# there is no official GStreamer build for Windows on ARM at all, and the
+# arm64 runner has 14 GB of disk to compile the engine in.
+#
+# Meanwhile Windows 11 on ARM emulates x64 user-mode code through Prism, and
+# does not emulate the GPU path — Direct3D and ANGLE call into native arm64
+# system libraries. So the x64 build runs on those machines; it is slower at
+# CPU-bound work and correct at everything else.
+#
+# There is no arm64 job. It was here, wired and switched off, and an always-
+# skipped matrix leg is a job that still claims a runner and a line in every
+# summary to do nothing. The note above is the useful part; add the leg back
+# when glslopt lands.
+on:
+  workflow_call:
+    inputs:
+      profile:
+        type: string
+        default: release
+      engine-downloads:
+        type: boolean
+        default: true
+      media:
+        type: boolean
+        default: true
+      servo-upstream:
+        description: Servo upstream commit, the one the release's macOS build uses. Empty takes upstream main.
+        type: string
+        default: ""
+      servo-fork:
+        description: Heion Servo fork commit, as above. Empty takes the fork's main.
+        type: string
+        default: ""
+    # Both optional, as the macOS signing secrets are. Without them the MSIX
+    # is signed with a self-signed certificate, published beside it.
+    secrets:
+      WINDOWS_CERTIFICATE:
+        description: Code-signing certificate, a base64 .pfx
+        required: false
+      WINDOWS_CERTIFICATE_PASSWORD:
+        required: false
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Cargo profile
+        type: choice
+        options: [release, dev-fast]
+        default: release
+      engine-downloads:
+        description: Build with engine-backed downloads (uses the patched engine)
+        type: boolean
+        default: true
+      media:
+        description: Build with audio and video (bundles GStreamer beside the exe)
+        type: boolean
+        default: true
+      servo-upstream:
+        description: Servo upstream commit. Empty takes upstream main.
+        type: string
+        default: ""
+      servo-fork:
+        description: Heion Servo fork commit. Empty takes the fork's main.
+        type: string
+        default: ""
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+  # mozjs looks for this exact version, in this exact place, and panics with
+  # "MozTools or MozillaBuild not found!" if it is missing. It does not fetch
+  # it itself. Normally unused — mozjs downloads a prebuilt SpiderMonkey — but
+  # it is what stands between a failed archive download and a failed build.
+  MOZTOOLS_VERSION: "4.0"
+  # Servo pins this, and it is the only GStreamer build for Windows that Servo
+  # supports. There is no arm64 equivalent published anywhere.
+  GSTREAMER_VERSION: "1.22.8"
+  LLVM_VERSION: "22.1.8"
+  # Cargo's own git implementation ignores core.longpaths; the command line git
+  # honours it.
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  # windows-2025 moved to Visual Studio 2026 in June 2026 and with it CMake
+  # 4.4, which removed every policy older than 3.5 and so refuses to configure
+  # a good many of the vendored C++ projects in this dependency graph. The
+  # The Fedora job sets the same compatibility override.
+  CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+  # A very short target directory. Windows caps relative paths at 260
+  # characters no matter what the registry says, and the engine's build tree is
+  # deep. This is what Servo relies on too. The packaged artefacts are written
+  # into the workspace regardless, so the upload step still finds them.
+  CARGO_TARGET_DIR: 'C:\zt'
+
+jobs:
+  build:
+    name: x86_64 · Build, package and launch
+    runs-on: windows-2025
+    timeout-minutes: 300
+
+    steps:
+      - name: Allow long paths, and keep line endings as committed
+        # The Servo checkout contains web-platform-tests, whose test262 paths
+        # run well past the 260-character limit Windows applies by default.
+        # Git cannot check the tree out at all without this, and fails with
+        # "path too long".
+        #
+        # autocrlf is on in the runner's Git. prepare-servo.sh checks its
+        # patches against the committed bytes, and the shell scripts this job
+        # runs through Git Bash must keep their LF endings, so it is off
+        # before anything is checked out.
+        shell: pwsh
+        run: |
+          Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" `
+            -Name "LongPathsEnabled" -Value 1 -Type DWord -Force
+          git config --system core.longpaths true
+          git config --global core.longpaths true
+          git config --system core.autocrlf false
+          git config --global core.autocrlf false
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install LLVM for ANGLE bindgen
+        # Visual Studio 18.2's STL requires Clang 22+. The runner's clang and
+        # clang-sys's default libclang can otherwise come from different LLVMs.
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'llvm-installer.exe'
+          $root = Join-Path $env:RUNNER_TEMP 'heion-llvm'
+          $url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe"
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          $expected = '16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c'
+          if ((Get-FileHash -Algorithm SHA256 $installer).Hash -ne $expected) {
+            throw "LLVM installer checksum mismatch"
+          }
+          $install = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$root") -Wait -PassThru
+          $bin = Join-Path $root 'bin'
+          if ($install.ExitCode -ne 0 -or -not (Test-Path "$bin\libclang.dll")) {
+            throw "LLVM installation failed: $($install.ExitCode)"
+          }
+          "LIBCLANG_PATH=$bin" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $bin | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          & "$bin\clang.exe" --version
+
+      - name: Show environment
+        run: |
+          cmake --version
+          ninja --version
+          clang --version
+
+      - name: Install NSIS
+        shell: pwsh
+        # windows-2025 does not ship it. windows-2022 and the arm64 image both
+        # do, which is where the assumption came from — and because a missing
+        # installer is fatal rather than skipped, the job died at the very end,
+        # after the engine had finished compiling. Installed explicitly now, so
+        # it does not depend on what an image happens to carry this month.
+        run: |
+          choco install nsis --no-progress -y
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS'
+          if (-not (Test-Path (Join-Path $nsis 'makensis.exe'))) { throw "NSIS did not install to $nsis" }
+          $nsis | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          & (Join-Path $nsis 'makensis.exe') /VERSION
+
+      - name: Fetch moztools
+        # SpiderMonkey's build needs it, and expects it under the target
+        # directory rather than anywhere on PATH.
+        shell: pwsh
+        run: |
+          $url = "https://github.com/servo/servo-build-deps/releases/download/msvc-deps/moztools-$env:MOZTOOLS_VERSION.zip"
+          $dir = "$env:CARGO_TARGET_DIR/dependencies/moztools"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Invoke-WebRequest -Uri $url -OutFile "$dir/moztools.zip"
+          Expand-Archive -Path "$dir/moztools.zip" -DestinationPath $dir -Force
+          # The archive unpacks as moztools-4.0; mozjs wants plain 4.0.
+          if (Test-Path "$dir/moztools-$env:MOZTOOLS_VERSION") {
+            Move-Item "$dir/moztools-$env:MOZTOOLS_VERSION" "$dir/$env:MOZTOOLS_VERSION"
+          }
+          Get-ChildItem $dir
+
+      - name: Install GStreamer
+        if: inputs.media
+        # Servo's own pinned MSIs, unpacked administratively rather than
+        # installed, which is what `mach bootstrap` does. There is no arm64
+        # build published, which is one of the reasons the arm64 leg is off.
+        shell: pwsh
+        run: |
+          $base = "https://github.com/servo/servo-build-deps/releases/download/msvc-deps"
+          $dest = "$env:CARGO_TARGET_DIR\dependencies"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          foreach ($pkg in @("gstreamer-1.0-msvc-x86_64", "gstreamer-1.0-devel-msvc-x86_64")) {
+            $msi = "$env:RUNNER_TEMP\$pkg.msi"
+            Invoke-WebRequest -Uri "$base/$pkg-$env:GSTREAMER_VERSION.msi" -OutFile $msi
+            Start-Process msiexec.exe -Wait -ArgumentList "/a `"$msi`" /qn TARGETDIR=`"$dest`""
+          }
+          # Servo looks here first, then at the env var, then at C:\gstreamer.
+          $root = "$dest\gstreamer\1.0\msvc_x86_64"
+          if (-not (Test-Path "$root\bin\ffi-7.dll")) { throw "GStreamer did not unpack to $root" }
+          "GSTREAMER_1_0_ROOT_MSVC_X86_64=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "$root\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - uses: ./.github/actions/setup-build
+        with:
+          key: windows-x86_64
+
+      - name: Keep sccache to the C and C++
+        # A Servo crate's rustc command line, with an -L for every build
+        # script's output directory, runs past Windows' 32,767 characters.
+        # Cargo hands rustc an @argfile when that happens, but sccache
+        # re-launches rustc with the line spelled out, and the build dies
+        # with "The filename or extension is too long" (os error 206). An
+        # empty RUSTC_WRAPPER is no wrapper; the CMake launchers stay.
+        shell: bash
+        run: echo "RUSTC_WRAPPER=" >> "$GITHUB_ENV"
+
+      - name: Prepare Servo, and resolve the lockfile against it
+        # The same preparation as macOS and Linux, through Git Bash: the
+        # upstream and fork pair a release passes, or both mains, merged and
+        # patched into ../servo and ../servo-stylo beside the checkout, where
+        # .cargo/config.toml points Cargo. Resolving here is what lets the
+        # build below run --locked.
+        shell: bash
+        env:
+          UPSTREAM: ${{ inputs.servo-upstream }}
+          FORK: ${{ inputs.servo-fork }}
+        run: |
+          if [ -n "$UPSTREAM" ] && [ -n "$FORK" ]; then
+            export HEION_SERVO_UPSTREAM="$UPSTREAM" HEION_SERVO_FORK="$FORK"
+          else
+            eval "$(scripts/prepare-servo.sh --resolve | sed 's/^upstream=/export HEION_SERVO_UPSTREAM=/; s/^fork=/export HEION_SERVO_FORK=/')"
+          fi
+          echo "Servo upstream $HEION_SERVO_UPSTREAM, fork $HEION_SERVO_FORK"
+          scripts/prepare-servo.sh ../servo
+          # The runner's Python is python.exe; Git Bash has no python3.
+          command -v python3 >/dev/null || python3() { python "$@"; }
+          # shellcheck source=scripts/lib/common.sh
+          source scripts/lib/common.sh
+          heion_resolve_servo ../servo x86_64-pc-windows-msvc
+
+      - name: Build and package
+        shell: pwsh
+        env:
+          FEATURES_ENGINE_DOWNLOADS: ${{ inputs.engine-downloads }}
+          FEATURES_MEDIA: ${{ inputs.media }}
+          # Through the environment rather than interpolated into the script
+          # body. `profile` is a free-form string on the workflow_call side.
+          PROFILE: ${{ inputs.profile }}
+          # The release key the updater checks feeds against, as on Linux.
+          # Forks have none, and their builds do not update themselves.
+          HEION_UPDATE_PUBLIC_KEY: ${{ github.repository == 'Goddv/Heion' && vars.HEION_SPARKLE_PUBLIC_KEY || '' }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $features = @()
+          if ($env:FEATURES_ENGINE_DOWNLOADS -eq 'true') { $features += 'engine-downloads' }
+          if ($env:FEATURES_MEDIA -eq 'true') { $features += 'media' }
+
+          # Not $args: that is a PowerShell automatic variable.
+          $packageArgs = @(
+            '-CargoProfile', $env:PROFILE
+            '-Output', "$env:GITHUB_WORKSPACE\dist"
+            '-Installer'
+            '-Msix'
+          )
+          if ($env:WINDOWS_CERTIFICATE) {
+            $pfx = Join-Path $env:RUNNER_TEMP 'heion-signing.pfx'
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+            $packageArgs += @('-CertificatePfx', $pfx)
+          }
+          if ($features) { $packageArgs += @('-Features', ($features -join ',')) }
+          if ($env:GSTREAMER_1_0_ROOT_MSVC_X86_64) {
+            $packageArgs += @('-GStreamerRoot', $env:GSTREAMER_1_0_ROOT_MSVC_X86_64)
+          }
+          & pwsh -NoProfile -File scripts/package-windows.ps1 @packageArgs
+
+      - name: Check the package
+        shell: pwsh
+        # ANGLE is the one that has already gone wrong once: the exe links
+        # against libEGL, so a package without it does not start, and the
+        # failure is a dialog rather than anything in a build log.
+        run: |
+          $stage = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Directory | Select-Object -First 1
+          foreach ($needed in @('Heion.exe', 'libEGL.dll', 'libGLESv2.dll', 'vcruntime140.dll')) {
+            if (-not (Test-Path (Join-Path $stage.FullName $needed))) {
+              throw "$needed missing from the package"
+            }
+            Write-Host "ok  $needed"
+          }
+          Get-ChildItem "$env:GITHUB_WORKSPACE\dist"
+          "HEION_STAGE=$($stage.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $msix = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Filter *.msix | Select-Object -First 1
+          if (-not $msix) { throw 'no MSIX in the package output' }
+          "HEION_MSIX=$($msix.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      # Before the signature and launch checks, so a package that fails them can still be
+      # downloaded and tried by hand.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heion-windows-x86_64-msix-zip
+          path: |
+            dist/*.zip
+            dist/*.msix
+            dist/*.cer
+            dist/*setup.exe
+            dist/*install.exe
+          if-no-files-found: error
+
+      - name: Check the signatures
+        # With the signing secrets, everything shipped must carry a valid,
+        # timestamped signature: Heion.exe, every DLL, the installer and the
+        # MSIX. Without them only the MSIX is signed, self-signed, and that
+        # signature is checked by installing it, below.
+        shell: pwsh
+        env:
+          SIGNED: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+        run: |
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -like '*\x64\*' } | Sort-Object FullName -Descending | Select-Object -First 1
+          $files = @(Get-ChildItem $env:HEION_STAGE -File -Include *.exe, *.dll -Recurse) +
+            @(Get-ChildItem "$env:GITHUB_WORKSPACE\dist\*" -File -Include *.msix, *setup.exe, *install.exe)
+          # Heion's own self-signed certificate, when that is the secret:
+          # trusted on this runner only, so the check below is of the
+          # signatures rather than of who vouches for the certificate.
+          $cer = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Filter *.cer | Select-Object -First 1
+          if ($env:SIGNED -eq 'true' -and $cer) {
+            Import-Certificate -FilePath $cer.FullName -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          }
+          $bad = 0
+          foreach ($file in $files) {
+            # signtool rather than Get-AuthenticodeSignature, which does not
+            # read an MSIX. /pa: the default Authenticode policy.
+            & $signtool.FullName verify /pa /q $file.FullName *> $null
+            $ok = $LASTEXITCODE -eq 0
+            Write-Host ("{0,-10} {1}" -f ($ok ? 'signed' : 'unsigned'), $file.Name)
+            if ($env:SIGNED -eq 'true' -and -not $ok) { $bad++ }
+          }
+          $global:LASTEXITCODE = 0
+          if ($bad) { throw "$bad files without a valid signature" }
+
+      - name: Launch the packaged Heion
+        # From the staged package, not the target directory, so a DLL the
+        # package forgot is a failure here rather than on a user's machine.
+        # The runner has no GPU; ANGLE draws through Direct3D 11 on the
+        # Microsoft Basic Render Driver.
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path smoke | Out-Null
+          & pwsh -NoProfile -File scripts/smoke-windows-package.ps1 `
+            -Exe (Join-Path $env:HEION_STAGE 'Heion.exe') `
+            -Screenshot "$env:GITHUB_WORKSPACE\smoke\heion-windows-x86_64.png"
+
+      - name: Install the MSIX and launch it from Start
+        # The way a user gets it: through the -install.exe that trusts the
+        # self-signed certificate and installs the package (silently here),
+        # or straight from the MSIX when there is no such installer. Then
+        # start the app through shell:AppsFolder. Catches a manifest Windows
+        # rejects, and a package that starts differently from the zip.
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Filter *-install.exe | Select-Object -First 1
+          if ($installer) {
+            $run = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
+            if ($run.ExitCode -ne 0) {
+              # A silent installer shows nothing of why it stopped. Do its two
+              # steps here, so their errors reach the log, and print what the
+              # deployment service recorded.
+              Write-Host "$($installer.Name) exited with $($run.ExitCode); retrying its steps directly"
+              $cer = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Filter *.cer | Select-Object -First 1
+              if ($cer) { Import-Certificate -FilePath $cer.FullName -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Host }
+              try {
+                Add-AppxPackage -Path $env:HEION_MSIX -ForceUpdateFromAnyVersion
+              } catch {
+                Write-Host $_.Exception.Message
+                Get-AppxLog -All -ErrorAction SilentlyContinue | Select-Object -Last 30 | Format-List | Out-Host
+                throw "$($installer.Name) exited with $($run.ExitCode), and installing the MSIX directly failed too"
+              }
+            }
+          } else {
+            Add-AppxPackage -Path $env:HEION_MSIX
+          }
+          $package = Get-AppxPackage -Name app.heion.browser
+          if (-not $package) { throw 'the MSIX did not install' }
+          Write-Host "installed $($package.PackageFullName)"
+          try {
+            & pwsh -NoProfile -File scripts/smoke-windows-package.ps1 `
+              -AppId "$($package.PackageFamilyName)!Heion" `
+              -Screenshot "$env:GITHUB_WORKSPACE\smoke\heion-windows-x86_64-msix.png"
+            if ($LASTEXITCODE -ne 0) { throw "the installed MSIX failed its launch check" }
+          } finally {
+            Remove-AppxPackage -Package $package.PackageFullName
+          }
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: heion-windows-x86_64-smoke
+          path: smoke/
+          if-no-files-found: ignore
+
+      - name: sccache stats
+        shell: bash
+        run: ${SCCACHE_PATH:-sccache} --show-stats
+

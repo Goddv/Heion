@@ -2,6 +2,14 @@
 
 ## 0.2.6.2 — 7 December 2026
 
+- (Windows) The first Windows release, for x86_64; Windows 11 on ARM runs it
+  through its x64 emulation. The main package is an MSIX, with a one-step
+  `-install.exe` that trusts Heion's self-signed certificate once and
+  installs it, and a portable zip beside it. Heion draws its own title bar
+  and caption buttons, as on Linux, and the exe carries its icon.
+- (Windows) Heion updates itself from a signed feed published with each
+  release, as on Linux: an MSIX or installer copy installs the new version
+  and restarts into it, and a zip copy says when one is out.
 - (macOS) A menu bar: App, File, Edit, View, History, Spaces and Window
   menus run the same actions as the keyboard shortcuts, in all five
   languages.

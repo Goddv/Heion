@@ -174,7 +174,8 @@ pub(super) fn draw(
         });
 }
 
-/// Install or restart, where the updater leaves that to the window (Linux).
+/// Install or restart, where the updater leaves that to the window (Linux and
+/// Windows).
 pub(super) fn update_buttons(
     ui: &mut Ui,
     updates: &crate::updates::Snapshot,

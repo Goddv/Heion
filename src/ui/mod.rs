@@ -173,9 +173,9 @@ pub enum UiAction {
     OpenUpdates,
     CheckForUpdates,
     ConfigureUpdates(crate::updates::Preference),
-    /// Download and install the update the Linux updater found.
+    /// Download and install the update the Linux or Windows updater found.
     InstallUpdate,
-    /// Quit and start the version the Linux updater installed.
+    /// Quit and start the version the Linux or Windows updater installed.
     RestartToUpdate,
     OpenHistory,
     /// Add or remove the active page from favourites.
@@ -250,10 +250,10 @@ pub enum UiAction {
     DragWindow,
     /// Empty chrome was double-clicked, which maximises or restores a window
     /// that has no title bar of the desktop's.
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     ToggleMaximize,
     /// Empty chrome was right-clicked: the desktop's window menu, there.
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     WindowMenu(egui::Pos2),
     /// A setting changed: persist and re-apply (theme, etc.).
     SettingsChanged,

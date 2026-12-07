@@ -94,7 +94,7 @@ impl Toasts {
         });
     }
 
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     pub fn raise_update(&mut self, title: String, body: String, now: Instant) {
         self.clear_update();
         self.push(Toast {
@@ -108,7 +108,7 @@ impl Toasts {
         });
     }
 
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     pub fn clear_update(&mut self) {
         self.items.retain(|toast| !toast.browser_update);
         if self.items.is_empty() {
