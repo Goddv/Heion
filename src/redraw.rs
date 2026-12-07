@@ -248,6 +248,12 @@ impl RunningApp {
             // `RefMut`s already, and a fifth live borrow is one more way to
             // meet the panic in `AppState::sync`.
             let status = state.status_text.borrow().clone();
+            // The lock's panel reads this rather than asking the site itself:
+            // the chrome starts no handshake and holds no lock on the cache.
+            let certificate = browser
+                .active_tab()
+                .and_then(|tab| crate::site_security::site(&tab.url))
+                .and_then(|(host, port)| crate::site_security::known(&host, port));
             // Same reason: a snapshot rather than a `Ref` held across the pass.
             // Time is read here, once, rather than by the chrome — `ui.rs`
             // reads no clock, and the wake that brings us here was scheduled
@@ -298,6 +304,7 @@ impl RunningApp {
                     count: toast_count,
                     open: toasts_open,
                 },
+                certificate,
             };
             let output = ui::draw(root, &mut chrome);
             #[cfg(all(unix, not(target_os = "macos")))]

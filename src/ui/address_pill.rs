@@ -144,8 +144,15 @@ pub(super) fn draw_address_pill(
         let popup = egui::Popup::menu(&response)
             .gap(8.0)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        let certificate = chrome.certificate.clone();
         crate::overlay_glass::popup(popup, ui.ctx(), |ui| {
-            connection_panel(ui, &palette, &url, icon, tint, hint);
+            connection_panel(
+                ui,
+                &palette,
+                (&url, certificate),
+                (icon, tint, hint),
+                actions,
+            );
         });
     }
     inner.add_space(22.0);
@@ -296,12 +303,11 @@ pub(super) fn draw_address_pill(
 pub(super) fn connection_panel(
     ui: &mut Ui,
     palette: &Palette,
-    url: &str,
-    icon: Icon,
-    tint: Color32,
-    hint: &str,
+    (url, certificate): (&str, Option<crate::site_security::Lookup>),
+    (icon, tint, hint): (Icon, Color32, &str),
+    actions: &mut Vec<UiAction>,
 ) {
-    use crate::site_security::{Lookup, lookup};
+    use crate::site_security::Lookup;
     ui.set_width(300.0);
     let parsed = url::Url::parse(url).ok();
     let kind = connection_kind(url);
@@ -337,11 +343,7 @@ pub(super) fn connection_panel(
     });
     ui.add_space(4.0);
     ui.label(RichText::new(hint).size(12.0).color(palette.text_muted));
-    let Some((host, port)) = parsed
-        .as_ref()
-        .filter(|_| secure)
-        .and_then(|url| Some((url.host_str()?.to_owned(), url.port_or_known_default()?)))
-    else {
+    let Some((host, port)) = crate::site_security::site(url) else {
         return;
     };
     ui.add_space(6.0);
@@ -360,7 +362,13 @@ pub(super) fn connection_panel(
             ui.add(egui::Label::new(RichText::new(value).size(12.0).color(palette.text)).wrap());
         });
     };
-    match lookup(&host, port, ui.ctx()) {
+    // Asked for the first time the panel is open for this site. The
+    // handshake runs outside the chrome; until it answers, this is Pending.
+    let answer = certificate.unwrap_or_else(|| {
+        actions.push(UiAction::LookUpCertificate { host, port });
+        Lookup::Pending
+    });
+    match answer {
         Lookup::Pending => {
             ui.horizontal(|ui| {
                 ui.add(egui::Spinner::new().size(12.0).color(palette.accent));

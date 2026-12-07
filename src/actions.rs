@@ -847,6 +847,10 @@ impl RunningApp {
                 self.open_find();
                 state.window.request_redraw();
             },
+            UiAction::LookUpCertificate { host, port } => {
+                let ctx = self.egui_glow.egui_ctx.clone();
+                crate::site_security::look_up(host, port, move || ctx.request_repaint());
+            },
             UiAction::CloseTab(tab_id) => {
                 self.favicons.remove(&tab_id);
                 state.close_tab(tab_id);

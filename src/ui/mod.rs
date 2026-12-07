@@ -154,6 +154,12 @@ pub enum UiAction {
     FillSavedLogin,
     /// Open the find bar on the page in the active tab.
     FindInPage,
+    /// Ask a secure site for its certificate, for the lock's panel. Asked
+    /// once per site; the answer arrives in [`ChromeContext::certificate`].
+    LookUpCertificate {
+        host: String,
+        port: u16,
+    },
     OpenDownloads,
     OpenUpdates,
     CheckForUpdates,
@@ -327,6 +333,10 @@ pub struct ChromeContext<'a> {
     pub status: Option<&'a str>,
     /// Notifications raised by pages.
     pub notifications: crate::notifications::View<'a>,
+    /// What is known so far of the active page's certificate: `None` until
+    /// it has been asked for, and always `None` for a page that is not
+    /// `https`.
+    pub certificate: Option<crate::site_security::Lookup>,
 }
 
 impl ChromeContext<'_> {

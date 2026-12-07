@@ -111,18 +111,33 @@ pub fn forget_all() {
     cache().answers.clear();
 }
 
-/// What is known about `host`, starting a handshake the first time it is
-/// asked. `ctx` is woken when the answer arrives.
-pub fn lookup(host: &str, port: u16, ctx: &egui::Context) -> Lookup {
-    let key = (host.to_owned(), port);
+/// The site a page's certificate is asked of: its host and port, for an
+/// `https` page only.
+pub fn site(url: &str) -> Option<(String, u16)> {
+    let url = url::Url::parse(url).ok()?;
+    if url.scheme() != "https" {
+        return None;
+    }
+    Some((url.host_str()?.to_owned(), url.port_or_known_default()?))
+}
+
+/// What is already known about a site, without asking it anything.
+pub fn known(host: &str, port: u16) -> Option<Lookup> {
+    cache().get(&(host.to_owned(), port), Instant::now())
+}
+
+/// Start a handshake with a site, unless an answer is known or one is
+/// already under way. `wake` runs once the answer is in.
+pub fn look_up(host: String, port: u16, wake: impl FnOnce() + Send + 'static) {
+    let key = (host, port);
     let now = Instant::now();
     let mut known = cache();
-    if let Some(found) = known.get(&key, now) {
-        return found;
+    if known.get(&key, now).is_some() {
+        return;
     }
     known.insert(key.clone(), Lookup::Pending, now);
     drop(known);
-    let ctx = ctx.clone();
+    let failed = key.clone();
     let spawned = std::thread::Builder::new()
         .name("heion-site-security".into())
         .spawn(move || {
@@ -135,12 +150,11 @@ pub fn lookup(host: &str, port: u16, ctx: &egui::Context) -> Lookup {
                 Err(why) => Lookup::Failed(why),
             };
             cache().answer(key, result, Instant::now());
-            ctx.request_repaint();
+            wake();
         });
     if spawned.is_err() {
-        return Lookup::Failed("could not start".into());
+        cache().answer(failed, Lookup::Failed("could not start".into()), now);
     }
-    Lookup::Pending
 }
 
 /// The first address `host` resolves to on the public internet, or `None`
@@ -364,6 +378,21 @@ fn date(tag: u8, der: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asks_only_https_pages_for_a_certificate() {
+        assert_eq!(
+            site("https://example.com/a?b"),
+            Some(("example.com".into(), 443))
+        );
+        assert_eq!(
+            site("https://example.com:8443/"),
+            Some(("example.com".into(), 8443))
+        );
+        assert_eq!(site("http://example.com/"), None);
+        assert_eq!(site("heion://settings"), None);
+        assert_eq!(site("not a url"), None);
+    }
 
     #[test]
     fn reads_both_kinds_of_certificate_time() {
