@@ -1,6 +1,7 @@
-//! Updates on Linux, where there is no Sparkle.
+//! Updates on Linux and Windows, where there is no Sparkle.
 //!
-//! Each release publishes `heion-linux-feed.json` beside its packages: the
+//! Each release publishes `heion-linux-feed.json` and
+//! `heion-windows-feed.json` beside its packages: the
 //! version, its notes, and the name, size and SHA-256 of every package. The
 //! release signs the feed with the same Ed25519 key that signs the macOS
 //! feeds, and this build carries the public half. A feed whose signature does
@@ -17,9 +18,19 @@
 //!   ever does that when asked.
 //! - A Flatpak bundle, a snap or the tarball cannot replace itself, so those
 //!   copies say a new version exists and point at the download.
+//!
+//! On Windows:
+//!
+//! - An MSIX hands its successor to Windows, which registers it as soon as
+//!   Heion quits. No password, so it can happen on its own.
+//! - The NSIS install downloads its successor's setup, and Restart to Update
+//!   runs it silently once Heion has quit, and it starts Heion again.
+//! - The zip says a new version exists and points at the download.
 
+use std::ffi::OsString;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
 use std::process::Command;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -36,7 +47,11 @@ use crate::WakerEvent;
 type Proxy = EventLoopProxy<WakerEvent>;
 
 /// The feed of the newest release. GitHub redirects `latest` to its tag.
+#[cfg(target_os = "linux")]
 const FEED: &str = "https://github.com/Goddv/Heion/releases/latest/download/heion-linux-feed.json";
+#[cfg(target_os = "windows")]
+const FEED: &str =
+    "https://github.com/Goddv/Heion/releases/latest/download/heion-windows-feed.json";
 /// Packages may only come from Heion's own releases.
 const DOWNLOADS: &str = "https://github.com/Goddv/Heion/releases/download/";
 /// The release key, base64, set by the release build. Without it this copy
@@ -48,6 +63,7 @@ const FEED_LIMIT: usize = 1024 * 1024;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 /// How this copy of Heion was installed.
+#[cfg(target_os = "linux")]
 #[derive(Clone, Debug, PartialEq)]
 enum Install {
     AppImage(PathBuf),
@@ -58,6 +74,7 @@ enum Install {
     Tarball,
 }
 
+#[cfg(target_os = "linux")]
 impl Install {
     fn detect() -> Self {
         if let Some(path) = std::env::var_os("APPIMAGE").map(PathBuf::from) {
@@ -105,6 +122,79 @@ impl Install {
     fn installs_itself(&self) -> bool {
         matches!(self, Self::AppImage(_) | Self::Deb | Self::Rpm)
     }
+
+    /// Whether an update can go in without asking anyone anything, and so
+    /// may when "install automatically" is on.
+    fn installs_quietly(&self) -> bool {
+        matches!(self, Self::AppImage(_))
+    }
+}
+
+/// How this copy of Heion was installed.
+#[cfg(target_os = "windows")]
+#[derive(Clone, Debug, PartialEq)]
+enum Install {
+    /// From the MSIX, under `WindowsApps`. The folder's name, as in
+    /// `app.heion.browser_0.2.6.1_x64__abcd1234`, gives the package family.
+    Msix { family: String },
+    /// By the NSIS installer, which leaves its uninstaller beside the exe.
+    Nsis,
+    /// Unpacked from the zip, wherever.
+    Zip,
+}
+
+#[cfg(target_os = "windows")]
+impl Install {
+    fn detect() -> Self {
+        let Ok(executable) = std::env::current_exe() else {
+            return Self::Zip;
+        };
+        let folder = executable.parent();
+        let packaged = folder
+            .and_then(Path::parent)
+            .and_then(Path::file_name)
+            .is_some_and(|name| name.eq_ignore_ascii_case("WindowsApps"));
+        if packaged
+            && let Some(family) = folder
+                .and_then(Path::file_name)
+                .and_then(|name| name.to_str())
+                .and_then(package_family)
+        {
+            return Self::Msix { family };
+        }
+        if folder.is_some_and(|folder| folder.join("uninstall.exe").is_file()) {
+            Self::Nsis
+        } else {
+            Self::Zip
+        }
+    }
+
+    fn format(&self) -> &'static str {
+        match self {
+            Self::Msix { .. } => "msix",
+            Self::Nsis => "nsis",
+            Self::Zip => "zip",
+        }
+    }
+
+    fn installs_itself(&self) -> bool {
+        matches!(self, Self::Msix { .. } | Self::Nsis)
+    }
+
+    /// The MSIX is registered by Windows as Heion quits, with nothing to ask.
+    /// The NSIS update runs only through Restart to Update.
+    fn installs_quietly(&self) -> bool {
+        matches!(self, Self::Msix { .. })
+    }
+}
+
+/// `Name_PublisherId` from a package folder named
+/// `Name_Version_Architecture_ResourceId_PublisherId`.
+#[cfg(target_os = "windows")]
+fn package_family(folder: &str) -> Option<String> {
+    let (name, _) = folder.split_once('_')?;
+    let (_, publisher) = folder.rsplit_once('_')?;
+    (!name.is_empty() && !publisher.is_empty()).then(|| format!("{name}_{publisher}"))
 }
 
 #[derive(Clone, Deserialize)]
@@ -187,6 +277,9 @@ struct State {
     found: Option<(Feed, Asset)>,
     /// A version to announce in the window, taken by the next snapshot.
     notice: String,
+    /// The downloaded installer Restart to Update runs (NSIS only).
+    #[cfg_attr(not(target_os = "windows"), expect(dead_code, reason = "NSIS only"))]
+    staged: Option<PathBuf>,
 }
 
 enum Request {
@@ -211,6 +304,7 @@ impl Updater {
             preferences: Preferences::load(),
             found: None,
             notice: String::new(),
+            staged: None,
         }));
         let (requests, receiver) = mpsc::channel();
         let worker = Worker {
@@ -246,9 +340,8 @@ impl Updater {
                 Status::Checking | Status::Downloading | Status::Installing
             ),
             automatic_checks: preferences.automatic_checks,
-            // Only an AppImage can install without asking for a password.
-            automatic_install: preferences.automatic_install
-                && matches!(self.install, Install::AppImage(_)),
+            // Only an install that asks for nothing can update on its own.
+            automatic_install: preferences.automatic_install && self.install.installs_quietly(),
             check_interval: preferences.check_interval,
             system_notifications: preferences.system_notifications,
             notifications_blocked: false,
@@ -261,7 +354,7 @@ impl Updater {
             can_install: state.status == Status::Available && self.install.installs_itself(),
             can_restart: state.status == Status::Installed,
             full_download: true,
-            automatic_install_available: matches!(self.install, Install::AppImage(_)),
+            automatic_install_available: self.install.installs_quietly(),
         }
     }
 
@@ -277,12 +370,37 @@ impl Updater {
         let _ = self.requests.send(Request::Configure(preference));
     }
 
-    /// What to start again after an update: the AppImage file itself rather
-    /// than the binary inside its mount, which goes away when Heion quits.
-    pub fn relaunch_target(&self) -> Option<PathBuf> {
+    /// What to start once Heion has quit to update, and its arguments: the
+    /// AppImage file itself rather than the binary inside its mount, which
+    /// goes away when Heion quits.
+    #[cfg(target_os = "linux")]
+    pub fn relaunch_target(&self) -> Option<(PathBuf, Vec<OsString>)> {
         match &self.install {
-            Install::AppImage(path) => Some(path.clone()),
-            _ => std::env::current_exe().ok(),
+            Install::AppImage(path) => Some((path.clone(), Vec::new())),
+            _ => std::env::current_exe().ok().map(|path| (path, Vec::new())),
+        }
+    }
+
+    /// On Windows: the NSIS setup that was downloaded, silently, told to
+    /// start Heion when it is done; the MSIX through the Start menu's entry,
+    /// once Windows has registered the new version.
+    #[cfg(target_os = "windows")]
+    pub fn relaunch_target(&self) -> Option<(PathBuf, Vec<OsString>)> {
+        match &self.install {
+            Install::Nsis => {
+                let setup = lock(&self.state).staged.clone()?;
+                let folder = std::env::current_exe().ok()?.parent()?.to_path_buf();
+                let mut target = OsString::from("/D=");
+                target.push(folder.as_os_str());
+                // /D= must come last and unquoted: it is how NSIS takes a
+                // path with spaces.
+                Some((setup, vec!["/S".into(), "/RELAUNCH".into(), target]))
+            },
+            Install::Msix { family } => Some((
+                PathBuf::from("explorer.exe"),
+                vec![format!("shell:AppsFolder\\{family}!Heion").into()],
+            )),
+            Install::Zip => std::env::current_exe().ok().map(|path| (path, Vec::new())),
         }
     }
 }
@@ -406,7 +524,7 @@ impl Worker {
                             }
                             !asked
                                 && state.preferences.automatic_install
-                                && matches!(self.install, Install::AppImage(_))
+                                && self.install.installs_quietly()
                         },
                     }
                 },
@@ -472,6 +590,7 @@ impl Worker {
         }
         let folder = match &self.install {
             // Beside the AppImage, so the swap is a rename within one folder.
+            #[cfg(target_os = "linux")]
             Install::AppImage(path) => path
                 .parent()
                 .map(Path::to_path_buf)
@@ -513,6 +632,7 @@ impl Worker {
             )));
         }
         let path = match &self.install {
+            #[cfg(target_os = "linux")]
             Install::AppImage(_) => folder.join(format!(".{}.part", asset.name)),
             _ => folder.join(&asset.name),
         };
@@ -524,6 +644,7 @@ impl Worker {
         written.map_err(|error| match &self.install {
             // A folder this user cannot write to: the AppImage was put
             // somewhere shared, and only its owner can replace it.
+            #[cfg(target_os = "linux")]
             Install::AppImage(_) if error.kind() == std::io::ErrorKind::PermissionDenied => {
                 Failure::Manual(format!("cannot write beside the AppImage: {error}"))
             },
@@ -532,6 +653,7 @@ impl Worker {
         Ok(path)
     }
 
+    #[cfg(target_os = "linux")]
     fn apply(&self, package: &Path) -> Result<(), Failure> {
         match &self.install {
             Install::AppImage(current) => {
@@ -548,6 +670,41 @@ impl Worker {
             Install::Deb => system_install(&["apt-get", "install", "-y"], package),
             Install::Rpm => system_install(&["dnf", "install", "-y"], package),
             _ => Err(Failure::Manual("this install cannot update itself".into())),
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    fn apply(&self, package: &Path) -> Result<(), Failure> {
+        match &self.install {
+            // Staged now, registered by Windows the moment Heion quits: the
+            // same package identity and publisher, so it is an update rather
+            // than a second Heion.
+            Install::Msix { .. } => {
+                let status = std::process::Command::new("powershell.exe")
+                    .args([
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-Command",
+                        "Add-AppxPackage -Path $args[0] -DeferRegistrationWhenPackagesAreInUse",
+                    ])
+                    .arg(package)
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .status()
+                    .map_err(|error| Failure::Error(format!("powershell: {error}")))?;
+                if status.success() {
+                    Ok(())
+                } else {
+                    Err(Failure::Error(format!(
+                        "Add-AppxPackage exited with {status}"
+                    )))
+                }
+            },
+            // Run by Restart to Update, once this exe is no longer in use.
+            Install::Nsis => {
+                lock(&self.state).staged = Some(package.to_path_buf());
+                Ok(())
+            },
+            Install::Zip => Err(Failure::Manual("the zip cannot update itself".into())),
         }
     }
 
@@ -577,10 +734,18 @@ enum Failure {
     Manual(String),
     Error(String),
     /// The user closed the password prompt.
+    #[cfg_attr(not(target_os = "linux"), expect(dead_code, reason = "polkit only"))]
     Declined,
 }
 
+/// Keep the PowerShell the MSIX update runs through out of sight.
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt as _;
+
 /// Install a package through polkit, which asks for the password.
+#[cfg(target_os = "linux")]
 fn system_install(command: &[&str], package: &Path) -> Result<(), Failure> {
     let status = Command::new("pkexec")
         .args(command)
@@ -601,12 +766,18 @@ fn system_install(command: &[&str], package: &Path) -> Result<(), Failure> {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn notify(version: &str) {
     crate::freedesktop::notify(
         crate::l10n::text("updates-notification-title"),
         &crate::l10n::message("updates-notification-body", [("version", version.into())]),
     );
 }
+
+/// Windows has no notifications from Heion yet; the notice in the window
+/// still shows.
+#[cfg(target_os = "windows")]
+fn notify(_version: &str) {}
 
 fn decode_key() -> Option<Vec<u8>> {
     let key = base64::engine::general_purpose::STANDARD
@@ -641,6 +812,15 @@ fn newer(candidate: &str, installed: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::newer;
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn reads_the_package_family_from_its_folder() {
+        assert_eq!(
+            super::package_family("app.heion.browser_0.2.6.1_x64__abcd1234efgh").as_deref(),
+            Some("app.heion.browser_abcd1234efgh")
+        );
+    }
 
     #[test]
     fn compares_versions_part_by_part() {

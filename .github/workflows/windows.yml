@@ -267,6 +267,9 @@ jobs:
           # Through the environment rather than interpolated into the script
           # body. `profile` is a free-form string on the workflow_call side.
           PROFILE: ${{ inputs.profile || 'release' }}
+          # The release key the updater checks feeds against, as on Linux.
+          # Forks have none, and their builds do not update themselves.
+          HEION_UPDATE_PUBLIC_KEY: ${{ github.repository == 'Goddv/Heion' && vars.HEION_SPARKLE_PUBLIC_KEY || '' }}
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |

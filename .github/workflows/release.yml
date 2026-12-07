@@ -283,7 +283,7 @@ jobs:
             echo "::warning::no Linux packages were built, so there is no Linux update feed"
             exit 0
           fi
-          scripts/make-linux-feed.sh "$RUNNER_TEMP/sparkle/bin" linux "$VERSION" \
+          scripts/make-update-feed.sh linux "$RUNNER_TEMP/sparkle/bin" linux "$VERSION" \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" feed
 
       - uses: actions/upload-artifact@v7

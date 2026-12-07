@@ -63,6 +63,8 @@ VIAddVersionKey "LegalCopyright"  "Mozilla Public License 2.0"
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !insertmacro GetSize
+!insertmacro GetParameters
+!insertmacro GetOptions
 
 !define MUI_ICON   "${__FILEDIR__}\..\..\assets\icon\heion.ico"
 !define MUI_UNICON "${__FILEDIR__}\..\..\assets\icon\heion.ico"
@@ -133,6 +135,16 @@ Section "Heion" SecMain
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${REGKEY}" "EstimatedSize" "$0"
 SectionEnd
+
+; Heion's updater runs this installer silently once Heion has quit, with
+; /RELAUNCH, so the update ends with Heion open again on the new version.
+Function .onInstSuccess
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RELAUNCH" $R1
+  IfErrors +2
+    Exec '"$INSTDIR\Heion.exe"'
+FunctionEnd
 
 Section "Desktop shortcut" SecDesktop
   CreateShortCut "$DESKTOP\Heion.lnk" "$INSTDIR\Heion.exe" "" "$INSTDIR\Heion.exe" 0

@@ -530,7 +530,7 @@ jobs:
           SPARKLE_PRIVATE_ED_KEY: ${{ secrets.SPARKLE_PRIVATE_ED_KEY }}
         run: |
           VERSION="${TAG#heion-v}"
-          scripts/make-linux-feed.sh "$RUNNER_TEMP/sparkle/bin" release "$VERSION" \
+          scripts/make-update-feed.sh linux "$RUNNER_TEMP/sparkle/bin" release "$VERSION" \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" release
 
       - name: Upload and refresh the checksums
