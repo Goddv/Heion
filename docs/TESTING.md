@@ -316,6 +316,18 @@ other screens still need failure reporting from the engine. See
 - [ ] Open the lock on a site, clear browsing data, and open it again: the
       panel says it is reading the certificate afresh.
 
+## Controls, setup and the chrome's own work
+- [ ] In the light theme, on a fresh launch whose accent already matches
+      the Space's colour, Settings fields and buttons are white with a thin
+      border from the first frame, and a focused field has one unbroken
+      outline. Repeat in the dark theme.
+- [ ] First-run setup goes Welcome, Space, Base, Layout, Heads-up, Ready on
+      every platform; Appearance has no preset row and no "This
+      arrangement" section.
+- [ ] "Open folder" on the Downloads page and in Settings › Downloads shows
+      the folder; the Tabs page's memory figure updates while it is open;
+      switching Spaces still slides the tab list.
+
 ## Accessibility
 - [ ] With VoiceOver on, the chrome is reachable: toggles, sliders and segmented
       controls announce what they are and what they are set to.

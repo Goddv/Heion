@@ -27,6 +27,18 @@ winit window
         └── Servo WebView(s)          one per tab
 ```
 
+`RunningApp` is spread over three files beside [`main.rs`](../src/main.rs),
+which keeps only `main`, the app structs and the waker:
+[`events.rs`](../src/events.rs) is the winit `ApplicationHandler` and input
+routing, [`redraw.rs`](../src/redraw.rs) composes and presents a frame, and
+[`actions.rs`](../src/actions.rs) applies the `UiAction`s the chrome returns.
+The chrome itself is [`src/ui/`](../src/ui/), one file per part (sidebar, tab
+row, address pill, cards, pages) and one per Settings section under
+[`src/ui/settings_page/`](../src/ui/settings_page/). It starts no threads,
+reads no clock and touches no files beyond one profile photo: what it needs
+from the system arrives in `ChromeContext`, and what it wants done leaves as a
+`UiAction`.
+
 Each frame, in `RunningApp::redraw`:
 
 1. `make_current` on the rendering context.

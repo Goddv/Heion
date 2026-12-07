@@ -198,8 +198,7 @@ then add a small regression fixture and run the affected
   badge and panel text. The locale test the plan asked for already
   existed (`catalogues_keep_english_ids_and_variables`). Left: the
   certificate panel should show the engine's own verified connection once
-  Servo exposes it, and the panel's `lookup` still starts its thread from
-  `src/ui/`, to move out with the split below.
+  Servo exposes it.
 - Dead code (December 2026). Removed the preset picker that only Windows
   still drew: setup's Look step, the Appearance page's preset row and its
   "This arrangement" tools (reset, copy as material or JSON, saved looks),
@@ -218,12 +217,17 @@ then add a small regression fixture and run the affected
   build.
 
 - Rename `Palette` to reflect its role as the resolved style, together
-  with the `palette` bindings that hold it. Do it with the
-  `src/ui/mod.rs` split below, as one mechanical change. See
+  with the `palette` bindings that hold it, as one mechanical change. See
   [Theming](THEMING.md).
-- Add UI coverage for sidebar drag-and-drop and cross-Space moves before
-  splitting [`src/ui/mod.rs`](../src/ui/mod.rs). Move pure model actions out
-  of `RunningApp::apply_action` and give tab and download IDs distinct types.
+- Hardening phase 2.3 (December 2026). Done: `src/ui/mod.rs` (5,145 lines
+  to 869), `settings_page.rs` (3,348 to 1,034) and `main.rs` (4,386 to
+  512) split into one module per part, with the code moved unchanged;
+  `TabId` and `DownloadId` are newtypes; the lock panel, "Open folder",
+  the Space switch and the Tabs page's memory figure no longer start
+  threads, read clocks or make system calls from `src/ui/`. Left: the
+  profile photo is still read from disk in `ui/art.rs` on first draw;
+  pure model actions still live in `RunningApp::apply_action`; and there
+  is no UI coverage for sidebar drag-and-drop or cross-Space moves.
 - Consider a notes widget and a downloads widget for New Tab. Revisit
   three- and four-finger swipes only when the platform can distinguish them
   from configured system gestures.
