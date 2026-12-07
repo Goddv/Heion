@@ -94,10 +94,13 @@ then add a small regression fixture and run the affected
   in a multi-page document, and that the exported PDF opens in Preview.
 - [ ] **Manage site data and permissions.** Done: Privacy settings list
   the sites keeping cookies or web storage, and remove one site's data
-  without touching the others. Left: the HTTP cache per site, which Servo
-  has no API for; and revoking permission grants, which Heion does not
-  store yet (the engine remembers them per document), so where grants
-  live is still to decide. Check by hand that unrelated sessions survive.
+  without touching the others. Answers to notification, location, camera
+  and microphone prompts are kept per origin in the profile's
+  `site-permissions.json`, listed in Privacy settings and the connection
+  popover, and can be forgotten from either. Left: the HTTP cache per site,
+  which Servo has no API for; and taking a forgotten answer back from a
+  page already open, which keeps it until it reloads because Servo holds
+  it for the document. Check by hand that unrelated sessions survive.
 - [ ] **Complete login and HTTP authentication.** Done: an HTTP-auth
   challenge with no saved login asks for a username and password, warning
   when the site is plain HTTP, and once an HTTPS page loads without asking

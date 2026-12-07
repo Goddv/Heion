@@ -145,12 +145,24 @@ pub(super) fn draw_address_pill(
             .gap(8.0)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
         let certificate = chrome.certificate.clone();
+        let origin = crate::site_permissions::origin_of(&url);
+        let permissions: Vec<_> = origin
+            .as_deref()
+            .map(|origin| {
+                chrome
+                    .site_permissions
+                    .for_origin(origin)
+                    .map(|grant| (grant.kind, grant.decision))
+                    .collect()
+            })
+            .unwrap_or_default();
         crate::overlay_glass::popup(popup, ui.ctx(), |ui| {
             connection_panel(
                 ui,
                 &palette,
                 (&url, certificate),
                 (icon, tint, hint),
+                (origin.as_deref(), &permissions),
                 actions,
             );
         });
@@ -652,6 +664,13 @@ pub(super) fn connection_panel(
     palette: &Palette,
     (url, certificate): (&str, Option<crate::site_security::Lookup>),
     (icon, tint, hint): (Icon, Color32, &str),
+    (origin, permissions): (
+        Option<&str>,
+        &[(
+            crate::site_permissions::Kind,
+            crate::site_permissions::Decision,
+        )],
+    ),
     actions: &mut Vec<UiAction>,
 ) {
     use crate::site_security::Lookup;
@@ -690,6 +709,11 @@ pub(super) fn connection_panel(
     });
     ui.add_space(4.0);
     ui.label(RichText::new(hint).size(12.0).color(palette.text_muted));
+    if let Some(origin) = origin
+        && !permissions.is_empty()
+    {
+        site_permissions_rows(ui, palette, origin, permissions, actions);
+    }
     let Some((host, port)) = crate::site_security::site(url) else {
         return;
     };
@@ -755,6 +779,78 @@ pub(super) fn connection_panel(
             );
         },
     }
+}
+
+/// What this site was allowed or blocked from, in the connection popover,
+/// each with a way to forget it.
+fn site_permissions_rows(
+    ui: &mut Ui,
+    palette: &Palette,
+    origin: &str,
+    permissions: &[(
+        crate::site_permissions::Kind,
+        crate::site_permissions::Decision,
+    )],
+    actions: &mut Vec<UiAction>,
+) {
+    ui.add_space(6.0);
+    ui.separator();
+    ui.label(
+        RichText::new(tr("connection-permissions"))
+            .size(11.5)
+            .color(palette.text_muted),
+    );
+    for &(kind, decision) in permissions {
+        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
+        ui.painter().text(
+            pos2(row.min.x, row.center().y),
+            Align2::LEFT_CENTER,
+            kind.label(),
+            FontId::proportional(12.0),
+            palette.text_muted,
+        );
+        ui.painter().text(
+            pos2(row.min.x + 92.0, row.center().y),
+            Align2::LEFT_CENTER,
+            decision.label(),
+            FontId::proportional(12.0),
+            palette.text,
+        );
+        let forget =
+            Rect::from_center_size(pos2(row.max.x - 10.0, row.center().y), vec2(18.0, 18.0));
+        let response = ui.interact(
+            forget,
+            egui::Id::unique("heion_connection_forget").with(kind),
+            Sense::click(),
+        );
+        if response.hovered() {
+            ui.painter()
+                .circle_filled(forget.center(), 9.0, palette.surface_hover);
+        }
+        icons::draw_icon(
+            ui.painter(),
+            forget.shrink(4.0),
+            Icon::Trash,
+            palette.text_muted,
+        );
+        let hint = crate::l10n::message(
+            "site-permissions-forget-here",
+            [("kind", kind.label().into())],
+        );
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hint));
+        if response
+            .on_hover_text(hint)
+            .on_hover_cursor(CursorIcon::PointingHand)
+            .clicked()
+        {
+            actions.push(UiAction::ForgetPermission(origin.to_owned(), kind));
+        }
+    }
+    ui.label(
+        RichText::new(tr("site-permissions-reload"))
+            .size(11.5)
+            .color(palette.text_muted),
+    );
 }
 
 /// What kind of connection brought a page, as the address pill tells it.

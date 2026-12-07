@@ -326,6 +326,7 @@ chrome-the-engine-fell-over-on-this-page = The engine fell over on this page
 chrome-encrypted-connection = Encrypted connection
 connection-secure = Connection is secure
 connection-not-secure = Connection is not secure
+connection-permissions = Permissions
 connection-certificate = Certificate
 connection-checking = Reading the certificate…
 connection-issued-to = Issued to
@@ -861,6 +862,18 @@ site-data-cookies = Cookies
 site-data-storage = Storage
 site-data-cookies-and-storage = Cookies and storage
 site-data-remove = Remove this site's data
+site-permissions-title = Site permissions
+site-permissions-description = What you allowed or blocked when a site asked. Forget an answer and the site asks again the next time it loads.
+site-permissions-empty = No site has asked for anything yet.
+site-permissions-forget = Forget { $kind } for { $site }
+site-permissions-forget-here = Forget { $kind } for this site
+site-permissions-reload = A forgotten answer applies once the page reloads.
+site-permission-notifications = Notifications
+site-permission-location = Location
+site-permission-camera = Camera
+site-permission-microphone = Microphone
+site-permission-allowed = Allowed
+site-permission-blocked = Blocked
 
 # New Tab customization
 newtab-customize-page = Customize New Tab

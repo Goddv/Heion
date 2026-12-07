@@ -1039,6 +1039,7 @@ impl ApplicationHandler<WakerEvent> for App {
             media: RefCell::new(dashboard::Media::default()),
             media_webview: Cell::new(None),
             vault: RefCell::new(passwords::Vault::load()),
+            site_permissions: RefCell::new(crate::site_permissions::SitePermissions::load()),
             visible_input_method: Cell::new(None),
             content_origin: Cell::new((0.0, 0.0)),
             status_text: RefCell::new(None),

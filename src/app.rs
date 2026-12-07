@@ -74,6 +74,8 @@ pub struct AppState {
     pub media_webview: Cell<Option<servo::WebViewId>>,
     /// Saved logins. The passwords themselves live in the OS credential store.
     pub vault: RefCell<Vault>,
+    /// What each site was allowed or blocked from.
+    pub site_permissions: RefCell<crate::site_permissions::SitePermissions>,
     /// The input method interface Servo currently wants shown, if any. Only a
     /// dismissal of one we asked for should be reported back, or changing focus
     /// blurs the element that just gained it.
@@ -1056,6 +1058,17 @@ impl servo::WebViewDelegate for AppState {
     /// A page asked for a capability that needs the user's say-so.
     ///
     fn request_permission(&self, webview: WebView, request: servo::PermissionRequest) {
+        // Answered already, on an earlier page from the same origin.
+        let remembered = crate::site_permissions::Kind::of(request.feature()).and_then(|kind| {
+            self.site_permissions
+                .borrow()
+                .decision(request.requesting_origin(), kind)
+        });
+        match remembered {
+            Some(crate::site_permissions::Decision::Allow) => return request.allow(),
+            Some(crate::site_permissions::Decision::Block) => return request.deny(),
+            None => {},
+        }
         // Named by the document that asked, which for a frame is not the
         // page in the address bar. An opaque origin has no name to give.
         let this_page = || crate::l10n::text("dialog-this-page").to_owned();

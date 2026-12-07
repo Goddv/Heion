@@ -246,6 +246,7 @@ impl RunningApp {
             controls.set_active(active_webview.as_ref().map(WebView::id));
             let mut library = state.library.borrow_mut();
             let mut vault = state.vault.borrow_mut();
+            let site_permissions = state.site_permissions.borrow();
             let media = state.media.borrow().clone();
             // Cloned rather than borrowed across the pass: `ui.rs` holds four
             // `RefMut`s already, and a fifth live borrow is one more way to
@@ -292,6 +293,7 @@ impl RunningApp {
                 controls: &mut controls,
                 library: &mut library,
                 vault: &mut vault,
+                site_permissions: &site_permissions,
                 media: &media,
                 media_webview: state.media_webview.get(),
                 settings,
@@ -583,6 +585,15 @@ impl RunningApp {
                 let tab_id = state.browser.borrow_mut().find_or_create_downloads_tab();
                 state.activate_tab(tab_id);
             }
+        }
+
+        // Permission answers, kept so the site need not ask again.
+        for decided in state.controls.borrow_mut().take_decided() {
+            state.site_permissions.borrow_mut().remember(
+                &decided.origin,
+                decided.kind,
+                decided.decision,
+            );
         }
 
         // Logins the user chose to save from the prompt after signing in.

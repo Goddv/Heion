@@ -394,6 +394,10 @@ impl RunningApp {
                 state.vault.borrow_mut().remove(&site, &username);
                 state.window.request_redraw();
             },
+            UiAction::ForgetPermission(origin, kind) => {
+                state.site_permissions.borrow_mut().forget(&origin, kind);
+                state.window.request_redraw();
+            },
             // Every password in plaintext: written only where the user
             // chooses, through the system's save dialog, which asks before
             // replacing anything.

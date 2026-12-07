@@ -98,6 +98,13 @@ struct Permission {
     top: Option<String>,
 }
 
+/// An answer to a permission prompt, to keep for the origin that asked.
+pub struct Decided {
+    pub origin: String,
+    pub kind: crate::site_permissions::Kind,
+    pub decision: crate::site_permissions::Decision,
+}
+
 pub struct PageCoordinates {
     pub bounds: Rect,
     pub points_per_device_pixel: f32,
@@ -139,6 +146,8 @@ pub struct Controls {
     unload: Vec<Unload>,
     /// Permissions pages asked for, oldest first, one shown at a time.
     permissions: Vec<Permission>,
+    /// Answers to remember, for `main.rs` to store.
+    decided: Vec<Decided>,
     /// Downloads waiting to be allowed, oldest first.
     #[cfg(feature = "engine-downloads")]
     offer: Vec<Offer>,
@@ -297,6 +306,11 @@ impl Controls {
     /// Logins the user chose to save since this was last called.
     pub fn take_saving(&mut self) -> Vec<TypedLogin> {
         std::mem::take(&mut self.saving)
+    }
+
+    /// Permission answers to remember, since last asked.
+    pub fn take_decided(&mut self) -> Vec<Decided> {
+        std::mem::take(&mut self.decided)
     }
 
     /// The engine withdrew a request. Dropping it cancels, which is what
@@ -491,7 +505,9 @@ impl Controls {
         };
         let pending = &self.permissions[index];
         let ctx = root.ctx().clone();
-        let mut deny = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+        // Escape turns the page down this once; only a button is remembered.
+        let escaped = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+        let mut deny = false;
         let mut allow = false;
         let host = pending.host.clone();
         // A frame asking is named as itself, with the page it sits in under
@@ -552,10 +568,24 @@ impl Controls {
                 deny |= button(&mut child, tr("dialog-block"), palette);
             },
         );
-        if !(allow || deny) {
+        if !(allow || deny || escaped) {
             return;
         }
         let pending = self.permissions.remove(index);
+        if (allow || deny)
+            && let Some(kind) = crate::site_permissions::Kind::of(pending.request.feature())
+        {
+            use crate::site_permissions::Decision;
+            self.decided.push(Decided {
+                origin: pending.request.requesting_origin().to_owned(),
+                kind,
+                decision: if allow {
+                    Decision::Allow
+                } else {
+                    Decision::Block
+                },
+            });
+        }
         if allow {
             pending.request.allow();
         } else {

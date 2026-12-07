@@ -385,6 +385,24 @@ holds permission. Any local file with a few buttons on it does.
 - [ ] Notifications are drawn in the same glass as menus: switch theme and
       translucency and they follow.
 
+### Remembered answers
+
+- [ ] Allow a site's notification prompt, reload and ask again: no prompt,
+      and the page reads `granted`. The answer is in the profile's
+      `site-permissions.json` under the page's origin.
+- [ ] The connection popover lists it under Permissions, with a note that a
+      forgotten answer applies once the page reloads. Privacy settings list it
+      under Site permissions with its origin, kind and answer.
+- [ ] Forget it from either place: the row goes, and after a reload the site
+      asks again. Block it this time: after another reload the page reads
+      `denied` with no prompt.
+- [ ] Escape on the prompt denies that request only; the next page load
+      asks again.
+- [ ] A frame from another origin asking is kept under its own origin, not
+      the page's.
+- [ ] Location, camera and microphone are remembered the same way; other
+      kinds (MIDI, persistent storage and so on) ask every time.
+
 ## Downloads (`--features engine-downloads`)
 - [ ] Navigating to a `.zip` **asks** before saving, naming the host and the
       filename it will land under. Cancelling writes nothing at all — check the

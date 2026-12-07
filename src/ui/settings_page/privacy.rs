@@ -74,6 +74,7 @@ pub(super) fn settings_privacy(
 ) {
     browsing_data_settings(ui, chrome, palette, actions);
     site_data_settings(ui, chrome, palette, actions);
+    site_permission_settings(ui, chrome, palette, actions);
     settings_passwords(ui, chrome, actions);
     settings_section(ui, palette, tr("settings-compatibility"), |ui| {
         if switch(
@@ -155,6 +156,99 @@ pub(super) fn site_data_settings(
                 .clicked()
             {
                 actions.push(UiAction::ClearSite(site.name.clone()));
+            }
+        }
+    });
+}
+
+/// What each site was allowed or blocked from, each with a way to forget it.
+fn site_permission_settings(
+    ui: &mut Ui,
+    chrome: &ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    settings_section(ui, palette, tr("site-permissions-title"), |ui| {
+        note(ui, palette, tr("site-permissions-description"));
+        ui.add_space(8.0);
+        let grants = chrome.site_permissions.all();
+        if grants.is_empty() {
+            note(ui, palette, tr("site-permissions-empty"));
+        }
+        for grant in grants {
+            let (row, response) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
+            if response.hovered() {
+                ui.painter()
+                    .rect_filled(row, palette.corner(Tier::Control), palette.surface_hover);
+            }
+            // The scheme is part of the origin, and an http and https
+            // answer are kept apart, so it is shown only when it is not
+            // the usual one.
+            let name = grant
+                .origin
+                .strip_prefix("https://")
+                .unwrap_or(&grant.origin);
+            let galley = ui.painter().layout_no_wrap(
+                name.to_owned(),
+                FontId::proportional(13.0),
+                palette.text,
+            );
+            let name_width = (row.width() - 220.0 - 40.0).max(80.0);
+            ui.painter()
+                .with_clip_rect(Rect::from_min_size(
+                    row.min,
+                    vec2(6.0 + name_width, row.height()),
+                ))
+                .galley(
+                    pos2(row.min.x + 6.0, row.center().y - galley.size().y / 2.0),
+                    galley,
+                    palette.text,
+                );
+            ui.painter().text(
+                pos2(row.max.x - 220.0, row.center().y),
+                Align2::LEFT_CENTER,
+                grant.kind.label(),
+                FontId::proportional(12.5),
+                palette.text_muted,
+            );
+            ui.painter().text(
+                pos2(row.max.x - 110.0, row.center().y),
+                Align2::LEFT_CENTER,
+                grant.decision.label(),
+                FontId::proportional(12.5),
+                match grant.decision {
+                    crate::site_permissions::Decision::Allow => palette.text,
+                    crate::site_permissions::Decision::Block => palette.text_muted,
+                },
+            );
+            let forget =
+                Rect::from_center_size(pos2(row.max.x - 14.0, row.center().y), vec2(18.0, 18.0));
+            icons::draw_icon(
+                ui.painter(),
+                forget.shrink(4.0),
+                Icon::Trash,
+                palette.text_muted,
+            );
+            let hint = crate::l10n::message(
+                "site-permissions-forget",
+                [
+                    ("kind", grant.kind.label().into()),
+                    ("site", name.to_owned().into()),
+                ],
+            );
+            let response = ui.interact(
+                forget,
+                Id::unique("heion_site_permission_forget").with((&grant.origin, grant.kind)),
+                Sense::click(),
+            );
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hint));
+            if response
+                .on_hover_text(hint)
+                .on_hover_cursor(CursorIcon::PointingHand)
+                .clicked()
+            {
+                actions.push(UiAction::ForgetPermission(grant.origin.clone(), grant.kind));
             }
         }
     });

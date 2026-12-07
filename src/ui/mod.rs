@@ -224,6 +224,8 @@ pub enum UiAction {
     MediaAction(servo::MediaSessionActionType),
     SavePassword,
     RemovePassword(String, String),
+    /// Forget what an origin was allowed or blocked from, so it asks again.
+    ForgetPermission(String, crate::site_permissions::Kind),
     ExportPasswords,
     ImportPasswords,
     ExportBookmarks,
@@ -313,6 +315,8 @@ pub struct ChromeContext<'a> {
     pub library: &'a mut crate::library::Library,
     /// Saved logins.
     pub vault: &'a mut crate::passwords::Vault,
+    /// What each site was allowed or blocked from.
+    pub site_permissions: &'a crate::site_permissions::SitePermissions,
     /// What the page is playing.
     pub media: &'a crate::dashboard::Media,
     /// The view the media widgets follow.
