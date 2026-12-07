@@ -115,37 +115,128 @@ pub fn anchored_popup(anchor: Rect, size: Vec2, bounds: Rect, centered: bool) ->
 }
 
 /// Turn address-bar input into a loadable URL: pass URLs through, prefix bare
-/// domains with https://, and send everything else to the chosen search engine.
+/// addresses with a scheme, and send everything else to the chosen search
+/// engine.
+///
+/// A bare address gets `https://`, except where a person typing it means a
+/// server on their own machine or network: `localhost`, a loopback address, or
+/// any host given with a port, which get `http://`. A number such as `3.14` is
+/// a search, not a domain.
 pub fn normalize_url(input: &str, search_engine: SearchEngine) -> String {
     let input = input.trim();
-    if let Some(internal) = input.strip_prefix("heion://") {
+    if let Some(internal) = crate::state::internal_rest(input) {
+        // Addresses saved before the rename still say `zervo://`.
         return format!("heion://{internal}");
     }
-    if input.starts_with("http://")
-        || input.starts_with("https://")
-        || input.starts_with("file://")
-        || input.starts_with("about:")
-        || input.starts_with("heion://")
+    let lower = input.to_ascii_lowercase();
+    if lower.starts_with("file://") {
+        input.replace(' ', "%20")
+    } else if lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("about:")
     {
         input.to_owned()
     } else if input.starts_with('/') || input.starts_with("~/") {
-        // An absolute path is a local file, not a search. Without this a
-        // `file://` URL fell through to the branch below and became
-        // `https://file:///...`, so local files could not be opened at all.
-        let path = if let Some(rest) = input.strip_prefix("~/") {
-            match std::env::var("HOME") {
-                Ok(home) => format!("{home}/{rest}"),
-                Err(_) => input.to_owned(),
-            }
-        } else {
-            input.to_owned()
+        // An absolute path is a local file, not a search.
+        let path = match input.strip_prefix("~/") {
+            Some(rest) => match dirs::home_dir() {
+                Some(home) => home.join(rest),
+                None => return file_url(input),
+            },
+            None => std::path::PathBuf::from(input),
         };
-        format!("file://{path}")
-    } else if input.contains('.') && !input.contains(' ') {
-        format!("https://{input}")
+        url::Url::from_file_path(&path)
+            .map(String::from)
+            .unwrap_or_else(|()| file_url(input))
+    } else if let Some(scheme) = bare_address_scheme(input) {
+        format!("{scheme}://{input}")
     } else {
         search_engine.query_url(&url_escape(input))
     }
+}
+
+/// A `file://` URL for a path that `Url::from_file_path` would not take,
+/// with its spaces escaped at least.
+fn file_url(path: &str) -> String {
+    format!("file://{}", path.replace(' ', "%20"))
+}
+
+/// Whether the input reads as a web address without its scheme, and which
+/// scheme it then wants.
+fn bare_address_scheme(input: &str) -> Option<&'static str> {
+    if input.is_empty() || input.contains(char::is_whitespace) {
+        return None;
+    }
+    let authority = input.split(['/', '?', '#']).next().unwrap_or_default();
+    // `name@example.com` is more likely an email address to search for than
+    // a page to sign in to.
+    if authority.contains('@') {
+        return None;
+    }
+    let (host, port) = if let Some(rest) = authority.strip_prefix('[') {
+        let (literal, after) = rest.split_once(']')?;
+        literal.parse::<std::net::Ipv6Addr>().ok()?;
+        let port = match after {
+            "" => None,
+            after => Some(after.strip_prefix(':')?),
+        };
+        (&authority[..literal.len() + 2], port)
+    } else {
+        match authority.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (authority, None),
+        }
+    };
+    if let Some(port) = port
+        && (port.is_empty()
+            || !port.bytes().all(|b| b.is_ascii_digit())
+            || port.parse::<u16>().is_err())
+    {
+        return None;
+    }
+    let host = host.to_ascii_lowercase();
+    let local = host == "localhost"
+        || host.ends_with(".localhost")
+        || host == "[::1]"
+        || host
+            .parse::<std::net::Ipv4Addr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    let plausible = local
+        || host.starts_with('[')
+        || host.parse::<std::net::Ipv4Addr>().is_ok()
+        || (port.is_some() && is_hostname(&host, false))
+        || is_hostname(&host, true);
+    if !plausible {
+        return None;
+    }
+    Some(if local || port.is_some() {
+        "http"
+    } else {
+        "https"
+    })
+}
+
+/// A dotted name whose labels are letters, digits and hyphens (or anything
+/// outside ASCII, for an internationalised name), and whose last label is not
+/// a number: `1.5` is not a domain. `dotted` requires at least two labels.
+fn is_hostname(host: &str, dotted: bool) -> bool {
+    let host = host.strip_suffix('.').unwrap_or(host);
+    let labels: Vec<&str> = host.split('.').collect();
+    if dotted && labels.len() < 2 {
+        return false;
+    }
+    let label_ok = |label: &&str| {
+        !label.is_empty()
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .chars()
+                .all(|c| c.is_alphanumeric() || c == '-' || c == '_' || !c.is_ascii())
+    };
+    labels.iter().all(label_ok)
+        && labels
+            .last()
+            .is_some_and(|tld| !tld.chars().all(|c| c.is_ascii_digit()))
 }
 
 pub(crate) fn url_escape(input: &str) -> String {
@@ -190,5 +281,82 @@ mod popup_tests {
         let trigger = window.shrink(25.0);
         let menu = anchored_popup(trigger, egui::vec2(800.0, 600.0), window, false);
         assert_eq!(menu, window.shrink(POPUP_MARGIN));
+    }
+}
+
+#[cfg(test)]
+mod address_tests {
+    use super::*;
+
+    fn go(input: &str) -> String {
+        normalize_url(input, SearchEngine::DuckDuckGo)
+    }
+
+    fn searched(input: &str) -> bool {
+        go(input).starts_with("https://duckduckgo.com/?q=")
+    }
+
+    #[test]
+    fn internal_addresses_take_the_current_scheme() {
+        assert_eq!(go("heion://settings"), "heion://settings");
+        assert_eq!(go("zervo://history"), "heion://history");
+        assert_eq!(go("  ZERVO://newtab "), "heion://newtab");
+    }
+
+    #[test]
+    fn urls_pass_through() {
+        assert_eq!(go("https://example.com/a?b#c"), "https://example.com/a?b#c");
+        assert_eq!(go("HTTP://example.com"), "HTTP://example.com");
+        assert_eq!(go("about:blank"), "about:blank");
+    }
+
+    #[test]
+    fn bare_domains_take_https() {
+        assert_eq!(go("example.com"), "https://example.com");
+        assert_eq!(go("servo.org/blog?x=1"), "https://servo.org/blog?x=1");
+        assert_eq!(go("bücher.de"), "https://bücher.de");
+        assert_eq!(go("93.184.216.34"), "https://93.184.216.34");
+    }
+
+    #[test]
+    fn local_servers_and_ports_take_http() {
+        assert_eq!(go("localhost"), "http://localhost");
+        assert_eq!(go("localhost:8000"), "http://localhost:8000");
+        assert_eq!(go("localhost:3000/app"), "http://localhost:3000/app");
+        assert_eq!(go("app.localhost"), "http://app.localhost");
+        assert_eq!(go("127.0.0.1"), "http://127.0.0.1");
+        assert_eq!(go("[::1]:8080"), "http://[::1]:8080");
+        assert_eq!(go("[::1]"), "http://[::1]");
+        assert_eq!(go("devbox:8080"), "http://devbox:8080");
+        assert_eq!(go("example.com:8443/x"), "http://example.com:8443/x");
+        assert_eq!(go("192.168.1.10:5000"), "http://192.168.1.10:5000");
+    }
+
+    #[test]
+    fn numbers_and_phrases_are_searches() {
+        for input in [
+            "1.5",
+            "3.14",
+            "1.2.3",
+            "what is 2.5",
+            "rust",
+            "me@example.com",
+            "example.com:port",
+            "localhost:99999",
+            "[nonsense]:80",
+            "c++",
+            "-bad-.com",
+        ] {
+            assert!(searched(input), "{input} -> {}", go(input));
+        }
+    }
+
+    #[test]
+    fn paths_become_file_urls() {
+        assert_eq!(go("/tmp/a b.html"), "file:///tmp/a%20b.html");
+        assert_eq!(go("file:///tmp/a b.html"), "file:///tmp/a%20b.html");
+        let home = dirs::home_dir().expect("a home directory");
+        let expected = url::Url::from_file_path(home.join("Docs/x.html")).unwrap();
+        assert_eq!(go("~/Docs/x.html"), expected.as_str());
     }
 }
