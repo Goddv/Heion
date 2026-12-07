@@ -357,12 +357,26 @@ pub enum Choose {
     File,
     Files,
     Folder,
+    /// Where to write a new file. The chooser asks before replacing one.
+    Save,
 }
 
 /// Show the desktop's file chooser and hand `done` what was chosen, empty if
 /// the user cancelled, once they are finished. The window keeps running
 /// meanwhile.
 pub fn choose(what: Choose, done: impl FnOnce(Vec<PathBuf>) + 'static) {
+    ask(what, String::new(), done);
+}
+
+/// Ask where to save a file, suggesting `name`, and hand `done` the chosen
+/// path, `None` if the user cancelled.
+pub fn save(name: &str, done: impl FnOnce(Option<PathBuf>) + 'static) {
+    ask(Choose::Save, name.to_owned(), move |paths| {
+        done(paths.into_iter().next());
+    });
+}
+
+fn ask(what: Choose, name: String, done: impl FnOnce(Vec<PathBuf>) + 'static) {
     let ticket = TICKETS.fetch_add(1, Ordering::Relaxed);
     WAITING.with(|waiting| waiting.borrow_mut().insert(ticket, Box::new(done)));
     let parent = PARENT
@@ -372,15 +386,16 @@ pub fn choose(what: Choose, done: impl FnOnce(Vec<PathBuf>) + 'static) {
     let title = crate::l10n::text(match what {
         Choose::Folder => "common-choose-folder",
         Choose::File | Choose::Files => "common-choose-file",
+        Choose::Save => "common-save-as",
     });
     let spawned = std::thread::Builder::new()
         .name("heion-file-chooser".into())
         .spawn(move || {
-            let paths = match portal_choose(what, &parent, title) {
+            let paths = match portal_choose(what, &name, &parent, title) {
                 Ok(paths) => paths,
                 Err(error) => {
                     log::info!("no file chooser portal ({error}); trying zenity or kdialog");
-                    command_choose(what)
+                    command_choose(what, &name)
                 },
             };
             send(Event::Chosen(ticket, paths));
@@ -390,7 +405,12 @@ pub fn choose(what: Choose, done: impl FnOnce(Vec<PathBuf>) + 'static) {
     }
 }
 
-fn portal_choose(what: Choose, parent: &str, title: &str) -> zbus::Result<Vec<PathBuf>> {
+fn portal_choose(
+    what: Choose,
+    name: &str,
+    parent: &str,
+    title: &str,
+) -> zbus::Result<Vec<PathBuf>> {
     let connection = Connection::session()?;
     let token = format!("heion{}", TICKETS.fetch_add(1, Ordering::Relaxed));
     // Listen on the request's path before asking, as the portal documents,
@@ -417,10 +437,16 @@ fn portal_choose(what: Choose, parent: &str, title: &str) -> zbus::Result<Vec<Pa
     let mut options: HashMap<&str, Value<'_>> = HashMap::new();
     options.insert("handle_token", Value::from(token.as_str()));
     options.insert("modal", Value::from(true));
-    options.insert("multiple", Value::from(matches!(what, Choose::Files)));
-    options.insert("directory", Value::from(matches!(what, Choose::Folder)));
+    let method = if matches!(what, Choose::Save) {
+        options.insert("current_name", Value::from(name));
+        "SaveFile"
+    } else {
+        options.insert("multiple", Value::from(matches!(what, Choose::Files)));
+        options.insert("directory", Value::from(matches!(what, Choose::Folder)));
+        "OpenFile"
+    };
     let handle: zbus::zvariant::OwnedObjectPath =
-        chooser.call("OpenFile", &(parent, title, options))?;
+        chooser.call(method, &(parent, title, options))?;
     // A portal older than the handle_token convention answers on a path of
     // its own choosing.
     if handle.as_str() != expected {
@@ -459,16 +485,19 @@ fn portal_choose(what: Choose, parent: &str, title: &str) -> zbus::Result<Vec<Pa
 }
 
 /// The file chooser without a portal: kdialog on Plasma, zenity elsewhere.
-fn command_choose(what: Choose) -> Vec<PathBuf> {
+fn command_choose(what: Choose, name: &str) -> Vec<PathBuf> {
     let home = dirs::home_dir().unwrap_or_default();
     let mut command = if desktop_is("KDE") {
         let mut command = std::process::Command::new("kdialog");
         match what {
-            Choose::Folder => command.arg("--getexistingdirectory"),
-            Choose::File => command.arg("--getopenfilename"),
-            Choose::Files => command.args(["--getopenfilename", "--multiple", "--separate-output"]),
+            Choose::Folder => command.arg("--getexistingdirectory").arg(&home),
+            Choose::File => command.arg("--getopenfilename").arg(&home),
+            Choose::Files => command
+                .args(["--getopenfilename", "--multiple", "--separate-output"])
+                .arg(&home),
+            // kdialog asks before replacing a file on its own.
+            Choose::Save => command.arg("--getsavefilename").arg(home.join(name)),
         };
-        command.arg(&home);
         command
     } else {
         let mut command = std::process::Command::new("zenity");
@@ -481,6 +510,12 @@ fn command_choose(what: Choose) -> Vec<PathBuf> {
                 command.args(["--multiple", "--separator=\n"]);
             },
             Choose::File => {},
+            Choose::Save => {
+                // Newer zenity always asks before replacing and ignores the
+                // flag; older versions need it.
+                command.args(["--save", "--confirm-overwrite"]);
+                command.arg(format!("--filename={}", home.join(name).display()));
+            },
         }
         command
     };

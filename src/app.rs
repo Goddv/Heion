@@ -688,6 +688,64 @@ impl AppState {
         done(crate::platform::pick_folder());
     }
 
+    /// Ask where to save a new file, suggesting `name`: the system save panel
+    /// as a sheet on the window. It asks before replacing a file. `done`
+    /// gets `None` if the user cancelled.
+    #[cfg(target_os = "macos")]
+    pub fn pick_save_path(
+        &self,
+        name: &str,
+        done: impl FnOnce(Option<std::path::PathBuf>) + 'static,
+    ) {
+        use std::cell::Cell;
+        use std::path::PathBuf;
+
+        use block2::RcBlock;
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSModalResponse, NSModalResponseOK, NSSavePanel};
+        use objc2_foundation::NSString;
+
+        let window = crate::vibrancy::content_view(&self.window).and_then(|view| view.window());
+        let (Some(mtm), Some(window)) = (MainThreadMarker::new(), window) else {
+            done(None);
+            return;
+        };
+        let panel = NSSavePanel::savePanel(mtm);
+        panel.setNameFieldStringValue(&NSString::from_str(name));
+        panel.setCanCreateDirectories(true);
+        let chosen = panel.clone();
+        let done = Cell::new(Some(done));
+        let handler = RcBlock::new(move |response: NSModalResponse| {
+            let path = (response == NSModalResponseOK)
+                .then(|| chosen.URL())
+                .flatten()
+                .and_then(|url| url.path())
+                .map(|path| PathBuf::from(path.to_string()));
+            if let Some(done) = done.take() {
+                done(path);
+            }
+        });
+        panel.beginSheetModalForWindow_completionHandler(&window, &handler);
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    pub fn pick_save_path(
+        &self,
+        name: &str,
+        done: impl FnOnce(Option<std::path::PathBuf>) + 'static,
+    ) {
+        crate::freedesktop::save(name, done);
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn pick_save_path(
+        &self,
+        name: &str,
+        done: impl FnOnce(Option<std::path::PathBuf>) + 'static,
+    ) {
+        done(crate::platform::pick_save_path(name));
+    }
+
     /// Show the system open panel as a sheet on the window, and hand `done`
     /// the chosen files, none if cancelled, once the user is finished.
     ///

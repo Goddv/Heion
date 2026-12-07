@@ -26,6 +26,26 @@ pub fn pick_folder() -> Option<PathBuf> {
     (!path.is_empty()).then(|| PathBuf::from(path))
 }
 
+/// Ask where to save a new file, suggesting `name`. The dialog asks before
+/// replacing a file that is already there.
+#[cfg(target_os = "windows")]
+pub fn pick_save_path(name: &str) -> Option<PathBuf> {
+    // The suggested name reaches the script through the environment, never
+    // spliced into its source.
+    let script = "Add-Type -AssemblyName System.Windows.Forms; \
+         $d = New-Object System.Windows.Forms.SaveFileDialog; \
+         $d.FileName = $env:HEION_SAVE_NAME; \
+         $d.OverwritePrompt = $true; \
+         if ($d.ShowDialog() -eq 'OK') { $d.FileName }";
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .env("HEION_SAVE_NAME", name)
+        .output()
+        .ok()?;
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    (!path.is_empty()).then(|| PathBuf::from(path))
+}
+
 /// Ask the desktop for files. Empty means cancelled, or that there is nothing
 /// here to ask.
 #[cfg(target_os = "windows")]

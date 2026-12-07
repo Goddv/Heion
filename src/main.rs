@@ -1130,6 +1130,15 @@ impl RunningApp {
         });
     }
 
+    /// Ask where to save a new file; the answer comes back as
+    /// [`WakerEvent::FilePicked`].
+    fn pick_save_path(&self, picked: Picked, name: &str) {
+        let proxy = self.animation_waker.0.clone();
+        self.state.pick_save_path(name, move |path| {
+            let _ = proxy.send_event(WakerEvent::FilePicked(picked, path));
+        });
+    }
+
     /// Ask for a folder; the answer comes back as [`WakerEvent::FilePicked`].
     fn pick_folder(&self, picked: Picked) {
         let proxy = self.animation_waker.0.clone();
@@ -1155,6 +1164,19 @@ impl RunningApp {
                     Err(why) => why,
                 };
                 state.browser.borrow_mut().password_notice = notice;
+            },
+            Picked::PasswordExport => {
+                let outcome = state.vault.borrow().export(&path);
+                state.browser.borrow_mut().password_notice = match outcome {
+                    Ok(count) => l10n::message(
+                        "password-exported",
+                        [
+                            ("count", count.into()),
+                            ("path", path.display().to_string().into()),
+                        ],
+                    ),
+                    Err(why) => why,
+                };
             },
             Picked::Bookmarks => {
                 let notice = import_bookmarks(state, &path);
@@ -2990,22 +3012,11 @@ impl RunningApp {
                 state.vault.borrow_mut().remove(&site, &username);
                 state.window.request_redraw();
             },
+            // Every password in plaintext: written only where the user
+            // chooses, through the system's save dialog, which asks before
+            // replacing anything.
             UiAction::ExportPasswords => {
-                let path = dirs::download_dir()
-                    .unwrap_or_else(std::env::temp_dir)
-                    .join("heion-passwords.json");
-                let outcome = state.vault.borrow().export(&path);
-                state.browser.borrow_mut().password_notice = match outcome {
-                    Ok(count) => l10n::message(
-                        "password-exported",
-                        [
-                            ("count", count.into()),
-                            ("path", path.display().to_string().into()),
-                        ],
-                    ),
-                    Err(why) => why,
-                };
-                state.window.request_redraw();
+                self.pick_save_path(Picked::PasswordExport, "heion-passwords.json");
             },
             UiAction::ImportWallpaper => {
                 if !self.wallpaper.busy {
@@ -4246,6 +4257,7 @@ enum Picked {
     Wallpaper,
     ProfilePhoto,
     Passwords,
+    PasswordExport,
     Bookmarks,
     DownloadsFolder,
 }

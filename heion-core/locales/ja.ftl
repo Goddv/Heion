@@ -37,6 +37,7 @@ theme-glass-preset-elsewhere = すべての面に Heion 独自のすりガラス
 theme-heion-s-frosted-glass = ウインドウの上に重ねる Heion 独自のすりガラス。
 common-choose-file = ファイルを選択
 common-choose-folder = フォルダを選択
+common-save-as = 名前を付けて保存
 theme-system-accent = デスクトップのアクセント
 window-minimize = 最小化
 window-maximize = 最大化

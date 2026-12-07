@@ -38,6 +38,7 @@ theme-glass-preset-elsewhere = Собственное матовое стекл�
 theme-heion-s-frosted-glass = Собственное матовое стекло Heion поверх окна.
 common-choose-file = Выбрать файл
 common-choose-folder = Выбрать папку
+common-save-as = Сохранить как
 theme-system-accent = Акцент рабочего стола
 window-minimize = Свернуть
 window-maximize = Развернуть

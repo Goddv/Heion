@@ -38,6 +38,7 @@ theme-glass-preset-elsewhere = Heion’s own frosted glass on every surface, ove
 theme-heion-s-frosted-glass = Heion’s own frosted glass, laid over the window behind it.
 common-choose-file = Choose a File
 common-choose-folder = Choose a Folder
+common-save-as = Save As
 theme-system-accent = Desktop accent
 window-minimize = Minimise
 window-maximize = Maximise

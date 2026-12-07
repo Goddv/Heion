@@ -38,6 +38,7 @@ theme-glass-preset-elsewhere = Le verre dépoli de Heion sur chaque surface, sur
 theme-heion-s-frosted-glass = Le verre dépoli de Heion, posé sur la fenêtre.
 common-choose-file = Choisir un fichier
 common-choose-folder = Choisir un dossier
+common-save-as = Enregistrer sous
 theme-system-accent = Accent du bureau
 window-minimize = Réduire
 window-maximize = Agrandir
