@@ -184,6 +184,12 @@ jobs:
   linux:
     needs: [draft, engine]
     if: needs.draft.outputs.tag != ''
+    # The ceiling for the called jobs, not a grant: each of them runs with
+    # linux.yml's own read-only permissions, and its attach job, which asks
+    # for contents:write, is skipped here, where publish attaches instead.
+    # GitHub still refuses to start the release unless the ceiling allows it.
+    permissions:
+      contents: write
     uses: ./.github/workflows/linux.yml
     with:
       servo-upstream: ${{ needs.engine.outputs.upstream }}
