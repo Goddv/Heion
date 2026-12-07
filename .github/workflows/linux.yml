@@ -50,6 +50,14 @@ on:
         description: Build with audio, video and Media Source Extensions (bundled GStreamer)
         type: boolean
         default: true
+      servo-upstream:
+        description: Servo upstream commit. For a release, the one in its servo-revisions.txt. Empty takes build-linux.sh's pin.
+        type: string
+        default: ""
+      servo-fork:
+        description: Heion Servo fork commit, as above.
+        type: string
+        default: ""
       release-tag:
         description: >
           Existing release to attach the packages to, refreshing its SHA256SUMS.
@@ -333,8 +341,10 @@ jobs:
           ./scripts/package-linux.sh --profile "$PROFILE" --binary target/portable/heion \
             --deb --output target/linux
           dpkg-deb --info target/linux/*.deb
+          # grep to /dev/null, not grep -q: -q stops reading at the first
+          # match, and under pipefail the writer's broken pipe fails the test.
           if [ -d target/portable/lib/heion ] &&
-            ! dpkg-deb --contents target/linux/*.deb | grep -q 'usr/lib/heion/gst-plugin-scanner$'; then
+            ! dpkg-deb --contents target/linux/*.deb | grep 'usr/lib/heion/gst-plugin-scanner$' > /dev/null; then
             echo "::error::the .deb is missing the bundled GStreamer"
             exit 1
           fi
@@ -365,7 +375,7 @@ jobs:
             rpm -qip target/linux/*.rpm
             rpm -qRp target/linux/*.rpm
             if [ -d target/portable/lib/heion ]; then
-              rpm -qlp target/linux/*.rpm | grep -q "^/usr/lib/heion/gst-plugin-scanner$" ||
+              rpm -qlp target/linux/*.rpm | grep "^/usr/lib/heion/gst-plugin-scanner$" > /dev/null ||
                 { echo "::error::the .rpm is missing the bundled GStreamer"; exit 1; }
             fi
             rpmlint target/linux/*.rpm || true

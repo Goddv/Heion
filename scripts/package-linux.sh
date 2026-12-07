@@ -170,12 +170,26 @@ if [ "$WANT_DEB" = 1 ]; then
         # nothing gives the tightest, most portable answer.
         printf 'Source: heion\n' > "$SHLIBDIR/debian/control"
         cp "$STAGE/usr/bin/heion" "$SHLIBDIR/heion"
+        # The bundled GStreamer's libraries, plugins and scanner need system
+        # libraries of their own (PulseAudio, ALSA, X11, EGL), and -l lets
+        # dpkg-shlibdeps resolve the bundle's sonames to the bundle, rather
+        # than failing when the system has no GStreamer.
+        SHLIB_FILES=(./heion)
+        SHLIB_DIRS=()
+        if [ -d "$STAGE/usr/lib/heion" ]; then
+            cp -a "$STAGE/usr/lib/heion" "$SHLIBDIR/bundle"
+            SHLIB_DIRS=(-l"$SHLIBDIR/bundle" -l"$SHLIBDIR/bundle/gstreamer-1.0")
+            while IFS= read -r -d '' file; do
+                SHLIB_FILES+=("$file")
+            done < <(cd "$SHLIBDIR" && find bundle -type f \( -name '*.so*' -o -name gst-plugin-scanner \) -print0)
+        fi
         # `|| true`, and stderr to a file rather than /dev/null. dpkg-shlibdeps
         # exits non-zero for ordinary conditions, and under `set -e` with
         # `pipefail` that killed the whole script — silently, because the
         # warning below could never be reached and the error was discarded.
         DEPENDS="$( cd "$SHLIBDIR" \
-            && { dpkg-shlibdeps -O --ignore-missing-info ./heion 2>"$WORK/shlibdeps.err" || true; } \
+            && { dpkg-shlibdeps -O --ignore-missing-info "${SHLIB_DIRS[@]}" "${SHLIB_FILES[@]}" \
+                    2>"$WORK/shlibdeps.err" || true; } \
             | sed -n 's/^shlibs:Depends=//p' )"
     fi
     # dpkg-shlibdeps maps every soname to the system package that has it, and
@@ -184,6 +198,13 @@ if [ "$WANT_DEB" = 1 ]; then
     if [ -d "$STAGE/usr/lib/heion" ] && [ -n "$DEPENDS" ]; then
         DEPENDS="$(printf '%s\n' "$DEPENDS" | tr ',' '\n' | sed 's/^ *//' |
             grep -v '^libgstreamer' | paste -sd, - | sed 's/,/, /g')"
+    fi
+    # An answer without the C library is no answer: dpkg-shlibdeps stopped
+    # part-way, and a .deb that installs without its libraries is worse than
+    # none.
+    if [ -n "$DEPENDS" ] && ! printf '%s\n' "$DEPENDS" | grep 'libc6' > /dev/null; then
+        sed 's/^/    /' "$WORK/shlibdeps.err" >&2
+        die "dpkg-shlibdeps did not finish: Depends is only '$DEPENDS'"
     fi
     if [ -z "$DEPENDS" ]; then
         warn "dpkg-shlibdeps produced nothing; shipping without Depends"
