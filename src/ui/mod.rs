@@ -222,12 +222,12 @@ pub enum UiAction {
     /// Save downloads in the system's Downloads folder again.
     ResetDownloadsFolder,
     ToggleSidebar,
-    CancelDownload(u64),
-    RemoveDownload(u64),
-    RevealDownload(u64),
-    OpenDownload(u64),
+    CancelDownload(crate::downloads::DownloadId),
+    RemoveDownload(crate::downloads::DownloadId),
+    RevealDownload(crate::downloads::DownloadId),
+    OpenDownload(crate::downloads::DownloadId),
     ClearDownloads,
-    RestartDownload(u64),
+    RestartDownload(crate::downloads::DownloadId),
     ResetLayout,
     /// Pointer started dragging empty chrome — move the OS window.
     DragWindow,

@@ -1,6 +1,7 @@
 //! The downloads card in the sidebar.
 
 use super::*;
+use crate::downloads::DownloadId;
 
 /// Hovering the downloads button opens the list, with the controls that
 /// actually do something on each row.
@@ -280,7 +281,7 @@ pub(super) fn draw_downloads_card(
 
             // ── Right-click menu.
             if let Some((download, at)) =
-                ctx.data(|data| data.get_temp::<(u64, egui::Pos2)>(menu_id))
+                ctx.data(|data| data.get_temp::<(DownloadId, egui::Pos2)>(menu_id))
             {
                 let chosen = items.iter().find(|entry| entry.id == download);
                 let url = chosen.map(|entry| entry.url.clone()).unwrap_or_default();
@@ -300,7 +301,7 @@ pub(super) fn draw_downloads_card(
                 }
                 match popup_menu(&ctx, &palette, menu_id.with("area"), at, &rows) {
                     Some(choice) => {
-                        ctx.data_mut(|data| data.remove::<(u64, egui::Pos2)>(menu_id));
+                        ctx.data_mut(|data| data.remove::<(DownloadId, egui::Pos2)>(menu_id));
                         match choice {
                             0 => ctx.copy_text(url),
                             1 => ctx.copy_text(filename),
@@ -312,7 +313,7 @@ pub(super) fn draw_downloads_card(
                     },
                     // A press anywhere else puts it away.
                     None if ctx.input(|input| input.pointer.any_pressed()) => {
-                        ctx.data_mut(|data| data.remove::<(u64, egui::Pos2)>(menu_id));
+                        ctx.data_mut(|data| data.remove::<(DownloadId, egui::Pos2)>(menu_id));
                     },
                     None => {},
                 }

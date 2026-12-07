@@ -13,7 +13,10 @@ use std::sync::Arc;
 #[cfg(feature = "engine-downloads")]
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub type DownloadId = u64;
+/// One download in this run's list. Its own type, so it cannot be mistaken
+/// for a tab's id or a byte count.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct DownloadId(u64);
 
 #[derive(Clone, PartialEq)]
 pub enum DownloadState {
@@ -140,7 +143,7 @@ impl DownloadManager {
         proxy: winit::event_loop::EventLoopProxy<crate::WakerEvent>,
     ) {
         let id = self.next_id;
-        self.next_id += 1;
+        self.next_id.0 += 1;
         let directory = downloads_dir();
         let mut item = Download {
             id,

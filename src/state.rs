@@ -25,7 +25,19 @@ pub(crate) fn internal_rest(url: &str) -> Option<&str> {
     is_internal_scheme(&scheme.to_ascii_lowercase()).then_some(rest)
 }
 
-pub type TabId = u64;
+/// One tab, for as long as the browser runs. Its own type, so a tab's id
+/// cannot be handed to something that wants a download's, or a count.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct TabId(u64);
+
+impl TabId {
+    /// This id, moving the counter it came from on to the next one.
+    fn take_next(&mut self) -> Self {
+        let id = *self;
+        self.0 += 1;
+        id
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct FolderId(u64);
@@ -380,7 +392,7 @@ impl BrowserState {
             tabs_space: None,
             last_seen: HashMap::new(),
             session_dirty: true,
-            next_tab_id: 0,
+            next_tab_id: TabId::default(),
             next_folder_id: 0,
             closed_tabs: Vec::new(),
         };
@@ -494,7 +506,9 @@ impl BrowserState {
         tab.folder = folder;
         tab.pinned = saved.pinned;
         tab.pin_anchor = saved.pin_anchor;
-        self.next_tab_id += 1;
+        // Only once the tab exists, so a saved tab that cannot be restored
+        // does not use up an id.
+        self.next_tab_id.0 += 1;
         self.workspaces[workspace].tabs.push(tab);
         Some(id)
     }
@@ -642,8 +656,7 @@ impl BrowserState {
         if matches!(url.as_str(), "heion://newtab" | "zervo://newtab") {
             return self.add_heion_page(workspace);
         }
-        let id = self.next_tab_id;
-        self.next_tab_id += 1;
+        let id = self.next_tab_id.take_next();
         self.session_dirty = true;
         self.workspaces[workspace].tabs.push(Tab::new(id, url));
         id
@@ -651,8 +664,7 @@ impl BrowserState {
 
     /// Add an internal heion://newtab page tab to a workspace.
     pub fn add_heion_page(&mut self, workspace: usize) -> TabId {
-        let id = self.next_tab_id;
-        self.next_tab_id += 1;
+        let id = self.next_tab_id.take_next();
         self.session_dirty = true;
         self.workspaces[workspace]
             .tabs
@@ -673,8 +685,7 @@ impl BrowserState {
         {
             return tab.id;
         }
-        let id = self.next_tab_id;
-        self.next_tab_id += 1;
+        let id = self.next_tab_id.take_next();
         let workspace = self.active_workspace;
         self.session_dirty = true;
         let tab = match kind {
@@ -860,8 +871,7 @@ impl BrowserState {
         url: &str,
         title: &str,
     ) -> TabId {
-        let id = self.next_tab_id;
-        self.next_tab_id += 1;
+        let id = self.next_tab_id.take_next();
         self.session_dirty = true;
         let title = if title.is_empty() { url } else { title };
         let mut tab = Tab::new(id, url);
@@ -1117,8 +1127,7 @@ impl BrowserState {
                 (closed.workspace_index < self.workspaces.len()).then_some(closed.workspace_index)
             })
             .unwrap_or(self.active_workspace);
-        let id = self.next_tab_id;
-        self.next_tab_id += 1;
+        let id = self.next_tab_id.take_next();
         self.session_dirty = true;
         let space = &mut self.workspaces[workspace];
         let mut tab = Tab::new(id, closed.url.clone());

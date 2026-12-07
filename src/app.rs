@@ -332,7 +332,7 @@ impl AppState {
 
     pub fn open_tab_request(self: &Rc<Self>, tab_id: TabId, request: UrlRequest) {
         let address = request.url.to_string();
-        log::debug!("HEION open_tab tab={tab_id} url={address}");
+        log::debug!("HEION open_tab tab={tab_id:?} url={address}");
         let builder = WebViewBuilder::new(&self.servo, self.rendering_context.clone())
             .url_request(request)
             .user_content_manager(self.web_compatibility.clone())
@@ -475,7 +475,7 @@ impl AppState {
     }
 
     pub fn close_tab(self: &Rc<Self>, tab_id: TabId) {
-        log::debug!("HEION close_tab tab={tab_id}");
+        log::debug!("HEION close_tab tab={tab_id:?}");
         let closing_fullscreen = self.page_fullscreen.get().is_some_and(|(id, _)| {
             self.browser
                 .borrow()
