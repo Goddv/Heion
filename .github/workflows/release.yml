@@ -242,9 +242,53 @@ jobs:
           if-no-files-found: error
 
 
+  # The Linux updater's feed, signed with the release key on macOS, where
+  # Sparkle's signing tool runs. Skipped when no Linux package was built.
+  linux-feed:
+    name: Sign the Linux update feed
+    needs: [draft, linux]
+    if: >-
+      ${{ !cancelled() && needs.draft.outputs.tag != '' &&
+          github.repository == 'Goddv/Heion' && vars.HEION_SPARKLE_PUBLIC_KEY != '' }}
+    runs-on: macos-26
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: heion-linux-{packages,snap,rpm,flatpak}-*
+          path: linux
+          merge-multiple: true
+
+      - name: Fetch Sparkle release tools
+        run: scripts/fetch-sparkle-tools.sh "$RUNNER_TEMP/sparkle"
+
+      - name: Write and sign the feed
+        env:
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+          SPARKLE_PRIVATE_ED_KEY: ${{ secrets.SPARKLE_PRIVATE_ED_KEY }}
+        run: |
+          if [ -z "$(ls -A linux 2>/dev/null)" ]; then
+            echo "::warning::no Linux packages were built, so there is no Linux update feed"
+            exit 0
+          fi
+          scripts/make-linux-feed.sh "$RUNNER_TEMP/sparkle/bin" linux "$VERSION" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" feed
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heion-linux-feed
+          path: feed/
+          if-no-files-found: ignore
+
   publish:
     name: Checksums, provenance and publish
-    needs: [draft, source, macos, linux, updates]
+    needs: [draft, source, macos, linux, linux-feed, updates]
     if: >-
       ${{ !cancelled() && needs.draft.outputs.tag != '' &&
           needs.source.result == 'success' && needs.macos.result == 'success' &&
@@ -289,7 +333,7 @@ jobs:
           shopt -s nullglob
           for file in incoming/heion-linux-packages-*/* incoming/heion-linux-snap-*/* \
               incoming/heion-linux-rpm-*/* \
-              incoming/heion-linux-flatpak-*/*; do
+              incoming/heion-linux-flatpak-*/* incoming/heion-linux-feed/*; do
             cp "$file" release/
           done
           if [ "$LINUX" != success ]; then

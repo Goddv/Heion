@@ -1,0 +1,651 @@
+//! Updates on Linux, where there is no Sparkle.
+//!
+//! Each release publishes `heion-linux-feed.json` beside its packages: the
+//! version, its notes, and the name, size and SHA-256 of every package. The
+//! release signs the feed with the same Ed25519 key that signs the macOS
+//! feeds, and this build carries the public half. A feed whose signature does
+//! not verify is ignored, and the package digests come from the signed feed,
+//! so a package is trusted only if the feed vouches for it.
+//!
+//! What happens next depends on how this copy was installed:
+//!
+//! - An AppImage downloads its successor beside itself and swaps it in place,
+//!   so the next start is the new version. This needs no password and can
+//!   happen on its own.
+//! - A `.deb` or `.rpm` downloads its successor and asks the system to install
+//!   it through polkit, which asks for the administrator password. It only
+//!   ever does that when asked.
+//! - A Flatpak bundle, a snap or the tarball cannot replace itself, so those
+//!   copies say a new version exists and point at the download.
+
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use base64::Engine as _;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use winit::event_loop::EventLoopProxy;
+
+use super::{Preference, Snapshot, Status};
+use crate::WakerEvent;
+
+type Proxy = EventLoopProxy<WakerEvent>;
+
+/// The feed of the newest release. GitHub redirects `latest` to its tag.
+const FEED: &str = "https://github.com/Goddv/Heion/releases/latest/download/heion-linux-feed.json";
+/// Packages may only come from Heion's own releases.
+const DOWNLOADS: &str = "https://github.com/Goddv/Heion/releases/download/";
+/// The release key, base64, set by the release build. Without it this copy
+/// cannot tell a real update from a forged one, so it does not update.
+const PUBLIC_KEY: Option<&str> = option_env!("HEION_UPDATE_PUBLIC_KEY");
+/// The first automatic check waits for the window to settle.
+const FIRST_CHECK: Duration = Duration::from_secs(20);
+const FEED_LIMIT: usize = 1024 * 1024;
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+
+/// How this copy of Heion was installed.
+#[derive(Clone, Debug, PartialEq)]
+enum Install {
+    AppImage(PathBuf),
+    Deb,
+    Rpm,
+    Flatpak,
+    Snap,
+    Tarball,
+}
+
+impl Install {
+    fn detect() -> Self {
+        if let Some(path) = std::env::var_os("APPIMAGE").map(PathBuf::from) {
+            return Self::AppImage(path);
+        }
+        if std::env::var_os("FLATPAK_ID").is_some() || Path::new("/.flatpak-info").exists() {
+            return Self::Flatpak;
+        }
+        if std::env::var_os("SNAP").is_some() {
+            return Self::Snap;
+        }
+        let Ok(executable) = std::env::current_exe() else {
+            return Self::Tarball;
+        };
+        let owned = |program: &str, flag: &str| {
+            Command::new(program)
+                .arg(flag)
+                .arg(&executable)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success())
+        };
+        if owned("dpkg-query", "-S") {
+            Self::Deb
+        } else if owned("rpm", "-qf") {
+            Self::Rpm
+        } else {
+            Self::Tarball
+        }
+    }
+
+    /// The `format` this install takes from the feed.
+    fn format(&self) -> &'static str {
+        match self {
+            Self::AppImage(_) => "appimage",
+            Self::Deb => "deb",
+            Self::Rpm => "rpm",
+            Self::Flatpak => "flatpak",
+            Self::Snap => "snap",
+            Self::Tarball => "tarball",
+        }
+    }
+
+    fn installs_itself(&self) -> bool {
+        matches!(self, Self::AppImage(_) | Self::Deb | Self::Rpm)
+    }
+}
+
+#[derive(Clone, Deserialize)]
+struct Feed {
+    version: String,
+    #[serde(default)]
+    notes: String,
+    /// Where the packages are, `https://github.com/Goddv/Heion/releases/download/<tag>/`.
+    base: String,
+    assets: Vec<Asset>,
+}
+
+#[derive(Clone, Deserialize)]
+struct Asset {
+    name: String,
+    format: String,
+    arch: String,
+    size: u64,
+    sha256: String,
+}
+
+/// The choices in Settings, kept for the whole app rather than per profile.
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct Preferences {
+    automatic_checks: bool,
+    automatic_install: bool,
+    check_interval: u32,
+    system_notifications: bool,
+    /// Seconds since the epoch before which no reminder is shown.
+    remind_after: u64,
+    last_check: u64,
+    /// The last version the user was told about, so each is announced once.
+    announced: String,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            automatic_checks: true,
+            automatic_install: false,
+            check_interval: 86_400,
+            system_notifications: true,
+            remind_after: 0,
+            last_check: 0,
+            announced: String::new(),
+        }
+    }
+}
+
+impl Preferences {
+    fn path() -> Option<PathBuf> {
+        Some(dirs::config_dir()?.join("heion").join("updates.json"))
+    }
+
+    fn load() -> Self {
+        Self::path()
+            .and_then(|path| std::fs::read(path).ok())
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self) {
+        let Some(path) = Self::path() else {
+            return;
+        };
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(json) = serde_json::to_vec_pretty(self) {
+            let _ = std::fs::write(path, json);
+        }
+    }
+}
+
+struct State {
+    status: Status,
+    preferences: Preferences,
+    /// The newer release and the package for this install, once found.
+    found: Option<(Feed, Asset)>,
+    /// A version to announce in the window, taken by the next snapshot.
+    notice: String,
+}
+
+enum Request {
+    Check,
+    Install,
+    Configure(Preference),
+}
+
+pub(crate) struct Updater {
+    state: Arc<Mutex<State>>,
+    requests: Sender<Request>,
+    install: Install,
+}
+
+impl Updater {
+    pub fn install(proxy: Proxy) -> Option<Self> {
+        let key = decode_key()?;
+        let install = Install::detect();
+        log::info!("updates: installed as {}", install.format());
+        let state = Arc::new(Mutex::new(State {
+            status: Status::Idle,
+            preferences: Preferences::load(),
+            found: None,
+            notice: String::new(),
+        }));
+        let (requests, receiver) = mpsc::channel();
+        let worker = Worker {
+            state: state.clone(),
+            proxy,
+            key,
+            install: install.clone(),
+        };
+        std::thread::Builder::new()
+            .name("heion-updates".into())
+            .spawn(move || worker.run(&receiver))
+            .ok()?;
+        Some(Self {
+            state,
+            requests,
+            install,
+        })
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        let mut state = lock(&self.state);
+        let notice = std::mem::take(&mut state.notice);
+        let preferences = &state.preferences;
+        let (version, notes, bytes) = state
+            .found
+            .as_ref()
+            .map(|(feed, asset)| (feed.version.clone(), feed.notes.clone(), asset.size))
+            .unwrap_or_default();
+        Snapshot {
+            status: state.status,
+            can_check: !matches!(
+                state.status,
+                Status::Checking | Status::Downloading | Status::Installing
+            ),
+            automatic_checks: preferences.automatic_checks,
+            // Only an AppImage can install without asking for a password.
+            automatic_install: preferences.automatic_install
+                && matches!(self.install, Install::AppImage(_)),
+            check_interval: preferences.check_interval,
+            system_notifications: preferences.system_notifications,
+            notifications_blocked: false,
+            reminder_scheduled: preferences.remind_after > now(),
+            notice_version: notice,
+            open_updates: false,
+            version,
+            notes,
+            bytes,
+            can_install: state.status == Status::Available && self.install.installs_itself(),
+            can_restart: state.status == Status::Installed,
+            full_download: true,
+            automatic_install_available: matches!(self.install, Install::AppImage(_)),
+        }
+    }
+
+    pub fn check(&self) {
+        let _ = self.requests.send(Request::Check);
+    }
+
+    pub fn install_now(&self) {
+        let _ = self.requests.send(Request::Install);
+    }
+
+    pub fn configure(&self, preference: Preference) {
+        let _ = self.requests.send(Request::Configure(preference));
+    }
+
+    /// What to start again after an update: the AppImage file itself rather
+    /// than the binary inside its mount, which goes away when Heion quits.
+    pub fn relaunch_target(&self) -> Option<PathBuf> {
+        match &self.install {
+            Install::AppImage(path) => Some(path.clone()),
+            _ => std::env::current_exe().ok(),
+        }
+    }
+}
+
+struct Worker {
+    state: Arc<Mutex<State>>,
+    proxy: Proxy,
+    key: Vec<u8>,
+    install: Install,
+}
+
+impl Worker {
+    fn run(self, requests: &mpsc::Receiver<Request>) {
+        let mut first = true;
+        loop {
+            let wait = self.until_next_check(first);
+            let request = match wait {
+                Some(wait) => match requests.recv_timeout(wait) {
+                    Ok(request) => Some(request),
+                    Err(RecvTimeoutError::Timeout) => None,
+                    Err(RecvTimeoutError::Disconnected) => return,
+                },
+                None => match requests.recv() {
+                    Ok(request) => Some(request),
+                    Err(_) => return,
+                },
+            };
+            match request {
+                None => {
+                    first = false;
+                    self.check(false);
+                },
+                Some(Request::Check) => {
+                    first = false;
+                    self.check(true);
+                },
+                Some(Request::Install) => self.install(),
+                Some(Request::Configure(preference)) => self.configure(preference),
+            }
+        }
+    }
+
+    /// How long until the next automatic check, or `None` without them.
+    fn until_next_check(&self, first: bool) -> Option<Duration> {
+        let state = lock(&self.state);
+        let preferences = &state.preferences;
+        if !preferences.automatic_checks
+            || matches!(state.status, Status::Installed | Status::Installing)
+        {
+            return None;
+        }
+        let due = preferences.last_check + u64::from(preferences.check_interval);
+        let wait = Duration::from_secs(due.saturating_sub(now()));
+        Some(if first { wait.max(FIRST_CHECK) } else { wait })
+    }
+
+    fn set(&self, status: Status) {
+        lock(&self.state).status = status;
+        self.wake();
+    }
+
+    fn wake(&self) {
+        let _ = self.proxy.send_event(WakerEvent::UpdaterChanged);
+    }
+
+    fn check(&self, asked: bool) {
+        if matches!(
+            lock(&self.state).status,
+            Status::Downloading | Status::Installing | Status::Installed
+        ) {
+            return;
+        }
+        self.set(Status::Checking);
+        let result = self.fetch_feed();
+        let automatic = {
+            let mut state = lock(&self.state);
+            state.preferences.last_check = now();
+            match result {
+                Err(error) => {
+                    log::warn!("updates: {error}");
+                    state.status = Status::Failed;
+                    state.found = None;
+                    false
+                },
+                Ok(feed) if !newer(&feed.version, &super::installed_version()) => {
+                    state.status = Status::Current;
+                    state.found = None;
+                    false
+                },
+                Ok(feed) => {
+                    let asset = feed
+                        .assets
+                        .iter()
+                        .find(|asset| {
+                            asset.format == self.install.format()
+                                && asset.arch == std::env::consts::ARCH
+                        })
+                        .cloned();
+                    match asset {
+                        None => {
+                            state.status = Status::NoCompatible;
+                            state.found = None;
+                            false
+                        },
+                        Some(asset) => {
+                            state.status = if self.install.installs_itself() {
+                                Status::Available
+                            } else {
+                                Status::Manual
+                            };
+                            let version = feed.version.clone();
+                            state.found = Some((feed, asset));
+                            let preferences = &mut state.preferences;
+                            let quiet = preferences.remind_after > now();
+                            if !quiet && (asked || preferences.announced != version) {
+                                preferences.announced.clone_from(&version);
+                                if !asked && preferences.system_notifications {
+                                    notify(&version);
+                                }
+                                state.notice = version;
+                            }
+                            !asked
+                                && state.preferences.automatic_install
+                                && matches!(self.install, Install::AppImage(_))
+                        },
+                    }
+                },
+            }
+        };
+        lock(&self.state).preferences.save();
+        self.wake();
+        if automatic {
+            self.install();
+        }
+    }
+
+    fn fetch_feed(&self) -> Result<Feed, String> {
+        let body = heion_core::net::get(FEED, "application/json", FEED_LIMIT)?.body;
+        let signature = heion_core::net::get(&format!("{FEED}.sig"), "text/plain", 4096)?.body;
+        let signature = base64::engine::general_purpose::STANDARD
+            .decode(String::from_utf8_lossy(&signature).trim())
+            .map_err(|error| format!("the feed signature is not base64: {error}"))?;
+        aws_lc_rs::signature::UnparsedPublicKey::new(&aws_lc_rs::signature::ED25519, &self.key)
+            .verify(&body, &signature)
+            .map_err(|_| "the feed signature does not verify".to_owned())?;
+        let feed: Feed =
+            serde_json::from_slice(&body).map_err(|error| format!("unreadable feed: {error}"))?;
+        if !feed.base.starts_with(DOWNLOADS) || !feed.base.ends_with('/') {
+            return Err(format!("the feed points somewhere unexpected: {}", feed.base));
+        }
+        Ok(feed)
+    }
+
+    fn install(&self) {
+        let Some((feed, asset)) = lock(&self.state).found.clone() else {
+            return;
+        };
+        if !self.install.installs_itself() {
+            return;
+        }
+        self.set(Status::Downloading);
+        let outcome = self.download(&feed, &asset).and_then(|package| {
+            self.set(Status::Installing);
+            self.apply(&package)
+        });
+        match outcome {
+            Ok(()) => self.set(Status::Installed),
+            Err(Failure::Manual(reason)) => {
+                log::warn!("updates: {reason}");
+                self.set(Status::Manual);
+            },
+            Err(Failure::Error(reason)) => {
+                log::warn!("updates: {reason}");
+                self.set(Status::Failed);
+            },
+            Err(Failure::Declined) => self.set(Status::Available),
+        }
+    }
+
+    /// Fetch the package and check it against the signed feed.
+    fn download(&self, feed: &Feed, asset: &Asset) -> Result<PathBuf, Failure> {
+        if asset.name.contains('/') || asset.name.starts_with('.') {
+            return Err(Failure::Error(format!("bad package name {}", asset.name)));
+        }
+        let folder = match &self.install {
+            // Beside the AppImage, so the swap is a rename within one folder.
+            Install::AppImage(path) => path
+                .parent()
+                .map(Path::to_path_buf)
+                .ok_or_else(|| Failure::Manual("the AppImage has no folder".into()))?,
+            _ => dirs::cache_dir()
+                .map(|cache| cache.join("heion").join("updates"))
+                .ok_or_else(|| Failure::Error("no cache folder".into()))?,
+        };
+        std::fs::create_dir_all(&folder)
+            .map_err(|error| Failure::Error(format!("{}: {error}", folder.display())))?;
+        let limit = usize::try_from(asset.size)
+            .map_err(|_| Failure::Error("package too large".into()))?
+            + 1;
+        let url = format!("{}{}", feed.base, asset.name);
+        let body = heion_core::net::get_with_timeout(
+            &url,
+            "application/octet-stream",
+            limit,
+            DOWNLOAD_TIMEOUT,
+        )
+        .map_err(Failure::Error)?
+        .body;
+        if body.len() as u64 != asset.size {
+            return Err(Failure::Error(format!(
+                "{} is {} bytes, the feed says {}",
+                asset.name,
+                body.len(),
+                asset.size
+            )));
+        }
+        let digest = Sha256::digest(&body)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        if !digest.eq_ignore_ascii_case(&asset.sha256) {
+            return Err(Failure::Error(format!(
+                "{} does not match the signed feed",
+                asset.name
+            )));
+        }
+        let path = match &self.install {
+            Install::AppImage(_) => folder.join(format!(".{}.part", asset.name)),
+            _ => folder.join(&asset.name),
+        };
+        let written = (|| -> std::io::Result<()> {
+            let mut file = std::fs::File::create(&path)?;
+            file.write_all(&body)?;
+            file.sync_all()
+        })();
+        written.map_err(|error| match &self.install {
+            // A folder this user cannot write to: the AppImage was put
+            // somewhere shared, and only its owner can replace it.
+            Install::AppImage(_) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                Failure::Manual(format!("cannot write beside the AppImage: {error}"))
+            },
+            _ => Failure::Error(format!("{}: {error}", path.display())),
+        })?;
+        Ok(path)
+    }
+
+    fn apply(&self, package: &Path) -> Result<(), Failure> {
+        match &self.install {
+            Install::AppImage(current) => {
+                use std::os::unix::fs::PermissionsExt as _;
+                let swap = || -> std::io::Result<()> {
+                    std::fs::set_permissions(package, std::fs::Permissions::from_mode(0o755))?;
+                    std::fs::rename(package, current)
+                };
+                swap().map_err(|error| {
+                    let _ = std::fs::remove_file(package);
+                    Failure::Error(format!("could not replace {}: {error}", current.display()))
+                })
+            },
+            Install::Deb => system_install(&["apt-get", "install", "-y"], package),
+            Install::Rpm => system_install(&["dnf", "install", "-y"], package),
+            _ => Err(Failure::Manual("this install cannot update itself".into())),
+        }
+    }
+
+    fn configure(&self, preference: Preference) {
+        {
+            let mut state = lock(&self.state);
+            let preferences = &mut state.preferences;
+            match preference {
+                Preference::AutomaticChecks(enabled) => preferences.automatic_checks = enabled,
+                Preference::AutomaticInstall(enabled) => preferences.automatic_install = enabled,
+                Preference::CheckInterval(seconds) => {
+                    preferences.check_interval = seconds.max(3_600);
+                },
+                Preference::SystemNotifications(enabled) => {
+                    preferences.system_notifications = enabled;
+                },
+                Preference::RemindTomorrow => preferences.remind_after = now() + 86_400,
+            }
+            preferences.save();
+        }
+        self.wake();
+    }
+}
+
+enum Failure {
+    /// This copy cannot install the update; the user downloads it.
+    Manual(String),
+    Error(String),
+    /// The user closed the password prompt.
+    Declined,
+}
+
+/// Install a package through polkit, which asks for the password.
+fn system_install(command: &[&str], package: &Path) -> Result<(), Failure> {
+    let status = Command::new("pkexec")
+        .args(command)
+        .arg(package)
+        .status()
+        .map_err(|error| Failure::Manual(format!("pkexec is unavailable: {error}")))?;
+    match status.code() {
+        Some(0) => {
+            let _ = std::fs::remove_file(package);
+            Ok(())
+        },
+        // pkexec's codes for a dismissed or refused authentication.
+        Some(126 | 127) => Err(Failure::Declined),
+        _ => Err(Failure::Error(format!(
+            "{} exited with {status}",
+            command.join(" ")
+        ))),
+    }
+}
+
+fn notify(version: &str) {
+    crate::freedesktop::notify(
+        crate::l10n::text("updates-notification-title"),
+        &crate::l10n::message(
+            "updates-notification-body",
+            [("version", version.into())],
+        ),
+    );
+}
+
+fn decode_key() -> Option<Vec<u8>> {
+    let key = base64::engine::general_purpose::STANDARD
+        .decode(PUBLIC_KEY?.trim())
+        .ok()?;
+    (key.len() == 32).then_some(key)
+}
+
+fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
+    state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+/// Whether dotted version `candidate` is newer than `installed`.
+fn newer(candidate: &str, installed: &str) -> bool {
+    let parts = |version: &str| -> Vec<u64> {
+        version
+            .split(['.', '+', '-'])
+            .map_while(|part| part.parse().ok())
+            .collect()
+    };
+    parts(candidate) > parts(installed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::newer;
+
+    #[test]
+    fn compares_versions_part_by_part() {
+        assert!(newer("0.2.6", "0.2.5"));
+        assert!(newer("0.10.0", "0.9.9"));
+        assert!(newer("0.2.5.1", "0.2.5"));
+        assert!(!newer("0.2.5", "0.2.5"));
+        assert!(!newer("0.2.4", "0.2.5"));
+    }
+}

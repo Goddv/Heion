@@ -250,6 +250,10 @@ pub enum UiAction {
     OpenUpdates,
     CheckForUpdates,
     ConfigureUpdates(crate::updates::Preference),
+    /// Download and install the update the Linux updater found.
+    InstallUpdate,
+    /// Quit and start the version the Linux updater installed.
+    RestartToUpdate,
     OpenHistory,
     /// Add or remove the active page from favourites.
     ToggleFavourite,

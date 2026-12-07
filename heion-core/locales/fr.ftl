@@ -727,6 +727,12 @@ updates-github = Voir les versions sur GitHub
 updates-installed = Version installée
 updates-next-version = Version { $version }
 updates-download-size = Mise à jour incrémentielle de { $size }
+updates-install-now = Installer la mise à jour
+updates-restart-now = Redémarrer pour mettre à jour
+updates-installed-restart = La mise à jour est installée. Redémarrez Heion pour l’utiliser.
+updates-full-download-size = Téléchargement de { $size }
+updates-automatic-hint-linux = Heion remplace cette AppImage par les mises à jour vérifiées ; la nouvelle version démarre la prochaine fois.
+updates-desktop-notifications = Afficher les notifications de mise à jour du bureau
 
 ## Horloges et dates du calendrier
 

@@ -49,7 +49,9 @@ the workflow by hand to build a preview of a commit.
    the Sparkle update feeds and deltas.
 4. **Linux** builds `.deb`, `.rpm`, AppImage, snap and Flatpak packages, plus a
    tarball, for x86_64 and aarch64.
-5. **Checksums, provenance and publish** gathers everything into the draft with
+5. **Sign the Linux update feed** writes `heion-linux-feed.json` for the Linux
+   packages that were built and signs it with the release key.
+6. **Checksums, provenance and publish** gathers everything into the draft with
    one `SHA256SUMS`.
 
 A Linux failure never holds back macOS. The publish job waits for the Linux
@@ -66,7 +68,8 @@ fixed commit by moving its tag and pushing it again.
 
 - macOS installs update themselves through Sparkle
   ([UPDATES.md](UPDATES.md)).
-- The AppImage carries zsync update information for AppImageUpdate.
-- `.deb`, `.rpm`, snap and Flatpak installs update by downloading the new package.
-  They update automatically once Heion is in a package repository, the Snap
-  Store or Flathub.
+- Linux installs check the release's signed `heion-linux-feed.json`. An
+  AppImage replaces itself, and a `.deb` or `.rpm` installs the new package
+  through polkit. Flatpak bundles, snaps and the tarball are told to download
+  the new version. See [UPDATES.md](UPDATES.md#linux-updates).
+- The AppImage also carries zsync update information for AppImageUpdate.

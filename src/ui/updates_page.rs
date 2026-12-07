@@ -82,6 +82,7 @@ pub(super) fn draw(
                             .size(13.0)
                             .color(palette.text),
                     );
+                    update_buttons(ui, updates, actions);
                     if matches!(
                         updates.status,
                         Status::Unavailable
@@ -122,9 +123,14 @@ pub(super) fn draw(
                     .color(palette.text),
                 );
                 if updates.bytes > 0 {
+                    let size_key = if updates.full_download {
+                        "updates-full-download-size"
+                    } else {
+                        "updates-download-size"
+                    };
                     ui.label(
                         RichText::new(message(
-                            "updates-download-size",
+                            size_key,
                             [("size", crate::downloads::format_bytes(updates.bytes).into())],
                         ))
                         .size(12.0)
@@ -166,6 +172,26 @@ pub(super) fn draw(
             }
             ui.add_space(16.0);
         });
+}
+
+/// Install or restart, where the updater leaves that to the window (Linux).
+pub(super) fn update_buttons(
+    ui: &mut Ui,
+    updates: &crate::updates::Snapshot,
+    actions: &mut Vec<UiAction>,
+) {
+    if !updates.can_install && !updates.can_restart {
+        return;
+    }
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        if updates.can_install && ui.button(tr("updates-install-now")).clicked() {
+            actions.push(UiAction::InstallUpdate);
+        }
+        if updates.can_restart && ui.button(tr("updates-restart-now")).clicked() {
+            actions.push(UiAction::RestartToUpdate);
+        }
+    });
 }
 
 /// One release in the history: its version, date and whether it is the one

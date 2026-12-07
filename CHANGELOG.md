@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Heion on Linux updates itself. It checks a signed feed published with
+  each release: an AppImage replaces itself and starts the new version on
+  restart, and a `.deb` or `.rpm` installs the new package after asking for
+  your password. Flatpak, snap and tarball installs say when a new version
+  is out. Choose how often to check, and whether an AppImage installs on its
+  own, in **Settings › About**.
 - Releases no longer publish the `zervo-appcast` update feed. Copies
   installed before 0.2.0, including those still named Zervo, stop hearing
   about new versions. Download the current release once to move to Heion's

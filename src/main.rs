@@ -232,7 +232,7 @@ struct RunningApp {
     system_dark: bool,
     #[cfg(target_os = "macos")]
     _appearance_observer: Option<macos_appearance::AppearanceObserver>,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     updater: Option<updates::Updater>,
     update_snapshot: updates::Snapshot,
     /// A picture of the window, when one was asked for. Debug builds only.
@@ -748,14 +748,14 @@ impl ApplicationHandler<WakerEvent> for App {
             settings.appearance.translucency,
         );
         let applied_appearance = settings.appearance;
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         let updater = updates::Updater::install(waker.0.clone());
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         let update_snapshot = updater
             .as_ref()
             .map(updates::Updater::snapshot)
             .unwrap_or_default();
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         let update_snapshot = updates::Snapshot::default();
         let mut wallpaper = newtab_wallpaper::State::default();
         #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -772,7 +772,7 @@ impl ApplicationHandler<WakerEvent> for App {
             system_dark,
             #[cfg(target_os = "macos")]
             _appearance_observer: macos_appearance::AppearanceObserver::install(waker.0.clone()),
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             updater,
             update_snapshot,
             favicons: HashMap::new(),
@@ -895,7 +895,7 @@ impl ApplicationHandler<WakerEvent> for App {
                 app.update_system_theme(system_is_dark(&app.state.window));
                 app.state.servo.spin_event_loop();
             },
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             WakerEvent::UpdaterChanged => {
                 if let Some(updater) = &app.updater {
                     let snapshot = updater.snapshot();
@@ -3291,21 +3291,36 @@ impl RunningApp {
             },
             UiAction::CheckForUpdates =>
             {
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", target_os = "linux"))]
                 if let Some(updater) = &self.updater {
                     updater.check();
                 }
             },
             UiAction::ConfigureUpdates(preference) => {
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", target_os = "linux"))]
                 if let Some(updater) = &self.updater {
                     updater.configure(preference);
                     if matches!(preference, updates::Preference::RemindTomorrow) {
                         state.toasts.borrow_mut().clear_update();
                     }
                 }
-                #[cfg(not(target_os = "macos"))]
+                #[cfg(not(any(target_os = "macos", target_os = "linux")))]
                 let _ = preference;
+            },
+            UiAction::InstallUpdate =>
+            {
+                #[cfg(target_os = "linux")]
+                if let Some(updater) = &self.updater {
+                    updater.install_now();
+                }
+            },
+            UiAction::RestartToUpdate => {
+                #[cfg(target_os = "linux")]
+                if let Some(target) = self.updater.as_ref().and_then(updates::Updater::relaunch_target) {
+                    reset::relaunch_path(&target);
+                    state.quit_requested.set(true);
+                    state.window.request_redraw();
+                }
             },
             UiAction::CancelDownload(id) => {
                 self.downloads.cancel(id);
@@ -4136,7 +4151,7 @@ enum WakerEvent {
     /// macOS asked Heion to open links or files; `macos_open::take` has them.
     #[cfg(target_os = "macos")]
     OpenedFromSystem,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     UpdaterChanged,
     /// The platform's accessibility client is asking for the tree, or asking
     /// for something in it to be activated. `accesskit_winit` delivers these

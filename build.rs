@@ -11,6 +11,8 @@ fn version<'a>(lock: &'a str, name: &str) -> &'a str {
 fn main() {
     println!("cargo:rustc-check-cfg=cfg(servo_tooltip)");
     println!("cargo:rerun-if-env-changed=HEION_SERVO_CHECKOUT");
+    // The release key the Linux updater checks feeds against.
+    println!("cargo:rerun-if-env-changed=HEION_UPDATE_PUBLIC_KEY");
     if let Some(checkout) = env::var_os("HEION_SERVO_CHECKOUT") {
         let delegate = PathBuf::from(checkout).join("components/servo/webview_delegate.rs");
         println!("cargo:rerun-if-changed={}", delegate.display());

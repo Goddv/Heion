@@ -1,4 +1,4 @@
-# macOS updates
+# Updates
 
 Open **Settings → About → Check for Updates** to check and install. **Release
 Notes** opens `heion://updates`, which shows the installed version, update
@@ -8,6 +8,31 @@ six-hourly, daily, or weekly checks and independently enable installation on
 quit. Update notices appear inside Heion. To receive macOS alerts, enable
 **Show macOS update notifications** and allow them when prompted. **Remind Me
 Tomorrow** schedules a reminder for the available release.
+
+## Linux updates
+
+Linux releases publish `heion-linux-feed.json` beside their packages. It lists
+the version, its release notes, and the name, size and SHA-256 of every Linux
+package. `heion-linux-feed.json.sig` is the feed's Ed25519 signature, made
+with the same release key and Sparkle signing tool as the macOS feeds. Release
+builds carry the public key. A feed that does not verify is ignored, and a
+package must match the size and digest in the signed feed before it is used.
+
+Settings › About and `heion://updates` work as they do on macOS: check now,
+check automatically every hour, six hours, day or week, desktop notifications,
+and **Remind Me Tomorrow**. What happens to an update depends on how Heion was
+installed:
+
+| Install | Update |
+| --- | --- |
+| AppImage | Downloads the new AppImage beside the running one and swaps it in. **Restart to Update** starts it. With **Install updates automatically** on, this happens on its own. |
+| `.deb` | **Install Update** downloads the package and installs it with `pkexec apt-get install`, which asks for the administrator password. |
+| `.rpm` | The same, through `pkexec dnf install`. |
+| Flatpak bundle, snap, tarball | Says a new version exists and links to the download, because these cannot replace themselves. |
+
+Preferences are kept in `~/.config/heion/updates.json`, shared by every
+profile. Builds without the release key, such as forks and local builds, do
+not check for updates.
 
 ## What an update changes
 

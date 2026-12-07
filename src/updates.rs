@@ -1,8 +1,9 @@
-//! Snapshot of the macOS updater for the Settings and Updates pages.
+//! Snapshot of the updater for the Settings and Updates pages: Sparkle on
+//! macOS, Heion's own signed feed on Linux.
 
 use serde::Deserialize;
 
-#[derive(Clone, Copy, Default, Deserialize)]
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Status {
     #[default]
@@ -19,12 +20,15 @@ pub(crate) enum Status {
     Manual,
     NoCompatible,
     Failed,
+    /// Installed in place; a restart starts the new version. Linux only:
+    /// Sparkle installs as Heion quits.
+    Installed,
 }
 
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(
-    not(target_os = "macos"),
-    expect(dead_code, reason = "the values are read only by the macOS updater")
+    not(any(target_os = "macos", target_os = "linux")),
+    expect(dead_code, reason = "the values are read only by an updater")
 )]
 pub(crate) enum Preference {
     AutomaticChecks(bool),
@@ -58,21 +62,38 @@ pub(crate) struct Snapshot {
     pub system_notifications: bool,
     pub notifications_blocked: bool,
     pub reminder_scheduled: bool,
-    // What the macOS updater asks the window to show; Sparkle is the only
-    // updater there is.
+    // What the updater asks the window to show.
     #[cfg_attr(
-        not(target_os = "macos"),
-        expect(dead_code, reason = "read only when the macOS updater changes")
+        not(any(target_os = "macos", target_os = "linux")),
+        expect(dead_code, reason = "read only when an updater changes")
     )]
     pub notice_version: String,
     #[cfg_attr(
-        not(target_os = "macos"),
-        expect(dead_code, reason = "read only when the macOS updater changes")
+        not(any(target_os = "macos", target_os = "linux")),
+        expect(dead_code, reason = "read only when an updater changes")
     )]
     pub open_updates: bool,
     pub version: String,
     pub notes: String,
     pub bytes: u64,
+    // Sparkle shows its own install prompts. The Linux updater has the window
+    // offer these instead, and macOS leaves them false.
+    /// The update can be installed now, from the window.
+    #[serde(default)]
+    pub can_install: bool,
+    /// The update is installed and a restart starts it.
+    #[serde(default)]
+    pub can_restart: bool,
+    /// `bytes` is the whole package rather than an incremental patch.
+    #[serde(default)]
+    pub full_download: bool,
+    /// Whether "install automatically" applies to this copy at all.
+    #[serde(default = "available")]
+    pub automatic_install_available: bool,
+}
+
+fn available() -> bool {
+    true
 }
 
 impl Snapshot {
@@ -95,6 +116,7 @@ impl Snapshot {
             Status::Manual => "updates-manual",
             Status::NoCompatible => "updates-no-compatible",
             Status::Failed => "updates-failed",
+            Status::Installed => "updates-installed-restart",
         })
     }
 }
@@ -108,3 +130,9 @@ mod macos;
 
 #[cfg(target_os = "macos")]
 pub(crate) use macos::Updater;
+
+#[cfg(target_os = "linux")]
+mod linux;
+
+#[cfg(target_os = "linux")]
+pub(crate) use linux::Updater;

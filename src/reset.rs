@@ -94,6 +94,13 @@ pub fn relaunch() {
     let Ok(executable) = std::env::current_exe() else {
         return;
     };
+    relaunch_path(&executable);
+}
+
+/// Start `executable` again once this process has gone: Heion itself after a
+/// reset, or the new AppImage after an update replaced the running one.
+pub fn relaunch_path(executable: &std::path::Path) {
+    let executable = executable.to_path_buf();
     // Inside an app bundle, reopen the bundle so macOS treats it as the app.
     let bundle = executable
         .ancestors()
@@ -115,6 +122,6 @@ pub fn relaunch() {
         .arg(&target)
         .spawn()
     {
-        log::warn!("could not reopen Heion after the reset: {error}");
+        log::warn!("could not reopen Heion: {error}");
     }
 }

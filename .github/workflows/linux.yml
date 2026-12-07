@@ -202,6 +202,9 @@ jobs:
           HEION_LOCKED: "1"
           # Through the environment: `profile` is free-form on workflow_call.
           PROFILE: ${{ inputs.profile }}
+          # The release key the updater checks feeds against. Forks have none,
+          # and their builds do not update themselves.
+          HEION_UPDATE_PUBLIC_KEY: ${{ github.repository == 'Goddv/Heion' && vars.HEION_SPARKLE_PUBLIC_KEY || '' }}
         run: |
           set -o pipefail
           # shellcheck source=scripts/lib/common.sh
@@ -412,15 +415,33 @@ jobs:
     needs: [build, rpm, flatpak]
     # Attaches whatever was built: one broken format does not hold back the rest.
     if: ${{ !cancelled() && inputs.release-tag != '' }}
-    runs-on: ubuntu-24.04
+    # macOS, for Sparkle's signing tool, which signs the Linux update feed with
+    # the same key as the macOS feeds.
+    runs-on: macos-26
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@v8
         with:
           pattern: heion-linux-{packages,snap,rpm,flatpak}-*
           path: release
           merge-multiple: true
+
+      - name: Fetch Sparkle release tools
+        run: scripts/fetch-sparkle-tools.sh "$RUNNER_TEMP/sparkle"
+
+      - name: Write and sign the Linux update feed
+        env:
+          TAG: ${{ inputs.release-tag }}
+          SPARKLE_PRIVATE_ED_KEY: ${{ secrets.SPARKLE_PRIVATE_ED_KEY }}
+        run: |
+          VERSION="${TAG#heion-v}"
+          scripts/make-linux-feed.sh "$RUNNER_TEMP/sparkle/bin" release "$VERSION" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" release
 
       - name: Upload and refresh the checksums
         env:
@@ -434,10 +455,10 @@ jobs:
           gh release view "$TAG" > /dev/null
           gh release download "$TAG" --pattern SHA256SUMS --output SHA256SUMS.old
           # Every line for a file not being replaced, then these files' sums.
-          files=(*.deb *.rpm *.tar.gz *.AppImage *.zsync *.flatpak *.snap)
+          files=(*.deb *.rpm *.tar.gz *.AppImage *.zsync *.flatpak *.snap heion-linux-feed.json*)
           printf '%s\n' "${files[@]}" > names
           awk 'NR == FNR { new[$0] = 1; next } !(($2) in new)' names SHA256SUMS.old > SHA256SUMS
-          sha256sum -- "${files[@]}" >> SHA256SUMS
+          shasum -a 256 -- "${files[@]}" >> SHA256SUMS
           rm names SHA256SUMS.old
           cat SHA256SUMS
           gh release upload "$TAG" --clobber "${files[@]}" SHA256SUMS

@@ -741,6 +741,12 @@ updates-github = Посмотреть релизы на GitHub
 updates-installed = Установленная версия
 updates-next-version = Версия { $version }
 updates-download-size = Размер инкрементного обновления: { $size }
+updates-install-now = Установить обновление
+updates-restart-now = Перезапустить для обновления
+updates-installed-restart = Обновление установлено. Перезапустите Heion, чтобы начать им пользоваться.
+updates-full-download-size = Загрузка { $size }
+updates-automatic-hint-linux = Heion заменяет этот AppImage проверенными обновлениями; новая версия запустится в следующий раз.
+updates-desktop-notifications = Показывать уведомления об обновлениях на рабочем столе
 
 ## Часы и календарные даты
 

@@ -3298,6 +3298,7 @@ fn settings_about(
                 actions.push(UiAction::OpenUpdates);
             }
         });
+        super::updates_page::update_buttons(ui, updates, actions);
         if updates.enabled() {
             update_preferences(ui, palette, updates, actions);
         }
@@ -3364,22 +3365,38 @@ fn update_preferences(
                 });
         });
     });
-    ui.add_space(8.0);
-    ui.add_enabled_ui(checks, |ui| {
-        let mut automatic = updates.automatic_install;
-        if switch(ui, &mut automatic, tr("updates-automatic"), None, palette) {
-            actions.push(UiAction::ConfigureUpdates(Preference::AutomaticInstall(
-                automatic,
-            )));
-        }
-    });
-    note(ui, palette, tr("updates-automatic-hint"));
+    // A .deb or .rpm install asks for a password, so only an AppImage on
+    // Linux can install by itself.
+    if updates.automatic_install_available {
+        ui.add_space(8.0);
+        ui.add_enabled_ui(checks, |ui| {
+            let mut automatic = updates.automatic_install;
+            if switch(ui, &mut automatic, tr("updates-automatic"), None, palette) {
+                actions.push(UiAction::ConfigureUpdates(Preference::AutomaticInstall(
+                    automatic,
+                )));
+            }
+        });
+        note(
+            ui,
+            palette,
+            tr(if cfg!(target_os = "macos") {
+                "updates-automatic-hint"
+            } else {
+                "updates-automatic-hint-linux"
+            }),
+        );
+    }
     ui.add_space(8.0);
     let mut notifications = updates.system_notifications;
     if switch(
         ui,
         &mut notifications,
-        tr("updates-system-notifications"),
+        tr(if cfg!(target_os = "macos") {
+            "updates-system-notifications"
+        } else {
+            "updates-desktop-notifications"
+        }),
         None,
         palette,
     ) {
