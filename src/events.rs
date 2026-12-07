@@ -1120,7 +1120,7 @@ impl ApplicationHandler<WakerEvent> for App {
             space_colour: theme::workspace_color(0),
             theme_fade: None,
             memory_footprint: None,
-            downloads: downloads::DownloadManager::default(),
+            downloads: downloads::DownloadManager::load(),
             page_backdrop: Arc::new(std::sync::Mutex::new(backdrop::PageBackdrop::default())),
             page_backdrop_texture: None,
             frosted_for: None,
@@ -1407,6 +1407,7 @@ impl ApplicationHandler<WakerEvent> for App {
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         if let Self::Running(app) = self {
+            app.downloads.save_on_quit();
             app.state.shutdown();
         }
         // Tear the running app down here rather than when `main` drops it.

@@ -371,6 +371,7 @@ history-this-month = Earlier this month
 history-older = Older
 downloads-transfer-progress = { $received } of { $total }
 downloads-transfer-failed = Transfer failed
+downloads-file-gone = File moved or deleted
 
 # $amount is the size in the given unit, formatted to fit the download row.
 downloads-size-bytes = { $amount } B

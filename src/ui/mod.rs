@@ -163,6 +163,9 @@ pub enum UiAction {
     OpenDownloads,
     /// Show the downloads folder in the file manager.
     OpenDownloadsFolder,
+    /// Carry a finished download out of the window, to wherever it is
+    /// dropped. Only the Mac does this so far.
+    DragDownloadOut(crate::downloads::DownloadId),
     OpenUpdates,
     CheckForUpdates,
     ConfigureUpdates(crate::updates::Preference),

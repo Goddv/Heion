@@ -36,8 +36,11 @@ the site and username.
 - **Downloads.** With `engine-downloads`, accepted responses transfer in the
   background. Cancel stops the transfer and cleans up partial files. Retry
   starts a fresh request, and duplicate filenames are handled without
-  overwriting. Pause/resume and continuation after restarting need engine
-  support and persistent transfer state.
+  overwriting. The list of finished downloads is kept per profile across
+  restarts (`downloads.json`, the latest 200), and on macOS a finished file
+  can be dragged out of the downloads card or page to Finder or Mail.
+  Pause/resume and continuation after restarting need engine support and
+  persistent transfer state.
 
 ## Heion integration
 

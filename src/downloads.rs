@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DownloadId(u64);
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum DownloadState {
     Running,
     Complete,
@@ -35,8 +35,10 @@ pub struct Download {
     pub total: Option<u64>,
     pub state: DownloadState,
     pub can_retry: bool,
+    /// The page that started it, while it is still this run's: a download
+    /// remembered from an earlier run has none.
     #[cfg(feature = "engine-downloads")]
-    pub source: servo::WebViewId,
+    pub source: Option<servo::WebViewId>,
     #[cfg(feature = "engine-downloads")]
     transfer: Option<Transfer>,
 }
@@ -87,6 +89,39 @@ impl Download {
 pub struct DownloadManager {
     pub items: Vec<Download>,
     next_id: DownloadId,
+    /// A download finished, or the list was changed, since the file was
+    /// last written.
+    dirty: bool,
+}
+
+/// How many finished downloads the profile remembers.
+const REMEMBERED: usize = 200;
+
+/// One finished download as `downloads.json` keeps it.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Saved {
+    url: String,
+    filename: String,
+    path: PathBuf,
+    received: u64,
+    total: Option<u64>,
+    outcome: Outcome,
+    #[serde(default)]
+    can_retry: bool,
+}
+
+/// How a remembered download ended. The words for a failure are not kept:
+/// they are put back in the language Heion is running in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Outcome {
+    Complete,
+    Cancelled,
+    Failed,
+}
+
+fn history_path() -> Option<PathBuf> {
+    Some(crate::settings::data_dir()?.join("downloads.json"))
 }
 
 #[cfg(feature = "engine-downloads")]
@@ -111,6 +146,88 @@ pub(crate) enum TransferResult {
 }
 
 impl DownloadManager {
+    /// The downloads the profile remembers from earlier runs. A finished
+    /// file that has since been moved or deleted is listed as gone.
+    pub fn load() -> Self {
+        let saved: Vec<Saved> = crate::store::load_or_default(history_path());
+        let mut manager = Self::default();
+        manager.restore(saved, Path::exists);
+        manager
+    }
+
+    fn restore(&mut self, saved: Vec<Saved>, exists: impl Fn(&Path) -> bool) {
+        for entry in saved {
+            let id = self.next_id;
+            self.next_id.0 += 1;
+            let state = match entry.outcome {
+                Outcome::Complete if exists(&entry.path) => DownloadState::Complete,
+                Outcome::Complete => {
+                    DownloadState::Failed(crate::l10n::text("downloads-file-gone").to_owned())
+                },
+                Outcome::Cancelled => DownloadState::Cancelled,
+                Outcome::Failed => {
+                    DownloadState::Failed(crate::l10n::text("downloads-transfer-failed").to_owned())
+                },
+            };
+            self.items.push(Download {
+                id,
+                url: entry.url,
+                filename: entry.filename,
+                path: entry.path,
+                received: entry.received,
+                total: entry.total,
+                state,
+                can_retry: entry.can_retry,
+                #[cfg(feature = "engine-downloads")]
+                source: None,
+                #[cfg(feature = "engine-downloads")]
+                transfer: None,
+            });
+        }
+    }
+
+    /// What `downloads.json` should hold: the latest finished downloads,
+    /// oldest first. One still running when Heion quits is kept as stopped,
+    /// since its partial file goes with the process.
+    fn remembered(&self) -> Vec<Saved> {
+        let skip = self.items.len().saturating_sub(REMEMBERED);
+        self.items
+            .iter()
+            .skip(skip)
+            .map(|item| Saved {
+                url: item.url.clone(),
+                filename: item.filename.clone(),
+                path: item.path.clone(),
+                received: item.received,
+                total: item.total,
+                outcome: match item.state {
+                    DownloadState::Complete => Outcome::Complete,
+                    DownloadState::Running | DownloadState::Cancelled => Outcome::Cancelled,
+                    DownloadState::Failed(_) => Outcome::Failed,
+                },
+                can_retry: item.can_retry,
+            })
+            .collect()
+    }
+
+    /// Write the list out if it changed. Progress alone does not count: a
+    /// running download is written when it ends. A write that fails is not
+    /// tried again on every frame; the next change, or quitting, tries again.
+    pub fn save(&mut self) {
+        if self.dirty {
+            self.dirty = false;
+            if !crate::store::save(history_path(), &self.remembered()) {
+                log::warn!("Cannot save the downloads list");
+            }
+        }
+    }
+
+    /// Write the list out as Heion quits, running downloads included.
+    pub fn save_on_quit(&mut self) {
+        self.dirty = true;
+        self.save();
+    }
+
     /// How far the running downloads have got together, when every one of
     /// them knows its size.
     pub fn overall_fraction(&self) -> Option<f32> {
@@ -154,7 +271,7 @@ impl DownloadManager {
             total: response.content_length,
             state: download_failed(),
             can_retry: response.can_retry,
-            source: response.webview_id,
+            source: Some(response.webview_id),
             transfer: None,
         };
 
@@ -203,6 +320,7 @@ impl DownloadManager {
             response.decline();
         }
 
+        self.dirty |= item.state != DownloadState::Running;
         self.items.push(item);
     }
 
@@ -211,6 +329,7 @@ impl DownloadManager {
         let id = match &event {
             Event::Progress(id, _) | Event::Finished(id, _, _) => *id,
         };
+        self.dirty |= matches!(event, Event::Finished(..));
         let Some(item) = self.items.iter_mut().find(|item| item.id == id) else {
             return;
         };
@@ -245,16 +364,19 @@ impl DownloadManager {
             }
             item.state = DownloadState::Cancelled;
         }
+        self.dirty = true;
     }
 
     pub fn remove(&mut self, id: DownloadId) {
         self.cancel(id);
         self.items.retain(|item| item.id != id);
+        self.dirty = true;
     }
 
     pub fn clear_finished(&mut self) {
         self.items
             .retain(|item| item.state == DownloadState::Running);
+        self.dirty = true;
     }
 }
 
@@ -643,6 +765,80 @@ pub fn format_bytes(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finished_downloads_are_remembered_and_a_missing_file_is_gone() {
+        let saved = |name: &str, outcome| Saved {
+            url: format!("https://example.com/{name}"),
+            filename: name.to_owned(),
+            path: PathBuf::from("/downloads").join(name),
+            received: 5,
+            total: Some(5),
+            outcome,
+            can_retry: true,
+        };
+        let mut manager = DownloadManager::default();
+        manager.restore(
+            vec![
+                saved("kept.zip", Outcome::Complete),
+                saved("deleted.zip", Outcome::Complete),
+                saved("stopped.zip", Outcome::Cancelled),
+                saved("broken.zip", Outcome::Failed),
+            ],
+            |path| path.ends_with("kept.zip"),
+        );
+        let states: Vec<_> = manager
+            .items
+            .iter()
+            .map(|item| item.state.clone())
+            .collect();
+        assert_eq!(states[0], DownloadState::Complete);
+        assert!(matches!(states[1], DownloadState::Failed(_)));
+        assert_eq!(states[2], DownloadState::Cancelled);
+        assert!(matches!(states[3], DownloadState::Failed(_)));
+        let ids: std::collections::HashSet<_> = manager.items.iter().map(|item| item.id).collect();
+        assert_eq!(ids.len(), 4);
+
+        manager.items[2].state = DownloadState::Running;
+        let outcomes: Vec<_> = manager
+            .remembered()
+            .iter()
+            .map(|entry| entry.outcome)
+            .collect();
+        assert_eq!(
+            outcomes,
+            [
+                Outcome::Complete,
+                Outcome::Failed,
+                Outcome::Cancelled,
+                Outcome::Failed
+            ]
+        );
+        let json = serde_json::to_string(&manager.remembered()).unwrap();
+        let back: Vec<Saved> = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.len(), 4);
+        assert_eq!(back[0].filename, "kept.zip");
+    }
+
+    #[test]
+    fn only_the_latest_downloads_are_remembered() {
+        let mut manager = DownloadManager::default();
+        let entries = (0..REMEMBERED + 5)
+            .map(|index| Saved {
+                url: String::new(),
+                filename: index.to_string(),
+                path: PathBuf::new(),
+                received: 0,
+                total: None,
+                outcome: Outcome::Cancelled,
+                can_retry: false,
+            })
+            .collect();
+        manager.restore(entries, |_| true);
+        let kept = manager.remembered();
+        assert_eq!(kept.len(), REMEMBERED);
+        assert_eq!(kept[0].filename, "5");
+    }
 
     #[cfg(feature = "engine-downloads")]
     #[test]

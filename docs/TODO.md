@@ -108,7 +108,9 @@ then add a small regression fixture and run the affected
   cancellation, and Keychain persistence by hand.
 - [ ] **Complete media playback and downloads.** Check seeking, buffering
   recovery, adaptive quality, and audio/video sync on representative sites.
-  Add download pause and resume across restarts. Test servers with and
+  Add download pause and resume across restarts (the list of finished
+  downloads already survives a restart, and macOS can drag a finished file
+  out; Linux and Windows drag-out is left). Test servers with and
   without byte-range support, a failed write, cancellation, and duplicate
   filenames.
 - [ ] **Support video and audio calls.** Ship origin-scoped camera and

@@ -782,7 +782,7 @@ impl RunningApp {
                         .iter()
                         .flat_map(|workspace| &workspace.tabs)
                         .filter_map(|tab| tab.webview.as_ref())
-                        .find(|view| view.id() == item.source)
+                        .find(|view| Some(view.id()) == item.source)
                         .cloned();
                     if let Some(view) = source {
                         view.load_request(request);
@@ -852,6 +852,34 @@ impl RunningApp {
                 // failure can be reported.
                 let folder = crate::downloads::downloads_dir();
                 std::thread::spawn(move || crate::downloads::open_folder(&folder));
+            },
+            UiAction::DragDownloadOut(id) => {
+                #[cfg(target_os = "macos")]
+                if let Some(item) =
+                    self.downloads.items.iter().find(|item| {
+                        item.id == id && item.state == downloads::DownloadState::Complete
+                    })
+                    && crate::macos_drag::drag_file(&state.window, &item.path)
+                {
+                    // AppKit keeps the mouse for the rest of the drag, so egui
+                    // never hears the button come up. Tell it, or it would
+                    // think the row is still being dragged.
+                    let at = self
+                        .egui_glow
+                        .egui_ctx
+                        .input(|input| input.pointer.latest_pos())
+                        .unwrap_or_default();
+                    let events = &mut self.egui_glow.egui_winit.egui_input_mut().events;
+                    events.push(egui::Event::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Primary,
+                        pressed: false,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                    events.push(egui::Event::PointerGone);
+                }
+                #[cfg(not(target_os = "macos"))]
+                let _ = id;
             },
             UiAction::LookUpCertificate { host, port } => {
                 let ctx = self.egui_glow.egui_ctx.clone();

@@ -394,6 +394,13 @@ holds permission. Any local file with a few buttons on it does.
 - [ ] While a slow download runs, another tab can navigate. Cancel after bytes
       have arrived and check that its partial file is removed. Retry starts a
       fresh transfer. A file already saved with that name is unchanged.
+- [ ] Finished, stopped and failed downloads are still listed after quitting
+      and reopening, in the same order; a finished file deleted meanwhile
+      shows "File moved or deleted". A download running at quit comes back
+      as stopped.
+- [ ] macOS: drag a finished download from the card or the downloads page
+      into Finder and into a Mail message. The file is copied, Heion's copy
+      stays, and Heion answers clicks normally afterwards.
 
 ## Media
 

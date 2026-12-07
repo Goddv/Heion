@@ -704,6 +704,7 @@ impl RunningApp {
         if !state.browser.borrow_mut().save_session() {
             self.repaint_at.request(std::time::Duration::from_secs(1));
         }
+        self.downloads.save();
         if state.library.borrow().needs_save()
             && self.library_saved_at.elapsed() > std::time::Duration::from_secs(10)
         {

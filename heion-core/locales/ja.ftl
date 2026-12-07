@@ -192,6 +192,7 @@ downloads-filter-failed = 停止
 downloads-in-progress = 進行中
 downloads-finished = 完了
 downloads-total-size = ダウンロード済み
+downloads-file-gone = ファイルが移動または削除されました
 settings-compatibility = 互換性
 settings-present-as-plain-firefox = Firefox として識別されるようにする
 settings-new-tabs = 新しいタブ

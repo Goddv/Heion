@@ -271,6 +271,9 @@ pub(super) fn draw_downloads_card(
                     {
                         ctx.data_mut(|data| data.insert_temp(menu_id, (*download, pos)));
                     }
+                    if *state == DownloadState::Complete && response.drag_started() {
+                        actions.push(UiAction::DragDownloadOut(*download));
+                    }
                     if *state == DownloadState::Complete
                         && response.on_hover_cursor(CursorIcon::PointingHand).clicked()
                     {

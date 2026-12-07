@@ -371,6 +371,7 @@ history-this-month = Ранее в этом месяце
 history-older = Более ранние
 downloads-transfer-progress = { $received } из { $total }
 downloads-transfer-failed = Ошибка передачи
+downloads-file-gone = Файл перемещён или удалён
 
 # $amount — размер в указанных единицах, отформатированный для строки загрузки.
 downloads-size-bytes = { $amount } Б

@@ -62,6 +62,8 @@ mod library;
 #[cfg(target_os = "macos")]
 mod macos_appearance;
 #[cfg(target_os = "macos")]
+mod macos_drag;
+#[cfg(target_os = "macos")]
 mod macos_location;
 #[cfg(target_os = "macos")]
 mod macos_menu;

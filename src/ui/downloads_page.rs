@@ -276,6 +276,15 @@ pub(crate) fn downloads_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &
             row_ui.multiply_opacity(intro);
         }
         let ui = &mut row_ui;
+        // A finished file can be dragged out of the card to Finder or Mail.
+        // Sensed before the card's buttons, which sit over it and win.
+        if item.state == DownloadState::Complete
+            && ui
+                .interact(rect, list.with(("drag", item.id)), Sense::drag())
+                .drag_started()
+        {
+            actions.push(UiAction::DragDownloadOut(item.id));
+        }
         let card = builtin_card(&palette);
         ui.painter().rect(
             rect,
