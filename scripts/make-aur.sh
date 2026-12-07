@@ -47,7 +47,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-VERSION="$(heion_version)"
+VERSION="$(heion_package_version)"
 
 # If the release artefacts happen to be sitting in target/linux already, use
 # their real digests. Otherwise emit SKIP, which is a legal placeholder makepkg

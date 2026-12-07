@@ -1,11 +1,12 @@
 name: Linux
 run-name: ${{ inputs.release-tag && format('Linux packages for {0}', inputs.release-tag) || format('Linux packages · {0}', github.ref_name) }}
 
-# One build of Heion per architecture, on Ubuntu 24.04, and every package made
-# from that one binary: .deb, portable tarball, AppImage and snap on the build
-# host, the .rpm in a Fedora container, the Flatpak in an Ubuntu container
-# privileged enough for bubblewrap. Building Servo is the hours-long part, so
-# it happens twice rather than once per format.
+# One build of Heion per architecture, on Ubuntu 24.04, with the portable
+# tarball, and every package made from that one binary in two jobs per
+# architecture: the .deb and .rpm, and the Flatpak, snap and AppImage. Jobs
+# and artifacts are named architecture first, so each architecture's sit
+# together. Building Servo is the hours-long part, so it happens twice rather
+# than once per format.
 #
 # Ubuntu 24.04's glibc is the floor: the packages run on it, Debian 13, Fedora
 # 40 and anything newer. It is also the release core24 snaps are made from,
@@ -127,7 +128,7 @@ jobs:
           overwrite: true
 
   build:
-    name: Build ${{ matrix.arch }}, .deb, tarball, AppImage and snap
+    name: ${{ matrix.arch }} · Build and tarball
     needs: servo
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 330
@@ -250,26 +251,87 @@ jobs:
             du -sh target/portable/lib/heion
           fi
           ldd target/portable/heion
+          # The Ubuntu packages behind every library these link, for the
+          # packaging jobs, which install them to look the libraries up.
+          # Beside the binary, where no package format picks it up.
+          find target/portable -type f \( -name heion -o -name '*.so*' -o -name gst-plugin-scanner \) \
+              -exec ldd {} + 2>/dev/null |
+            awk '$2 == "=>" && $3 ~ /^\// && $3 !~ /target\/portable/ { print $3 }' | sort -u |
+            while read -r lib; do dpkg -S "*/$(basename "$lib")" 2>/dev/null | cut -d: -f1 | tr ',' '\n'; done |
+            tr -d ' ' | grep -v '^$' | sort -u > target/portable/runtime-packages.txt
+          cat target/portable/runtime-packages.txt
 
       - uses: actions/upload-artifact@v7
         with:
-          name: heion-linux-elf-${{ matrix.arch }}
+          name: heion-linux-${{ matrix.arch }}-elf
           path: target/portable/
           if-no-files-found: error
           retention-days: 3
 
-      - name: .deb, tarball and AppImage
+      - name: Tarball
         env:
-          HEION_APPIMAGE_UPDATES: ${{ (inputs.release-assets || inputs.release-tag != '') && '1' || '0' }}
-          APPIMAGE_EXTRACT_AND_RUN: "1"
           PROFILE: ${{ inputs.profile }}
         run: |
-          # The portable binary, which has the bundled GStreamer beside it.
           ./scripts/package-linux.sh --profile "$PROFILE" --binary target/portable/heion \
-            --deb --tarball --appimage --output target/linux
+            --tarball --output target/linux
 
-      - name: Inspect and install the .deb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heion-linux-${{ matrix.arch }}-tarball
+          path: target/linux/*.tar.gz
+          if-no-files-found: error
+
+  # The two distribution packages: the .deb on the Ubuntu host, the .rpm in a
+  # Fedora container, where rpmbuild works the library requirements out as
+  # Fedora's sonames and installing the result checks they resolve.
+  native:
+    name: ${{ matrix.arch }} · .deb and .rpm
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04,     arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, arch: aarch64 }
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      PROFILE: ${{ inputs.profile }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: heion-linux-${{ matrix.arch }}-elf
+          path: target/portable
+
+      # The artifact keeps no file modes.
+      - run: chmod +x target/portable/heion
+
+      - name: Install packaging tools and Heion's libraries
+        # The libraries the binary links, which dpkg-shlibdeps and linuxdeploy
+        # both look up on the host.
+        timeout-minutes: 20
         run: |
+          sudo systemctl stop unattended-upgrades apt-daily.service apt-daily-upgrade.service || true
+          sudo apt-get -o DPkg::Lock::Timeout=300 update
+          # shellcheck disable=SC2046
+          sudo apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
+            dpkg-dev fakeroot lintian file patchelf desktop-file-utils \
+            xvfb xdotool xauth $(cat target/portable/runtime-packages.txt)
+          missing="$(find target/portable -type f \( -name heion -o -name '*.so*' -o -name gst-plugin-scanner \) \
+            -exec ldd {} + 2>/dev/null | grep 'not found' | sort -u || true)"
+          [ -z "$missing" ] || { echo "::error::libraries missing on the host:"; echo "$missing"; exit 1; }
+
+      - name: .deb
+        run: |
+          ./scripts/package-linux.sh --profile "$PROFILE" --binary target/portable/heion \
+            --deb --output target/linux
           dpkg-deb --info target/linux/*.deb
           if [ -d target/portable/lib/heion ] &&
             ! dpkg-deb --contents target/linux/*.deb | grep -q 'usr/lib/heion/gst-plugin-scanner$'; then
@@ -280,121 +342,55 @@ jobs:
           sudo apt-get install -y ./target/linux/*.deb
           command -v heion
 
-      - name: Launch the installed .deb and the AppImage
+      - name: Launch the installed .deb
         # Under Xvfb with software GL. Advisory: a headless runner is not a
-        # desktop, and the packages are checked by installing them above.
+        # desktop, and the package is checked by installing it above.
         continue-on-error: true
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: |
-          ./scripts/smoke-linux-package.sh heion
-          ./scripts/smoke-linux-package.sh "$PWD"/target/linux/*.AppImage
+        run: ./scripts/smoke-linux-package.sh heion
 
-      # Banked before the snap, so a snap failure cannot lose the packages
-      # that were already built.
+      - name: .rpm
+        # Runs even when the .deb failed: one broken format does not cost
+        # the other.
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w -e PROFILE quay.io/fedora/fedora:44 bash -euo pipefail -c '
+            dnf install -y --setopt=install_weak_deps=False --no-docs \
+              rpm-build rpmlint desktop-file-utils libappstream-glib \
+              binutils git gzip findutils patchelf file
+            # SOURCE_DATE_EPOCH comes from git, which refuses a checkout
+            # owned by another uid.
+            git config --global --add safe.directory /w
+            ./scripts/package-linux.sh --profile "$PROFILE" --binary target/portable/heion \
+              --rpm --output target/linux
+            rpm -qip target/linux/*.rpm
+            rpm -qRp target/linux/*.rpm
+            if [ -d target/portable/lib/heion ]; then
+              rpm -qlp target/linux/*.rpm | grep -q "^/usr/lib/heion/gst-plugin-scanner$" ||
+                { echo "::error::the .rpm is missing the bundled GStreamer"; exit 1; }
+            fi
+            rpmlint target/linux/*.rpm || true
+            dnf install -y ./target/linux/*.rpm
+            command -v heion
+          '
+          sudo chown -R "$(id -u):$(id -g)" target
+
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
-          name: heion-linux-packages-${{ matrix.arch }}
+          name: heion-linux-${{ matrix.arch }}-deb-rpm
           path: |
             target/linux/*.deb
-            target/linux/*.tar.gz
-            target/linux/*.AppImage
-            target/linux/*.zsync
+            target/linux/*.rpm
           if-no-files-found: error
 
-      - name: Snap
-        run: |
-          sudo snap install snapcraft --classic
-          # The script runs as root, and git refuses a checkout root does not own.
-          sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          sudo ./scripts/build-snap.sh --binary target/portable/heion --output target/linux
-          sudo chown -R "$(id -u):$(id -g)" target/linux
-          sudo snap install --dangerous target/linux/*.snap
-          snap info --verbose heion | head -20 || true
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: heion-linux-snap-${{ matrix.arch }}
-          path: target/linux/*.snap
-          if-no-files-found: error
-
-  rpm:
-    name: Fedora ${{ matrix.arch }} .rpm
+  # The three self-contained formats: the AppImage and the snap on the host,
+  # the Flatpak in an Ubuntu container privileged enough for bubblewrap.
+  universal:
+    name: ${{ matrix.arch }} · Flatpak, snap and AppImage
     needs: build
-    # Packed from the uploaded binary, so a later failure in build (the snap,
-    # say) does not stop this format.
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.runner }}
-    # rpmbuild works the library requirements out from the binary, as
-    # Fedora's sonames; installing the result below checks they resolve.
-    container: quay.io/fedora/fedora:44
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: ubuntu-24.04,     arch: x86_64 }
-          - { runner: ubuntu-24.04-arm, arch: aarch64 }
-
-    steps:
-      - name: Install packaging tools
-        run: |
-          dnf install -y --setopt=install_weak_deps=False --no-docs \
-            rpm-build rpmlint desktop-file-utils libappstream-glib \
-            binutils git gzip findutils patchelf
-
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Let git own the checkout
-        # SOURCE_DATE_EPOCH comes from git, which refuses a checkout owned
-        # by another uid, as a container's is.
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: heion-linux-elf-${{ matrix.arch }}
-          path: target/release
-
-      - name: Package
-        env:
-          PROFILE: ${{ inputs.profile }}
-        run: |
-          chmod +x target/release/heion
-          [ "$PROFILE" = release ] || mv target/release target/"$PROFILE"
-          ./scripts/package-linux.sh --profile "$PROFILE" --no-build --rpm --output target/linux
-
-      - name: Inspect and install
-        run: |
-          rpm -qip target/linux/*.rpm
-          rpm -qRp target/linux/*.rpm
-          if compgen -G "target/*/lib/heion" > /dev/null; then
-            rpm -qlp target/linux/*.rpm | grep -q '^/usr/lib/heion/gst-plugin-scanner$' ||
-              { echo "::error::the .rpm is missing the bundled GStreamer"; exit 1; }
-          fi
-          rpmlint target/linux/*.rpm || true
-          dnf install -y ./target/linux/*.rpm
-          command -v heion
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: heion-linux-rpm-${{ matrix.arch }}
-          path: target/linux/*.rpm
-          if-no-files-found: error
-
-  flatpak:
-    name: Flatpak ${{ matrix.arch }}
-    needs: build
-    # Packed from the uploaded binary, so a later failure in build (the snap,
-    # say) does not stop this format.
-    if: ${{ !cancelled() }}
-    runs-on: ${{ matrix.runner }}
-    # Bubblewrap needs namespaces to build and launch the sandbox.
-    container:
-      image: ubuntu:24.04
-      options: --privileged
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -403,56 +399,100 @@ jobs:
           - { runner: ubuntu-24.04-arm, arch: aarch64 }
     env:
       DEBIAN_FRONTEND: noninteractive
+      PROFILE: ${{ inputs.profile }}
 
     steps:
-      - name: Install Flatpak tools
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
-            binutils ca-certificates dbus-daemon elfutils flatpak flatpak-builder git patchelf \
-            librsvg2-common xauth xdotool xvfb xz-utils
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
       - uses: actions/download-artifact@v8
         with:
-          name: heion-linux-elf-${{ matrix.arch }}
+          name: heion-linux-${{ matrix.arch }}-elf
           path: target/portable
 
-      - name: Build and install the single-file bundle
-        run: |
-          chmod +x target/portable/heion
-          ./scripts/build-flatpak.sh --binary target/portable/heion --output target/linux
-          flatpak install --user --noninteractive -y target/linux/*.flatpak
+      # The artifact keeps no file modes.
+      - run: chmod +x target/portable/heion
 
-      - name: Launch the installed sandbox
-        continue-on-error: true
+      - name: Install packaging tools and Heion's libraries
+        # The libraries the binary links, which dpkg-shlibdeps and linuxdeploy
+        # both look up on the host.
+        timeout-minutes: 20
         run: |
-          dbus-uuidgen --ensure
-          install -d /run/dbus
-          dbus-daemon --system --fork --nopidfile
-          XDG_RUNTIME_DIR="$(mktemp -d)"
-          export XDG_RUNTIME_DIR
-          # shellcheck disable=SC2016
-          dbus-run-session -- ./scripts/smoke-linux-package.sh bash -ec '
-            exec flatpak run --user --env=LIBGL_ALWAYS_SOFTWARE=1 \
-              --filesystem="$HEION_SMOKE_DIR:ro" app.heion.Heion "$@"
-          ' bash
+          sudo systemctl stop unattended-upgrades apt-daily.service apt-daily-upgrade.service || true
+          sudo apt-get -o DPkg::Lock::Timeout=300 update
+          # shellcheck disable=SC2046
+          sudo apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
+            file patchelf zsync desktop-file-utils \
+            xvfb xdotool xauth $(cat target/portable/runtime-packages.txt)
+          missing="$(find target/portable -type f \( -name heion -o -name '*.so*' -o -name gst-plugin-scanner \) \
+            -exec ldd {} + 2>/dev/null | grep 'not found' | sort -u || true)"
+          [ -z "$missing" ] || { echo "::error::libraries missing on the host:"; echo "$missing"; exit 1; }
+
+      - name: AppImage
+        env:
+          HEION_APPIMAGE_UPDATES: ${{ (inputs.release-assets || inputs.release-tag != '') && '1' || '0' }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          ./scripts/package-linux.sh --profile "$PROFILE" --binary target/portable/heion \
+            --appimage --output target/linux
+
+      - name: Launch the AppImage
+        continue-on-error: true
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: ./scripts/smoke-linux-package.sh "$PWD"/target/linux/*.AppImage
+
+      - name: Snap
+        if: ${{ !cancelled() }}
+        run: |
+          sudo snap install snapcraft --classic
+          # The script runs as root, and git refuses a checkout root does not own.
+          sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sudo ./scripts/build-snap.sh --binary target/portable/heion --output target/linux
+          sudo chown -R "$(id -u):$(id -g)" target
+          sudo snap install --dangerous target/linux/*.snap
+          snap info --verbose heion | head -20 || true
+
+      - name: Flatpak
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm --privileged -v "$PWD:/w" -w /w -e DEBIAN_FRONTEND ubuntu:24.04 bash -euo pipefail -c '
+            apt-get update
+            apt-get install -y --no-install-recommends \
+              binutils ca-certificates dbus-daemon elfutils flatpak flatpak-builder git patchelf \
+              librsvg2-common xauth xdotool xvfb xz-utils
+            git config --global --add safe.directory /w
+            flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+            ./scripts/build-flatpak.sh --binary target/portable/heion --output target/linux
+            flatpak install --user --noninteractive -y target/linux/*.flatpak
+            # Launch the installed sandbox. Advisory, as for the others.
+            dbus-uuidgen --ensure
+            install -d /run/dbus
+            dbus-daemon --system --fork --nopidfile
+            XDG_RUNTIME_DIR="$(mktemp -d)"
+            export XDG_RUNTIME_DIR
+            dbus-run-session -- ./scripts/smoke-linux-package.sh bash -ec "
+              exec flatpak run --user --env=LIBGL_ALWAYS_SOFTWARE=1 \
+                --filesystem=\"\$HEION_SMOKE_DIR:ro\" app.heion.Heion \"\$@\"
+            " bash || echo "::warning::the Flatpak did not launch under Xvfb"
+          '
+          sudo chown -R "$(id -u):$(id -g)" target
 
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
-          name: heion-linux-flatpak-${{ matrix.arch }}
-          path: target/linux/*.flatpak
+          name: heion-linux-${{ matrix.arch }}-flatpak-snap-appimage
+          path: |
+            target/linux/*.flatpak
+            target/linux/*.snap
+            target/linux/*.AppImage
+            target/linux/*.zsync
           if-no-files-found: error
 
   attach:
     name: Attach to ${{ inputs.release-tag }}
-    needs: [build, rpm, flatpak]
+    needs: [build, native, universal]
     # Attaches whatever was built: one broken format does not hold back the rest.
     if: ${{ !cancelled() && inputs.release-tag != '' }}
     # macOS, for Sparkle's signing tool, which signs the Linux update feed with
@@ -467,7 +507,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          pattern: heion-linux-{packages,snap,rpm,flatpak}-*
+          pattern: heion-linux-*-{tarball,deb-rpm,flatpak-snap-appimage}
           path: release
           merge-multiple: true
 

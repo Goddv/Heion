@@ -61,6 +61,16 @@ heion_version() {
     printf '%s\n' "$version"
 }
 
+# The version packages and file names carry: a fourth release component,
+# stored in Cargo.toml as build metadata (0.2.6+1), written as 0.2.6.1, as
+# the release tag and the Mac's disk images write it. Every packaging system
+# orders that after 0.2.6, and it survives a release download URL.
+heion_package_version() {
+    local version
+    version="$(heion_version)"
+    printf '%s\n' "${version/+/.}"
+}
+
 # Use the same versioned changelog text in GitHub and the signed update feed.
 heion_release_notes() {
     local version="$1" notes

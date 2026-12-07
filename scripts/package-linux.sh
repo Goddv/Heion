@@ -96,7 +96,7 @@ case " $(printf '%s' "$FEATURES" | tr ',' ' ') " in
     *) WITH_MEDIA=0 ;;
 esac
 
-VERSION="$(heion_version)"
+VERSION="$(heion_package_version)"
 DEB_VERSION="$VERSION${VERSION_SUFFIX:++$VERSION_SUFFIX}"
 # rpm splits Name-Version-Release on hyphens, so a version containing one — a
 # `0.5.0-rc.1`, say — is not representable. Caught here rather than five

@@ -66,7 +66,7 @@ need file
 mkdir -p "$OUTPUT"
 OUTPUT="$(CDPATH='' cd -- "$OUTPUT" && pwd)"
 
-VERSION="$(heion_version)"
+VERSION="$(heion_package_version)"
 ARCH="$(heion_appimage_arch "${TRIPLE%%-*}")"
 SOURCE_DATE_EPOCH="$(heion_source_date_epoch)"
 export SOURCE_DATE_EPOCH

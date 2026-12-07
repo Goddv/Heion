@@ -32,7 +32,7 @@ done
 [ "$(uname -s)" = Linux ] || die "Flatpaks are built on Linux"
 need flatpak flatpak-builder
 ARCH="$(flatpak --default-arch)"
-VERSION="$(heion_version)"
+VERSION="$(heion_package_version)"
 if [ -z "$BINARY" ]; then
     heion_cargo_build "$PROFILE" "$FEATURES" ""
     BINARY="$(heion_binary_path "$PROFILE" "")"

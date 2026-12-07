@@ -30,7 +30,7 @@ need snapcraft
 mkdir -p "$OUTPUT"
 OUTPUT="$(CDPATH='' cd -- "$OUTPUT" && pwd)"
 BINARY="$(CDPATH='' cd -- "$(dirname -- "$BINARY")" && pwd)/$(basename -- "$BINARY")"
-VERSION="$(heion_version)"
+VERSION="$(heion_package_version)"
 ARCH="$(heion_deb_arch)"
 
 WORK="$(mktemp -d)"

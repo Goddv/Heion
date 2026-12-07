@@ -260,7 +260,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          pattern: heion-linux-{packages,snap,rpm,flatpak}-*
+          pattern: heion-linux-*-{tarball,deb-rpm,flatpak-snap-appimage}
           path: linux
           merge-multiple: true
 
@@ -331,9 +331,8 @@ jobs:
           fi
           # Linux is optional: whatever its jobs produced comes along.
           shopt -s nullglob
-          for file in incoming/heion-linux-packages-*/* incoming/heion-linux-snap-*/* \
-              incoming/heion-linux-rpm-*/* \
-              incoming/heion-linux-flatpak-*/* incoming/heion-linux-feed/*; do
+          for file in incoming/heion-linux-*-tarball/* incoming/heion-linux-*-deb-rpm/* \
+              incoming/heion-linux-*-flatpak-snap-appimage/* incoming/heion-linux-feed/*; do
             cp "$file" release/
           done
           if [ "$LINUX" != success ]; then
