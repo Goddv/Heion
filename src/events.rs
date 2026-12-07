@@ -219,14 +219,8 @@ impl RunningApp {
             self.pointer_owner = PointerOwner::Free;
         }
 
-        let overlay_owns_keyboard =
-            self.controls_open || egui::Popup::is_any_open(&self.egui_glow.egui_ctx);
-        let chrome_has_focus = self
-            .egui_glow
-            .egui_ctx
-            .memory(|memory| memory.focused().is_some());
-        let keyboard_to_page =
-            !overlay_owns_keyboard && state.active_webview().is_some() && !chrome_has_focus;
+        let overlay_owns_keyboard = self.overlay_owns_keyboard();
+        let keyboard_to_page = self.keyboard_to_page();
         // Keys bound for the chrome reach egui first, and a focused text
         // field takes every one of them. App shortcuts that are not text
         // editing are answered before egui sees them, so ⌘W still closes the
@@ -488,6 +482,21 @@ impl RunningApp {
             .insert(id, keyboard_event);
     }
 
+    /// Whether a prompt or popup over the page takes the keys.
+    pub(super) fn overlay_owns_keyboard(&self) -> bool {
+        self.controls_open || egui::Popup::is_any_open(&self.egui_glow.egui_ctx)
+    }
+
+    /// Whether typing goes to the page rather than the chrome: nothing over
+    /// the page takes the keys and no chrome field has focus.
+    pub(super) fn keyboard_to_page(&self) -> bool {
+        let chrome_has_focus = self
+            .egui_glow
+            .egui_ctx
+            .memory(|memory| memory.focused().is_some());
+        !self.overlay_owns_keyboard() && self.state.active_webview().is_some() && !chrome_has_focus
+    }
+
     /// App shortcuts the page can never see or override.
     ///
     /// `to_chrome` says the key is on its way to the chrome rather than the
@@ -564,10 +573,10 @@ impl RunningApp {
                 }
             })
             .shortcut(CMD_OR_CONTROL, 'Q', || {
-                // Handled here rather than by AppKit: there is no menu bar to
-                // carry the standard Quit item, and quitting has to go through
-                // the event loop's exit so the engine is shut down properly and
-                // gets to write its cookie jar out.
+                // Handled here rather than by AppKit's Quit item (the macOS
+                // menu passes the keystroke on): quitting has to go through
+                // the event loop's exit so the engine is shut down properly
+                // and gets to write its cookie jar out.
                 state.quit_requested.set(true);
                 state.window.request_redraw();
             })
@@ -686,6 +695,10 @@ impl ApplicationHandler<WakerEvent> for App {
         let Self::Initial(waker) = self else {
             return;
         };
+        // In place of the one winit put up when the application finished
+        // launching, which is before this runs.
+        #[cfg(target_os = "macos")]
+        macos_menu::install(waker.0.clone());
 
         let attributes = Window::default_attributes()
             .with_title(heion_core::APP_NAME)
@@ -1173,6 +1186,8 @@ impl ApplicationHandler<WakerEvent> for App {
             WakerEvent::FindResult { ticket, found } => {
                 app.resolve_find(ticket, found);
             },
+            #[cfg(target_os = "macos")]
+            WakerEvent::Menu(command) => app.menu_command(command),
             #[cfg(target_os = "macos")]
             WakerEvent::OpenedFromSystem => {
                 for url in macos_open::take() {

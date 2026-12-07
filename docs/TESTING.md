@@ -327,6 +327,10 @@ other screens still need failure reporting from the engine. See
 - [ ] "Open folder" on the Downloads page and in Settings › Downloads shows
       the folder; the Tabs page's memory figure updates while it is open;
       switching Spaces still slides the tab list.
+- [ ] macOS menu bar: every menu item does what its shortcut does; Edit ›
+      Select All, Copy and Paste work in a page field and in the address
+      field; typing and ⌘A/⌘C/⌘V still reach the page; ⌘H hides, ⌘M
+      minimises, ⌘Q quits cleanly; menu titles follow the app language.
 
 ## Accessibility
 - [ ] With VoiceOver on, the chrome is reachable: toggles, sliders and segmented

@@ -64,6 +64,8 @@ mod macos_appearance;
 #[cfg(target_os = "macos")]
 mod macos_location;
 #[cfg(target_os = "macos")]
+mod macos_menu;
+#[cfg(target_os = "macos")]
 mod macos_open;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 mod macos_sheet;
@@ -481,6 +483,9 @@ enum WakerEvent {
     /// macOS asked Heion to open links or files; `macos_open::take` has them.
     #[cfg(target_os = "macos")]
     OpenedFromSystem,
+    /// Something was chosen from the menu bar.
+    #[cfg(target_os = "macos")]
+    Menu(macos_menu::Command),
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     UpdaterChanged,
     /// The platform's accessibility client is asking for the tree, or asking

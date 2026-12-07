@@ -122,9 +122,13 @@ then add a small regression fixture and run the affected
   denial. Left: verify by hand a one-time position, a watch that stops on
   navigation and tab close, and both denials, in a build signed for
   location.
-- [ ] **Add a native menu and multiple windows.** Verify keyboard commands,
-  moving tabs between windows, independent fullscreen, and multi-window
-  recovery.
+- [ ] **Add a native menu and multiple windows.** The macOS menu bar is
+  done in code (`src/macos_menu.rs`): App, File, Edit, View, History,
+  Spaces and Window menus run the same actions as the shortcuts, Edit
+  reaches the page or the focused chrome field, and the menu shows each
+  shortcut without taking the keystroke (only ⌘H, ⌥⌘H and ⌘M go to
+  AppKit). Left: multiple windows, moving tabs between windows,
+  independent fullscreen, and multi-window recovery.
 - [ ] **Add bookmark transfer.** Done in code: Settings → Sidebar &
   Window → Bookmarks imports and exports the Netscape bookmark HTML other
   browsers use. An import adds bookmarks as tabs in folders in the active Space,
