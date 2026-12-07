@@ -187,6 +187,30 @@ then add a small regression fixture and run the affected
   and on Windows: save, read back and delete a login, and check that one
   saved before this change still reads and moves to its new file.
 
+- Hardening pass, phase 2 (December 2026). Done: the command bar ranks the
+  whole history by host match and frecency, keeps that answer until the
+  query or history changes, and its `>` list covers navigation, find,
+  fill, pin, reopen, idle tabs, duplicates, clearing data and bookmarks;
+  the lock's certificate panel keeps at most 64 answers for 30 minutes,
+  forgets them with browsing data, never handshakes with a private or
+  loopback address, reads every attribute of a name and decodes wide
+  ASN.1 strings; local servers, files and Heion pages get their own
+  badge and panel text. The locale test the plan asked for already
+  existed (`catalogues_keep_english_ids_and_variables`). Left: the
+  certificate panel should show the engine's own verified connection once
+  Servo exposes it, and the panel's `lookup` still starts its thread from
+  `src/ui/`, to move out with the split below.
+- Engine checks on pull requests. The macOS release build already runs
+  clippy and the tests against the engine, but pull requests check only
+  `heion-core`. Caching the engine's `target/` does not fit: its build
+  scripts' output alone is about 15 GB, past GitHub's 10 GB cache for the
+  whole repository. Options, cheapest first: run the macOS workflow with
+  `checks` nightly on `main`; turn on sccache's GitHub Actions backend for
+  a `cargo clippy` job, so only changed crates recompile; or a self-hosted
+  Mac runner keeping one warm `target/`. Note too that "Test the engine
+  build" is `continue-on-error`, so a failing test does not fail a release
+  build.
+
 - Rename `Palette` to reflect its role as the resolved style, together
   with the `palette` bindings that hold it. Do it with the
   `src/ui/mod.rs` split below, as one mechanical change. See

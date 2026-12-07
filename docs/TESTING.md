@@ -294,6 +294,28 @@ other screens still need failure reporting from the engine. See
       `sub.example.com`, a challenge from `deep.sub.example.com` is offered the
       *more specific* one.
 
+## Command bar and connection details
+- [ ] With a long history, type part of a site you visit often. Its address
+      leads the history rows, ahead of pages that only mention the words, and
+      each address appears once. Typing stays smooth while the bar animates.
+- [ ] Type `>` alone. On a web page the list offers Back, Forward, Reload,
+      Find in Page, Fill Saved Login, Pin Tab (or Unpin Tab on a pinned tab),
+      Reopen Closed Tab, the page openers, Put Idle Tabs to Sleep, Close
+      Duplicate Tabs, Clear Browsing Data, and Import and Export Bookmarks.
+      On Settings the page commands are absent. Clear Browsing Data opens
+      Privacy & Passwords and clears nothing.
+- [ ] On `https://` click the lock: the panel names the certificate's
+      subject, issuer, dates, protocol and cipher. On `http://localhost:8000`
+      the badge is an info mark, and the panel reads "Connection to this
+      computer", not "Not secure". A file page reads "File on this computer";
+      a Heion page "Heion page".
+- [ ] An `https://` name that resolves to this computer or a private address
+      (`https://localtest.me`, a router) shows "Heion reads certificates only
+      from sites on the public internet" and makes no connection of its own
+      (check with Little Snitch or `nettop`).
+- [ ] Open the lock on a site, clear browsing data, and open it again: the
+      panel says it is reading the certificate afresh.
+
 ## Accessibility
 - [ ] With VoiceOver on, the chrome is reachable: toggles, sliders and segmented
       controls announce what they are and what they are set to.

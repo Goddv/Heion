@@ -73,7 +73,11 @@ the site and username.
   Heion maps to its offline, no such site, can't reach and certificate pages.
   The engine still has no way to accept a certificate it rejected, so the
   certificate page offers no way past it, and the address badge still follows
-  the URL's scheme rather than the verified connection.
+  the URL's scheme rather than the verified connection. The lock's panel
+  reads the certificate, protocol and cipher with a handshake of its own,
+  to public addresses only, so it describes the site rather than the very
+  connection that rendered the page. Pages from this computer, files and
+  Heion's own pages are named as such rather than "not secure".
 - **Capture and WebRTC.** Builds with GStreamer expose peer connections and
   transceivers. Device enumeration and capture need per-origin permission
   checks, device lifecycle management, and a capture indicator. Servo's
