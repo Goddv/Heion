@@ -272,6 +272,18 @@ impl RunningApp {
                         memory.surrender_focus(focused);
                     }
                 });
+                // And fold away anything of the chrome's that a click
+                // elsewhere closes, which egui never hears about.
+                if matches!(
+                    event,
+                    WindowEvent::MouseInput {
+                        state: ElementState::Pressed,
+                        ..
+                    }
+                ) {
+                    ui::note_page_pressed(&self.egui_glow.egui_ctx);
+                    state.window.request_redraw();
+                }
             },
             WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(..) if keyboard_to_page => {},
             // A pinch over the page is the page's; egui would only take it as

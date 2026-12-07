@@ -333,9 +333,12 @@ other screens still need failure reporting from the engine. See
       minimises, ⌘Q quits cleanly; menu titles follow the app language.
 - [ ] Zoom: ⌘+ twice shows "120%" at the end of the address pill; a
       trackpad pinch over the page magnifies it about the pointer and the
-      figure follows; clicking the figure, ⌘0 or View › Actual Size undoes
-      both and the figure goes. One real mouse click on the figure must not
-      also open the command bar. A pinch over the sidebar does nothing.
+      figure follows. Clicking the figure opens the pill into − at one end,
+      + at the other, and the level with its reset in a small pill between
+      them, all on one midline. − and + step by 10%; typing a level and
+      Return applies it; reset, ⌘0 and View › Actual Size undo the pinch
+      and the page zoom. A click on the page or Escape folds it. A pinch
+      over the sidebar does nothing.
 
 ## Accessibility
 - [ ] With VoiceOver on, the chrome is reachable: toggles, sliders and segmented

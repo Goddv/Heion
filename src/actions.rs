@@ -853,9 +853,15 @@ impl RunningApp {
                 let folder = crate::downloads::downloads_dir();
                 std::thread::spawn(move || crate::downloads::open_folder(&folder));
             },
-            UiAction::ResetZoom => {
+            UiAction::Zoom(step) => {
                 if let Some(webview) = state.active_webview() {
-                    crate::app::zoom_page(&webview, crate::app::ZoomStep::Reset);
+                    crate::app::zoom_page(&webview, step);
+                    state.window.request_redraw();
+                }
+            },
+            UiAction::SetZoom(level) => {
+                if let Some(webview) = state.active_webview() {
+                    crate::app::set_zoom(&webview, level);
                     state.window.request_redraw();
                 }
             },

@@ -225,18 +225,13 @@ pub(super) fn draw_address_pill(
     }
 
     // The page's zoom, when it is not at actual size: a figure at the end
-    // of the pill that puts it back when clicked.
-    let zoom_label = zoom_label(chrome.page_zoom);
-    let zoom_galley = zoom_label.as_ref().map(|label| {
-        inner.painter().layout_no_wrap(
-            label.clone(),
-            FontId::proportional(11.5),
-            palette.text_muted,
-        )
-    });
-    let right_inset = zoom_galley.as_ref().map_or(0.0, |galley| {
-        galley.size().x + 14.0 + inner.spacing().item_spacing.x
-    });
+    // of the pill that opens into − and + buttons, a field to type a level
+    // into, and a way back to actual size.
+    let zoom_id = pill_id.with("zoom");
+    let zoom = ZoomPill::new(&inner, zoom_id, chrome.page_zoom, &palette);
+    let right_inset = zoom
+        .as_ref()
+        .map_or(0.0, |zoom| zoom.width + inner.spacing().item_spacing.x);
     let width = (inner.available_width() - right_inset).max(1.0);
     let address = &chrome.browser.address_bar;
     // A built-in page reads by its name, the way the sidebar already shows
@@ -267,30 +262,8 @@ pub(super) fn draw_address_pill(
     if result.on_hover_text(tooltip).clicked() {
         actions.push(UiAction::OpenCommand(CommandMode::CurrentTab));
     }
-    if let (Some(galley), Some(label)) = (zoom_galley, zoom_label) {
-        let (rect, response) =
-            inner.allocate_exact_size(vec2(galley.size().x + 14.0, 20.0), Sense::click());
-        let fill = if response.hovered() {
-            palette.surface_hover
-        } else {
-            palette.surface_hover.gamma_multiply(0.6)
-        };
-        inner.painter().rect_filled(rect, 10.0, fill);
-        if response.has_focus() {
-            icons::paint_focus(&inner, &palette, rect, Tier::Control);
-        }
-        inner
-            .painter()
-            .galley(rect.center() - galley.size() / 2.0, galley, palette.text);
-        let hint = crate::l10n::message("chrome-zoom-reset", [("zoom", label.into())]);
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hint));
-        if response
-            .on_hover_cursor(CursorIcon::PointingHand)
-            .on_hover_text(hint)
-            .clicked()
-        {
-            actions.push(UiAction::ResetZoom);
-        }
+    if let Some(zoom) = zoom {
+        zoom.show(&mut inner, &palette, actions);
     }
     if loading {
         {
@@ -337,6 +310,268 @@ pub(super) fn draw_address_pill(
 
 /// What the connection to the page in front is: secure or not, and for a
 /// secure one the TLS it agreed and the certificate it showed.
+/// The zoom figure at the end of the address pill, closed or opened into
+/// its controls.
+struct ZoomPill {
+    id: Id,
+    /// The figure, as the closed pill shows it.
+    label: String,
+    galley: std::sync::Arc<egui::Galley>,
+    /// How far open, 0 to 1.
+    open_t: f32,
+    open: bool,
+    width: f32,
+}
+
+fn page_pressed_id() -> Id {
+    Id::unique("heion_page_pressed")
+}
+
+/// The page was clicked: what a click elsewhere closes in the chrome
+/// closes, though egui saw no click.
+pub(crate) fn note_page_pressed(ctx: &egui::Context) {
+    ctx.data_mut(|data| data.insert_temp(page_pressed_id(), true));
+}
+
+/// How wide the opened controls are: −, the field, +, actual size.
+const ZOOM_CONTROLS_WIDTH: f32 = 136.0;
+
+impl ZoomPill {
+    fn new(ui: &Ui, id: Id, page_zoom: f32, palette: &Palette) -> Option<Self> {
+        let open = ui
+            .ctx()
+            .data(|data| data.get_temp::<bool>(id))
+            .unwrap_or(false);
+        // Kept open at actual size, so the controls do not vanish from
+        // under the pointer when − or + lands on 100%.
+        let label = zoom_label(page_zoom).or_else(|| open.then(|| "100%".to_owned()))?;
+        let open_t = glass::ease_out(ui.ctx().animate_bool_with_time(
+            id.with("open"),
+            open,
+            palette.material.animation,
+        ));
+        let galley =
+            ui.painter()
+                .layout_no_wrap(label.clone(), FontId::proportional(11.5), palette.text);
+        let closed = galley.size().x + 14.0;
+        let width = closed + (ZOOM_CONTROLS_WIDTH - closed) * open_t;
+        Some(Self {
+            id,
+            label,
+            galley,
+            open_t,
+            open,
+            width,
+        })
+    }
+
+    fn set_open(&self, ctx: &egui::Context, open: bool) {
+        ctx.data_mut(|data| data.insert_temp(self.id, open));
+    }
+
+    fn show(self, ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
+        let ctx = ui.ctx().clone();
+        // Taken every frame, so a click on the page before the pill opened
+        // cannot close it the moment it does.
+        let page_pressed = ctx
+            .data_mut(|data| data.remove_temp::<bool>(page_pressed_id()))
+            .unwrap_or(false);
+        let sense = if self.open {
+            Sense::hover()
+        } else {
+            Sense::click()
+        };
+        let (rect, response) = ui.allocate_exact_size(vec2(self.width, 22.0), sense);
+        let fill = if response.hovered() || self.open {
+            palette.surface_hover
+        } else {
+            palette.surface_hover.gamma_multiply(0.6)
+        };
+        ui.painter().rect_filled(rect, 11.0, fill);
+
+        // The figure fades out over the first half of the opening and the
+        // controls fade in over the second, so the two never overlap.
+        let figure = (1.0 - self.open_t * 2.0).clamp(0.0, 1.0);
+        if figure > 0.0 {
+            ui.painter().with_clip_rect(rect).galley(
+                rect.center() - self.galley.size() / 2.0,
+                self.galley.clone(),
+                palette.text.gamma_multiply(figure),
+            );
+        }
+        if !self.open {
+            if response.has_focus() {
+                icons::paint_focus(ui, palette, rect, Tier::Control);
+            }
+            let hint =
+                crate::l10n::message("chrome-zoom-adjust", [("zoom", self.label.clone().into())]);
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hint));
+            if response
+                .on_hover_cursor(CursorIcon::PointingHand)
+                .on_hover_text(hint)
+                .clicked()
+            {
+                self.set_open(&ctx, true);
+                // Ready to type over.
+                ctx.data_mut(|data| data.remove::<String>(self.id.with("typed")));
+                ctx.request_repaint();
+            }
+            return;
+        }
+
+        let controls = (self.open_t * 2.0 - 1.0).clamp(0.0, 1.0);
+        let mut row = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+        row.set_clip_rect(rect.intersect(ui.clip_rect()));
+        row.multiply_opacity(controls);
+        // The level as a number, to type over. What is typed is kept
+        // apart from the figure, which moves under it as the page zooms.
+        let typed_id = self.id.with("typed");
+        let current = self.label.trim_end_matches('%').to_owned();
+        let mut typed = ctx
+            .data(|data| data.get_temp::<String>(typed_id))
+            .unwrap_or_else(|| current.clone());
+        let font = FontId::proportional(11.5);
+        // The number is as wide as what it holds, with the sign right
+        // after it, and the whole row sits in the middle of the pill.
+        let measure = |text: &str| {
+            row.fonts_mut(|fonts| {
+                fonts
+                    .layout_no_wrap(text.to_owned(), font.clone(), palette.text)
+                    .size()
+                    .x
+            })
+        };
+        let field_width = measure(&typed).max(measure("0")) + 2.0;
+        let percent_width = measure("%") + 2.0;
+        const BUTTON: f32 = 22.0;
+        // − and + sit at the two ends; the figure, its sign and the way
+        // back to actual size are one group in the middle.
+        const RESET: f32 = 18.0;
+        // A thin space between the figure and its sign.
+        const GAP: f32 = 4.5;
+        let group = field_width + GAP + percent_width + RESET;
+        // Every piece is placed on the pill's own midline, rather than left
+        // to a row layout that lines text up by its baseline and buttons by
+        // their boxes.
+        let mid = rect.center().y;
+        let mut x = rect.center().x - group / 2.0;
+        let mut slot = |width: f32| {
+            let slot =
+                Rect::from_center_size(pos2(x + width / 2.0, mid), vec2(width, rect.height()));
+            x += width;
+            slot
+        };
+        let button = |row: &mut Ui, slot: Rect, icon: Icon, name: &str, key: &str| {
+            let response = row.interact(slot, self.id.with(key), Sense::click());
+            icons::paint_icon_button(row, &response, icon, 10.0, palette);
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+            response.on_hover_text(name).clicked()
+        };
+
+        let end = |x: f32| Rect::from_center_size(pos2(x, mid), vec2(BUTTON, rect.height()));
+        let out = end(rect.min.x + 2.0 + BUTTON / 2.0);
+        if button(&mut row, out, Icon::Minus, tr("menu-zoom-out"), "out") {
+            actions.push(UiAction::Zoom(crate::app::ZoomStep::Out));
+        }
+
+        // The figure and its reset share a small pill of their own, so they
+        // read as one thing between − and +.
+        let card = Rect::from_center_size(
+            pos2(rect.center().x, mid),
+            vec2(group + 12.0, rect.height() - 6.0),
+        );
+        row.painter().rect(
+            card,
+            card.height() / 2.0,
+            palette.surface,
+            Stroke::new(1.0_f32, palette.border),
+            StrokeKind::Inside,
+        );
+        let field_slot = slot(field_width);
+        // Exactly one line tall on the midline: egui would otherwise grow
+        // the field to its minimum control height, downwards.
+        let line = row.fonts_mut(|fonts| fonts.row_height(&font));
+        let field_rect =
+            Rect::from_center_size(field_slot.center(), vec2(field_slot.width(), line));
+        row.spacing_mut().interact_size.y = 0.0;
+        let field = row.put(
+            field_rect,
+            egui::TextEdit::singleline(&mut typed)
+                .id(self.id.with("field"))
+                .align(egui::Align2::RIGHT_CENTER)
+                .margin(egui::Margin::ZERO)
+                .min_size(field_rect.size())
+                .font(font.clone())
+                .text_color(palette.text)
+                .frame(egui::Frame::NONE)
+                .char_limit(4),
+        );
+        slot(GAP);
+        let percent = slot(percent_width);
+        row.painter().text(
+            pos2(percent.min.x, mid),
+            Align2::LEFT_CENTER,
+            "%",
+            font,
+            palette.text_muted,
+        );
+        field.widget_info(|| {
+            egui::WidgetInfo::text_edit(true, &current, &typed, tr("chrome-zoom-level"))
+        });
+        if field.changed() {
+            ctx.data_mut(|data| data.insert_temp(typed_id, typed.clone()));
+        }
+        let entered = field.lost_focus() && ctx.input(|input| input.key_pressed(egui::Key::Enter));
+        if entered {
+            if let Some(level) = parse_zoom(&typed) {
+                actions.push(UiAction::SetZoom(level));
+            }
+            ctx.data_mut(|data| data.remove::<String>(typed_id));
+        } else if !field.has_focus() && !field.changed() {
+            ctx.data_mut(|data| data.remove::<String>(typed_id));
+        }
+
+        let reset = slot(RESET);
+        if button(
+            &mut row,
+            reset,
+            Icon::Reset,
+            tr("menu-actual-size"),
+            "reset",
+        ) {
+            actions.push(UiAction::Zoom(crate::app::ZoomStep::Reset));
+        }
+        let into = end(rect.max.x - 2.0 - BUTTON / 2.0);
+        if button(&mut row, into, Icon::Plus, tr("menu-zoom-in"), "in") {
+            actions.push(UiAction::Zoom(crate::app::ZoomStep::In));
+        }
+
+        // A click anywhere else, the page included, or Escape, folds it
+        // back up.
+        let pressed_outside = page_pressed
+            || ctx.input(|input| {
+                input.pointer.any_pressed()
+                    && input
+                        .pointer
+                        .interact_pos()
+                        .is_some_and(|pos| !rect.contains(pos))
+            });
+        let escape = !field.has_focus() && ctx.input(|input| input.key_pressed(egui::Key::Escape));
+        if pressed_outside || escape {
+            self.set_open(&ctx, false);
+            ctx.data_mut(|data| data.remove::<String>(typed_id));
+            ctx.request_repaint();
+        }
+    }
+}
+
+/// A zoom level typed into the pill, as a fraction: "150", "150%" and
+/// " 90 " all read. Kept within what the engine allows.
+pub(super) fn parse_zoom(text: &str) -> Option<f32> {
+    let percent: f32 = text.trim().trim_end_matches('%').trim().parse().ok()?;
+    (percent.is_finite() && percent > 0.0).then(|| (percent / 100.0).clamp(0.1, 10.0))
+}
+
 /// The zoom figure the pill shows, or nothing at actual size.
 pub(super) fn zoom_label(page_zoom: f32) -> Option<String> {
     let percent = (page_zoom * 100.0).round();
@@ -515,7 +750,18 @@ pub(super) fn pill_site(address: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::zoom_label;
+    use super::{parse_zoom, zoom_label};
+
+    #[test]
+    fn a_typed_zoom_level_reads_with_or_without_its_percent_sign() {
+        assert_eq!(parse_zoom("150"), Some(1.5));
+        assert_eq!(parse_zoom(" 90% "), Some(0.9));
+        assert_eq!(parse_zoom("5000"), Some(10.0));
+        assert_eq!(parse_zoom("1"), Some(0.1));
+        assert_eq!(parse_zoom("0"), None);
+        assert_eq!(parse_zoom("big"), None);
+        assert_eq!(parse_zoom(""), None);
+    }
 
     #[test]
     fn the_zoom_figure_shows_only_away_from_actual_size() {

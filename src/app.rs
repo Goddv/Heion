@@ -120,17 +120,21 @@ pub fn zoom_page(webview: &WebView, step: ZoomStep) {
     match step {
         ZoomStep::In => webview.set_page_zoom(webview.page_zoom() + 0.1),
         ZoomStep::Out => webview.set_page_zoom(webview.page_zoom() - 0.1),
-        ZoomStep::Reset => {
-            webview.set_page_zoom(1.0);
-            let pinch = webview.pinch_zoom();
-            if pinch > 0.0 && (pinch - 1.0).abs() > f32::EPSILON {
-                let size = webview.size();
-                webview.adjust_pinch_zoom(
-                    1.0 / pinch,
-                    servo::DevicePoint::new(size.width / 2.0, size.height / 2.0),
-                );
-            }
-        },
+        ZoomStep::Reset => set_zoom(webview, 1.0),
+    }
+}
+
+/// Zoom the page to `level` exactly, 1.0 being actual size: any pinch is
+/// undone and the rest is page zoom.
+pub fn set_zoom(webview: &WebView, level: f32) {
+    webview.set_page_zoom(level);
+    let pinch = webview.pinch_zoom();
+    if pinch > 0.0 && (pinch - 1.0).abs() > f32::EPSILON {
+        let size = webview.size();
+        webview.adjust_pinch_zoom(
+            1.0 / pinch,
+            servo::DevicePoint::new(size.width / 2.0, size.height / 2.0),
+        );
     }
 }
 

@@ -163,8 +163,10 @@ pub enum UiAction {
     OpenDownloads,
     /// Show the downloads folder in the file manager.
     OpenDownloadsFolder,
-    /// Put the page in front back to actual size.
-    ResetZoom,
+    /// Zoom the page in front one step, or back to actual size.
+    Zoom(crate::app::ZoomStep),
+    /// Zoom the page in front to this level, 1.0 being actual size.
+    SetZoom(f32),
     /// Carry a finished download out of the window, to wherever it is
     /// dropped. Only the Mac does this so far.
     DragDownloadOut(crate::downloads::DownloadId),
