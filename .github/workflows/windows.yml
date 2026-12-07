@@ -27,6 +27,11 @@ run-name: ${{ format('Windows packages · {0}', github.ref_name) }}
 # summary to do nothing. The note above is the useful part; add the leg back
 # when glslopt lands.
 on:
+  # Temporary, so the branch can run this before it is on main: GitHub only
+  # offers workflow_dispatch for workflows on the default branch. Dropped
+  # before merging.
+  push:
+    branches: [heion/windows]
   workflow_call:
     inputs:
       profile:
