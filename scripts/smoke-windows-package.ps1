@@ -154,8 +154,11 @@ try {
             throw "Heion exited with $($app.ExitCode) before it opened a window"
         }
         # The window is created hidden and shown once the first frame is
-        # themed, so a visible window titled Heion means it got that far.
-        if (Get-ProcessWindows $app.Id | Where-Object { $_.Visible -and $_.Title -eq 'Heion' }) {
+        # themed, so a visible window titled Heion means it got that far. Once
+        # a page loads, the title becomes "page — Heion".
+        if (Get-ProcessWindows $app.Id | Where-Object {
+                $_.Visible -and ($_.Title -eq 'Heion' -or $_.Title.EndsWith(' — Heion'))
+            }) {
             $opened = $true
             break
         }
