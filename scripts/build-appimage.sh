@@ -20,13 +20,12 @@
 #   EGL_BAD_PARAMETER and the browser never draws a frame. linuxdeploy applies
 #   that excludelist; the check at the end of this script confirms it did.
 #
-#   GStreamer. Servo refuses to bootstrap GStreamer on Linux at all, the
-#   linuxdeploy plugin for it describes itself as experimental, and bundling it
-#   drags in glib, gio, gobject and libwayland-client — precisely the set above.
-#   Audio and video therefore come from the host's own GStreamer, and
-#   GST_PLUGIN_SYSTEM_PATH_1_0 is left alone: pointing it at a directory that
-#   does not exist disables the host's plugin search and corrupts the user's
-#   GStreamer registry for every other application on the machine.
+#   The host's GStreamer. A media build carries its own GStreamer in
+#   usr/lib/heion (scripts/build-gstreamer-linux.sh), which finds its plugins
+#   through its own scanner and registry (src/media.rs), so the host's
+#   libgstreamer must not be bundled beside it. The host's glib, gio and
+#   gobject stay the host's: the bundled GStreamer is built against Ubuntu
+#   24.04's, the oldest any supported distribution has.
 set -euo pipefail
 
 # shellcheck source=scripts/lib/common.sh
@@ -160,10 +159,27 @@ say "AppDir"
     --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/heion.png" \
     --icon-filename heion "${EXCLUDES[@]}"
 
+# Heion's own GStreamer in usr/lib/heion is meant to be there; anywhere else,
+# one of these is a host library linuxdeploy should have left alone.
 for pattern in "${HOST_LIBRARIES[@]}"; do
-    bundled="$(find "$APPDIR" -name "$pattern" -print -quit)"
+    bundled="$(find "$APPDIR" -path "$APPDIR/usr/lib/heion" -prune -o -name "$pattern" -print -quit)"
     [ -z "$bundled" ] || die "host library was bundled: $bundled"
 done
+
+# linuxdeploy points every ELF file it finds at usr/lib. Put back the paths
+# the bundled GStreamer finds itself by, and keep usr/lib for what it added.
+if [ -d "$APPDIR/usr/lib/heion" ]; then
+    # shellcheck disable=SC2016 # $ORIGIN is for the loader, not the shell
+    heion_set_rpath "$APPDIR/usr/bin/heion" '$ORIGIN/../lib/heion:$ORIGIN/../lib'
+    for file in "$APPDIR"/usr/lib/heion/*.so.* "$APPDIR/usr/lib/heion/gst-plugin-scanner"; do
+        # shellcheck disable=SC2016 # $ORIGIN is for the loader, not the shell
+        heion_set_rpath "$file" '$ORIGIN:$ORIGIN/..'
+    done
+    for file in "$APPDIR"/usr/lib/heion/gstreamer-1.0/*.so; do
+        # shellcheck disable=SC2016 # $ORIGIN is for the loader, not the shell
+        heion_set_rpath "$file" '$ORIGIN/..:$ORIGIN/../..'
+    done
+fi
 
 # ── The AppImage ──────────────────────────────────────────────────────────
 say "AppImage"

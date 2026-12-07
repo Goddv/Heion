@@ -67,6 +67,10 @@ mod macos_location;
 mod macos_open;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 mod macos_sheet;
+// The GStreamer a Linux package carries in lib/heion, found before the engine
+// starts it.
+#[cfg(all(target_os = "linux", feature = "media"))]
+mod media;
 mod morphicons;
 mod newtab;
 mod newtab_custom;
@@ -191,6 +195,9 @@ const COMPAT_USER_AGENT: &str =
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0";
 
 fn main() -> Result<(), Box<dyn Error>> {
+    // Before any thread starts: it sets the environment GStreamer reads.
+    #[cfg(all(target_os = "linux", feature = "media"))]
+    media::use_bundled_gstreamer();
     // An erase asked for in the last session happens before anything opens
     // the profile, and a profile saved before the rename moves to its current
     // folder before anything, the engine included, opens a file in it.
@@ -3316,7 +3323,11 @@ impl RunningApp {
             },
             UiAction::RestartToUpdate => {
                 #[cfg(target_os = "linux")]
-                if let Some(target) = self.updater.as_ref().and_then(updates::Updater::relaunch_target) {
+                if let Some(target) = self
+                    .updater
+                    .as_ref()
+                    .and_then(updates::Updater::relaunch_target)
+                {
                     reset::relaunch_path(&target);
                     state.quit_requested.set(true);
                     state.window.request_redraw();

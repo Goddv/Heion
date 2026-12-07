@@ -216,7 +216,7 @@ Use `media` for progressive audio and video without MSE.
 ./scripts/package-linux.sh --deb        # on Ubuntu or Debian
 ./scripts/package-linux.sh --rpm        # on Fedora
 ./scripts/package-linux.sh --tarball    # anywhere
-./scripts/package-linux.sh --appimage   # with the host graphics and media libraries
+./scripts/package-linux.sh --appimage   # with the host graphics libraries
 ./scripts/package-linux.sh --flatpak    # with flatpak-builder and the Flathub remote
 ./scripts/package-linux.sh --pkgbuild   # PKGBUILDs for the AUR
 ./scripts/package-linux.sh --all        # every format this machine can produce
@@ -228,6 +228,32 @@ no staging tree. Every other format needs the binary.
 One staging tree feeds all of them, so a file added for one format appears in
 every format. It holds the binary, the desktop entry, a scalable and a 256×256
 icon, the AppStream metainfo, a gzipped man page, the licence and the readme.
+
+### Media Source Extensions
+
+Linux packages play media through a GStreamer of their own, because Media
+Source Extensions need GStreamer 1.26 or newer with Heion's MSE patch, and
+Ubuntu 24.04 ships 1.24. `scripts/build-gstreamer-linux.sh` builds GStreamer
+1.28.9 core, base, good and bad from the release tarballs, with the patch and
+only the plugins Servo plays through, into `target/gstreamer-linux`. Build
+Heion against it, then put its runtime beside the binary:
+
+```bash
+prefix="$(./scripts/build-gstreamer-linux.sh)"
+PKG_CONFIG_PATH="$prefix/lib/pkgconfig" cargo build --release --features engine-downloads,media-source
+. scripts/lib/common.sh
+heion_gstreamer_runtime "$prefix" target/release/lib/heion
+./scripts/package-linux.sh --binary target/release/heion --deb
+```
+
+`build-linux.sh` does all of that when `HEION_FEATURES` includes
+`media-source`. Every format then installs the runtime at `lib/heion` beside
+`bin/heion`: GStreamer's libraries, its plugins and scanner, and the few codec
+libraries whose sonames differ between distributions, about 23 MB. At startup
+`src/media.rs` points GStreamer at those plugins first and keeps its registry
+in Heion's cache, so the system's registry is never touched. The system's
+plugin directories come after Heion's, for FFmpeg's codecs: the packages leave
+H.264 and AAC to the distribution's gst-libav, which they recommend.
 
 Build each package on the distribution it targets. A binary linked against
 Ubuntu's libraries will not reliably run on Fedora, and both `dpkg-shlibdeps`

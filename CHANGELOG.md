@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Heion on Linux plays adaptive streams through Media Source Extensions, as
+  on the Mac. The packages carry GStreamer 1.28 with Heion's MSE fix, about
+  23 MB, and leave H.264 and AAC to your distribution's `gstreamer1.0-libav`
+  or `gstreamer1-plugin-libav`.
 - Heion on Linux updates itself. It checks a signed feed published with
   each release: an AppImage replaces itself and starts the new version on
   restart, and a `.deb` or `.rpm` installs the new package after asking for

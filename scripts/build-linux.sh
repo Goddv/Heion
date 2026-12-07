@@ -14,7 +14,10 @@
 # Environment
 #   HEION_DIR      where Heion is cloned when run through curl, default ~/Heion
 #   HEION_BRANCH   branch to clone, default heion/linux (it tracks main)
-#   HEION_FEATURES extra cargo features, comma separated (e.g. media)
+#   HEION_FEATURES extra cargo features, comma separated: media plays audio
+#                  and video through the system's GStreamer; media-source
+#                  adds Media Source Extensions, building GStreamer 1.28 for
+#                  Heion first (scripts/build-gstreamer-linux.sh)
 #   HEION_RUN=1    start Heion when the build finishes
 #   HEION_SERVO_UPSTREAM, HEION_SERVO_FORK
 #                  Servo revisions to build on. Default: the pair this branch
@@ -121,6 +124,28 @@ fi
 # shellcheck disable=SC1091
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
+# ── Media Source Extensions: GStreamer 1.28, built for Heion ──────────────
+gstreamer=""
+case ",${HEION_FEATURES:-}," in
+    *,media-source,*)
+        if command -v dnf >/dev/null 2>&1; then
+            sudo dnf install -y --skip-unavailable python3 ninja-build flex bison \
+                orc-devel orc-compiler alsa-lib-devel pulseaudio-libs-devel opus-devel \
+                libvorbis-devel libogg-devel libtheora-devel libvpx-devel libX11-devel \
+                libXv-devel wayland-protocols-devel mesa-libEGL-devel mesa-libGLES-devel \
+                mesa-libgbm-devel libdrm-devel zlib-devel bzip2-devel patchelf
+        elif command -v apt-get >/dev/null 2>&1; then
+            sudo apt-get install -y python3-venv ninja-build flex bison liborc-0.4-dev \
+                liborc-0.4-dev-bin libasound2-dev libpulse-dev libopus-dev libvorbis-dev \
+                libogg-dev libtheora-dev libvpx-dev libx11-xcb-dev libxv-dev \
+                wayland-protocols libegl-dev libgles-dev libgbm-dev libdrm-dev \
+                zlib1g-dev libbz2-dev patchelf
+        fi
+        gstreamer="$(scripts/build-gstreamer-linux.sh)"
+        export PKG_CONFIG_PATH="$gstreamer/lib/pkgconfig"
+        ;;
+esac
+
 say "building Heion${HEION_FEATURES:+ ($HEION_FEATURES)}"
 if [ -n "${HEION_FEATURES:-}" ]; then
     heion_cargo build --release --features "$HEION_FEATURES"
@@ -129,6 +154,11 @@ else
 fi
 
 binary="$(heion_binary_path release "")"
+if [ -n "$gstreamer" ]; then
+    heion_gstreamer_runtime "$gstreamer" "$(dirname -- "$binary")/lib/heion"
+    # shellcheck disable=SC2016 # $ORIGIN is for the loader, not the shell
+    heion_set_rpath "$binary" '$ORIGIN/lib/heion'
+fi
 say "built $binary"
 note "run it with: $binary"
 note "under X11 instead of Wayland: env -u WAYLAND_DISPLAY $binary"

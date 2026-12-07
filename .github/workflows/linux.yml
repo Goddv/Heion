@@ -46,7 +46,7 @@ on:
         type: boolean
         default: true
       media:
-        description: Build with audio and video (system GStreamer)
+        description: Build with audio, video and Media Source Extensions (bundled GStreamer)
         type: boolean
         default: true
       release-tag:
@@ -185,7 +185,30 @@ jobs:
             $(sed 's/#.*//' ../servo/python/servo/platform/linux_packages/apt/apt_common.txt) \
             protobuf-compiler libwayland-dev libxkbcommon-dev fontconfig \
             dpkg-dev fakeroot lintian file patchelf zsync desktop-file-utils \
-            xvfb xdotool xauth
+            xvfb xdotool xauth \
+            python3-venv ninja-build flex bison liborc-0.4-dev liborc-0.4-dev-bin \
+            libasound2-dev libpulse-dev libopus-dev libvorbis-dev libogg-dev \
+            libtheora-dev libvpx-dev libx11-xcb-dev libxv-dev wayland-protocols \
+            libegl-dev libgles-dev libgbm-dev libdrm-dev zlib1g-dev libbz2-dev
+
+      # The GStreamer the packages carry (scripts/build-gstreamer-linux.sh):
+      # 1.28 for Media Source Extensions, which Ubuntu 24.04's 1.24 is too old
+      # for. A quarter of an hour to build, so it is kept between runs; the
+      # script itself checks a restored prefix against its inputs.
+      - name: Restore the bundled GStreamer
+        if: ${{ inputs.media }}
+        uses: actions/cache@v6
+        with:
+          path: target/gstreamer-linux
+          key: gstreamer-linux-${{ matrix.arch }}-${{ hashFiles('scripts/build-gstreamer-linux.sh', 'patches/gstreamer/**') }}
+
+      - name: Build the bundled GStreamer
+        if: ${{ inputs.media }}
+        timeout-minutes: 60
+        run: |
+          prefix="$(./scripts/build-gstreamer-linux.sh "$PWD/target/gstreamer-linux")"
+          echo "PKG_CONFIG_PATH=$prefix/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "HEION_GSTREAMER_PREFIX=$prefix" >> "$GITHUB_ENV"
 
       - name: Point bindgen at a matching libclang
         # bindgen loads libclang at runtime while reading the headers that
@@ -211,7 +234,7 @@ jobs:
           source scripts/lib/common.sh
           FEATURES=""
           if [ "$FEATURES_ENGINE_DOWNLOADS" = "true" ]; then FEATURES="engine-downloads"; fi
-          if [ "$FEATURES_MEDIA" = "true" ]; then FEATURES="${FEATURES:+$FEATURES,}media"; fi
+          if [ "$FEATURES_MEDIA" = "true" ]; then FEATURES="${FEATURES:+$FEATURES,}media-source"; fi
           heion_cargo_build "$PROFILE" "$FEATURES" "" 2>&1 | tee build.log
           if grep -q "Failed to link pre-built archive" build.log; then
             echo "::warning::mozjs could not fetch its prebuilt SpiderMonkey and built it from source"
@@ -219,12 +242,19 @@ jobs:
           mkdir -p target/portable
           install -m755 "$(heion_binary_path "$PROFILE" "")" target/portable/heion
           strip --strip-unneeded target/portable/heion
+          if [ "$FEATURES_MEDIA" = "true" ]; then
+            # Beside the binary, where every packaging script picks it up.
+            heion_gstreamer_runtime "$HEION_GSTREAMER_PREFIX" target/portable/lib/heion
+            # shellcheck disable=SC2016 # $ORIGIN is for the loader
+            heion_set_rpath target/portable/heion '$ORIGIN/lib/heion'
+            du -sh target/portable/lib/heion
+          fi
           ldd target/portable/heion
 
       - uses: actions/upload-artifact@v7
         with:
           name: heion-linux-elf-${{ matrix.arch }}
-          path: target/portable/heion
+          path: target/portable/
           if-no-files-found: error
           retention-days: 3
 
@@ -305,7 +335,7 @@ jobs:
         run: |
           dnf install -y --setopt=install_weak_deps=False --no-docs \
             rpm-build rpmlint desktop-file-utils libappstream-glib \
-            binutils git gzip findutils
+            binutils git gzip findutils patchelf
 
       - uses: actions/checkout@v7
         with:
@@ -369,7 +399,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            binutils ca-certificates dbus-daemon elfutils flatpak flatpak-builder git \
+            binutils ca-certificates dbus-daemon elfutils flatpak flatpak-builder git patchelf \
             librsvg2-common xauth xdotool xvfb xz-utils
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 

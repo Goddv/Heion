@@ -18,6 +18,8 @@
 #   --features <list>   cargo features, comma separated
 #   --target <triple>   cross-compile, and look for the binary under it
 #   --no-build          package a binary that is already built
+#   --binary <path>     package this binary (implies --no-build); a GStreamer
+#                       runtime in lib/heion beside it goes into the packages
 #   --output <dir>      where the packages go, default target/linux
 #   --version-suffix <s>  append "+<s>" to the .deb version, so packages built
 #                       against different distributions can sit in one release
@@ -40,6 +42,7 @@ PROFILE="release"
 FEATURES=""
 TRIPLE=""
 BUILD=1
+BUILT=""
 VERSION_SUFFIX=""
 OUTPUT="$(heion_target_dir)/linux"
 WANT_DEB=0 WANT_RPM=0 WANT_TARBALL=0 WANT_APPIMAGE=0 WANT_FLATPAK=0 WANT_SNAP=0 WANT_PKGBUILD=0
@@ -52,6 +55,7 @@ while [ $# -gt 0 ]; do
         --output)   OUTPUT="${2:?--output needs a value}"; shift 2 ;;
         --version-suffix) VERSION_SUFFIX="${2:?--version-suffix needs a value}"; shift 2 ;;
         --no-build) BUILD=0; shift ;;
+        --binary)   BUILT="${2:?--binary needs a value}"; BUILD=0; shift 2 ;;
         --deb)      WANT_DEB=1; shift ;;
         --rpm)      WANT_RPM=1; shift ;;
         --tarball)  WANT_TARBALL=1; shift ;;
@@ -88,7 +92,7 @@ NEEDS_BINARY=$((WANT_DEB + WANT_RPM + WANT_TARBALL + WANT_APPIMAGE + WANT_FLATPA
 # for the GStreamer plugins. Normalised, because cargo takes both
 # `--features a,b` and `--features "a b"`.
 case " $(printf '%s' "$FEATURES" | tr ',' ' ') " in
-    *" media "*) WITH_MEDIA=1 ;;
+    *" media "*|*" media-source "*) WITH_MEDIA=1 ;;
     *) WITH_MEDIA=0 ;;
 esac
 
@@ -116,8 +120,15 @@ if [ "$NEEDS_BINARY" -gt 0 ]; then
     if [ "$BUILD" = 1 ]; then
         heion_cargo_build "$PROFILE" "$FEATURES" "$TRIPLE"
     fi
-    BUILT="$(heion_binary_path "$PROFILE" "$TRIPLE")"
+    BUILT="${BUILT:-$(heion_binary_path "$PROFILE" "$TRIPLE")}"
     [ -x "$BUILT" ] || die "no binary at $BUILT — build it first, or drop --no-build"
+    # A binary that carries its own GStreamer has media in it, whatever
+    # --features said, and needs only the codecs the bundle leaves out.
+    if [ -d "$(dirname -- "$BUILT")/lib/heion" ]; then
+        WITH_MEDIA=1
+        HEION_DEB_MEDIA_RECOMMENDS="$HEION_DEB_BUNDLED_MEDIA_RECOMMENDS"
+        HEION_RPM_MEDIA_RECOMMENDS="$HEION_RPM_BUNDLED_MEDIA_RECOMMENDS"
+    fi
 fi
 
 # ── The install tree, shared by every format below ────────────────────────
@@ -166,6 +177,13 @@ if [ "$WANT_DEB" = 1 ]; then
         DEPENDS="$( cd "$SHLIBDIR" \
             && { dpkg-shlibdeps -O --ignore-missing-info ./heion 2>"$WORK/shlibdeps.err" || true; } \
             | sed -n 's/^shlibs:Depends=//p' )"
+    fi
+    # dpkg-shlibdeps maps every soname to the system package that has it, and
+    # takes the system's copy over a private one. A package carrying its own
+    # GStreamer needs none of Ubuntu's.
+    if [ -d "$STAGE/usr/lib/heion" ] && [ -n "$DEPENDS" ]; then
+        DEPENDS="$(printf '%s\n' "$DEPENDS" | tr ',' '\n' | sed 's/^ *//' |
+            grep -v '^libgstreamer' | paste -sd, - | sed 's/,/, /g')"
     fi
     if [ -z "$DEPENDS" ]; then
         warn "dpkg-shlibdeps produced nothing; shipping without Depends"
@@ -255,6 +273,16 @@ if [ "$WANT_RPM" = 1 ]; then
 "
     done
 
+    # The bundled GStreamer is private: nothing else on the system should be
+    # offered its sonames, and nothing in the package should ask the system for
+    # the libraries it carries itself.
+    RPM_BUNDLE_HEADER="" RPM_BUNDLE_FILES=""
+    if [ -d "$STAGE/usr/lib/heion" ]; then
+        RPM_BUNDLE_HEADER='%global __provides_exclude_from ^%{_prefix}/lib/heion/.*$
+%global __requires_exclude ^(libgst[a-z0-9]*-1\\.0|liborc-0\\.4|libvpx|libopus|libogg|libvorbis|libvorbisenc|libtheoradec|libtheoraenc)\\.so.*$'
+        RPM_BUNDLE_FILES='%{_prefix}/lib/heion/'
+    fi
+
     cat > "$TOP/SPECS/heion.spec" <<SPEC
 Name:           heion
 Version:        $VERSION
@@ -277,6 +305,7 @@ ExclusiveArch:  x86_64 aarch64
 # effect — with __debug_package undefined, redhat-rpm-config runs brp-strip, so
 # the shipped binary is stripped.
 %global debug_package %{nil}
+$RPM_BUNDLE_HEADER
 
 # Owns the icon directories and carries the file trigger that rebuilds the icon
 # cache; desktop-file-utils and shared-mime-info carry the equivalents for the
@@ -302,6 +331,7 @@ appstream-util validate-relax --nonet \\
 
 %files
 %{_bindir}/heion
+$RPM_BUNDLE_FILES
 %{_datadir}/applications/app.heion.Heion.desktop
 %{_datadir}/icons/hicolor/scalable/apps/heion.svg
 %{_datadir}/icons/hicolor/128x128/apps/heion.png
@@ -370,7 +400,7 @@ fi
 
 # ── AppImage ──────────────────────────────────────────────────────────────
 if [ "$WANT_APPIMAGE" = 1 ]; then
-    APPIMAGE_ARGS=(--profile "$PROFILE" --output "$OUTPUT" --no-build)
+    APPIMAGE_ARGS=(--profile "$PROFILE" --output "$OUTPUT" --binary "$BUILT")
     [ -n "$FEATURES" ] && APPIMAGE_ARGS+=(--features "$FEATURES")
     [ -n "$TRIPLE" ] && APPIMAGE_ARGS+=(--target "$TRIPLE")
     ./scripts/build-appimage.sh "${APPIMAGE_ARGS[@]}"

@@ -346,6 +346,76 @@ heion_stage_tree() {
     # absence as an error. Same content, spelled the way policy asks.
     install -Dm644 CHANGELOG.md "$stage$prefix/share/doc/heion/changelog"
     gzip -9n -f "$stage$prefix/share/doc/heion/changelog"
+
+    # The GStreamer Heion was built against, when it travels beside the
+    # binary (see heion_gstreamer_runtime): lib/heion beside bin/heion, where
+    # the binary's rpath and src/media.rs look for it.
+    local bundle
+    bundle="$(dirname -- "$binary")/lib/heion"
+    if [ -d "$bundle" ]; then
+        mkdir -p "$stage$prefix/lib/heion"
+        cp -a "$bundle/." "$stage$prefix/lib/heion/"
+        chmod 755 "$stage$prefix/lib/heion/gst-plugin-scanner"
+        chmod 644 "$stage$prefix"/lib/heion/*.so.* "$stage$prefix"/lib/heion/gstreamer-1.0/*.so
+        # shellcheck disable=SC2016 # $ORIGIN is for the loader, not the shell
+        heion_set_rpath "$stage$prefix/bin/heion" '$ORIGIN/../lib/heion'
+    fi
+}
+
+# DT_RPATH rather than the DT_RUNPATH patchelf writes by default: RUNPATH
+# loses to LD_LIBRARY_PATH, which the snap's GNOME extension sets to a
+# directory holding its own, older GStreamer.
+heion_set_rpath() {
+    need patchelf
+    patchelf --force-rpath --set-rpath "$2" "$1"
+}
+
+# Turn a prefix from build-gstreamer-linux.sh into what a package carries in
+# lib/heion: GStreamer's libraries, its plugins in gstreamer-1.0/, the plugin
+# scanner, and the codec libraries whose sonames differ between distributions,
+# each with an rpath that finds the others wherever the directory is.
+#
+#   heion_gstreamer_runtime <prefix> <out>
+heion_gstreamer_runtime() {
+    local prefix="$1" out="$2" file library
+    need patchelf
+    rm -rf "$out"
+    mkdir -p "$out/gstreamer-1.0"
+    # One file per library, under the soname the loader asks for: an upload
+    # between CI jobs keeps neither symlinks nor modes.
+    cp -L "$prefix"/lib/libgst*.so.0 "$out/"
+    cp -a "$prefix"/lib/gstreamer-1.0/*.so "$out/gstreamer-1.0/"
+    install -m755 "$prefix/libexec/gstreamer-1.0/gst-plugin-scanner" "$out/"
+
+    # The plugins' own dependencies. GLib, the C library, and the graphics
+    # and sound stacks are on every desktop at a stable soname and
+    # stay the system's; libvpx changes its soname every few releases, and
+    # the rest are small enough that carrying them is simpler than asking.
+    local bundled='^lib(vpx|opus|ogg|vorbis|vorbisenc|theoradec|theoraenc|orc-0\.4)\.so'
+    for file in "$out"/*.so.* "$out"/gstreamer-1.0/*.so "$out/gst-plugin-scanner"; do
+        LD_LIBRARY_PATH="$out" ldd "$file" | awk '$3 ~ /^\// { print $1, $3 }'
+    done | sort -u | while read -r name library; do
+        if [[ "$name" =~ $bundled ]] && [ ! -e "$out/$name" ]; then
+            cp -L "$library" "$out/$name"
+        fi
+    done
+
+    for file in "$out"/*.so.* "$out/gst-plugin-scanner"; do
+        # shellcheck disable=SC2016 # $ORIGIN is for the loader, not the shell
+        heion_set_rpath "$file" '$ORIGIN'
+    done
+    for file in "$out"/gstreamer-1.0/*.so; do
+        # shellcheck disable=SC2016 # $ORIGIN is for the loader, not the shell
+        heion_set_rpath "$file" '$ORIGIN/..'
+    done
+    strip --strip-unneeded "$out"/*.so.* "$out"/gstreamer-1.0/*.so "$out/gst-plugin-scanner" 2>/dev/null || true
+
+    # Every library a plugin needs is now either here or the system's.
+    local missing
+    missing="$(for file in "$out"/gstreamer-1.0/*.so "$out/gst-plugin-scanner"; do
+        ldd "$file" | grep 'not found' || true
+    done | sort -u)"
+    [ -z "$missing" ] || die "bundled GStreamer is missing libraries:"$'\n'"$missing"
 }
 
 # What Heion shells out to at runtime on Linux, per packaging system.
@@ -377,3 +447,10 @@ HEION_DEB_MEDIA_RECOMMENDS="gstreamer1.0-gl, gstreamer1.0-plugins-base, gstreame
 # silence, which is worse than not asking.
 # shellcheck disable=SC2034
 HEION_RPM_MEDIA_RECOMMENDS="gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugins-ugly-free"
+# A package that carries its own GStreamer (heion_gstreamer_runtime) needs only
+# the codecs it leaves out: FFmpeg's, through the system's gst-libav. Fedora
+# builds that one against ffmpeg-free in its own repositories.
+# shellcheck disable=SC2034
+HEION_DEB_BUNDLED_MEDIA_RECOMMENDS="gstreamer1.0-libav"
+# shellcheck disable=SC2034
+HEION_RPM_BUNDLED_MEDIA_RECOMMENDS="gstreamer1-plugin-libav"

@@ -18,9 +18,11 @@ default = []
 # fork (github.com/Goddv/servo), which carries them — see docs/SERVO.md.
 # Without it Heion still runs; unrenderable responses simply are not offered.
 engine-downloads = ["dep:tempfile"]
-# Audio and video playback. Needs the official GStreamer distribution installed
-# at /Library/Frameworks/GStreamer.framework; see docs/PACKAGING.md. Off by
-# default so a plain build needs nothing but Rust.
+# Audio and video playback. On the Mac it needs the official GStreamer
+# distribution installed at /Library/Frameworks/GStreamer.framework, on Linux
+# the system's GStreamer; media-source needs GStreamer 1.26 or newer, which
+# Linux builds take from scripts/build-gstreamer-linux.sh. See
+# docs/PACKAGING.md. Off by default so a plain build needs nothing but Rust.
 media = ["servo/media-gstreamer"]
 media-source = ["media", "servo/media-source"]
 local-widget-test = []
