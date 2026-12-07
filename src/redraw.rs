@@ -250,6 +250,22 @@ impl RunningApp {
             let status = state.status_text.borrow().clone();
             // The lock's panel reads this rather than asking the site itself:
             // the chrome starts no handshake and holds no lock on the cache.
+            // Only for the Tabs page, which shows it, and at most once a
+            // second: the figure is a system call.
+            let memory_footprint = if browser
+                .active_tab()
+                .is_some_and(|tab| tab.kind == TabKind::Tabs)
+            {
+                let mut fresh = self.memory_footprint.filter(|(read, _)| {
+                    frame_now.duration_since(*read) < std::time::Duration::from_secs(1)
+                });
+                let (_, bytes) =
+                    *fresh.get_or_insert_with(|| (frame_now, crate::process_memory::footprint()));
+                self.memory_footprint = fresh;
+                bytes
+            } else {
+                None
+            };
             let certificate = browser
                 .active_tab()
                 .and_then(|tab| crate::site_security::site(&tab.url))
@@ -305,6 +321,7 @@ impl RunningApp {
                     open: toasts_open,
                 },
                 certificate,
+                memory_footprint,
             };
             let output = ui::draw(root, &mut chrome);
             #[cfg(all(unix, not(target_os = "macos")))]

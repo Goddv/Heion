@@ -5,7 +5,7 @@
 //! Reached from the fixed row at the top of the sidebar's open tabs, which
 //! cannot be closed or moved, and by typing its address.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use egui::{
     Align, Color32, CornerRadius, CursorIcon, FontId, Layout, Rect, RichText, Sense, Stroke,
@@ -174,20 +174,8 @@ fn overview(ui: &mut Ui, chrome: &ChromeContext) {
         .filter(|tab| tab.kind != TabKind::Tabs);
     let open = tabs.clone().count();
     let asleep = tabs.filter(|tab| tab.is_asleep()).count();
-    // Read at most once a second: the figure is a system call, and the page
-    // repaints whenever anything moves.
-    let id = egui::Id::unique("heion_tabs_memory");
-    let now = Instant::now();
-    let memory = ui
-        .ctx()
-        .data(|data| data.get_temp::<(Instant, Option<u64>)>(id))
-        .filter(|(read, _)| now.duration_since(*read) < Duration::from_secs(1))
-        .map(|(_, bytes)| bytes)
-        .unwrap_or_else(|| {
-            let bytes = crate::process_memory::footprint();
-            ui.ctx().data_mut(|data| data.insert_temp(id, (now, bytes)));
-            bytes
-        });
+    // Read by the frame, at most once a second; come back for a newer one.
+    let memory = chrome.memory_footprint;
     ui.ctx().request_repaint_after(Duration::from_secs(2));
     let mut tiles = vec![
         (Icon::Tabs, open.to_string(), tr("tabs-stat-open")),

@@ -161,6 +161,8 @@ pub enum UiAction {
         port: u16,
     },
     OpenDownloads,
+    /// Show the downloads folder in the file manager.
+    OpenDownloadsFolder,
     OpenUpdates,
     CheckForUpdates,
     ConfigureUpdates(crate::updates::Preference),
@@ -337,6 +339,9 @@ pub struct ChromeContext<'a> {
     /// it has been asked for, and always `None` for a page that is not
     /// `https`.
     pub certificate: Option<crate::site_security::Lookup>,
+    /// How much memory Heion is using, in bytes, while the Tabs page is in
+    /// front and the system says.
+    pub memory_footprint: Option<u64>,
 }
 
 impl ChromeContext<'_> {

@@ -1106,6 +1106,7 @@ impl ApplicationHandler<WakerEvent> for App {
             shot: shot::Shot::from_env(),
             space_colour: theme::workspace_color(0),
             theme_fade: None,
+            memory_footprint: None,
             downloads: downloads::DownloadManager::default(),
             page_backdrop: Arc::new(std::sync::Mutex::new(backdrop::PageBackdrop::default())),
             page_backdrop_texture: None,

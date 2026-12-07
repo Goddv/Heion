@@ -4,13 +4,15 @@ use super::*;
 
 #[derive(Clone, Copy)]
 struct WorkspaceSwitch {
-    started: std::time::Instant,
+    /// egui's clock when the switch began, so the chrome reads no clock of
+    /// its own.
+    started: f64,
     forward: bool,
 }
 
 pub(crate) fn animate_workspace_switch(ctx: &egui::Context, forward: bool) {
     let motion = WorkspaceSwitch {
-        started: std::time::Instant::now(),
+        started: ctx.input(|input| input.time),
         forward,
     };
     ctx.data_mut(|data| data.insert_temp(Id::unique("workspace_switch"), motion));
@@ -23,7 +25,7 @@ fn workspace_motion(ui: &Ui, palette: &Palette) -> (f32, f32) {
         return (0.0, 1.0);
     };
     let duration = palette.material.animation * 1.35;
-    let elapsed = motion.started.elapsed().as_secs_f32();
+    let elapsed = (ctx.input(|input| input.time) - motion.started).max(0.0) as f32;
     if elapsed >= duration {
         ctx.data_mut(|data| data.remove::<WorkspaceSwitch>(id));
         return (0.0, 1.0);

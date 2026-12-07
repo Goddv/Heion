@@ -847,6 +847,12 @@ impl RunningApp {
                 self.open_find();
                 state.window.request_redraw();
             },
+            UiAction::OpenDownloadsFolder => {
+                // On a thread of its own: `open` is waited for, so its
+                // failure can be reported.
+                let folder = crate::downloads::downloads_dir();
+                std::thread::spawn(move || crate::downloads::open_folder(&folder));
+            },
             UiAction::LookUpCertificate { host, port } => {
                 let ctx = self.egui_glow.egui_ctx.clone();
                 crate::site_security::look_up(host, port, move || ctx.request_repaint());

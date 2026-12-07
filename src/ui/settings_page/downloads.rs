@@ -41,8 +41,7 @@ pub(super) fn settings_downloads(
                     actions.push(UiAction::ResetDownloadsFolder);
                 }
                 if ui.button(tr("downloads-open-folder")).clicked() {
-                    let folder = crate::downloads::downloads_dir();
-                    std::thread::spawn(move || crate::downloads::open_folder(&folder));
+                    actions.push(UiAction::OpenDownloadsFolder);
                 }
             },
         );

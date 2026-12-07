@@ -79,10 +79,7 @@ pub(super) fn downloads_folder_row(ui: &mut Ui, palette: &Palette, actions: &mut
                     actions.push(UiAction::ChooseDownloadsFolder);
                 }
                 if ui.button(tr("downloads-open-folder")).clicked() {
-                    // On a thread of its own: `open` is waited for, so its
-                    // failure can be reported.
-                    let folder = folder.clone();
-                    std::thread::spawn(move || crate::downloads::open_folder(&folder));
+                    actions.push(UiAction::OpenDownloadsFolder);
                 }
                 ui.add_space(8.0);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {

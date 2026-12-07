@@ -355,6 +355,9 @@ struct RunningApp {
     /// people reported. Crossing both over the same interval leaves no single
     /// frame for them to disagree on.
     theme_fade: Option<(Palette, std::time::Instant)>,
+    /// The process's memory footprint for the Tabs page, and when it was
+    /// read: a system call, so at most once a second.
+    memory_footprint: Option<(std::time::Instant, Option<u64>)>,
     /// File downloads accepted from Servo.
     downloads: downloads::DownloadManager,
     /// A blurred copy of the page, for the chrome to frost itself against.
