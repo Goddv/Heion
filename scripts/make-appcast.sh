@@ -42,24 +42,4 @@ printf '%s\n' "$signing_key" | "$tools/sign_update" --ed-key-file - "$output/$fe
 # workflow already has the original installer and copies the referenced deltas.
 xcrun swift "$root/scripts/lib/verify-appcast.swift" \
     "$output/$feed" "$staged" "$archive" "$build" "$prefix" "$HEION_SPARKLE_PUBLIC_KEY" "$output"
-# Copies installed before 0.2.0 cannot apply this release: their updater only
-# accepts the bundle identifier they were built with. Publish a feed under the
-# name they read that announces the release with no patch, which they present
-# as a manual download, its notes led by instructions to download it.
-retired="$output/$HEION_RETIRED_FEED_PREFIX-$arch.xml"
-retired_stage="$(mktemp -d)"
-cp "$staged/$archive" "$staged/target-executable.sha256" "$retired_stage/"
-: > "$retired_stage/delta-baselines.txt"
-{
-    heion_retirement_notice "$version"
-    heion_release_notes "$version"
-} > "$retired_stage/${archive%.dmg}.txt"
-printf '%s\n' "$signing_key" | "$tools/generate_appcast" --ed-key-file - \
-    --versions "$build" --maximum-versions 1 --maximum-deltas 0 --embed-release-notes \
-    --download-url-prefix "$prefix" -o "$retired" "$retired_stage"
-printf '%s\n' "$signing_key" | "$tools/sign_update" --ed-key-file - "$retired"
 unset signing_key
-mkdir "$retired_stage/output"
-xcrun swift "$root/scripts/lib/verify-appcast.swift" \
-    "$retired" "$retired_stage" "$archive" "$build" "$prefix" "$HEION_SPARKLE_PUBLIC_KEY" "$retired_stage/output"
-rm -r "$retired_stage"

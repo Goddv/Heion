@@ -268,27 +268,6 @@ HEION_LICENSE="MPL-2.0"
 HEION_APPID="app.heion.Heion"
 # shellcheck disable=SC2034
 HEION_MACOS_BUNDLE_ID="app.heion.browser"
-# Copies installed before 0.2.0 carry the earlier bundle identifier, which
-# their updater requires every update to match, so they cannot update to this
-# one. They still read the feed under its earlier file name. Each release
-# publishes a feed there that announces the release without a patch, which
-# those copies present as a manual download.
-# shellcheck disable=SC2034
-HEION_RETIRED_FEED_PREFIX="zervo-appcast"
-
-# The notice that leads the release notes in the retired feed.
-heion_retirement_notice() {
-    cat <<NOTICE
-IMPORTANT: Download Heion $1 to keep receiving updates.
-
-This copy of Heion was installed before version 0.2.0 and cannot update itself
-any more. Download Heion $1 from https://github.com/Goddv/Heion/releases/latest,
-drag it to Applications, replacing the existing copy if asked, and open it.
-Your tabs, history, favourites, settings and saved passwords carry over. If an
-older copy named Zervo remains in Applications, delete it afterwards.
-
-NOTICE
-}
 # shellcheck disable=SC2034
 HEION_DESCRIPTION="Heion is a browser chrome — sidebar, workspaces, tabs, settings —
 wrapped around Servo, the independent web engine written in Rust. There is no

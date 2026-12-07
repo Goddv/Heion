@@ -40,8 +40,8 @@ signature_kind() {
 }
 
 # Whether the mounted app can patch itself to the candidate: the same bundle
-# identifier, update key and feed. Releases before 0.2.0 differ and are served
-# the retired feed instead, which only offers a manual download.
+# identifier, update key and feed. Releases before 0.2.0 differ, so they get no
+# patch.
 updates_like_candidate() {
     [ "$(plutil -extract CFBundleIdentifier raw "$plist")" = "$HEION_MACOS_BUNDLE_ID" ] &&
         [ "$(plutil -extract SUPublicEDKey raw "$plist" 2>/dev/null)" = "$HEION_SPARKLE_PUBLIC_KEY" ] &&

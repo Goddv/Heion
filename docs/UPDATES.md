@@ -24,10 +24,11 @@ stays outside the bundle.
 Heion 0.2.0 changed the app's bundle identifier to `app.heion.browser` and its
 feed to `heion-appcast-<arch>.xml`. Copies installed before 0.2.0, including
 Zervo 0.6.1.x, cannot patch across that change, because their updater accepts
-only updates with the identifier they were built with. Each release therefore
-also publishes a signed feed under the earlier name, `zervo-appcast-<arch>.xml`,
-with no deltas. Those copies show it as a manual download, and its notes begin
-with instructions to download the new release. On first launch, the new app
+only updates with the identifier they were built with. Releases up to 0.2.5
+also published a signed feed under the earlier name, `zervo-appcast-<arch>.xml`,
+that told those copies to download the new release by hand. Later releases no
+longer publish it, so those copies need a manual download of the current
+release. On first launch, the new app
 moves the earlier `Zervo` profile folder to `Heion` and moves saved passwords to
 the new keychain service as they are read. macOS treats the new bundle as a
 different app, so the default browser choice and notification permission need

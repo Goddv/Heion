@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Releases no longer publish the `zervo-appcast` update feed. Copies
+  installed before 0.2.0, including those still named Zervo, stop hearing
+  about new versions. Download the current release once to move to Heion's
+  own updates.
 - Each release now ships for Linux too, as `.deb`, `.rpm`, AppImage, snap and
   Flatpak packages for x86_64 and aarch64, built from the same code and
   engine as the Mac release.
