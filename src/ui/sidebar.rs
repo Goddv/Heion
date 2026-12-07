@@ -1,0 +1,920 @@
+//! The sidebar: its width, body, spine, peek and the shelf at its foot.
+
+use super::*;
+
+/// Snap a rect in points to the physical pixel grid, so shapes drawn in
+/// points and the GL blit (computed in pixels) agree exactly.
+/// Width of the sidebar, in points.
+pub const SIDEBAR_DEFAULT_WIDTH: f32 = 248.0;
+pub(super) const SIDEBAR_MIN_WIDTH: f32 = 200.0;
+pub(super) const SIDEBAR_MAX_WIDTH: f32 = 380.0;
+pub const SIDEBAR_ID: &str = "heion_sidebar";
+pub(super) const SIDEBAR_MARGIN: Margin = Margin {
+    left: 12,
+    right: 10,
+    top: 8,
+    bottom: 8,
+};
+
+/// The gap between the nav row and the address pill under it.
+pub(super) const NAV_ROW_GAP: f32 = 10.0;
+pub(super) const NAV_ROW_HEIGHT: f32 = 26.0;
+
+/// While the sidebar is narrowing out of existence its width belongs to the
+/// animation rather than to the reader, so it is a different panel with a
+/// different id.
+///
+/// The alternative is letting the morph write its own intermediate widths into
+/// the real panel's stored state, which ends with a reader who set the sidebar
+/// to 320 getting 200 back the next time they open it.
+pub(super) const SIDEBAR_MORPH_ID: &str = "heion_sidebar_morph";
+
+/// The sidebar while the window is too narrow for the width it was given.
+/// Its own panel, like the morph, so the width the reader chose is not
+/// overwritten by the one the window allows.
+pub(super) const SIDEBAR_CAPPED_ID: &str = "heion_sidebar_capped";
+
+/// The widest the sidebar may be in this window: about a third of it, never
+/// less than the narrowest sidebar there is.
+pub(super) fn sidebar_cap(ctx: &egui::Context) -> f32 {
+    (ctx.content_rect().width() * 0.34)
+        .clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)
+        .round_ui()
+}
+
+/// The sidebar panel.
+///
+/// When `floating` it reserves its space and paints nothing: its contents
+/// belong above the page, and the caller draws them there once the page is
+/// down. Returns the rect they go in.
+pub(super) fn draw_sidebar(
+    root: &mut Ui,
+    chrome: &mut ChromeContext,
+    actions: &mut Vec<UiAction>,
+    reveal: f32,
+    floating: bool,
+) -> Option<Rect> {
+    let stored = chrome
+        .settings
+        .sidebar_width
+        .clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)
+        .round_ui();
+    let settled = reveal >= 1.0;
+    // A narrow window gives the sidebar less, so the page keeps most of it.
+    // The reader's own width is kept for when the window is wide again.
+    let cap = sidebar_cap(root.ctx());
+    let capped = stored > cap;
+    let shown = stored.min(cap);
+    // The panel and its sliding contents share an edge on egui's layout grid.
+    let visible_width = (shown * reveal.clamp(0.0, 1.0)).round_ui();
+    let mut reserved = None;
+    let panel = if settled && capped {
+        Panel::left(SIDEBAR_CAPPED_ID)
+            .resizable(false)
+            .exact_size(shown)
+    } else if settled {
+        Panel::left(SIDEBAR_ID)
+            .resizable(true)
+            .default_size(stored)
+            .size_range(SIDEBAR_MIN_WIDTH..=cap)
+    } else {
+        Panel::left(SIDEBAR_MORPH_ID)
+            .resizable(false)
+            .exact_size(visible_width)
+    };
+    // egui paints its hover/drag stroke even with the idle separator off.
+    // Mask only that parent style. The panel keeps its cursor, drag and AX handle.
+    let style = root.style().clone();
+    if settled {
+        let widgets = &mut root.style_mut().visuals.widgets;
+        widgets.hovered.fg_stroke = Stroke::NONE;
+        widgets.active.fg_stroke = Stroke::NONE;
+    }
+    panel
+        // The window chrome or AppKit paints the background beneath the panel.
+        .frame(Frame::NONE.inner_margin(SIDEBAR_MARGIN))
+        .show_separator_line(false)
+        .show(root, |ui| {
+            ui.set_style(style.clone());
+            // Fill the width the panel was given.
+            //
+            // egui stores a panel's remembered width from the rect its
+            // *contents* used, floored at the size range's minimum — not from
+            // the width the panel was laid out at. Nothing in the sidebar
+            // stretches, so every second frame it remembered 200 rather than
+            // the 248 it had just been drawn at, wrote that back to the
+            // settings, and the next launch opened at 200 again. The default
+            // width had not been reachable since the panel was written, and
+            // dragging the sidebar wider snapped it back on release.
+            ui.set_min_width(ui.available_width());
+            if floating {
+                // Space only. What goes in it is painted above the page.
+                reserved = Some(Rect::from_min_max(
+                    ui.max_rect().min
+                        - vec2(
+                            f32::from(SIDEBAR_MARGIN.left),
+                            f32::from(SIDEBAR_MARGIN.top),
+                        ),
+                    ui.max_rect().max
+                        + vec2(
+                            f32::from(SIDEBAR_MARGIN.right),
+                            f32::from(SIDEBAR_MARGIN.bottom),
+                        ),
+                ));
+                return;
+            }
+            if settled {
+                if chrome.uses_native_sidebar() {
+                    let bounds = ui.ctx().content_rect();
+                    chrome.native_glass.sidebar = Some(Rect::from_min_max(
+                        bounds.min,
+                        pos2(
+                            (ui.max_rect().right() + f32::from(SIDEBAR_MARGIN.right))
+                                .min(bounds.right()),
+                            bounds.bottom(),
+                        ),
+                    ));
+                }
+                if let Some(rect) = chrome.native_glass.sidebar {
+                    // A translucent New Tab in Frosted mode already shares
+                    // AppKit's backing with the native frosted sidebar.
+                    let glass = crate::overlay_glass::Surface::begin_if(
+                        ui,
+                        !chrome.native_glass.new_tab_backdrop
+                            || chrome.native_glass.window_backdrop,
+                    );
+                    chrome.native_glass.sidebar_captured = glass.is_native();
+                    sidebar_body(ui, chrome, actions, glass.is_native());
+                    let role = if chrome.native_glass.window_backdrop {
+                        crate::overlay_glass::Role::DockedSidebar
+                    } else {
+                        crate::overlay_glass::Role::Sidebar
+                    };
+                    glass.finish(ui, rect, role);
+                } else {
+                    sidebar_body(ui, chrome, actions, false);
+                }
+                return;
+            }
+            // Slide the full-width body inside the panel's visible slice.
+            // Keeping the width fixed preserves the alignment of every row.
+            let full = Rect::from_min_size(
+                ui.max_rect().min - vec2(stored - visible_width, 0.0),
+                vec2(
+                    stored - f32::from(SIDEBAR_MARGIN.left + SIDEBAR_MARGIN.right),
+                    ui.max_rect().height(),
+                ),
+            );
+            let layout = *ui.layout();
+            let mut body = ui.new_child(egui::UiBuilder::new().max_rect(full).layout(layout));
+            body.multiply_opacity(0.6 + 0.4 * reveal);
+            // Halfway through leaving is not something to click on.
+            body.disable();
+            sidebar_body(&mut body, chrome, actions, false);
+        });
+    root.set_style(style);
+
+    // Remember a manual resize, so the width outlives the session — and so an
+    // autohide reveal comes back the width the user left it. Written once the
+    // drag ends rather than every frame of it, which would be a disk write per
+    // frame — and never at all while the morph owns the width.
+    if !settled || capped {
+        return reserved;
+    }
+    let width = sidebar_width(root.ctx(), chrome.settings);
+    if !root.ctx().egui_is_using_pointer() && (width - stored).abs() > 0.5 {
+        chrome.settings.sidebar_width = width;
+        actions.push(UiAction::PersistSettings);
+    }
+    reserved
+}
+
+pub(super) fn sidebar_nav_offset(
+    controls: Rect,
+    sidebar_left: f32,
+    sidebar_width: f32,
+    align: bool,
+    button_count: usize,
+) -> egui::Vec2 {
+    let inset = (controls.right() + 8.0 - sidebar_left).max(0.0);
+    // icon_button adds six points on either side of the glyph.
+    if align && inset + button_count as f32 * (SIDEBAR_ICON + 12.0) <= sidebar_width {
+        vec2(inset, controls.center().y - NAV_ROW_HEIGHT * 0.5)
+    } else {
+        vec2(0.0, controls.bottom() + 8.0)
+    }
+}
+
+/// Draw the sidebar in its docked panel or its Full Page overlay.
+pub(super) fn sidebar_body(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    actions: &mut Vec<UiAction>,
+    native_overlay: bool,
+) {
+    let palette = chrome.palette;
+    // On Linux the sidebar's empty space is the title bar as well: a double
+    // click maximises and a right click opens the desktop's window menu.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let sense = Sense::click_and_drag();
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    let sense = Sense::drag();
+    let drag = ui.interact(ui.max_rect(), ui.scope_id().with("sidebar_drag"), sense);
+    if drag.drag_started() {
+        actions.push(UiAction::DragWindow);
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if drag.double_clicked() {
+            actions.push(UiAction::ToggleMaximize);
+        }
+        if drag.secondary_clicked()
+            && let Some(point) = drag.interact_pointer_pos()
+        {
+            actions.push(UiAction::WindowMenu(point));
+        }
+    }
+
+    // Bottom utility bar first, so the scroll area gets the rest; then the
+    // shelf above it, so the widgets sit between the tabs and the tools.
+    Panel::bottom("heion_sidebar_bottom")
+        .frame(Frame::NONE.inner_margin(Margin {
+            left: 0,
+            right: 0,
+            top: 6,
+            bottom: 0,
+        }))
+        .show_separator_line(false)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                if chrome.settings.show_sidebar_tools {
+                    draw_sidebar_tools(ui, chrome, actions);
+                }
+            });
+        });
+
+    if chrome.settings.show_sidebar_widgets {
+        draw_sidebar_shelf(ui, chrome, actions);
+    }
+
+    // Navigation sits clear of the macOS window controls.
+    {
+        let row_top = ui.cursor().top();
+        // The overlay moves its whole body. Use the settled origin to choose
+        // a row and inset so the controls travel with it from the first frame.
+        let sidebar_left = ui.ctx().content_rect().left() + f32::from(SIDEBAR_MARGIN.left);
+        let button_count = 3
+            + usize::from(chrome.settings.show_forward_button)
+            + usize::from(chrome.settings.show_reload_button);
+        let offset = chrome
+            .window_controls
+            .map(|controls| {
+                sidebar_nav_offset(
+                    controls,
+                    sidebar_left,
+                    ui.max_rect().width(),
+                    chrome.settings.appearance.align_nav,
+                    button_count,
+                )
+            })
+            .unwrap_or_default();
+        // A compact titlebar can place the shared row above the body's margin.
+        let nav_top = if offset.x > 0.0 {
+            offset.y
+        } else {
+            row_top.max(offset.y)
+        };
+        let star;
+        // The nav row gets a rect of its own rather than a `horizontal`.
+        //
+        // egui grows a `Ui`'s *max* rect to include anything a child overflowed
+        // into, and the overflow is silent. At the sidebar's minimum width the
+        // macOS inset plus five nav icons is 188 points inside a 178-point
+        // column, so the row widened the whole body by 61 — and the address
+        // pill under it, which takes `available_width`, was drawn hanging fifty
+        // points out over the page. Nothing in the sidebar had asked to be
+        // wider; one row had simply not fitted.
+        //
+        // The width check above places the whole row below the traffic lights
+        // when the sidebar is too narrow for both to fit on one line.
+        let row = Rect::from_min_size(
+            pos2(ui.max_rect().min.x, nav_top),
+            vec2(ui.max_rect().width(), NAV_ROW_HEIGHT),
+        )
+        .round_ui();
+        let mut nav = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(row)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        let mut clip = row.intersect(ui.clip_rect());
+        if offset.x > 0.0
+            && let Some(controls) = chrome.window_controls
+        {
+            // During the slide keep the moving icons clear of the fixed
+            // traffic lights until they have reached their own column.
+            clip.min.x = clip.min.x.max(controls.right() + 8.0);
+        }
+        nav.set_clip_rect(clip);
+        // The study's nav icons sit shoulder to shoulder — five 26pt boxes in a
+        // row, no gap. egui's own 8pt item spacing put 32 points between them,
+        // which is what pushed the fifth off the end of a 226-point column.
+        nav.spacing_mut().item_spacing.x = 0.0;
+        {
+            let ui = &mut nav;
+            if offset.x > 0.0 {
+                ui.add_space(offset.x);
+            }
+
+            let (can_go_back, can_go_forward, is_settings) = chrome
+                .browser
+                .active_tab()
+                .map(|tab| {
+                    (
+                        tab.can_go_back,
+                        tab.can_go_forward,
+                        // Reload is offered on a web page and on the four
+                        // pages that stand in for one. `heion://offline` is
+                        // the case that makes it necessary: 7b gives it no
+                        // button of its own — "it retries on its own when the
+                        // interface comes back. No button to press" — and
+                        // Heion cannot yet watch the interface, so a greyed
+                        // toolbar Reload left the page with no way to try
+                        // again at all.
+                        !reloadable(tab.kind),
+                    )
+                })
+                .unwrap_or_default();
+
+            let sidebar_label = if chrome.settings.layout.is_sidebar() {
+                tr("chrome-hide-sidebar-s")
+            } else {
+                tr("chrome-show-sidebar")
+            };
+            if icons::labelled_button(
+                ui,
+                Icon::Sidebar,
+                SIDEBAR_ICON,
+                &palette,
+                true,
+                sidebar_label,
+            )
+            .clicked()
+            {
+                actions.push(UiAction::ToggleSidebar);
+            }
+
+            if icons::labelled_button(
+                ui,
+                Icon::Back,
+                18.0,
+                &palette,
+                can_go_back,
+                tr("common-back"),
+            )
+            .clicked()
+            {
+                actions.push(UiAction::Back);
+            }
+            if chrome.settings.show_forward_button
+                && icons::labelled_button(
+                    ui,
+                    Icon::Forward,
+                    18.0,
+                    &palette,
+                    can_go_forward,
+                    tr("common-forward"),
+                )
+                .clicked()
+            {
+                actions.push(UiAction::Forward);
+            }
+            if chrome.settings.show_reload_button
+                && icons::labelled_button(
+                    ui,
+                    Icon::Reload,
+                    17.0,
+                    &palette,
+                    !is_settings,
+                    tr("chrome-reload-r"),
+                )
+                .clicked()
+            {
+                actions.push(UiAction::Reload);
+            }
+            star = draw_favourite_star(ui, chrome, actions);
+        }
+        ui.advance_cursor_after_rect(row);
+        ui.add_space(NAV_ROW_GAP);
+        draw_address_pill(ui, chrome, actions, 36.0);
+        ui.add_space(12.0);
+        draw_favourites_card(ui, chrome, actions, star);
+    }
+
+    spaces::favourites(ui, chrome, actions);
+    spaces::body(ui, chrome, actions, native_overlay);
+}
+
+/// How far into the window's left edge the pointer must reach to reveal a
+/// collapsed sidebar.
+/// The spine's own metrics: how wide a tick is, how long, how long the active
+/// one is, and how far in from the window's edge they sit.
+///
+/// All of it inside [`PEEK_TRIGGER`], because the whole argument for a spine
+/// is that the hot edge should be visible: a strip of ticks that stuck out
+/// past the region it advertises would be pointing at the wrong place.
+pub(super) const SPINE_TICK: f32 = 3.0;
+pub(super) const SPINE_LENGTH: f32 = 13.0;
+pub(super) const SPINE_GAP: f32 = 5.0;
+pub(super) const SPINE_INSET: f32 = 4.0;
+/// A favicon is a picture and has to be big enough to recognise, so this one
+/// costs more width than the ticks do — which is the trade the setting is
+/// offering.
+pub(super) const SPINE_FAVICON: f32 = 14.0;
+
+/// How far the spine reaches in from the window's edge.
+///
+/// The reveal trigger is never narrower than this. A strip you can see is a
+/// strip you will aim at, and one that stuck out past the region it advertises
+/// would be pointing at the wrong place.
+pub(super) fn spine_width(appearance: &crate::theme::Appearance) -> f32 {
+    match appearance.spine {
+        crate::theme::Spine::Nothing => 0.0,
+        crate::theme::Spine::TabTicks => SPINE_INSET * 2.0 + SPINE_TICK,
+        crate::theme::Spine::Favicons => SPINE_INSET * 2.0 + SPINE_FAVICON,
+    }
+}
+
+/// One tick per tab down the window's left edge, coloured by its workspace,
+/// with the active one twice as long.
+///
+/// A hidden sidebar leaves nothing today, so the only way to learn the edge is
+/// hot is to find out by accident. This is the smallest thing that is a target
+/// rather than a rumour — and it says how many tabs are open without opening
+/// anything.
+pub(super) fn draw_spine(root: &Ui, chrome: &ChromeContext) {
+    let appearance = chrome.palette.appearance;
+    if appearance.spine == crate::theme::Spine::Nothing || chrome.settings.layout.is_sidebar() {
+        return;
+    }
+    let active = chrome.browser.active_tab().map(|tab| tab.id);
+    let first = chrome.settings.space_colour;
+    let ticks: Vec<(Color32, TabId, bool)> = chrome
+        .browser
+        .workspaces
+        .iter()
+        .enumerate()
+        .flat_map(|(index, workspace)| {
+            workspace.tabs.iter().map(move |tab| {
+                (
+                    chrome.browser.space_colour(index, first),
+                    tab.id,
+                    Some(tab.id) == active,
+                )
+            })
+        })
+        .collect();
+    if ticks.is_empty() {
+        return;
+    }
+
+    let window = root.ctx().content_rect();
+    let painter = root.ctx().layer_painter(egui::LayerId::background());
+    let favicons = appearance.spine == crate::theme::Spine::Favicons;
+    let step = |on: bool| {
+        if favicons {
+            SPINE_FAVICON
+        } else if on {
+            SPINE_LENGTH * 2.0
+        } else {
+            SPINE_LENGTH
+        }
+    };
+    let total: f32 = ticks.iter().map(|(_, _, on)| step(*on)).sum::<f32>()
+        + SPINE_GAP * (ticks.len() - 1) as f32;
+    // Centred on the window rather than stacked from the top: it is a legend
+    // for the edge, not a list, and a list would want to be read.
+    let mut y = window.center().y - total * 0.5;
+    let radius = CornerRadius::same(chrome.palette.radius(Tier::Hairline));
+    for (colour, tab, on) in ticks {
+        let length = step(on);
+        let at = pos2(window.left() + SPINE_INSET, y);
+        if favicons {
+            let rect = Rect::from_min_size(at, vec2(SPINE_FAVICON, SPINE_FAVICON));
+            match chrome
+                .browser
+                .tab(tab)
+                .and_then(|tab| chrome.tab_icon(root.ctx(), tab))
+            {
+                Some(texture) => texture.paint(
+                    &painter,
+                    rect,
+                    chrome.palette.dark,
+                    if on { 1.0 } else { 0.55 },
+                ),
+                // No favicon yet, and a blank gap would lose the count. The
+                // workspace's own colour stands in for it.
+                None => {
+                    painter.rect_filled(
+                        rect.shrink(3.0),
+                        CornerRadius::same(chrome.palette.radius(Tier::Control)),
+                        colour.gamma_multiply(if on { 0.95 } else { 0.4 }),
+                    );
+                },
+            }
+        } else {
+            painter.rect_filled(
+                Rect::from_min_size(at, vec2(SPINE_TICK, length)),
+                radius,
+                // The one you are on is its workspace's colour; the rest are a
+                // suggestion of it. Ten equally lit ticks would be a barcode.
+                colour.gamma_multiply(if on { 0.95 } else { 0.4 }),
+            );
+        }
+        y += length + SPINE_GAP;
+    }
+}
+
+/// Whether brushing the window's left edge reveals the sidebar.
+///
+/// The reader's setting, except in full-page mode, where it is not offered:
+/// there is no other chrome there, so an edge that did nothing would be a
+/// browser with no way back to its own tabs.
+pub(super) const PEEK_TRIGGER: f32 = 14.0;
+/// Slack past the revealed panel before it counts as leaving.
+pub(super) const PEEK_GRACE: f32 = 12.0;
+/// How long a reveal lingers after the pointer leaves it.
+pub(super) const PEEK_LINGER: f64 = 0.25;
+/// Slide-in duration.
+pub(super) const PEEK_SLIDE: f32 = 0.14;
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct PeekState {
+    pub(super) open: bool,
+    pub(super) close_at: Option<f64>,
+}
+
+impl PeekState {
+    pub(super) fn update(&mut self, wanted: bool, now: f64) -> Option<f64> {
+        if wanted {
+            self.open = true;
+            self.close_at = None;
+        } else if self.open {
+            let deadline = *self.close_at.get_or_insert(now + PEEK_LINGER);
+            if now < deadline {
+                return Some(deadline - now);
+            }
+            self.open = false;
+        }
+        None
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct PeekMotion {
+    pub(super) progress: f32,
+    pub(super) last_frame: Option<f64>,
+}
+
+impl PeekMotion {
+    pub(super) fn advance(&mut self, target: f32, now: f64, duration: f32) -> f32 {
+        let previous = self.last_frame.replace(now);
+        if duration <= 0.0 {
+            self.progress = target;
+        } else if let Some(previous) = previous {
+            // A cold AppKit frame may take longer than the entire animation.
+            // Advance only as far as a 60 Hz frame so the next frame still
+            // shows the slide. Multiple egui passes with the same time add
+            // no motion.
+            let elapsed = (now - previous).clamp(0.0, 1.0 / 60.0) as f32;
+            let remaining = target - self.progress;
+            self.progress += remaining.clamp(-elapsed / duration, elapsed / duration);
+        }
+        self.progress
+    }
+}
+
+pub(crate) fn sidebar_trigger_contains(
+    window: Rect,
+    appearance: &theme::Appearance,
+    point: egui::Pos2,
+) -> bool {
+    let width = PEEK_TRIGGER.max(spine_width(appearance));
+    (window.left()..=window.left() + width).contains(&point.x) && window.y_range().contains(point.y)
+}
+
+/// The sidebar's width: what the user last dragged it to this session,
+/// otherwise what they left it at in a previous one, otherwise the default.
+pub(super) fn sidebar_width(ctx: &egui::Context, settings: &Settings) -> f32 {
+    egui::PanelState::load(ctx, Id::unique(SIDEBAR_ID))
+        .map(|state| state.outer_rect.width())
+        .unwrap_or(settings.sidebar_width)
+        .clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)
+        .min(sidebar_cap(ctx))
+}
+
+/// Decide whether a collapsed sidebar is revealed, and how wide.
+///
+/// Reaching the trigger strip opens it, but what *keeps* it open is the
+/// pointer being anywhere over the revealed panel. Testing only the strip —
+/// which is what this used to do — meant moving towards a button in the
+/// sidebar dismissed the very thing being reached for, so nothing in a
+/// revealed sidebar could ever be clicked.
+pub(super) fn sidebar_peek(root: &Ui, chrome: &ChromeContext, docked: f32) -> Option<(Rect, bool)> {
+    let ctx = root.ctx();
+    let id = Id::unique("heion_sidebar_peek");
+    let window = ctx.content_rect();
+    let rect = Rect::from_min_size(
+        window.min,
+        vec2(sidebar_width(ctx, chrome.settings), window.height()),
+    );
+    let mut state = ctx
+        .data(|data| data.get_temp::<PeekState>(id))
+        .unwrap_or_default();
+    if chrome.settings.layout.is_sidebar() {
+        if docked < 1.0 && state.open {
+            // Keep the revealed sidebar in place while the page moves aside.
+            return Some((rect, true));
+        }
+        ctx.data_mut(|data| data.remove::<PeekState>(id));
+        return None;
+    }
+    if docked > 0.0 {
+        // Release the docked sidebar before the edge can trigger a new reveal.
+        return None;
+    }
+    // `latest_pos` goes None when the pointer leaves the window, which is
+    // exactly when a reveal should start closing.
+    let pointer = ctx.input(|input| input.pointer.latest_pos());
+    let now = ctx.input(|input| input.time);
+
+    let in_trigger = pointer
+        .is_some_and(|pos| sidebar_trigger_contains(window, &chrome.palette.appearance, pos));
+    // Returning to the panel during dismissal reverses the same slide.
+    let hot = Rect::from_min_max(rect.min, rect.max + vec2(PEEK_GRACE, 0.0));
+    let motion =
+        ctx.data(|data| data.get_temp::<PeekMotion>(Id::unique("heion_sidebar_peek_slide")));
+    let visible = state.open || motion.is_some_and(|motion| motion.progress > 0.0);
+    let in_panel = visible
+        && pointer.is_some_and(|pos| {
+            hot.contains(pos)
+                || ctx.data(|data| {
+                    ["heion_downloads_card", "heion_favourites_card"]
+                        .into_iter()
+                        .any(|key| {
+                            data.get_temp::<Rect>(Id::unique(key).with("visible_rect"))
+                                .is_some_and(|card| card.expand(8.0).contains(pos))
+                        })
+                })
+        });
+    let busy = state.open && (ctx.egui_is_using_pointer() || egui::Popup::is_any_open(ctx));
+    let wanted =
+        crate::shot::peek_forced(ctx.cumulative_pass_nr()) || in_trigger || in_panel || busy;
+
+    if let Some(delay) = state.update(wanted, now) {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(delay));
+    }
+    ctx.data_mut(|data| data.insert_temp(id, state));
+    Some((rect, state.open))
+}
+
+/// Paint a revealed sidebar as a floating overlay above the content.
+///
+/// Deliberately not a panel: a panel takes layout space, so revealing would
+/// shrink the content card and resize the webview — a full page relayout —
+/// every time the pointer brushed the window edge.
+pub(super) fn draw_sidebar_peek(
+    root: &mut Ui,
+    chrome: &mut ChromeContext,
+    actions: &mut Vec<UiAction>,
+    peek: Option<(Rect, bool)>,
+) -> Option<Rect> {
+    let ctx = root.ctx().clone();
+    let slide = Id::unique("heion_sidebar_peek_slide");
+    let Some((rect, open)) = peek else {
+        ctx.data_mut(|data| data.remove::<PeekMotion>(slide));
+        return None;
+    };
+    let target = if open { 1.0 } else { 0.0 };
+    let now = ctx.input(|input| input.time);
+    let duration = chrome.palette.material.animation.min(PEEK_SLIDE);
+    let progress = ctx.data_mut(|data| {
+        data.get_temp_mut_or_default::<PeekMotion>(slide)
+            .advance(target, now, duration)
+    });
+    if progress != target {
+        ctx.request_repaint();
+    }
+    let t = progress * progress * (3.0 - 2.0 * progress);
+    if t <= 0.0 {
+        return None;
+    }
+
+    let scale = ctx.pixels_per_point();
+    let shift = ((t - 1.0) * rect.width() * scale).round() / scale;
+    let drawn = rect.translate(vec2(shift, 0.0));
+    if drawn.right() <= rect.left() {
+        return None;
+    }
+    let id = Id::unique("heion_sidebar_peek_area");
+    // The reveal covers the page. Foreground areas, including the sidebar's
+    // menus and hover cards, still own hit testing above it.
+    let layer = egui::LayerId::new(egui::Order::Middle, id);
+    // The exact bounds are known even on the first frame. Register them
+    // directly so there is no invisible `Area` sizing frame during the slide.
+    ctx.memory_mut(|memory| {
+        memory.areas_mut().set_state(
+            layer,
+            egui::AreaState {
+                pivot_pos: Some(drawn.min),
+                size: Some(drawn.size()),
+                ..Default::default()
+            },
+        );
+    });
+    let mut overlay = root.new_child(
+        egui::UiBuilder::new()
+            .id_salt("sidebar_peek")
+            .layer_id(layer)
+            .max_rect(drawn)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    let ui = &mut overlay;
+    ui.set_clip_rect(ctx.content_rect());
+    let surface = crate::overlay_glass::Surface::begin(ui);
+    if surface.is_native() && chrome.palette.dark {
+        // AppKit can sample a nearly white page, even in dark appearance.
+        // A dark wash behind the ink keeps the white controls readable.
+        ui.painter().rect_filled(
+            drawn.with_min_x(drawn.left() - 18.0),
+            crate::overlay_glass::Role::Sidebar.radius(),
+            Color32::from_black_alpha(88),
+        );
+    } else if !surface.is_native() {
+        ui.painter().rect_filled(
+            drawn,
+            CornerRadius::ZERO,
+            chrome
+                .palette
+                .bg
+                .gamma_multiply(chrome.palette.chrome_tint().clamp(0.2, 1.0)),
+        );
+        if chrome.palette.translucency.is_translucent() {
+            glass::paint(
+                ui.painter(),
+                drawn,
+                &chrome.palette.reaching(PANEL_REACH),
+                Glass::of(Surface::Menu).radius_exact(0).no_shadow(),
+            );
+        }
+        paint_edge_shadow(
+            ui.painter(),
+            Rect::from_min_max(
+                pos2(drawn.max.x, drawn.min.y),
+                pos2(drawn.max.x + 12.0, drawn.max.y),
+            ),
+            chrome.palette.shadow,
+        );
+    }
+
+    let inner = Rect::from_min_max(
+        drawn.min + vec2(SIDEBAR_MARGIN.left as f32, SIDEBAR_MARGIN.top as f32),
+        drawn.max - vec2(SIDEBAR_MARGIN.right as f32, SIDEBAR_MARGIN.bottom as f32),
+    );
+    let mut body = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(inner)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    let restore = chrome.palette;
+    if !surface.is_native() {
+        chrome.palette = chrome.palette.reaching(PANEL_REACH).over(drawn);
+    }
+    sidebar_body(&mut body, chrome, actions, surface.is_native());
+    chrome.palette = restore;
+    surface.finish(ui, drawn, crate::overlay_glass::Role::Sidebar);
+    Some(drawn.intersect(ctx.content_rect()))
+}
+
+pub(super) fn widget_action(change: crate::dashboard::Change) -> UiAction {
+    match change {
+        crate::dashboard::Change::Add(kind) => UiAction::AddWidget(kind),
+        crate::dashboard::Change::Remove(index) => UiAction::RemoveWidget(index),
+        crate::dashboard::Change::Swap { a, b } => UiAction::SwapWidgets(a, b),
+        crate::dashboard::Change::Place { index, row } => UiAction::PlaceWidget { index, row },
+        crate::dashboard::Change::Resize(index, size) => UiAction::ResizeWidget(index, size),
+        crate::dashboard::Change::Media(action) => UiAction::MediaAction(action),
+    }
+}
+
+/// How much room the sidebar's shelf grip takes when the shelf is shut.
+pub(super) const SIDEBAR_GRIP: f32 = 10.0;
+
+pub(super) fn draw_sidebar_shelf(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    actions: &mut Vec<UiAction>,
+) {
+    let max = crate::dashboard::MAX_HEIGHT;
+    let open = chrome.settings.sidebar_shelf_height.clamp(0.0, max);
+    let uncovered = crate::dashboard::open_height(&chrome.settings.sidebar_widgets).min(max);
+
+    Panel::bottom("heion_sidebar_shelf")
+        .resizable(false)
+        .exact_size(SIDEBAR_GRIP + open)
+        .frame(Frame::NONE)
+        .show_separator_line(false)
+        .show(ui, |ui| {
+            let area = ui.max_rect();
+            // The grip is at the top edge here rather than the bottom: the
+            // shelf grows upward out of the foot of the sidebar, so that is
+            // the edge you pull.
+            let grip = Rect::from_min_max(area.min, pos2(area.max.x, area.min.y + SIDEBAR_GRIP));
+            let response = ui.interact(
+                grip,
+                Id::unique("heion_sidebar_shelf_grip"),
+                Sense::click_and_drag(),
+            );
+            let emphasis = glass::ease_out(ui.ctx().animate_bool_with_time(
+                Id::unique("heion_sidebar_shelf_grabber"),
+                response.hovered() || response.dragged(),
+                0.12,
+            ));
+            if response.hovered() || response.dragged() {
+                ui.ctx().set_cursor_icon(CursorIcon::ResizeVertical);
+            }
+            crate::dashboard::draw_grabber(ui.painter(), &chrome.palette, grip, emphasis);
+            response
+                .clone()
+                .on_hover_text(tr("chrome-widgets-click-to-open-drag-to-size"));
+
+            crate::overlay_glass::context_menu(&response, |ui| {
+                if let Some(kind) =
+                    crate::dashboard::widget_menu(ui, &chrome.settings.sidebar_widgets)
+                {
+                    actions.push(UiAction::AddWidget(kind));
+                }
+            });
+
+            let mut height = open;
+            if response.dragged() {
+                height = (height - response.drag_delta().y).clamp(0.0, max);
+                chrome.settings.sidebar_shelf_height = height;
+            }
+            if response.drag_stopped() {
+                for rest in [0.0, uncovered] {
+                    if (height - rest).abs() < 18.0 {
+                        height = rest;
+                        chrome.settings.sidebar_shelf_height = height;
+                    }
+                }
+                actions.push(UiAction::PersistSettings);
+            }
+            if response.clicked() {
+                height = if height > 1.0 { 0.0 } else { uncovered };
+                chrome.settings.sidebar_shelf_height = height;
+                actions.push(UiAction::PersistSettings);
+            }
+            if height <= 0.0 {
+                return;
+            }
+
+            let shelf = Rect::from_min_max(pos2(area.min.x, grip.max.y), area.max);
+            let palette = chrome.palette;
+            for change in crate::dashboard::draw(
+                ui,
+                &palette,
+                chrome.media,
+                &chrome.settings.sidebar_widgets,
+                shelf,
+            ) {
+                actions.push(widget_action(change));
+            }
+        });
+}
+
+/// How long the light takes to cross the foot of the address pill once.
+///
+/// Slower than a spinner turns, because it is saying the same thing over a
+/// longer object: a light that crossed a 460pt pill three times a second would
+/// read as an alarm rather than as progress.
+pub(super) const SWEEP_PERIOD: f64 = 1.5;
+
+/// A horizontal fade, for the outer edge of a floating panel.
+pub(super) fn paint_edge_shadow(painter: &egui::Painter, rect: Rect, colour: Color32) {
+    const STEPS: usize = 12;
+    let mut mesh = Mesh::default();
+    for step in 0..=STEPS {
+        let t = step as f32 / STEPS as f32;
+        let shade = colour.gamma_multiply((1.0 - t).powi(2) * 0.9);
+        let x = rect.min.x + rect.width() * t;
+        mesh.colored_vertex(pos2(x, rect.min.y), shade);
+        mesh.colored_vertex(pos2(x, rect.max.y), shade);
+    }
+    for step in 0..STEPS as u32 {
+        let base = step * 2;
+        mesh.add_triangle(base, base + 1, base + 3);
+        mesh.add_triangle(base, base + 3, base + 2);
+    }
+    painter.add(Shape::mesh(mesh));
+}
