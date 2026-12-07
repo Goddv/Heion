@@ -63,7 +63,7 @@ On Fedora or Ubuntu one line installs what is needed, prepares Servo and
 builds `target/release/heion`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Goddv/Heion/main/scripts/build-linux.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Goddv/Heion/heion/linux/scripts/build-linux.sh | bash
 ```
 
 From a checkout, `./scripts/build-linux.sh` does the same, and

@@ -26,6 +26,14 @@ on:
         description: Include AppImage update metadata, for a tagged release
         type: boolean
         default: false
+      servo-upstream:
+        description: Servo upstream commit, the one the release's macOS build uses. Empty takes build-linux.sh's pin.
+        type: string
+        default: ""
+      servo-fork:
+        description: Heion Servo fork commit, as above. Empty takes build-linux.sh's pin.
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       profile:
@@ -77,11 +85,20 @@ jobs:
           key: servo-linux
           sccache: "false"
       - name: Take the Servo pair the Linux build was checked against
-        # The pins build-linux.sh carries, rather than both mains: the
-        # Linux frontend is checked against a pair by hand, and a newer
-        # engine can move its API between one run and the next.
+        # A release passes the pair its macOS build uses, so both platforms
+        # ship one engine. On its own this takes the pins build-linux.sh
+        # carries, rather than both mains: the Linux frontend is checked
+        # against a pair by hand, and a newer engine can move its API.
         id: revisions
+        env:
+          UPSTREAM: ${{ inputs.servo-upstream }}
+          FORK: ${{ inputs.servo-fork }}
         run: |
+          if [ -n "$UPSTREAM" ] && [ -n "$FORK" ]; then
+            echo "upstream=$UPSTREAM" >> "$GITHUB_OUTPUT"
+            echo "fork=$FORK" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           pin() { sed -n "s/^: \"\${$1:=\([0-9a-f]\{40\}\)}\"$/\1/p" scripts/build-linux.sh; }
           upstream="$(pin HEION_SERVO_UPSTREAM)"
           fork="$(pin HEION_SERVO_FORK)"

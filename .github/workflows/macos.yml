@@ -29,6 +29,14 @@ on:
       checks:
         type: boolean
         default: true
+      servo-upstream:
+        description: Servo upstream commit to build on. Empty takes servo/servo main.
+        type: string
+        default: ""
+      servo-fork:
+        description: Heion Servo fork commit to merge in. Empty takes Goddv/servo main.
+        type: string
+        default: ""
     secrets:
       MACOS_CERTIFICATE:
         required: false
@@ -88,8 +96,17 @@ jobs:
           key: servo-release
           sccache: "false"
       - name: Resolve both Servo main branches
+        # A release passes the pair it resolved once for every platform.
         id: revisions
-        run: scripts/prepare-servo.sh --resolve >> "$GITHUB_OUTPUT"
+        env:
+          UPSTREAM: ${{ inputs.servo-upstream }}
+          FORK: ${{ inputs.servo-fork }}
+        run: |
+          if [ -n "$UPSTREAM" ] && [ -n "$FORK" ]; then
+            printf 'upstream=%s\nfork=%s\n' "$UPSTREAM" "$FORK" >> "$GITHUB_OUTPUT"
+          else
+            scripts/prepare-servo.sh --resolve >> "$GITHUB_OUTPUT"
+          fi
       - name: Prepare Servo and generate the shared Cargo lockfile
         id: lockfile
         env:

@@ -374,13 +374,16 @@ heion_stage_tree() {
 #   zenity      the file chooser for <input type=file>  (src/platform.rs)
 #   xdg-open    opening a finished download              (src/downloads.rs)
 #   secret-tool storing a password in the keyring        (src/passwords.rs)
+#   portal      dark mode, accent, font and file dialogs through xdg-desktop-portal
+#   fc-match    the desktop's interface and monospace fonts (fontconfig)
+#   wayland, xkbcommon  dlopened by the windowing layer
 #
 # None of these are linked, so no dependency generator finds them; without them
 # the feature silently does nothing, which is the worst way to be missing.
 # shellcheck disable=SC2034
-HEION_DEB_RECOMMENDS="zenity, xdg-utils, libsecret-tools, hicolor-icon-theme, desktop-file-utils"
+HEION_DEB_RECOMMENDS="zenity, xdg-utils, libsecret-tools, hicolor-icon-theme, desktop-file-utils, xdg-desktop-portal, fontconfig, libwayland-client0, libxkbcommon0"
 # shellcheck disable=SC2034
-HEION_RPM_RECOMMENDS="zenity xdg-utils libsecret hicolor-icon-theme"
+HEION_RPM_RECOMMENDS="zenity xdg-utils libsecret hicolor-icon-theme xdg-desktop-portal fontconfig libwayland-client libxkbcommon"
 
 # And the GStreamer plugins, when the build has media in it. These are dlopened
 # by name at runtime, so nothing links them and neither dpkg-shlibdeps nor

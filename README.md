@@ -152,9 +152,12 @@ including how the chrome and the engine share a graphics context.
 
 ## Platform support
 
-Heion releases target macOS on Apple Silicon and Intel. Image Playground
-and widget generation require Apple Intelligence support and availability.
-Linux and Windows release builds are paused.
+Heion is released for macOS on Apple Silicon and Intel, and for Linux on
+x86_64 and aarch64 as `.deb`, `.rpm`, AppImage, snap and Flatpak packages. Both
+platforms get every feature in each release, except those tied to macOS:
+Image Playground and widget generation require Apple Intelligence support and
+availability. Windows release builds are paused. See
+[docs/RELEASING.md](docs/RELEASING.md) for how releases are made.
 
 Some sites may render incorrectly or fail to play streaming video because
 Servo is still implementing parts of the web platform. Extensions and sync
@@ -167,6 +170,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to get started, the
 [roadmap](docs/TODO.md) for planned work, and the [engine and app gaps](docs/PARITY.md)
 for the specific features still missing.
 
+We're looking for help in [Discussions](https://github.com/Goddv/Heion/discussions):
+
+- [Linux maintainer](https://github.com/Goddv/Heion/discussions/16)
+- [Windows maintainer](https://github.com/Goddv/Heion/discussions/17)
+- [Translators](https://github.com/Goddv/Heion/discussions/18)
+- [Testing, design, docs and packaging](https://github.com/Goddv/Heion/discussions/19)
+
 Engine contributions go to [Servo][servo], which does not accept AI-generated
 contributions.
 
@@ -177,6 +187,8 @@ much as you can, and open a pull request — incomplete catalogues fall back to
 English, so a few corrected messages are useful too. The
 [translation guide](docs/TRANSLATING.md) covers language tags, placeholders,
 local previewing, checks, and the pull-request checklist.
+Say which language you're taking on in the
+[translators discussion](https://github.com/Goddv/Heion/discussions/18).
 
 ## Credits
 

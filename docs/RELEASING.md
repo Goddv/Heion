@@ -1,0 +1,72 @@
+# Releasing Heion
+
+Heion is developed on macOS and released for macOS and Linux together. Every
+release carries every feature on both platforms, except features gated to one
+platform, such as Image Playground profile photos and wallpapers or Liquid
+Glass.
+
+## One codebase
+
+- All work lands on `main`. There is no backport branch: shared code builds on
+  both platforms, so a release backports itself.
+- Gate platform-only code with `cfg(target_os = "macos")` or
+  `cfg(target_os = "linux")`, and give the other platform a fallback that still
+  compiles. Gate by architecture too where Apple does, as with Image
+  Playground, which is Apple silicon only.
+- `heion/linux` tracks `main`. `scripts/build-linux.sh` builds that branch by
+  default, and it is the place for Linux-only work if it is ever needed.
+  Fast-forward it to `main` when you tag a release.
+
+## Before tagging
+
+1. Bump the version in `Cargo.toml`, `heion-core/Cargo.toml` and `Cargo.lock`,
+   and give the `Unreleased` section of `CHANGELOG.md` its version and date.
+   Mark items that apply to one platform with "(macOS)" or "(Linux)".
+2. Walk [TESTING.md](TESTING.md) on a Mac.
+3. On a Linux desktop, build with `scripts/build-linux.sh` and check:
+   - a few real pages open and scroll;
+   - you can switch tabs and Spaces;
+   - tabs and Spaces come back after a restart;
+   - a download finishes and the file chooser opens;
+   - the window follows the desktop's light or dark setting.
+
+## Tag and build
+
+```sh
+git tag -a heion-vX.Y.Z -m "Heion X.Y.Z"
+git push origin main refs/tags/heion-vX.Y.Z
+git push origin main:heion/linux
+```
+
+Pushing the tag runs the Release workflow. Pushes to `main` build nothing; run
+the workflow by hand to build a preview of a commit.
+
+1. **Verify ref and prepare release** checks the tag against the version and
+   opens a draft.
+2. **Resolve the Servo revisions** picks one Servo upstream and fork commit
+   pair, and both platforms build that same engine.
+3. **macOS** builds signed disk images for Apple silicon and Intel, then signs
+   the Sparkle update feeds and deltas.
+4. **Linux** builds `.deb`, `.rpm`, AppImage, snap and Flatpak packages, plus a
+   tarball, for x86_64 and aarch64.
+5. **Checksums, provenance and publish** gathers everything into the draft with
+   one `SHA256SUMS`.
+
+A Linux failure never holds back macOS. The publish job waits for the Linux
+jobs to finish and attaches whichever packages were built, with a warning when
+any are missing. A macOS failure stops the release. To add Linux packages to a
+draft after a fix, run the Linux workflow by hand with the release's tag as
+`release-tag`. It attaches the packages and refreshes `SHA256SUMS`.
+
+Look over the draft, then publish it. A published release cannot change, so a
+fix after publishing needs a new version. A broken draft can be rebuilt from a
+fixed commit by moving its tag and pushing it again.
+
+## Updates
+
+- macOS installs update themselves through Sparkle
+  ([UPDATES.md](UPDATES.md)).
+- The AppImage carries zsync update information for AppImageUpdate.
+- `.deb`, `.rpm`, snap and Flatpak installs update by downloading the new package.
+  They update automatically once Heion is in a package repository, the Snap
+  Store or Flathub.

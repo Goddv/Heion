@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Each release now ships for Linux too, as `.deb`, `.rpm`, AppImage, snap and
+  Flatpak packages for x86_64 and aarch64, built from the same code and
+  engine as the Mac release.
 - Heion on Linux is a native Wayland client, with the same interface as
   on the Mac, and runs on X11 where there is no Wayland. The window carries
   Heion's application id, so the desktop shows its name and icon, and the

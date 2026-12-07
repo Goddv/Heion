@@ -146,10 +146,26 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
+  # One engine revision for every platform in the release.
+  engine:
+    name: Resolve the Servo revisions
+    runs-on: ubuntu-26.04
+    outputs:
+      upstream: ${{ steps.resolve.outputs.upstream }}
+      fork: ${{ steps.resolve.outputs.fork }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: resolve
+        run: scripts/prepare-servo.sh --resolve | tee -a "$GITHUB_OUTPUT"
+
   macos:
-    needs: draft
+    needs: [draft, engine]
     uses: ./.github/workflows/macos.yml
     with:
+      servo-upstream: ${{ needs.engine.outputs.upstream }}
+      servo-fork: ${{ needs.engine.outputs.fork }}
       updater-public-key: ${{ needs.draft.outputs.tag != '' && github.repository == 'Goddv/Heion' && vars.HEION_SPARKLE_PUBLIC_KEY || '' }}
     # Named rather than `secrets: inherit`, which would hand the build every
     # secret the repository has. All six are optional; absent ones arrive as
@@ -162,12 +178,16 @@ jobs:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
 
+  # Tagged releases only: a preview of a commit is a macOS preview. Linux
+  # ships in the same release but never holds it back: publish waits for
+  # these jobs to finish and takes whatever packages they produced.
   linux:
-    needs: draft
-    # Tagged releases only: a preview of a commit is a macOS preview.
+    needs: [draft, engine]
     if: needs.draft.outputs.tag != ''
     uses: ./.github/workflows/linux.yml
     with:
+      servo-upstream: ${{ needs.engine.outputs.upstream }}
+      servo-fork: ${{ needs.engine.outputs.fork }}
       release-assets: true
 
   updates:
@@ -228,7 +248,6 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.draft.outputs.tag != '' &&
           needs.source.result == 'success' && needs.macos.result == 'success' &&
-          needs.linux.result == 'success' &&
           (needs.updates.result == 'success' || needs.updates.result == 'skipped') }}
     runs-on: ubuntu-26.04
     permissions:
@@ -247,13 +266,12 @@ jobs:
       - name: Gather
         env:
           UPDATE_ASSETS: ${{ needs.updates.result == 'success' }}
+          LINUX: ${{ needs.linux.result }}
         run: |
           mkdir -p release
           cp incoming/heion-macos-arm64/Heion-*-arm64.dmg release/
           cp incoming/heion-macos-x86_64/Heion-*-x86_64.dmg release/
           cp incoming/heion-source/*-src.tar.gz release/
-          cp incoming/heion-linux-packages-*/* incoming/heion-linux-rpm-*/* \
-             incoming/heion-linux-flatpak-*/* release/
           cp incoming/heion-servo-build/servo-revisions.txt release/
           cp incoming/heion-servo-build/Cargo.lock release/Heion-Cargo.lock
           if [ "$UPDATE_ASSETS" = true ]; then
@@ -266,6 +284,15 @@ jobs:
                 if [ -e "$delta" ]; then cp "$delta" release/; fi
               done
             done
+          fi
+          # Linux is optional: whatever its jobs produced comes along.
+          shopt -s nullglob
+          for file in incoming/heion-linux-packages-*/* incoming/heion-linux-rpm-*/* \
+              incoming/heion-linux-flatpak-*/*; do
+            cp "$file" release/
+          done
+          if [ "$LINUX" != success ]; then
+            echo "::warning::Linux finished with '$LINUX'; this release carries only the Linux packages that were built"
           fi
 
       - name: Checksums

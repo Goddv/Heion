@@ -2,6 +2,14 @@
 
 Thanks for looking. Heion is small and there is a lot of low-hanging fruit.
 
+Questions and ideas go in [Discussions](https://github.com/Goddv/Heion/discussions). These threads are
+open calls for help:
+
+- [Looking for a Linux maintainer](https://github.com/Goddv/Heion/discussions/16)
+- [Looking for a Windows maintainer](https://github.com/Goddv/Heion/discussions/17)
+- [Translators wanted](https://github.com/Goddv/Heion/discussions/18)
+- [Testing, design, docs and packaging](https://github.com/Goddv/Heion/discussions/19)
+
 ## Getting set up
 
 At the start of a development cycle, check the latest Servo main revision and
@@ -21,7 +29,9 @@ the one genuinely surprising thing in the codebase.
 [The translation guide](docs/TRANSLATING.md) explains how to edit a catalogue,
 preview it in a built copy of Heion, and open a pull request. Partial
 translations work because missing messages fall back to English. Translation
-pull requests do not need to include Rust changes.
+pull requests do not need to include Rust changes. Say which language you're working on in
+the [translators discussion](https://github.com/Goddv/Heion/discussions/18) so two people don't translate the
+same catalogue.
 
 ## Ground rules
 
