@@ -3339,6 +3339,9 @@ impl RunningApp {
             },
             UiAction::ClearBrowsingData(selection) => {
                 selection.clear(state.servo.site_data_manager());
+                // Which sites' certificates were looked at is a record of
+                // where you went, too.
+                site_security::forget_all();
                 let mut browser = state.browser.borrow_mut();
                 browser.browsing_data_cleared = true;
                 browser.site_data = None;
@@ -3352,10 +3355,12 @@ impl RunningApp {
             UiAction::ClearSite(name) => {
                 let manager = state.servo.site_data_manager();
                 browsing_data::clear_site(manager, &name);
+                site_security::forget_all();
                 state.browser.borrow_mut().site_data = Some(browsing_data::sites(manager));
                 state.window.request_redraw();
             },
             UiAction::ClearHistory => {
+                site_security::forget_all();
                 let mut library = state.library.borrow_mut();
                 library.clear_history();
                 library.save();

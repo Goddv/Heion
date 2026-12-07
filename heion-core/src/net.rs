@@ -130,7 +130,7 @@ fn tls_config() -> Arc<rustls::ClientConfig> {
 /// ordinary and easy to get (`localtest.me`, `*.nip.io`). Without this check a
 /// stranger's search result can make Heion knock on whatever is listening
 /// inside the network and report back, through Settings, what answered.
-fn is_public(address: IpAddr) -> bool {
+pub fn is_public(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(v4) => {
             let [a, b, ..] = v4.octets();

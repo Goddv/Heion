@@ -3369,24 +3369,30 @@ fn draw_address_pill(
             };
             (trouble.icon(), trouble.badge_tint(&palette), hint)
         } else {
-            let url = tab.map(|tab| tab.url.as_str());
-            match url.map(|url| url.split(':').next().unwrap_or("")) {
-                Some("https") => (
+            let url = tab.map_or("", |tab| tab.url.as_str());
+            match connection_kind(url) {
+                Connection::Secure => (
                     Icon::Lock,
                     palette.text_muted,
                     tr("chrome-encrypted-connection"),
                 ),
-                Some("http") => (
+                Connection::Plain => (
                     Icon::Warning,
                     theme::mix(palette.text_muted, palette.warning, 0.75),
                     tr("chrome-not-encrypted-anyone-on-the-network-can"),
                 ),
-                Some("file") => (
+                Connection::Loopback => (
+                    Icon::Info,
+                    palette.text_muted,
+                    tr("chrome-loopback-connection"),
+                ),
+                Connection::File => (
                     Icon::Folder,
                     palette.text_muted,
                     tr("chrome-a-file-on-this-computer"),
                 ),
-                _ => (Icon::Globe, palette.text_muted, ""),
+                Connection::Internal => (Icon::Info, palette.text_muted, tr("chrome-heion-page")),
+                Connection::Other => (Icon::Globe, palette.text_muted, ""),
             }
         }
     };
@@ -3575,7 +3581,8 @@ fn connection_panel(
     use crate::site_security::{Lookup, lookup};
     ui.set_width(300.0);
     let parsed = url::Url::parse(url).ok();
-    let secure = parsed.as_ref().is_some_and(|url| url.scheme() == "https");
+    let kind = connection_kind(url);
+    let secure = kind == Connection::Secure;
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
         ui.painter()
@@ -3589,10 +3596,12 @@ fn connection_panel(
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             ui.label(
-                RichText::new(if secure {
-                    tr("connection-secure")
-                } else {
-                    tr("connection-not-secure")
+                RichText::new(match kind {
+                    Connection::Secure => tr("connection-secure"),
+                    Connection::Loopback => tr("connection-loopback"),
+                    Connection::File => tr("connection-local-file"),
+                    Connection::Internal => tr("connection-internal"),
+                    Connection::Plain | Connection::Other => tr("connection-not-secure"),
                 })
                 .size(13.5)
                 .strong()
@@ -3650,6 +3659,13 @@ fn connection_panel(
             row(ui, tr("connection-protocol"), &details.protocol);
             row(ui, tr("connection-cipher"), &details.cipher);
         },
+        Lookup::NotPublic => {
+            ui.label(
+                RichText::new(tr("connection-certificate-not-public"))
+                    .size(12.0)
+                    .color(palette.text_muted),
+            );
+        },
         Lookup::Failed(why) => {
             ui.label(
                 RichText::new(crate::l10n::message(
@@ -3660,6 +3676,53 @@ fn connection_panel(
                 .color(palette.text_muted),
             );
         },
+    }
+}
+
+/// What kind of connection brought a page, as the address pill tells it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Connection {
+    /// HTTPS.
+    Secure,
+    /// HTTP across a network, readable by anyone on the way.
+    Plain,
+    /// HTTP to this computer: nothing crosses a network to be read.
+    Loopback,
+    /// A document on this computer.
+    File,
+    /// One of Heion's own pages.
+    Internal,
+    Other,
+}
+
+fn connection_kind(url: &str) -> Connection {
+    if crate::state::internal_rest(url).is_some() {
+        return Connection::Internal;
+    }
+    let Ok(parsed) = url::Url::parse(url) else {
+        return Connection::Other;
+    };
+    match parsed.scheme() {
+        "https" => Connection::Secure,
+        "http" => {
+            let loopback = match parsed.host() {
+                Some(url::Host::Domain(name)) => {
+                    let name = name.trim_end_matches('.');
+                    name.eq_ignore_ascii_case("localhost")
+                        || name.to_ascii_lowercase().ends_with(".localhost")
+                },
+                Some(url::Host::Ipv4(address)) => address.is_loopback(),
+                Some(url::Host::Ipv6(address)) => address.is_loopback(),
+                None => false,
+            };
+            if loopback {
+                Connection::Loopback
+            } else {
+                Connection::Plain
+            }
+        },
+        "file" => Connection::File,
+        _ => Connection::Other,
     }
 }
 
@@ -4975,6 +5038,26 @@ fn draw_status_text(root: &Ui, palette: &Palette, content_rect: Rect, status: &s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_local_and_internal_pages_from_insecure_ones() {
+        assert_eq!(connection_kind("https://example.com/"), Connection::Secure);
+        assert_eq!(connection_kind("http://example.com/"), Connection::Plain);
+        assert_eq!(connection_kind("http://192.168.1.4/"), Connection::Plain);
+        for local in [
+            "http://localhost:8080/",
+            "http://LOCALHOST./",
+            "http://app.localhost/",
+            "http://127.0.0.1:3000/",
+            "http://[::1]/",
+        ] {
+            assert_eq!(connection_kind(local), Connection::Loopback, "{local}");
+        }
+        assert_eq!(connection_kind("file:///tmp/a.html"), Connection::File);
+        assert_eq!(connection_kind("heion://settings"), Connection::Internal);
+        assert_eq!(connection_kind("ZERVO://history"), Connection::Internal);
+        assert_eq!(connection_kind("about:blank"), Connection::Other);
+    }
 
     #[test]
     fn sidebar_hover_lingers_from_pointer_exit_and_can_reverse() {
