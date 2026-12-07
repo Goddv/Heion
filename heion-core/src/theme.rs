@@ -2454,7 +2454,18 @@ pub fn resolve(
 pub const FIELD_RADIUS: u8 = 12;
 
 pub fn apply(ctx: &Context, palette: &Palette) {
-    let mut style = (*ctx.global_style()).clone();
+    // egui keeps a dark style and a light one, and `set_global_style` only
+    // writes whichever is active at the time. At launch that is egui's dark
+    // default, so a light palette went into the dark slot and the first frame,
+    // switching egui to light, drew stock grey borderless controls until some
+    // later restyle happened to run. Write the slot this palette is for, and
+    // make it the active one.
+    let theme = if palette.dark {
+        egui::Theme::Dark
+    } else {
+        egui::Theme::Light
+    };
+    let mut style = (*ctx.style_of(theme)).clone();
     for role in [egui::TextStyle::Body, egui::TextStyle::Button] {
         style
             .text_styles
@@ -2569,13 +2580,37 @@ pub fn apply(ctx: &Context, palette: &Palette) {
     visuals.widgets.open.fg_stroke = Stroke::new(1.0_f32, palette.text);
     visuals.widgets.open.weak_bg_fill = raised;
 
-    ctx.set_global_style(style);
+    ctx.set_style_of(theme, style);
+    ctx.set_theme(theme);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use egui::{Rect, TextureId, pos2};
+
+    #[test]
+    fn a_light_palette_styles_the_light_controls_from_a_dark_start() {
+        let ctx = Context::default();
+        ctx.set_theme(egui::Theme::Dark);
+        let palette = resolve(
+            ThemeMode::Light,
+            false,
+            AccentColor::Lime,
+            &Appearance::default(),
+        );
+        apply(&ctx, &palette);
+        assert_eq!(ctx.theme(), egui::Theme::Light);
+        let light = ctx.style_of(egui::Theme::Light);
+        assert_eq!(
+            light.visuals.widgets.inactive.weak_bg_fill,
+            palette.field_fill()
+        );
+        assert_eq!(
+            light.visuals.widgets.inactive.bg_stroke,
+            Stroke::new(1.0_f32, palette.border)
+        );
+    }
 
     #[test]
     fn ground_families_offer_every_named_ground_once() {
