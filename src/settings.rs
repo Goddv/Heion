@@ -272,12 +272,6 @@ impl NewTabBackground {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Saved {
-    pub name: String,
-    pub appearance: crate::theme::Appearance,
-}
-
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -344,8 +338,6 @@ pub struct Settings {
     /// the browser starts.
     pub first_space: String,
     pub space_colour: usize,
-    /// Arrangements the reader saved, in the order they saved them.
-    pub saved: Vec<Saved>,
     /// Sidebar width in points, remembered across restarts when resized.
     pub sidebar_width: f32,
     /// Show favourites as tiles rather than a list — shorter, and it copes
@@ -496,7 +488,6 @@ impl Default for Settings {
             seen_setup: true,
             first_space: String::new(),
             space_colour: 1,
-            saved: Vec::new(),
             sidebar_width: crate::ui::SIDEBAR_DEFAULT_WIDTH,
             favourites_grid: false,
             sidebar_shelf_height: 0.0,

@@ -200,6 +200,12 @@ then add a small regression fixture and run the affected
   certificate panel should show the engine's own verified connection once
   Servo exposes it, and the panel's `lookup` still starts its thread from
   `src/ui/`, to move out with the split below.
+- Dead code (December 2026). Removed the preset picker that only Windows
+  still drew: setup's Look step, the Appearance page's preset row and its
+  "This arrangement" tools (reset, copy as material or JSON, saved looks),
+  plus 30 locale keys no code read and `page_ground`/`page_veil`. Presets
+  stay as the starting points defaults and migrations use. A saved
+  `"saved"` list in an old `settings.json` is ignored on load.
 - Engine checks on pull requests. The macOS release build already runs
   clippy and the tests against the engine, but pull requests check only
   `heion-core`. Caching the engine's `target/` does not fit: its build

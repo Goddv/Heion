@@ -25,15 +25,12 @@ use crate::glass::{self, Glass};
 use crate::icons::{self, Icon};
 use crate::morphicons;
 use crate::settings::Layout;
-use crate::theme::{self, Palette, Preset, Surface, Tier};
+use crate::theme::{self, Palette, Surface, Tier};
 
 use super::{ChromeContext, UiAction};
 
-/// Whether setup skips the Look step and its presets. The Mac and Linux share
-/// one Heion, the arrangement it ships; only Windows asks for a preset.
-const SKIP_LOOK: bool = !cfg!(windows);
 /// The welcome screen, the questions, and the final screen.
-const STEPS: u8 = if SKIP_LOOK { 6 } else { 7 };
+const STEPS: u8 = 6;
 /// A full-card change is allowed to take longer than a hover.
 const SLIDE: f32 = 0.42;
 /// How far a panel is offset when it is one step away.
@@ -50,7 +47,6 @@ const FOOTER: f32 = 76.0;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
     Welcome,
-    Look,
     Space,
     Base,
     Layout,
@@ -60,27 +56,24 @@ enum Step {
 
 impl Step {
     fn at(index: u8) -> Self {
-        match index + u8::from(SKIP_LOOK && index > 0) {
+        match index {
             0 => Self::Welcome,
-            1 => Self::Look,
-            2 => Self::Space,
-            3 => Self::Base,
-            4 => Self::Layout,
-            5 => Self::Limits,
+            1 => Self::Space,
+            2 => Self::Base,
+            3 => Self::Layout,
+            4 => Self::Limits,
             _ => Self::Ready,
         }
     }
 
     /// Where this step sits in the stepper; the inverse of [`Step::at`].
     fn index(self) -> u8 {
-        let raw = self as u8;
-        raw - u8::from(SKIP_LOOK && raw > 1)
+        self as u8
     }
 
     fn icon(self) -> Icon {
         match self {
             Self::Welcome => Icon::Home,
-            Self::Look => Icon::Palette,
             Self::Space => Icon::Folder,
             Self::Base => Icon::Stack,
             Self::Layout => Icon::Sidebar,
@@ -92,7 +85,6 @@ impl Step {
     fn label(self) -> &'static str {
         tr(match self {
             Self::Welcome => "setup-step-welcome",
-            Self::Look => "setup-step-look",
             Self::Space => "setup-step-space",
             Self::Base => "setup-step-base",
             Self::Layout => "setup-step-layout",
@@ -280,8 +272,7 @@ pub(crate) fn draw(root: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<
     };
     // The card takes a share of a large window rather than staying the size
     // it is on a small one, and gives way to the margins on a small one.
-    let widest = if SKIP_LOOK { 760.0 } else { 880.0 };
-    let widest = (window.width() * 0.55).clamp(widest, widest + 180.0);
+    let widest = (window.width() * 0.55).clamp(760.0, 940.0);
     let tallest = (window.height() * 0.62).clamp(600.0, 720.0);
     let margin = (window.width().min(window.height()) * 0.06).clamp(16.0, 32.0) * 2.0;
     let width = (window.width() - margin).clamp(320.0, widest);
@@ -438,7 +429,6 @@ fn panel(
 ) {
     match step {
         Step::Welcome => welcome(ui, chrome, actions, body, colour, motion),
-        Step::Look => material(ui, chrome, actions, body, motion),
         Step::Space => space(ui, chrome, actions, body, colour, motion),
         Step::Base => base(ui, chrome, actions, body, motion),
         Step::Layout => layout(ui, chrome, actions, body, motion),
@@ -669,45 +659,6 @@ fn orbit(ui: &Ui, slot: Rect, motion: bool, shown: f32) -> Vec<Bubble> {
     // Back to front, so nearer icons cover farther ones.
     bubbles.sort_by(|a, b| a.depth.total_cmp(&b.depth));
     bubbles
-}
-
-fn material(
-    ui: &mut Ui,
-    chrome: &mut ChromeContext,
-    actions: &mut Vec<UiAction>,
-    body: Rect,
-    motion: bool,
-) {
-    let palette = chrome.palette;
-    ui.add_space((body.height() - 300.0).max(0.0) * 0.5);
-    heading(
-        ui,
-        &palette,
-        tr("setup-pick-how-it-should-feel"),
-        tr("setup-this-is-one-material-and-every-surface"),
-        motion,
-    );
-    ui.horizontal_wrapped(|ui| {
-        // Centred by hand: `horizontal_wrapped` starts at the left edge.
-        let width = 150.0 * 5.0 + ui.spacing().item_spacing.x * 4.0;
-        ui.add_space(((ui.available_width() - width) * 0.5).max(0.0));
-        for (order, preset) in Preset::ALL.into_iter().enumerate() {
-            let chosen = chrome.settings.appearance.preset == Some(preset);
-            let clicked = staged(ui, 2 + order, motion, |ui| {
-                preset_card(ui, &palette, preset, chosen).clicked()
-            });
-            if clicked && !chosen {
-                // A material, not a colour scheme: whether the accent follows
-                // the Space is left as it was.
-                let workspace_accent = chrome.settings.appearance.workspace_accent;
-                chrome.settings.appearance = theme::Appearance {
-                    workspace_accent,
-                    ..preset.appearance()
-                };
-                actions.push(UiAction::SettingsChanged);
-            }
-        }
-    });
 }
 
 fn space(
@@ -1501,9 +1452,6 @@ fn summary(ui: &mut Ui, chrome: &ChromeContext, colour: Color32, motion: bool) {
         name
     };
     let mut chips: Vec<(Icon, &str, Option<Color32>, Step)> = Vec::new();
-    if !SKIP_LOOK && let Some(preset) = chrome.settings.appearance.preset {
-        chips.push((Icon::Palette, preset.label(), None, Step::Look));
-    }
     chips.push((Icon::Folder, name, Some(colour), Step::Space));
     if let Some((_, ground)) = super::settings_page::grounds(&palette)
         .into_iter()
@@ -1825,88 +1773,6 @@ fn keyboard(ctx: &egui::Context, chrome: &mut ChromeContext, actions: &mut Vec<U
     }
 }
 
-/// One preset, drawn as itself.
-///
-/// The swatch is a palette resolved from that preset rather than a picture of
-/// one, so the row is five materials and not five descriptions of glass.
-fn preset_card(ui: &mut Ui, palette: &Palette, preset: Preset, chosen: bool) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(150.0, 132.0), Sense::click());
-    let lit = glass::ease_out(ui.ctx().animate_bool_with_time(
-        response.id,
-        chosen,
-        palette.material.animation,
-    ));
-    let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
-        response.id.with("hover"),
-        response.hovered(),
-        palette.material.animation.min(0.14),
-    ));
-    let rect = rect.translate(vec2(0.0, -6.0 * lit.max(0.6 * hover)));
-    glass::paint(
-        ui.painter(),
-        rect,
-        palette,
-        Glass::tier(Tier::Card)
-            .strength(0.55 + 0.2 * hover + 0.45 * lit)
-            .glow(palette.appearance.glow * lit),
-    );
-    selection_ring(ui.painter(), palette, rect, Tier::Card, lit);
-
-    let mine = theme::resolve(
-        chrome_theme(palette),
-        palette.dark,
-        theme::AccentColor::Custom(palette.accent.r(), palette.accent.g(), palette.accent.b()),
-        &preset.appearance(),
-    );
-    let swatch = Rect::from_min_size(rect.min + vec2(12.0, 19.0), vec2(126.0, 56.0));
-    preset_swatch(ui, &mine, swatch);
-
-    ui.painter().text(
-        pos2(rect.center().x, rect.min.y + 90.0),
-        Align2::CENTER_CENTER,
-        preset.label(),
-        FontId::proportional(13.0),
-        palette.text,
-    );
-    ui.painter().text(
-        pos2(rect.center().x, rect.min.y + 110.0),
-        Align2::CENTER_CENTER,
-        preset_blurb(preset),
-        FontId::proportional(10.5),
-        palette.text_muted,
-    );
-    // Said on the card as well as in the paragraph above it. Somebody meeting
-    // five equally-confident options has no way to tell which one the rest of
-    // the browser was actually built and tested against, and finding out by
-    // choosing wrong is a poor first ten minutes.
-    if preset == Preset::Heion {
-        let tag = Rect::from_center_size(pos2(rect.center().x, rect.min.y + 8.0), vec2(78.0, 15.0));
-        ui.painter().rect_filled(
-            tag,
-            CornerRadius::same((tag.height() * 0.5) as u8),
-            palette.accent.gamma_multiply(0.22),
-        );
-        ui.painter().text(
-            tag.center(),
-            Align2::CENTER_CENTER,
-            "RECOMMENDED",
-            FontId::proportional(8.0),
-            theme::mix(palette.text, palette.accent, 0.5),
-        );
-    }
-    check_badge(
-        ui.painter(),
-        palette,
-        pos2(rect.max.x - 12.0, rect.min.y + 12.0),
-        lit,
-    );
-    let response = response.on_hover_cursor(CursorIcon::PointingHand);
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::RadioButton, true, chosen, preset.label())
-    });
-    response
-}
-
 /// The accent ring macOS draws round a chosen option.
 fn selection_ring(painter: &egui::Painter, palette: &Palette, rect: Rect, tier: Tier, lit: f32) {
     if lit > 0.0 {
@@ -1939,73 +1805,6 @@ fn check_badge(painter: &egui::Painter, palette: &Palette, centre: Pos2, lit: f3
         Rect::from_center_size(centre, egui::Vec2::splat(radius * 1.1)),
         Icon::Check,
         ink.gamma_multiply(lit),
-    );
-}
-
-/// What each preset is, in four words. The long form is its `note`, which the
-/// Appearance page has room for and a 150pt card does not.
-fn preset_blurb(preset: Preset) -> &'static str {
-    match preset {
-        Preset::Heion => tr("setup-quiet-settled-finished"),
-        Preset::Candy => tr("setup-frosted-lit-colourful"),
-        Preset::Flat => tr("setup-no-blur-no-sheen-square"),
-        Preset::LiquidGlass if cfg!(target_os = "macos") => {
-            tr("setup-native-glass-on-supported-macs")
-        },
-        Preset::LiquidGlass => tr("setup-frosted-glass-everywhere"),
-        Preset::Material => tr("setup-generous-corners-no-glass"),
-    }
-}
-
-fn chrome_theme(palette: &Palette) -> theme::ThemeMode {
-    if palette.dark {
-        theme::ThemeMode::Dark
-    } else {
-        theme::ThemeMode::Light
-    }
-}
-
-/// A card, an input and a strip of chrome, small. Between them they show the
-/// fill, the sheen, the edge and the corners, which is the whole of what
-/// separates one preset from another.
-fn preset_swatch(ui: &Ui, palette: &Palette, rect: Rect) {
-    let painter = ui.painter().with_clip_rect(rect);
-    let radius = CornerRadius::same(palette.radius(Tier::Card));
-    painter.rect_filled(rect, radius, theme::mix(palette.bg, palette.accent, 0.45));
-    let chrome = Rect::from_min_max(rect.min, pos2(rect.min.x + 34.0, rect.max.y));
-    painter.rect_filled(chrome, radius, palette.bg.gamma_multiply(0.85));
-    glass::paint(
-        &painter,
-        Rect::from_min_size(chrome.min + vec2(4.0, 6.0), vec2(26.0, 9.0)),
-        palette,
-        Glass::of(Surface::Input).no_shadow(),
-    );
-    glass::paint(
-        &painter,
-        Rect::from_min_size(chrome.min + vec2(4.0, 19.0), vec2(26.0, 9.0)),
-        palette,
-        Glass::tier(Tier::Row)
-            .tint(palette.active)
-            .glow(palette.appearance.glow)
-            .no_shadow(),
-    );
-    glass::paint(
-        &painter,
-        Rect::from_min_size(
-            pos2(chrome.max.x + 8.0, rect.min.y + 12.0),
-            vec2(74.0, 20.0),
-        ),
-        palette,
-        Glass::of(Surface::Card),
-    );
-    glass::paint(
-        &painter,
-        Rect::from_min_size(
-            pos2(chrome.max.x + 8.0, rect.min.y + 38.0),
-            vec2(74.0, 14.0),
-        ),
-        palette,
-        Glass::of(Surface::Input),
     );
 }
 

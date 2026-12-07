@@ -10,9 +10,8 @@ the binary, with no file format and nothing to load one at runtime. That is no
 longer true, and the way it stopped being true is worth stating, because it was
 not by writing a loader.
 
-[`Appearance`] stores the material and serialises into `settings.json`.
-Linux and Windows expose material controls in Settings. `Appearance::as_json`
-exports the arrangement, and `Material::as_rust` generates a Rust constant.
+[`Appearance`] stores the material and serialises into `settings.json`, and
+the Appearance page sets its fields one at a time.
 
 [`Appearance`]: ../heion-core/src/theme.rs
 
@@ -193,7 +192,12 @@ would only be a way to get them wrong:
 
 ## Presets
 
-Linux and Windows offer five named arrangements. `Preset::appearance` defines each.
+Five named arrangements remain in code, defined by `Preset::appearance`. No
+platform offers them as a choice any more: first-run setup has no Look step and
+the Appearance page has no preset row. They are the starting points that
+defaults and settings migrations are built from (macOS starts from Liquid
+Glass, Linux and Windows from Flat), and `appearance.preset` still records
+which one an arrangement descends from.
 
 | Preset | What it is |
 | --- | --- |
@@ -203,18 +207,10 @@ Linux and Windows offer five named arrangements. `Preset::appearance` defines ea
 | `Liquid Glass` | Native AppKit glass for dialogs, menus and floating chrome on macOS 26 and later, with restrained borders, a card seam and a frosted fallback. |
 | `Material` | A generous radius, a longer shadow, no sheen, and glow standing in for the ripple's resting state. |
 
-Beside them sit whatever the reader has kept: "Save as a preset…" names the
-current arrangement and puts it in `Settings::saved`, and a saved one is
-matched by `Appearance::same_look` rather than by a tag — an arrangement
-somebody saved and then arrived at again by moving sliders is the same
-arrangement, and a row that could not say so would show nothing selected while
-the reader is plainly looking at it.
-
 A preset sets the *material* and the chrome decisions that go with it. It
 deliberately does not touch the theme or the accent: both have a section of
 their own on the same page, `Auto` is a choice somebody made about their whole
-machine, and a material has no business overruling either. Picking one replaces
-the arrangement wholesale; moving any control afterwards relabels it `Custom`.
+machine, and a material has no business overruling either.
 
 **Every arrangement offers the three translucency modes**, including the
 two with Solid as the default. An arrangement whose card fill is 1.0 would otherwise offer a

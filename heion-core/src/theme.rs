@@ -898,20 +898,6 @@ impl Preset {
         }
     }
 
-    pub fn note(self) -> &'static str {
-        match self {
-            Preset::Heion => tr("theme-the-one-that-is-finished-glass-laid"),
-            Preset::Candy => tr("theme-the-accent-is-the-light-source-the"),
-            Preset::Flat => tr("theme-solid-a-small-radius-and-no-sheen"),
-            // AppKit's glass on the Mac; Heion's own everywhere else.
-            Preset::LiquidGlass if cfg!(target_os = "macos") => {
-                tr("theme-apple-s-glass-for-docked-controls-on")
-            },
-            Preset::LiquidGlass => tr("theme-glass-preset-elsewhere"),
-            Preset::Material => tr("theme-a-generous-radius-a-longer-shadow-no"),
-        }
-    }
-
     /// The arrangement this preset is.
     ///
     /// Deliberately not the theme and not the accent. Both have a section of
@@ -1254,19 +1240,6 @@ impl Appearance {
         self.preset.map_or(tr("common-custom"), Preset::label)
     }
 
-    /// Whether two arrangements look the same, whatever they are called.
-    ///
-    /// The name is not part of the look: an arrangement somebody saved and
-    /// then arrived at again by moving sliders is the same arrangement, and a
-    /// preset row that could not say so would be showing nothing selected
-    /// while the reader is plainly looking at it.
-    pub fn same_look(&self, other: &Appearance) -> bool {
-        Appearance {
-            preset: other.preset,
-            ..*self
-        } == *other
-    }
-
     /// Whether the card fill is being held back so that Frosted means
     /// something.
     ///
@@ -1276,13 +1249,6 @@ impl Appearance {
     /// otherwise the Fill slider appears to stop responding near the top.
     pub fn frost_is_capped(&self) -> bool {
         self.translucency.is_translucent() && self.fill > THICKEST_TINT
-    }
-
-    /// This arrangement as JSON — the file format the settings page writes
-    /// out, ready to be pasted back into `settings.json` or handed to somebody
-    /// else.
-    pub fn as_json(&self) -> String {
-        serde_json::to_string_pretty(self).unwrap_or_default()
     }
 
     /// The material this arrangement comes to.
@@ -1329,96 +1295,7 @@ impl Appearance {
     }
 }
 
-impl Material {
-    /// This material as the Rust constant somebody would paste into
-    /// `theme.rs`, beside [`Material::HEION`].
-    ///
-    /// THEMING.md has carried one open question since it was written: a theme
-    /// is a Rust constant, with no file format and no loader. Half the answer
-    /// is that every value is settable at runtime now. This is the other half
-    /// — the constant, written back out from whatever the reader arranged, so
-    /// a look somebody tuned by hand can be checked in rather than described.
-    pub fn as_rust(&self) -> String {
-        let Material {
-            name,
-            fill,
-            fill_strength,
-            translucency,
-            menu_fill,
-            input_fill,
-            frosted_fill,
-            frosted_fill_strength,
-            sheen_dark,
-            sheen_light,
-            edge_dark,
-            edge_light,
-            edge,
-            lift_dark,
-            lift_light,
-            shadow_reach,
-            shadow_reach_per_radius,
-            glow,
-            glow_reach,
-            frosts,
-            blur,
-            radius,
-            row_height,
-            control_padding,
-            item_spacing,
-            animation,
-        } = self;
-        format!(
-            "pub const {}: Material = Material {{\n\
-             \x20   name: {name:?},\n\
-             \x20   fill: {fill:?},\n\
-             \x20   fill_strength: {fill_strength:?},\n\
-             \x20   translucency: {translucency:?},\n\
-             \x20   menu_fill: {menu_fill:?},\n\
-             \x20   input_fill: {input_fill:?},\n\
-             \x20   frosted_fill: {frosted_fill:?},\n\
-             \x20   frosted_fill_strength: {frosted_fill_strength:?},\n\
-             \x20   sheen_dark: {sheen_dark:?},\n\
-             \x20   sheen_light: {sheen_light:?},\n\
-             \x20   edge_dark: {edge_dark:?},\n\
-             \x20   edge_light: {edge_light:?},\n\
-             \x20   edge: Edge::{edge:?},\n\
-             \x20   lift_dark: {lift_dark:?},\n\
-             \x20   lift_light: {lift_light:?},\n\
-             \x20   shadow_reach: {shadow_reach:?},\n\
-             \x20   shadow_reach_per_radius: {shadow_reach_per_radius:?},\n\
-             \x20   glow: {glow:?},\n\
-             \x20   glow_reach: {glow_reach:?},\n\
-             \x20   frosts: {frosts:?},\n\
-             \x20   blur: {blur:?},\n\
-             \x20   radius: Radii {{\n\
-             \x20       hairline: {},\n\
-             \x20       control: {},\n\
-             \x20       row: {},\n\
-             \x20       card: {},\n\
-             \x20       panel: {},\n\
-             \x20       pill: {},\n\
-             \x20       window: {},\n\
-             \x20   }},\n\
-             \x20   row_height: {row_height:?},\n\
-             \x20   control_padding: Vec2::new({:?}, {:?}),\n\
-             \x20   item_spacing: Vec2::new({:?}, {:?}),\n\
-             \x20   animation: {animation:?},\n\
-             }};\n",
-            name.to_uppercase().replace(' ', "_"),
-            radius.hairline,
-            radius.control,
-            radius.row,
-            radius.card,
-            radius.panel,
-            radius.pill,
-            radius.window,
-            control_padding.x,
-            control_padding.y,
-            item_spacing.x,
-            item_spacing.y,
-        )
-    }
-}
+impl Material {}
 
 /// Cross one palette into another.
 ///
@@ -2295,46 +2172,6 @@ pub fn page_base(palette: &Palette) -> Color32 {
     } else {
         mix(palette.bg, Color32::WHITE, 0.45)
     }
-}
-
-/// The least anything the page paints over is ever veiled.
-///
-/// Below this the header controls and the credit line stop being readable on a
-/// bright picture — and it is also exactly enough to keep a card legible once
-/// the page has stopped painting a base of its own, which is why the seam
-/// reaches for the same number rather than inventing a second one.
-pub const MIN_VEIL: f32 = 0.15;
-
-/// What the page lays down under itself, given where the seam falls.
-///
-/// At [`Seam::Card`] it is an opaque base with a colour of its own — which is
-/// precisely what makes the seam visible, because that colour and the chrome's
-/// are two greys that never quite agree. Past that the page stops painting a
-/// background at all and lays down only the veil that keeps a card readable,
-/// so what shows through is the window's own backdrop: the same one thing the
-/// chrome is a tint on.
-pub fn page_ground(palette: &Palette) -> Color32 {
-    if palette.appearance.seam.page_paints_base() {
-        page_base(palette)
-    } else {
-        page_veil(palette, MIN_VEIL)
-    }
-}
-
-/// The veil laid over a photograph, at `amount` of its full strength.
-///
-/// The same colour as the page itself, so a wallpaper reads as the page seen
-/// through frosted glass rather than as a picture with a grey sheet on it.
-/// Some veil is always there: a card has to be legible on a snowfield as well
-/// as on a night sky, and no photograph is worth an unreadable page.
-pub fn page_veil(palette: &Palette, amount: f32) -> Color32 {
-    let base = page_base(palette);
-    Color32::from_rgba_unmultiplied(
-        base.r(),
-        base.g(),
-        base.b(),
-        (amount.clamp(0.0, 1.0) * 255.0) as u8,
-    )
 }
 
 pub fn resolve(

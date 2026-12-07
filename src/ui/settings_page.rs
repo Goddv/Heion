@@ -732,78 +732,6 @@ pub(super) fn builtin_search(
     surface.finish(ui, field, role);
 }
 
-/// "Save as a preset…", and the field it opens.
-///
-/// The five presets are constants and stay constants — they are the ones the
-/// study argues for. This is the other half of the answer to "a theme is a
-/// Rust constant": not only is every value settable, an arrangement somebody
-/// tuned can be put somewhere and come back.
-#[cfg(windows)]
-fn save_as_preset(
-    ui: &mut Ui,
-    chrome: &mut ChromeContext,
-    palette: &Palette,
-    actions: &mut Vec<UiAction>,
-) {
-    let open_id = Id::unique("heion_preset_naming");
-    let draft_id = Id::unique("heion_preset_name");
-    if ghost_button(ui, palette, Icon::Plus, tr("settings-save-as-a-preset")).clicked() {
-        let open = ui.ctx().data(|data| data.get_temp::<bool>(open_id)) == Some(true);
-        ui.ctx().data_mut(|data| data.insert_temp(open_id, !open));
-    }
-    if ui.ctx().data(|data| data.get_temp::<bool>(open_id)) != Some(true) {
-        return;
-    }
-    let existing = ui.ctx().data(|data| data.get_temp::<String>(draft_id));
-    // Only on the frame it opens. Asking every frame would mean the field
-    // snatching focus back the moment anybody clicked away from it, which is a
-    // text box holding the page hostage over a name it does not need.
-    let opening = existing.is_none();
-    let mut name = existing.unwrap_or_default();
-    let field = crate::overlay_glass::text_field(
-        ui,
-        TextEdit::singleline(&mut name)
-            .font(FontId::proportional(12.5))
-            .hint_text(RichText::new(tr("settings-name-it")).color(palette.text_muted))
-            .desired_width(150.0),
-    )
-    .response;
-    if opening {
-        field.request_focus();
-    }
-    let entered = field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
-    if entered && !name.trim().is_empty() {
-        let mut appearance = chrome.settings.appearance;
-        // A saved arrangement is the reader's own by definition. Carrying a
-        // preset tag into one would have it claim to be a preset it is only
-        // descended from.
-        appearance.customised();
-        chrome.settings.saved.push(crate::settings::Saved {
-            name: name.trim().to_owned(),
-            appearance,
-        });
-        actions.push(UiAction::SettingsChanged);
-        ui.ctx().data_mut(|data| {
-            data.insert_temp(open_id, false);
-            // Removed rather than blanked, so reopening the field is an
-            // opening again and takes focus.
-            data.remove_temp::<String>(draft_id);
-        });
-    } else {
-        ui.ctx().data_mut(|data| data.insert_temp(draft_id, name));
-    }
-}
-
-/// A pill button in the preset row.
-///
-/// Not `widgets::segmented`: five names of unequal length in equal slots reads
-/// as a table of contents rather than as five things to press, and the row has
-/// to wrap on a narrow window.
-#[cfg(windows)]
-fn preset_button(ui: &mut Ui, palette: &Palette, label: &str, selected: bool) -> egui::Response {
-    widgets::label_button(ui, palette, label, 30.0, 26.0, selected)
-}
-
 /// A hairline between two rows of a card. Nothing is drawn above the first
 /// row, so a card never opens on a line.
 pub(super) fn row_divider(ui: &mut Ui, palette: &Palette) {
@@ -950,45 +878,6 @@ fn tuning(
         ),
     );
     out
-}
-
-/// A ghost button in the "This arrangement" row.
-#[cfg(windows)]
-fn ghost_button(ui: &mut Ui, palette: &Palette, icon: Icon, label: &str) -> egui::Response {
-    let text =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), FontId::proportional(12.0), palette.text);
-    let (rect, response) = ui.allocate_exact_size(vec2(text.size().x + 44.0, 30.0), Sense::click());
-    let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
-        response.id,
-        response.hovered(),
-        0.12,
-    ));
-    ui.painter().rect_stroke(
-        rect,
-        CornerRadius::same(palette.radius(Tier::Row)),
-        Stroke::new(1.0_f32, palette.border),
-        egui::StrokeKind::Inside,
-    );
-    if hover > 0.0 {
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::same(palette.radius(Tier::Row)),
-            palette.surface_hover.gamma_multiply(hover * 0.7),
-        );
-    }
-    icons::draw_icon(
-        ui.painter(),
-        Rect::from_center_size(pos2(rect.min.x + 17.0, rect.center().y), vec2(13.0, 13.0)),
-        icon,
-        palette.text_muted,
-    );
-    ui.painter().galley(
-        pos2(rect.min.x + 30.0, rect.center().y - text.size().y * 0.5),
-        text,
-        palette.text,
-    );
-    response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// The specimen that sits pinned under the Appearance title.
@@ -1208,65 +1097,6 @@ pub(crate) fn settings_appearance(
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    // Every control below writes one field of the arrangement, and the moment
-    // any of them moves, the row of presets at the top is naming something
-    // that is no longer true. Rather than have twenty call sites remember to
-    // say so, the page is compared against what it started the frame as.
-    #[cfg(windows)]
-    let (opened_as, mut chose_preset) = (chrome.settings.appearance, false);
-
-    #[cfg(windows)]
-    settings_section(ui, palette, tr("settings-preset"), |ui| {
-        ui.horizontal_wrapped(|ui| {
-            for preset in theme::Preset::ALL {
-                let selected = chrome.settings.appearance.preset == Some(preset);
-                if preset_button(ui, palette, preset.label(), selected).clicked() && !selected {
-                    chrome.settings.appearance = preset.appearance();
-                    chose_preset = true;
-                    actions.push(UiAction::SettingsChanged);
-                }
-            }
-        });
-        // The reader's own, after the five. Each carries its own way of being
-        // thrown away, because a list that can only grow is a list that stops
-        // being used.
-        if !chrome.settings.saved.is_empty() {
-            ui.add_space(8.0);
-            let mut remove = None;
-            let mut apply = None;
-            ui.horizontal_wrapped(|ui| {
-                for (index, saved) in chrome.settings.saved.iter().enumerate() {
-                    let selected = chrome.settings.appearance.same_look(&saved.appearance);
-                    let response = preset_button(ui, palette, &saved.name, selected);
-                    if response.clicked() && !selected {
-                        apply = Some(saved.appearance);
-                    }
-                    if response.secondary_clicked() {
-                        remove = Some(index);
-                    }
-                    response.on_hover_text(tr("settings-right-click-to-forget-this-one"));
-                }
-            });
-            if let Some(appearance) = apply {
-                chrome.settings.appearance = appearance;
-                chose_preset = true;
-                actions.push(UiAction::SettingsChanged);
-            }
-            if let Some(index) = remove {
-                chrome.settings.saved.remove(index);
-                actions.push(UiAction::SettingsChanged);
-            }
-        }
-        note(
-            ui,
-            palette,
-            match chrome.settings.appearance.preset {
-                Some(preset) => preset.note(),
-                None => tr("settings-custom-every-value-below-is-yours-pick"),
-            },
-        );
-    });
-
     settings_section(ui, palette, tr("common-theme"), |ui| {
         if choose(
             ui,
@@ -1529,38 +1359,6 @@ pub(crate) fn settings_appearance(
             },
         );
     });
-
-    #[cfg(windows)]
-    settings_section(ui, palette, tr("settings-this-arrangement"), |ui| {
-        ui.horizontal_wrapped(|ui| {
-            if ghost_button(ui, palette, Icon::Reset, tr("settings-reset-to-heion")).clicked() {
-                chrome.settings.appearance = theme::Appearance::classic();
-                chose_preset = true;
-                actions.push(UiAction::SettingsChanged);
-            }
-            if ghost_button(ui, palette, Icon::Copy, tr("settings-copy-as-a-material")).clicked() {
-                ui.ctx()
-                    .copy_text(chrome.settings.appearance.material().as_rust());
-            }
-            if ghost_button(
-                ui,
-                palette,
-                Icon::FileArrowDown,
-                tr("settings-copy-as-json"),
-            )
-            .clicked()
-            {
-                ui.ctx().copy_text(chrome.settings.appearance.as_json());
-            }
-            save_as_preset(ui, chrome, palette, actions);
-        });
-        note(ui, palette, tr("settings-a-theme-used-to-be-a-rust"));
-    });
-
-    #[cfg(windows)]
-    if !chose_preset && chrome.settings.appearance != opened_as {
-        chrome.settings.appearance.customised();
-    }
 }
 
 /// The row of accent swatches: the reader's own first, then the presets.
