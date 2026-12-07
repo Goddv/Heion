@@ -359,11 +359,41 @@ known distribution and then installs nothing — so the `makedepends` array in
 ## Windows
 
 ```powershell
-pwsh scripts/package-windows.ps1 -Features engine-downloads,media -Installer
+pwsh scripts/package-windows.ps1 -Features engine-downloads,media -Msix -Installer
 ```
 
-Produces a directory, a `.zip` of it, and — with `-Installer` — an NSIS setup
-executable.
+Produces a directory, a `.zip` of it, and with `-Msix` an MSIX package, which
+is the main Windows package. `-Installer` adds the NSIS setup executable, kept
+as a fallback until the MSIX has proved itself.
+
+### MSIX
+
+`scripts/windows/AppxManifest.xml` is filled in with the version (four parts:
+`0.2.6+1` is `0.2.6.1`), the architecture and the publisher, and packed with
+the staged folder and the logos in `assets/windows/msix/`
+(`scripts/make-icons.py` renders them). It declares `http`, `https`, `.html`
+and `.htm`, which puts Heion in Settings → Default apps, and a `heion` command.
+File and registry virtualization are off, so the package uses the real
+`%APPDATA%\Heion` and `%LOCALAPPDATA%\Heion`. The zip and the package share
+one profile, and uninstalling keeps it.
+
+An MSIX installs only when Windows trusts its signature. Signing works as it
+does on the Mac. With a certificate (`-CertificatePfx`, its password in
+`WINDOWS_CERTIFICATE_PASSWORD`; in CI the `WINDOWS_CERTIFICATE` and
+`WINDOWS_CERTIFICATE_PASSWORD` secrets), `Heion.exe` and the package are
+signed and timestamped, and the publisher is the certificate's subject.
+Without one, the package is signed with a self-signed certificate made for the
+build, the counterpart of an ad-hoc signature, and its `.cer` is published
+beside it. To install that build, trust the certificate first, from an
+administrator PowerShell:
+
+```powershell
+Import-Certificate -FilePath Heion-0.2.6.1-windows-x64.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+Add-AppxPackage Heion-0.2.6.1-windows-x64.msix
+```
+
+CI does exactly this on the runner, then starts Heion from `shell:AppsFolder`
+and checks it opens its window.
 
 Three things travel beside the exe because they have to:
 

@@ -15,6 +15,11 @@
 .PARAMETER Exe
     The Heion.exe to start, normally the one inside the staged package.
 
+.PARAMETER AppId
+    Instead of -Exe, an installed package's application, as
+    PackageFamilyName!App: started through shell:AppsFolder, as the Start
+    menu starts it.
+
 .PARAMETER Screenshot
     Where to save a PNG of the screen once the window is up.
 
@@ -23,15 +28,19 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $Exe,
+    [string] $Exe = '',
+    [string] $AppId = '',
     [string] $Screenshot = ''
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-if (-not (Test-Path $Exe)) { throw "no Heion at $Exe" }
-$Exe = (Resolve-Path $Exe).Path
+if (-not $Exe -and -not $AppId) { throw 'pass -Exe or -AppId' }
+if ($Exe) {
+    if (-not (Test-Path $Exe)) { throw "no Heion at $Exe" }
+    $Exe = (Resolve-Path $Exe).Path
+}
 
 $work = Join-Path ([IO.Path]::GetTempPath()) "heion-smoke-$PID"
 New-Item -ItemType Directory -Force -Path $work | Out-Null
@@ -44,9 +53,23 @@ $url = ([Uri] $page).AbsoluteUri
 
 $log = Join-Path $work 'heion.log'
 $err = Join-Path $work 'heion.err.log'
-Write-Host "==> starting $Exe $url"
-$app = Start-Process -FilePath $Exe -ArgumentList $url -PassThru `
-    -RedirectStandardOutput $log -RedirectStandardError $err
+if ($Exe) {
+    Write-Host "==> starting $Exe $url"
+    $app = Start-Process -FilePath $Exe -ArgumentList $url -PassThru `
+        -RedirectStandardOutput $log -RedirectStandardError $err
+} else {
+    # Explorer starts a packaged app and hands back nothing, so the process
+    # is found by name. Nothing else called Heion runs on a test machine.
+    Write-Host "==> starting shell:AppsFolder\$AppId"
+    Start-Process -FilePath 'explorer.exe' -ArgumentList "shell:AppsFolder\$AppId"
+    $app = $null
+    for ($attempt = 0; $attempt -lt 30 -and -not $app; $attempt++) {
+        Start-Sleep -Seconds 1
+        $app = Get-Process -Name Heion -ErrorAction SilentlyContinue | Select-Object -First 1
+    }
+    if (-not $app) { throw "the installed package did not start a Heion process" }
+    Write-Host "    running from $($app.Path)"
+}
 
 function Show-Logs {
     foreach ($file in @($log, $err)) {

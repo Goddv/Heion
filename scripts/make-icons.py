@@ -9,6 +9,8 @@ Produces, all committed so a release needs no image tooling:
                                           install, at the sizes their directory
                                           names claim
     assets/icon/heion.ico                 the Windows installer's icon
+    assets/windows/msix/*.png             the MSIX package's logos, named as
+                                          AppxManifest.xml refers to them
 
 `assets/icon/Heion.icns` is built separately by scripts/make-icns.sh, which
 uses stock macOS tools and so cannot run anywhere else.
@@ -40,6 +42,11 @@ HICOLOR = (128, 256, 512)
 # its width and height fields are one byte each, with zero meaning 256.
 ICO = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
 
+# The logos scripts/windows/AppxManifest.xml names, at the sizes Windows asks
+# for at 100% scale. Plain names, with no scale qualifiers: those only work
+# through a resources.pri, which the package does not carry.
+MSIX = {"Square44x44Logo": 44, "Square150x150Logo": 150, "StoreLogo": 50}
+
 
 def main() -> int:
     if not MASTER.exists():
@@ -60,6 +67,13 @@ def main() -> int:
     ico = MASTER.with_name("heion.ico")
     frames[-1].save(ico, format="ICO", sizes=ICO, append_images=frames[:-1])
     print(f"wrote {ico.relative_to(ROOT)}")
+
+    msix = ROOT / "assets" / "windows" / "msix"
+    msix.mkdir(parents=True, exist_ok=True)
+    for name, size in MSIX.items():
+        out = msix / f"{name}.png"
+        master.resize((size, size), Image.LANCZOS).save(out, optimize=True)
+        print(f"wrote {out.relative_to(ROOT)}")
     return 0
 
 

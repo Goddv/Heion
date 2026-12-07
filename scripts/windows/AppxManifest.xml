@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Heion's MSIX package. scripts/package-windows.ps1 -Msix fills in the
+  @VERSION@, @ARCH@ and @PUBLISHER@ placeholders and packs this beside the
+  staged exe.
+
+  @PUBLISHER@ must be the subject of the certificate the package is signed
+  with, character for character, or Windows refuses to install it.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 desktop desktop6 rescap">
+
+  <Identity
+    Name="app.heion.browser"
+    Publisher="@PUBLISHER@"
+    Version="@VERSION@"
+    ProcessorArchitecture="@ARCH@" />
+
+  <Properties>
+    <DisplayName>Heion</DisplayName>
+    <PublisherDisplayName>Heion</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>A calm, workspace-oriented browser built on the Servo engine</Description>
+    <!--
+      The profile lives in the real %APPDATA%\Heion and %LOCALAPPDATA%\Heion,
+      not in a copy private to the package. The zip and the package then share
+      one profile, and uninstalling keeps bookmarks, as the NSIS installer
+      does: an uninstall is not a request to throw them away.
+    -->
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+  </Properties>
+
+  <Dependencies>
+    <!-- Windows 10 1809, the oldest the undecorated window and ANGLE are
+         known to work on, through Windows 11 24H2. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="Heion" Executable="Heion.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Heion"
+        Description="A calm, workspace-oriented browser built on the Servo engine"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- `heion` on the command line and in Run, as `firefox` and
+             `msedge` are. -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="Heion.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="heion.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+        <!-- What puts Heion in Settings > Default apps. As with the
+             installer, declaring it is all an app may do. -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="http">
+            <uap:DisplayName>Heion URL</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="https">
+            <uap:DisplayName>Heion URL</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="html">
+            <uap:DisplayName>HTML Document</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.html</uap:FileType>
+              <uap:FileType>.htm</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <!-- A desktop program, with the rights of the user who runs it. -->
+    <rescap:Capability Name="runFullTrust" />
+    <!-- For the two virtualization switches above. -->
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+</Package>

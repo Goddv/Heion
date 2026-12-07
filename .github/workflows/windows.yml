@@ -51,6 +51,14 @@ on:
         description: Heion Servo fork commit, as above. Empty takes the fork's main.
         type: string
         default: ""
+    # Both optional, as the macOS signing secrets are. Without them the MSIX
+    # is signed with a self-signed certificate, published beside it.
+    secrets:
+      WINDOWS_CERTIFICATE:
+        description: Code-signing certificate, a base64 .pfx
+        required: false
+      WINDOWS_CERTIFICATE_PASSWORD:
+        required: false
   workflow_dispatch:
     inputs:
       profile:
@@ -249,6 +257,8 @@ jobs:
           # Through the environment rather than interpolated into the script
           # body. `profile` is a free-form string on the workflow_call side.
           PROFILE: ${{ inputs.profile || 'release' }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
           $features = @()
           if ($env:FEATURES_ENGINE_DOWNLOADS -eq 'true') { $features += 'engine-downloads' }
@@ -259,7 +269,13 @@ jobs:
             '-CargoProfile', $env:PROFILE
             '-Output', "$env:GITHUB_WORKSPACE\dist"
             '-Installer'
+            '-Msix'
           )
+          if ($env:WINDOWS_CERTIFICATE) {
+            $pfx = Join-Path $env:RUNNER_TEMP 'heion-signing.pfx'
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+            $packageArgs += @('-CertificatePfx', $pfx)
+          }
           if ($features) { $packageArgs += @('-Features', ($features -join ',')) }
           if ($env:GSTREAMER_1_0_ROOT_MSVC_X86_64) {
             $packageArgs += @('-GStreamerRoot', $env:GSTREAMER_1_0_ROOT_MSVC_X86_64)
@@ -281,6 +297,9 @@ jobs:
           }
           Get-ChildItem "$env:GITHUB_WORKSPACE\dist"
           "HEION_STAGE=$($stage.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $msix = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Filter *.msix | Select-Object -First 1
+          if (-not $msix) { throw 'no MSIX in the package output' }
+          "HEION_MSIX=$($msix.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       - name: Launch the packaged Heion
         # From the staged package, not the target directory, so a DLL the
@@ -293,6 +312,30 @@ jobs:
           & pwsh -NoProfile -File scripts/smoke-windows-package.ps1 `
             -Exe (Join-Path $env:HEION_STAGE 'Heion.exe') `
             -Screenshot "$env:GITHUB_WORKSPACE\smoke\heion-windows-x86_64.png"
+
+      - name: Install the MSIX and launch it from Start
+        # The way a user gets it: trust the certificate if it is the
+        # self-signed one (only on this runner), install, and start the app
+        # through shell:AppsFolder. Catches a manifest Windows rejects, and a
+        # package that starts differently from the zip.
+        shell: pwsh
+        run: |
+          $cer = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Filter *.cer | Select-Object -First 1
+          if ($cer) {
+            Import-Certificate -FilePath $cer.FullName -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          }
+          Add-AppxPackage -Path $env:HEION_MSIX
+          $package = Get-AppxPackage -Name app.heion.browser
+          if (-not $package) { throw 'the MSIX did not install' }
+          Write-Host "installed $($package.PackageFullName)"
+          try {
+            & pwsh -NoProfile -File scripts/smoke-windows-package.ps1 `
+              -AppId "$($package.PackageFamilyName)!Heion" `
+              -Screenshot "$env:GITHUB_WORKSPACE\smoke\heion-windows-x86_64-msix.png"
+            if ($LASTEXITCODE -ne 0) { throw "the installed MSIX failed its launch check" }
+          } finally {
+            Remove-AppxPackage -Package $package.PackageFullName
+          }
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -307,8 +350,10 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: heion-windows-x86_64-zip-installer
+          name: heion-windows-x86_64-msix-zip
           path: |
             dist/*.zip
+            dist/*.msix
+            dist/*.cer
             dist/*setup.exe
           if-no-files-found: error
