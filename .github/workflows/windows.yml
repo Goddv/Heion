@@ -314,6 +314,18 @@ jobs:
           if (-not $msix) { throw 'no MSIX in the package output' }
           "HEION_MSIX=$($msix.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
+      # Before the signature and launch checks, so a package that fails them can still be
+      # downloaded and tried by hand.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heion-windows-x86_64-msix-zip
+          path: |
+            dist/*.zip
+            dist/*.msix
+            dist/*.cer
+            dist/*setup.exe
+          if-no-files-found: error
+
       - name: Check the signatures
         # With the signing secrets, everything shipped must carry a valid,
         # timestamped signature: Heion.exe, every DLL, the installer and the
@@ -396,12 +408,3 @@ jobs:
         shell: bash
         run: ${SCCACHE_PATH:-sccache} --show-stats
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: heion-windows-x86_64-msix-zip
-          path: |
-            dist/*.zip
-            dist/*.msix
-            dist/*.cer
-            dist/*setup.exe
-          if-no-files-found: error
