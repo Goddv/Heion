@@ -420,3 +420,17 @@ tabs-move = スペースへ移動
 tabs-open-page = タブ管理ページ
 tabs-open-button = 開く
 password-no-line-breaks = サイトとユーザー名に改行は使えません。
+
+command-back = 戻る
+command-forward = 進む
+command-reload = ページを再読み込み
+command-find = ページ内を検索
+command-fill-login = 保存したログインを入力
+command-pin-tab = タブを固定
+command-unpin-tab = タブの固定を解除
+command-reopen-closed = 閉じたタブを再度開く
+command-suspend-idle = 使っていないタブをスリープ
+command-close-duplicates = 重複したタブを閉じる
+command-clear-browsing-data = 閲覧データを消去…
+command-import-bookmarks = ブックマークを読み込む…
+command-export-bookmarks = ブックマークを書き出す…

@@ -3570,6 +3570,10 @@ impl RunningApp {
                 *state.status_text.borrow_mut() = Some(notice);
                 state.window.request_redraw();
             },
+            UiAction::FindInPage => {
+                self.open_find();
+                state.window.request_redraw();
+            },
             UiAction::CloseTab(tab_id) => {
                 self.favicons.remove(&tab_id);
                 state.close_tab(tab_id);

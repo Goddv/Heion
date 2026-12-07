@@ -243,9 +243,11 @@ pub enum UiAction {
     ClearNotifications,
     /// Fill the saved login for the page in the active tab.
     ///
-    /// Only ever raised by a deliberate keypress — see
-    /// `AppState::fill_saved_login`.
+    /// Only ever raised by a deliberate keypress or choice in the command
+    /// bar — see `AppState::fill_saved_login`.
     FillSavedLogin,
+    /// Open the find bar on the page in the active tab.
+    FindInPage,
     OpenDownloads,
     OpenUpdates,
     CheckForUpdates,

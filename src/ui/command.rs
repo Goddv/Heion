@@ -235,7 +235,15 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                     bar.selection = 0;
                 }
 
-                let rows = results(bar.query.trim(), bar.mode, chrome);
+                // The history part of the answer is the expensive one, and
+                // the library keeps it until the query or the history moves.
+                let query = bar.query.trim();
+                let history = if query.starts_with('>') {
+                    Vec::new()
+                } else {
+                    chrome.library.search(query, MAX_ROWS).to_vec()
+                };
+                let rows = results(query, bar.mode, chrome, &history);
                 ui.add_space(5.0 * eased);
                 let max = rows.len();
                 bar.selection = match (down, up) {
@@ -321,13 +329,20 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
     false
 }
 
-fn results<'a>(query: &'a str, mode: CommandMode, chrome: &'a ChromeContext) -> Vec<ResultRow<'a>> {
+fn results<'a>(
+    query: &'a str,
+    mode: CommandMode,
+    chrome: &'a ChromeContext,
+    history: &[usize],
+) -> Vec<ResultRow<'a>> {
+    use crate::library::contains_folded;
+
     let workspace = chrome.browser.active_workspace;
     let mut results = Vec::with_capacity(MAX_ROWS);
     let command_only = query.starts_with('>');
     let input = query.trim_start_matches('>').trim().to_lowercase();
     let matches = |title: &str, detail: &str| {
-        title.to_lowercase().contains(&input) || detail.to_lowercase().contains(&input)
+        contains_folded(title, &input) || contains_folded(detail, &input)
     };
     let open_url = |url: String| match mode {
         CommandMode::NewTab => UiAction::OpenAddress(url),
@@ -373,11 +388,16 @@ fn results<'a>(query: &'a str, mode: CommandMode, chrome: &'a ChromeContext) -> 
                 });
             }
         }
-        for visit in chrome.library.history.iter().rev().take(500) {
+        // Already ranked: the host typed first, then by how often and how
+        // lately each address was visited. See `Library::search`.
+        for visit in history
+            .iter()
+            .filter_map(|&index| chrome.library.history.get(index))
+        {
             if results.len() >= MAX_ROWS - 1 {
                 break;
             }
-            if matches(&visit.title, &visit.url) && addresses.insert(&visit.url) {
+            if addresses.insert(&visit.url) {
                 results.push(ResultRow {
                     title: if visit.title.is_empty() {
                         &visit.url
@@ -391,11 +411,68 @@ fn results<'a>(query: &'a str, mode: CommandMode, chrome: &'a ChromeContext) -> 
             }
         }
     }
-    for (title, icon, action) in [
+    for (title, icon, action) in commands(chrome, workspace) {
+        if results.len() >= MAX_ROWS {
+            break;
+        }
+        if matches(title, "") {
+            results.push(ResultRow {
+                title,
+                detail: "",
+                icon,
+                action,
+            });
+        }
+    }
+    results
+}
+
+/// Everything `>` can do, in the order it lists them with nothing typed.
+/// Page commands are offered only when there is a page to act on.
+fn commands(chrome: &ChromeContext, workspace: usize) -> Vec<(&'static str, Icon, UiAction)> {
+    let active = chrome
+        .browser
+        .active_tab
+        .and_then(|id| chrome.browser.tab(id));
+    let page = active.filter(|tab| tab.kind == crate::state::TabKind::Web);
+    let mut commands = vec![(
+        tr("command-open-new-tab"),
+        Icon::Plus,
+        UiAction::NewTab { workspace },
+    )];
+    if page.is_some() {
+        commands.extend([
+            (tr("command-back"), Icon::Back, UiAction::Back),
+            (tr("command-forward"), Icon::Forward, UiAction::Forward),
+            (tr("command-reload"), Icon::Reload, UiAction::Reload),
+            (tr("command-find"), Icon::Search, UiAction::FindInPage),
+            (
+                tr("command-fill-login"),
+                Icon::Lock,
+                UiAction::FillSavedLogin,
+            ),
+        ]);
+    }
+    if let Some(tab) = active {
+        commands.push(if tab.pinned {
+            (
+                tr("command-unpin-tab"),
+                Icon::Pin,
+                UiAction::TogglePin(tab.id),
+            )
+        } else {
+            (
+                tr("command-pin-tab"),
+                Icon::Pin,
+                UiAction::TogglePin(tab.id),
+            )
+        });
+    }
+    commands.extend([
         (
-            tr("command-open-new-tab"),
-            Icon::Plus,
-            UiAction::NewTab { workspace },
+            tr("command-reopen-closed"),
+            Icon::Recent,
+            UiAction::ReopenClosedTab,
         ),
         (
             tr("command-open-settings"),
@@ -424,17 +501,35 @@ fn results<'a>(query: &'a str, mode: CommandMode, chrome: &'a ChromeContext) -> 
             Icon::Sidebar,
             UiAction::ToggleSidebar,
         ),
-    ] {
-        if results.len() < MAX_ROWS && matches(title, "") {
-            results.push(ResultRow {
-                title,
-                detail: "",
-                icon,
-                action,
-            });
-        }
-    }
-    results
+        (
+            tr("command-suspend-idle"),
+            Icon::Moon,
+            UiAction::SuspendIdleTabs,
+        ),
+        (
+            tr("command-close-duplicates"),
+            Icon::Copy,
+            UiAction::CloseDuplicateTabs,
+        ),
+        // Clearing cannot be taken back, so this opens the choices rather
+        // than clearing anything.
+        (
+            tr("command-clear-browsing-data"),
+            Icon::Trash,
+            UiAction::OpenSettingsSection(crate::state::SettingsSection::Privacy),
+        ),
+        (
+            tr("command-import-bookmarks"),
+            Icon::BookOpen,
+            UiAction::ImportBookmarks,
+        ),
+        (
+            tr("command-export-bookmarks"),
+            Icon::FileArrowDown,
+            UiAction::ExportBookmarks,
+        ),
+    ]);
+    commands
 }
 
 fn result_row(ui: &mut Ui, row: &ResultRow, selected: bool, palette: &Palette) -> egui::Response {

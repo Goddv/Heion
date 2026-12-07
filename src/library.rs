@@ -103,6 +103,11 @@ pub struct Library {
     /// ranks to nothing, and that answer is worth keeping too.
     #[serde(skip)]
     ranked_built: bool,
+    /// The last history search and its answer. The command bar asks on every
+    /// frame it is open, and the answer only changes when the query or the
+    /// history does.
+    #[serde(skip)]
+    searched: Option<(String, Vec<usize>)>,
 }
 
 impl Library {
@@ -130,6 +135,86 @@ impl Library {
 
     // ── History
 
+    /// Drop everything worked out from the history, now out of date.
+    fn history_moved(&mut self) {
+        self.ranked_built = false;
+        self.searched = None;
+    }
+
+    /// Visits matching `query`, best first, one per address, as indices into
+    /// `self.history` pointing at each address's latest visit.
+    ///
+    /// An address whose host is the query comes first, then one whose host
+    /// starts with it, then one that merely contains it in its address or
+    /// title. Within each, addresses visited often and lately come first:
+    /// each visit counts for less the older it is, as in Firefox's frecency.
+    /// Ages are measured from the newest visit rather than the clock, so the
+    /// order holds still while the bar is open. The answer is kept until the
+    /// query or the history changes.
+    pub fn search(&mut self, query: &str, limit: usize) -> &[usize] {
+        let needle = query.trim().to_lowercase();
+        let fresh = self
+            .searched
+            .as_ref()
+            .is_some_and(|(asked, _)| *asked == needle);
+        if !fresh {
+            let hits = if needle.is_empty() {
+                Vec::new()
+            } else {
+                self.rank(&needle)
+            };
+            self.searched = Some((needle, hits));
+        }
+        let hits = &self.searched.as_ref().expect("just filled").1;
+        &hits[..limit.min(hits.len())]
+    }
+
+    fn rank(&self, needle: &str) -> Vec<usize> {
+        struct Hit {
+            latest: usize,
+            closeness: u8,
+            score: u32,
+        }
+        let newest = self.history.last().map_or(0, |visit| visit.at);
+        let mut by_url: HashMap<&str, Hit> = HashMap::new();
+        for (index, visit) in self.history.iter().enumerate() {
+            let closeness = match bare_host(&visit.url) {
+                Some(host) if host.eq_ignore_ascii_case(needle) => 3,
+                Some(host) if starts_with_folded(host, needle) => 2,
+                _ if contains_folded(&visit.url, needle)
+                    || contains_folded(&visit.title, needle) =>
+                {
+                    1
+                },
+                _ => continue,
+            };
+            let days = (newest - visit.at).max(0) / 86_400;
+            let weight = match days {
+                0..=4 => 100,
+                5..=14 => 70,
+                15..=31 => 50,
+                32..=90 => 30,
+                _ => 10,
+            };
+            let hit = by_url.entry(visit.url.as_str()).or_insert(Hit {
+                latest: index,
+                closeness,
+                score: 0,
+            });
+            hit.latest = index;
+            hit.closeness = hit.closeness.max(closeness);
+            hit.score += weight;
+        }
+        let mut hits: Vec<Hit> = by_url.into_values().collect();
+        hits.sort_by(|a, b| {
+            b.closeness
+                .cmp(&a.closeness)
+                .then(b.score.cmp(&a.score))
+                .then(b.latest.cmp(&a.latest))
+        });
+        hits.into_iter().map(|hit| hit.latest).collect()
+    }
+
     /// Record a visit, unless it repeats the page already at the top. Servo
     /// reports the URL more than once for a single navigation, and a history
     /// listing full of consecutive duplicates is useless.
@@ -144,7 +229,7 @@ impl Library {
             if !title.is_empty() && last.title != title {
                 last.title = title.to_owned();
                 self.dirty = true;
-                self.ranked_built = false;
+                self.history_moved();
             }
             return;
         }
@@ -158,21 +243,21 @@ impl Library {
             self.history.drain(..excess);
         }
         self.dirty = true;
-        self.ranked_built = false;
+        self.history_moved();
     }
 
     pub fn forget(&mut self, index: usize) {
         if index < self.history.len() {
             self.history.remove(index);
             self.dirty = true;
-            self.ranked_built = false;
+            self.history_moved();
         }
     }
 
     pub fn clear_history(&mut self) {
         self.history.clear();
         self.dirty = true;
-        self.ranked_built = false;
+        self.history_moved();
     }
 
     /// The sites visited most, newest URL each, best first.
@@ -330,6 +415,49 @@ impl Library {
 
 /// The host part of a URL, lowercased and without a leading `www.` — what
 /// makes two addresses read as the same site.
+/// The host of an address, without `www.`, found by slicing rather than
+/// parsing: the search runs over every visit on each keystroke.
+fn bare_host(url: &str) -> Option<&str> {
+    let rest = &url[url.find("://")? + 3..];
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..end];
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let host = match host.rfind(':') {
+        Some(colon) if !host.ends_with(']') => &host[..colon],
+        _ => host,
+    };
+    let host = if host.len() > 4 && host[..4].eq_ignore_ascii_case("www.") {
+        &host[4..]
+    } else {
+        host
+    };
+    (!host.is_empty()).then_some(host)
+}
+
+/// Whether `haystack` contains `needle`, which is already lowercase, without
+/// allocating when the haystack is ASCII.
+pub fn contains_folded(haystack: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    if !haystack.is_ascii() || !needle.is_ascii() {
+        return haystack.to_lowercase().contains(needle);
+    }
+    haystack
+        .as_bytes()
+        .windows(needle.len())
+        .any(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
+}
+
+fn starts_with_folded(haystack: &str, needle: &str) -> bool {
+    haystack
+        .get(..needle.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(needle))
+        || (!haystack.is_ascii() && haystack.to_lowercase().starts_with(needle))
+}
+
 fn host_of(url: &str) -> Option<String> {
     let host = url::Url::parse(url).ok()?.host_str()?.to_lowercase();
     Some(host.strip_prefix("www.").unwrap_or(&host).to_owned())
@@ -337,4 +465,93 @@ fn host_of(url: &str) -> Option<String> {
 
 fn path() -> Option<std::path::PathBuf> {
     Some(crate::settings::data_dir()?.join("library.json"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn library(visits: &[(&str, &str, i64)]) -> Library {
+        let mut library = Library::default();
+        for (url, title, at) in visits {
+            library.record(url, title, *at);
+        }
+        library
+    }
+
+    fn urls(library: &mut Library, query: &str) -> Vec<String> {
+        let hits = library.search(query, 10).to_vec();
+        hits.into_iter()
+            .map(|index| library.history[index].url.clone())
+            .collect()
+    }
+
+    const DAY: i64 = 86_400;
+
+    #[test]
+    fn search_ranks_the_host_named_above_a_mention() {
+        let mut library = library(&[
+            ("https://github.com/", "GitHub", 0),
+            ("https://blog.example/git", "Git tips", DAY),
+            ("https://www.git.com/", "Git", 2 * DAY),
+            ("https://example.org/", "Nothing", 3 * DAY),
+        ]);
+        assert_eq!(
+            urls(&mut library, "git.com"),
+            ["https://www.git.com/"],
+            "www. is not part of the host for matching"
+        );
+        assert_eq!(
+            urls(&mut library, "Git"),
+            [
+                "https://www.git.com/",
+                "https://github.com/",
+                "https://blog.example/git"
+            ],
+        );
+    }
+
+    #[test]
+    fn search_prefers_addresses_visited_often_and_lately() {
+        let mut library = library(&[
+            ("https://a.example/old", "Old", 0),
+            ("https://a.example/often", "Often", 100 * DAY),
+            ("https://a.example/x", "", 100 * DAY + 1),
+            ("https://a.example/often", "Often", 101 * DAY),
+            ("https://a.example/recent", "Recent", 102 * DAY),
+        ]);
+        let order = urls(&mut library, "a.exam");
+        assert_eq!(order[0], "https://a.example/often");
+        assert_eq!(order.last().unwrap(), "https://a.example/old");
+        assert_eq!(order.len(), 4, "one row per address");
+    }
+
+    #[test]
+    fn search_is_kept_until_the_history_moves() {
+        let mut library = library(&[("https://one.example/", "One", 0)]);
+        assert_eq!(urls(&mut library, "example").len(), 1);
+        library.record("https://two.example/", "Two", DAY);
+        assert_eq!(urls(&mut library, "example").len(), 2);
+        library.clear_history();
+        assert!(urls(&mut library, "example").is_empty());
+        assert!(library.search("  ", 10).is_empty());
+    }
+
+    #[test]
+    fn bare_host_slices_the_authority() {
+        assert_eq!(bare_host("https://www.Example.com/a"), Some("Example.com"));
+        assert_eq!(bare_host("http://user:pw@host:8080/?q"), Some("host"));
+        assert_eq!(bare_host("http://[::1]:8080/"), Some("[::1]"));
+        assert_eq!(bare_host("about:blank"), None);
+        assert_eq!(bare_host("file:///tmp/x"), None);
+    }
+
+    #[test]
+    fn folded_matching_ignores_case_without_allocating_for_ascii() {
+        assert!(contains_folded("Hello World", "o w"));
+        assert!(!contains_folded("Hello", "help"));
+        assert!(contains_folded("ÉCOLE Été", "été"));
+        assert!(starts_with_folded("GitHub.com", "git"));
+        assert!(!starts_with_folded("gi", "git"));
+    }
 }
