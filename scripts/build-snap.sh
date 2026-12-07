@@ -44,6 +44,8 @@ sed "s/@VERSION@/$VERSION/" scripts/snap/snapcraft.yaml > "$WORK/snap/snapcraft.
 
 OUT="$OUTPUT/heion_${VERSION}_$ARCH.snap"
 say "Building snap for $ARCH"
-(cd "$WORK" && snapcraft pack --destructive-mode --output "$OUT")
+# snapcraft writes only inside the project tree, so pack there and move it.
+(cd "$WORK" && snapcraft pack --destructive-mode --output "$WORK/heion.snap")
+mv -- "$WORK/heion.snap" "$OUT"
 heion_sha256 "$OUT" >&2
 note "$OUT"
