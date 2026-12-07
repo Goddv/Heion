@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.6.1 — 7 December 2026
+
+- (Linux) The first release to arrive through Heion's own updater. An
+  AppImage, `.deb` or `.rpm` of 0.2.6 offers it in **Settings › About**;
+  Flatpak, snap and tarball installs say it is out.
+- (Linux) The release's source now carries the packaging fixes 0.2.6's
+  Linux packages were built with: the AppImage takes PulseAudio and the
+  system's own libraries from your distribution, so its `libav` plugin
+  loads and plays H.264 and AAC, and the `.deb` lists the libraries Heion
+  and its GStreamer need.
+
 ## 0.2.6 — 7 December 2026
 
 - Heion on Linux plays adaptive streams through Media Source Extensions, as
