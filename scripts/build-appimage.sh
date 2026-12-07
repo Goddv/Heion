@@ -137,7 +137,20 @@ cp "$APPDIR/usr/share/metainfo/app.heion.Heion.metainfo.xml" \
 # Keep GStreamer and GLib on the same side of the bundle as the host plugins
 # and GStreamer scanner. linuxdeploy otherwise bundles their older core
 # libraries while the host's plugins still load dynamically.
+#
+# The same goes for everything a host plugin can reach: PulseAudio and the
+# codec libraries under it, and the system's own libraries. A bundled copy
+# from the build host loads first and shadows the host's newer one, so on
+# Fedora the host's libav plugin, which brings H.264 and AAC, failed to load:
+# its libopenmpt needs a newer libmpg123 than Ubuntu 24.04's. Every desktop
+# that runs Heion has these.
 HOST_LIBRARIES=(
+    'libpulse.so*' 'libpulse-simple.so*' 'libpulsecommon-*.so' 'libsndfile.so*'
+    'libmpg123.so*' 'libmp3lame.so*' 'libFLAC.so*' 'libogg.so*' 'libvorbis*.so*'
+    'libopus.so*' 'libasyncns.so*' 'libasound.so*'
+    'libsystemd.so*' 'libdbus-1.so*' 'libgcrypt.so*' 'libgpg-error.so*'
+    'libcap.so*' 'libapparmor.so*' 'liblz4.so*' 'liblzma.so*' 'libzstd.so*'
+    'libbz2.so*' 'libz.so*'
     'libGL.so*' 'libEGL.so*' 'libGLdispatch.so*' 'libGLX.so*' 'libOpenGL.so*'
     'libglapi.so*' 'libgbm.so*' 'libdrm.so*' 'libvulkan.so*'
     'libX11.so*' 'libX11-xcb.so*' 'libxcb*.so*' 'libwayland-*.so*'
