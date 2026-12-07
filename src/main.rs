@@ -1445,6 +1445,29 @@ impl RunningApp {
 
         let overlay_owns_keyboard =
             self.controls_open || egui::Popup::is_any_open(&self.egui_glow.egui_ctx);
+        let chrome_has_focus = self
+            .egui_glow
+            .egui_ctx
+            .memory(|memory| memory.focused().is_some());
+        let keyboard_to_page =
+            !overlay_owns_keyboard && state.active_webview().is_some() && !chrome_has_focus;
+        // Keys bound for the chrome reach egui first, and a focused text
+        // field takes every one of them. App shortcuts that are not text
+        // editing are answered before egui sees them, so ⌘W still closes the
+        // tab while the Settings search or the find bar has focus. Copy,
+        // paste, select all, undo and the arrows stay with the text field.
+        if !keyboard_to_page
+            && let WindowEvent::KeyboardInput {
+                event: key_event, ..
+            } = &event
+            && key_event.state == ElementState::Pressed
+        {
+            let keyboard_event = keyboard_event_from_winit(key_event, self.modifiers);
+            if self.handle_intercepted_key_bindings(&keyboard_event, true) {
+                state.window.request_redraw();
+                return;
+            }
+        }
         let mut consumed = false;
         match &event {
             WindowEvent::CursorMoved { .. }
@@ -1480,13 +1503,7 @@ impl RunningApp {
                     }
                 });
             },
-            WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(..)
-                if !overlay_owns_keyboard
-                    && state.active_webview().is_some()
-                    && !self
-                        .egui_glow
-                        .egui_ctx
-                        .memory(|memory| memory.focused().is_some()) => {},
+            WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(..) if keyboard_to_page => {},
             event => {
                 let response = self.egui_glow.on_window_event(&state.window, event);
                 if response.repaint {
@@ -1681,7 +1698,7 @@ impl RunningApp {
     fn handle_keyboard_input(&mut self, winit_event: KeyEvent) {
         let keyboard_event = keyboard_event_from_winit(&winit_event, self.modifiers);
         if winit_event.state == ElementState::Pressed
-            && self.handle_intercepted_key_bindings(&keyboard_event)
+            && self.handle_intercepted_key_bindings(&keyboard_event, false)
         {
             return;
         }
@@ -1696,7 +1713,17 @@ impl RunningApp {
     }
 
     /// App shortcuts the page can never see or override.
-    fn handle_intercepted_key_bindings(&mut self, key_event: &servo::KeyboardEvent) -> bool {
+    ///
+    /// `to_chrome` says the key is on its way to the chrome rather than the
+    /// page: a text field there may have focus, so the editing shortcuts
+    /// (cut, copy, paste and the word and line movements) are left for it,
+    /// and page zoom, which the page would otherwise answer first, is
+    /// handled here.
+    fn handle_intercepted_key_bindings(
+        &mut self,
+        key_event: &servo::KeyboardEvent,
+        to_chrome: bool,
+    ) -> bool {
         let state = self.state.clone();
         // Escape always leaves page fullscreen, and the page cannot stop it.
         if state.page_fullscreen.get().is_some()
@@ -1707,8 +1734,47 @@ impl RunningApp {
             return true;
         }
         let active_webview = state.active_webview();
+        let modifiers = key_event.event.modifiers
+            & (keyboard_types::Modifiers::META
+                | keyboard_types::Modifiers::CONTROL
+                | keyboard_types::Modifiers::ALT
+                | keyboard_types::Modifiers::SHIFT);
+        let character = match &key_event.event.key {
+            Key::Character(text) if text.chars().count() == 1 => text.chars().next(),
+            _ => None,
+        };
+        // ⌘1 to ⌘8 pick that tab of the Space, ⌘9 the last one.
+        if modifiers == CMD_OR_CONTROL
+            && let Some(n) = character.and_then(|c| c.to_digit(10))
+            && n >= 1
+        {
+            let tab = state.browser.borrow().nth_tab(n as usize);
+            if let Some(tab) = tab {
+                self.apply_action(UiAction::SelectTab(tab));
+            }
+            return true;
+        }
+        // Page zoom while the chrome has the keys. Keys going to the page let
+        // the page answer first, then fall back to the same zoom in
+        // `AppState`. Without a page this is left to egui.
+        if to_chrome
+            && let Some(webview) = &active_webview
+            && (modifiers == CMD_OR_CONTROL || modifiers == CMD_OR_CONTROL_SHIFT)
+        {
+            let zoom = match character {
+                Some('=' | '+') => Some(webview.page_zoom() + 0.1),
+                Some('-' | '_') => Some(webview.page_zoom() - 0.1),
+                Some('0') if modifiers == CMD_OR_CONTROL => Some(1.0),
+                _ => None,
+            };
+            if let Some(zoom) = zoom {
+                webview.set_page_zoom(zoom);
+                return true;
+            }
+        }
         let mut handled = true;
-        ShortcutMatcher::from_event(key_event.event.clone())
+        #[cfg_attr(not(target_os = "macos"), expect(unused_mut))]
+        let mut matcher = ShortcutMatcher::from_event(key_event.event.clone())
             .shortcut(CMD_OR_CONTROL_SHIFT, 'T', || {
                 self.apply_action(UiAction::ReopenClosedTab);
             })
@@ -1762,6 +1828,49 @@ impl RunningApp {
             .shortcut(CMD_OR_CONTROL, 'F', || self.open_find())
             .shortcut(CMD_OR_CONTROL_SHIFT, 'G', || self.step_find(false))
             .shortcut(CMD_OR_CONTROL, 'G', || self.step_find(true))
+            .shortcut(CMD_OR_CONTROL, 'D', || {
+                self.apply_action(UiAction::ToggleFavourite);
+            })
+            // ⌘Y as in Safari. Elsewhere Control-Y is redo, so history is
+            // Control-H, as in Chrome and Firefox.
+            .shortcut(
+                CMD_OR_CONTROL,
+                if cfg!(target_os = "macos") { 'Y' } else { 'H' },
+                || self.apply_action(UiAction::OpenHistory),
+            )
+            .shortcut(
+                keyboard_types::Modifiers::CONTROL,
+                Key::Named(NamedKey::Tab),
+                || {
+                    let next = state.browser.borrow().adjacent_tab(true);
+                    if let Some(tab) = next {
+                        self.apply_action(UiAction::SelectTab(tab));
+                    }
+                },
+            )
+            .shortcut(
+                keyboard_types::Modifiers::CONTROL.union(keyboard_types::Modifiers::SHIFT),
+                Key::Named(NamedKey::Tab),
+                || {
+                    let previous = state.browser.borrow().adjacent_tab(false);
+                    if let Some(tab) = previous {
+                        self.apply_action(UiAction::SelectTab(tab));
+                    }
+                },
+            );
+        // ⌘[ and ⌘] are Safari's back and forward. Elsewhere Alt with the
+        // arrows does the job.
+        #[cfg(target_os = "macos")]
+        {
+            matcher = matcher
+                .shortcut(CMD_OR_CONTROL, '[', || self.apply_action(UiAction::Back))
+                .shortcut(CMD_OR_CONTROL, ']', || self.apply_action(UiAction::Forward));
+        }
+        if to_chrome {
+            matcher.otherwise(|| handled = false);
+            return handled;
+        }
+        matcher
             .shortcut(CMD_OR_CONTROL, 'X', || {
                 if let Some(webview) = &active_webview {
                     webview.notify_input_event(InputEvent::EditingAction(ClipboardAction::Cut));

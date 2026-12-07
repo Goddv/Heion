@@ -924,6 +924,72 @@ impl BrowserState {
         self.tab(self.active_tab?)
     }
 
+    /// The active Space's tabs in the order the sidebar lists them: pins,
+    /// then each open folder's tabs, then the loose ones. Tabs in a collapsed
+    /// folder are left out, and so is tab management, which is not a tab.
+    /// This is the order ⌃Tab steps through and ⌘1 to ⌘9 count in.
+    pub fn tab_order(&self) -> Vec<TabId> {
+        let Some(space) = self.workspaces.get(self.active_workspace) else {
+            return Vec::new();
+        };
+        let listed = |tab: &&Tab| tab.kind != TabKind::Tabs;
+        let mut order: Vec<TabId> = space
+            .tabs
+            .iter()
+            .filter(listed)
+            .filter(|tab| tab.pinned)
+            .map(|tab| tab.id)
+            .collect();
+        for folder in space.folders.iter().filter(|folder| !folder.collapsed) {
+            order.extend(
+                space
+                    .tabs
+                    .iter()
+                    .filter(listed)
+                    .filter(|tab| !tab.pinned && tab.folder == Some(folder.id))
+                    .map(|tab| tab.id),
+            );
+        }
+        order.extend(
+            space
+                .tabs
+                .iter()
+                .filter(listed)
+                .filter(|tab| !tab.pinned && tab.folder.is_none())
+                .map(|tab| tab.id),
+        );
+        order
+    }
+
+    /// The tab after (or before) the active one in [`Self::tab_order`],
+    /// wrapping round at either end.
+    pub fn adjacent_tab(&self, forward: bool) -> Option<TabId> {
+        let order = self.tab_order();
+        if order.is_empty() {
+            return None;
+        }
+        let at = self
+            .active_tab
+            .and_then(|active| order.iter().position(|&id| id == active));
+        let next = match at {
+            Some(at) if forward => (at + 1) % order.len(),
+            Some(at) => (at + order.len() - 1) % order.len(),
+            None if forward => 0,
+            None => order.len() - 1,
+        };
+        Some(order[next])
+    }
+
+    /// The `n`th tab of [`Self::tab_order`], counting from one. Nine is the
+    /// last tab however many there are, as in every other browser.
+    pub fn nth_tab(&self, n: usize) -> Option<TabId> {
+        let order = self.tab_order();
+        if n >= 9 {
+            return order.last().copied();
+        }
+        order.get(n.checked_sub(1)?).copied()
+    }
+
     /// Find the tab owning the given webview, by the engine's webview id.
     pub fn tab_for_webview_mut(&mut self, webview: &WebView) -> Option<&mut Tab> {
         let id = webview.id();
@@ -1197,6 +1263,41 @@ mod tests {
                 .iter()
                 .any(|tab| tab.kind == TabKind::Tabs && tab.url == "heion://tabs")
         );
+    }
+
+    #[test]
+    fn keyboard_tab_order_follows_the_sidebar() {
+        let mut state = BrowserState::new("https://example.com/loose-1");
+        let loose_1 = state.workspaces[0].tabs[0].id;
+        let open = state.add_folder(0, "Open".into());
+        let shut = state.add_folder(0, "Shut".into());
+        let in_open = state.add_tab(0, "https://example.com/in-open");
+        state.tab_mut(in_open).unwrap().folder = Some(open);
+        let in_shut = state.add_tab(0, "https://example.com/in-shut");
+        state.tab_mut(in_shut).unwrap().folder = Some(shut);
+        state.folder_mut(shut).unwrap().collapsed = true;
+        let pin = state.add_tab(0, "https://example.com/pin");
+        state.tab_mut(pin).unwrap().pinned = true;
+        let loose_2 = state.add_tab(0, "https://example.com/loose-2");
+        state.find_or_create_tab_manager();
+        let elsewhere = state.add_workspace("Elsewhere");
+        state.add_tab(elsewhere, "https://example.org/");
+
+        assert_eq!(state.tab_order(), vec![pin, in_open, loose_1, loose_2]);
+        assert_eq!(state.nth_tab(1), Some(pin));
+        assert_eq!(state.nth_tab(3), Some(loose_1));
+        assert_eq!(state.nth_tab(5), None);
+        assert_eq!(state.nth_tab(9), Some(loose_2));
+        assert_eq!(state.nth_tab(0), None);
+
+        state.active_tab = Some(loose_2);
+        assert_eq!(state.adjacent_tab(true), Some(pin));
+        assert_eq!(state.adjacent_tab(false), Some(loose_1));
+        state.active_tab = Some(pin);
+        assert_eq!(state.adjacent_tab(false), Some(loose_2));
+        // From a tab not in the list, such as one in a shut folder.
+        state.active_tab = Some(in_shut);
+        assert_eq!(state.adjacent_tab(true), Some(pin));
     }
 
     #[test]
