@@ -264,12 +264,18 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           PROFILE: ${{ inputs.profile }}
         run: |
-          ./scripts/package-linux.sh --profile "$PROFILE" --no-build \
+          # The portable binary, which has the bundled GStreamer beside it.
+          ./scripts/package-linux.sh --profile "$PROFILE" --binary target/portable/heion \
             --deb --tarball --appimage --output target/linux
 
       - name: Inspect and install the .deb
         run: |
           dpkg-deb --info target/linux/*.deb
+          if [ -d target/portable/lib/heion ] &&
+            ! dpkg-deb --contents target/linux/*.deb | grep -q 'usr/lib/heion/gst-plugin-scanner$'; then
+            echo "::error::the .deb is missing the bundled GStreamer"
+            exit 1
+          fi
           lintian --no-tag-display-limit target/linux/*.deb || true
           sudo apt-get install -y ./target/linux/*.deb
           command -v heion
@@ -363,6 +369,10 @@ jobs:
         run: |
           rpm -qip target/linux/*.rpm
           rpm -qRp target/linux/*.rpm
+          if compgen -G "target/*/lib/heion" > /dev/null; then
+            rpm -qlp target/linux/*.rpm | grep -q '^/usr/lib/heion/gst-plugin-scanner$' ||
+              { echo "::error::the .rpm is missing the bundled GStreamer"; exit 1; }
+          fi
           rpmlint target/linux/*.rpm || true
           dnf install -y ./target/linux/*.rpm
           command -v heion
