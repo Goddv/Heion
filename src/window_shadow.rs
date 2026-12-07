@@ -45,14 +45,34 @@ struct Layer {
 
 /// `window.csd`.
 const FOCUSED: [Layer; 3] = [
-    Layer { blur: 14.0, spread: 5.0, alpha: 0.15 },
-    Layer { blur: 5.0, spread: 2.0, alpha: 0.10 },
-    Layer { blur: 0.0, spread: 1.0, alpha: 0.05 },
+    Layer {
+        blur: 14.0,
+        spread: 5.0,
+        alpha: 0.15,
+    },
+    Layer {
+        blur: 5.0,
+        spread: 2.0,
+        alpha: 0.10,
+    },
+    Layer {
+        blur: 0.0,
+        spread: 1.0,
+        alpha: 0.05,
+    },
 ];
 /// `window.csd:backdrop`.
 const BACKDROP: [Layer; 2] = [
-    Layer { blur: 10.0, spread: 5.0, alpha: 0.08 },
-    Layer { blur: 0.0, spread: 1.0, alpha: 0.05 },
+    Layer {
+        blur: 10.0,
+        spread: 5.0,
+        alpha: 0.08,
+    },
+    Layer {
+        blur: 0.0,
+        spread: 1.0,
+        alpha: 0.05,
+    },
 ];
 
 /// How far the shadow reaches past the window, in logical pixels: the widest
@@ -124,10 +144,9 @@ impl Shadow {
         let shm: WlShm = globals.bind(&qh, 1..=1, ()).ok()?;
         // SAFETY: winit's `wl_surface`, alive for as long as the window is,
         // which outlives this.
-        let id = unsafe {
-            ObjectId::from_ptr(WlSurface::interface(), handle.surface.as_ptr().cast())
-        }
-        .ok()?;
+        let id =
+            unsafe { ObjectId::from_ptr(WlSurface::interface(), handle.surface.as_ptr().cast()) }
+                .ok()?;
         let parent = WlSurface::from_id(&connection, id).ok()?;
 
         let surface = compositor.create_surface(&qh, ());
@@ -373,7 +392,12 @@ mod tests {
 
     #[test]
     fn nothing_is_drawn_under_the_window() {
-        let look = Look { width: 100, height: 80, scale: 1, focused: true };
+        let look = Look {
+            width: 100,
+            height: 80,
+            scale: 1,
+            focused: true,
+        };
         let width = look.width + 2 * MARGIN;
         let height = look.height + 2 * MARGIN;
         let mut pixels = vec![0; (width * height * 4) as usize];

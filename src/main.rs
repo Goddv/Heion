@@ -1885,8 +1885,12 @@ impl RunningApp {
         let window_width_points = state.window.inner_size().width as f32
             / (state.window.scale_factor() as f32 * self.egui_glow.egui_ctx.zoom_factor());
         #[cfg(all(unix, not(target_os = "macos")))]
-        let window_controls =
-            window_buttons::rect(&state.window, start_buttons.len(), false, window_width_points);
+        let window_controls = window_buttons::rect(
+            &state.window,
+            start_buttons.len(),
+            false,
+            window_width_points,
+        );
         #[cfg(all(unix, not(target_os = "macos")))]
         let end_controls =
             window_buttons::rect(&state.window, end_buttons.len(), true, window_width_points);
@@ -2211,8 +2215,8 @@ impl RunningApp {
             // leaves its colour in the erase's antialiasing, a grey rim
             // round every corner.
             #[cfg(all(unix, not(target_os = "macos")))]
-            let window_cuts_corners = window_rounded
-                && (palette.fills_window || palette.appearance.seam.closes_gap());
+            let window_cuts_corners =
+                window_rounded && (palette.fills_window || palette.appearance.seam.closes_gap());
             #[cfg(not(all(unix, not(target_os = "macos"))))]
             let window_cuts_corners = false;
             ui::finish_content_frame(
@@ -2469,9 +2473,8 @@ impl RunningApp {
                 &gl,
                 &self.corner_eraser,
                 size,
-                window_rounded.then(|| {
-                    theme::LINUX_WINDOW_RADIUS * state.window.scale_factor() as f32
-                }),
+                window_rounded
+                    .then(|| theme::LINUX_WINDOW_RADIUS * state.window.scale_factor() as f32),
             );
         }
         // The picture of a page on its way out, taken in the one moment it can

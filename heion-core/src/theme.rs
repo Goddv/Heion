@@ -2068,11 +2068,13 @@ pub fn platform_window_radius() -> Option<f32> {
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        Some(if LINUX_WINDOW_ROUNDED.load(std::sync::atomic::Ordering::Relaxed) {
-            LINUX_WINDOW_RADIUS
-        } else {
-            0.0
-        })
+        Some(
+            if LINUX_WINDOW_ROUNDED.load(std::sync::atomic::Ordering::Relaxed) {
+                LINUX_WINDOW_RADIUS
+            } else {
+                0.0
+            },
+        )
     }
 }
 
