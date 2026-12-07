@@ -13,6 +13,19 @@ clear site data or terminate the app.
 - [ ] Tabs: open (⌘T), close (⌘W), reopen (⌘⇧T) into its Space and folder, switch, right-click → Pin as Essential.
 - [ ] Workspaces: create, switch, tab counts update.
 - [ ] Address bar: ⌘L focuses; a URL navigates; a phrase searches.
+- [ ] Address bar: `localhost:8000`, `[::1]:8000` and `devbox:8080` open over
+      `http://`; `example.com` opens over `https://`; `3.14` and `me@example.com`
+      search; `~/Desktop/a file.html` opens the file; `zervo://settings` opens
+      Settings.
+- [ ] Shortcuts: ⌘Y (Control-H elsewhere) opens History, ⌘D adds or removes
+      the page from favourites, ⌘[ and ⌘] go back and forward, ⌃Tab and ⌃⇧Tab
+      step through the Space's tabs in sidebar order (pins, open folders,
+      loose tabs) and wrap round, ⌘1 to ⌘8 pick that tab and ⌘9 the last.
+- [ ] Shortcuts with a chrome text field focused — the Settings search, the
+      History search, the find bar, the address field: ⌘W, ⌘T, ⌘⇧T, ⌘L, ⌘S,
+      ⌘,, ⌘Y and ⌘Q still work, and ⌘C, ⌘V, ⌘X, ⌘A, ⌘Z and ⌘← still edit the
+      field. With the address field focused on a web page, ⌘+, ⌘- and ⌘0 zoom
+      the page, not the chrome.
 - [ ] Use ⌘L or Ctrl+L twice and type over the selection. Press Escape to
       restore the page address. Press Enter on an empty new-tab field.
 - [ ] Shrink the window to its minimum size with the sidebar shelf open.
@@ -263,6 +276,18 @@ other screens still need failure reporting from the engine. See
       the system keychain, not in `passwords.json` — check the file. Both it and
       the export are `rw-------`; check that too, since the export is every
       password in plaintext.
+- [ ] Export asks where to save in the system save dialog, offering
+      `heion-passwords.json`. Cancelling writes nothing; choosing an existing
+      file asks before replacing it. Nothing lands in Downloads or `/tmp`
+      unasked.
+- [ ] While saving a login, `ps -Ao args | grep security` never shows the
+      password or its hex: the command line is `security -i`.
+- [ ] ⌘⇧L fills a login saved for `example.com` on `example.com` and
+      `www.example.com`, and refuses on `other.example.com`.
+- [ ] Two tabs each raise a sign-in challenge, a download offer and a
+      leave-page prompt. Each tab shows its own when selected, in the order
+      raised, and answering one never cancels the other tab's. Navigate a tab
+      somewhere else while its sign-in prompt is up: the prompt goes.
 - [ ] HTTP basic auth **asks** before sending a saved login, naming the host
       that raised the challenge and the login on offer. It never sends one over
       plain `http://`. With logins saved for both `example.com` and
@@ -338,6 +363,9 @@ holds permission. Any local file with a few buttons on it does.
       icon switch state together after each click.
 - [ ] A local or progressive `.mp4` plays, with sound.
 - [ ] The player widgets on the shelf show what is playing and drive it.
+- [ ] Close the tab that is playing: the widgets go blank rather than keep
+      its title. The same after its content process crashes, and after it is
+      put to sleep from tab management.
 - [ ] In a packaged `media-source` build, play a non-DRM adaptive stream from a
       local fixture. Seek forward and backward, pause and resume, and let
       playback continue through a refill and to the end.
@@ -356,6 +384,13 @@ holds permission. Any local file with a few buttons on it does.
       local fixture.
 
 ## Performance
+- [ ] Drag a window corner around for a few seconds on a web page and on
+      Settings. The window follows the pointer smoothly and the page
+      redraws at the new size once the drag stops moving.
+- [ ] Start a load that stalls (a local server that never answers) and
+      switch to another app: CPU falls to near zero while the loading strip
+      waits at the start of the address field. The same with Motion at zero
+      in Appearance or Reduce Motion on.
 - [ ] Idle CPU near zero with a static page and no animated background. Check
       the **new tab page** as well as a web page —
       that one was nineteen per cent until the engine's frame-ready signal

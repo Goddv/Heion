@@ -16,8 +16,12 @@ Notifications appear inside the window, and the chrome has an AccessKit tree.
 
 Cookies and site storage can be cleared through Settings. History has its own
 clear action. The macOS login vault uses Keychain, and ⌘⇧L fills a saved login
-on an HTTPS page when invoked by the user. The script runs in the top-level
-document. Save-on-submit and filling in cross-origin frames are still gaps.
+on an HTTPS page when invoked by the user, for a login saved for that very
+host (`www.` aside). The script runs in the top-level document. Secrets reach
+the macOS `security` tool on stdin, never in its arguments, and an export is
+written only where the system save dialog says. Save-on-submit and filling in
+cross-origin frames are still gaps. The Windows backend still passes its
+DPAPI blob through a PowerShell command line.
 
 ## Media and downloads
 
@@ -41,7 +45,7 @@ document. Save-on-submit and filling in cross-origin frames are still gaps.
 | Fullscreen | Servo reports `notify_fullscreen_state_changed` and provides `exit_fullscreen`. Heion has yet to drive native window and chrome state from them. |
 | Web content accessibility | Servo exposes accessibility tree updates, activation, and action forwarding. Heion currently initializes AccessKit for its own chrome. |
 | OS links and dropped files | The [macOS bundle](../scripts/bundle-macos.sh) declares HTTP(S) and HTML document types. [Startup](../src/main.rs) reads a CLI URL. The event loop has no path for macOS open events or `DroppedFile`. |
-| Site prompts | [The delegate](../src/app.rs) names the requesting view's top-level host. Prompts still need the verified requesting frame origin and dismissal when the requesting document closes or navigates. |
+| Site prompts | [The delegate](../src/app.rs) names the requesting view's top-level host, and the fork reports the requesting frame's origin for permissions. Every kind of prompt queues per tab, so one tab's never cancels another's, and a sign-in prompt goes when its tab starts loading another page. A page's own dialogs still go only on navigation, not when a frame that raised one is removed. |
 | Site data controls | [Browsing data](../src/browsing_data.rs) can clear cookies or local/session storage globally. Per-site controls, cache clearing and permission revocation remain work. |
 | Connection status and HTTP authentication | The address badge derives its lock from the URL scheme. Connection state needs engine reporting. The HTTPS authentication prompt offers a saved login. Without one it asks for a username and password, and offers to save them once the HTTPS page loads without asking again. |
 | Protocol handlers | Servo calls `request_protocol_handler` when a page offers to handle a scheme such as `mailto:`. Heion needs registration and management UI. |

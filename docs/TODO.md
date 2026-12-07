@@ -42,8 +42,11 @@ then add a small regression fixture and run the affected
   a tab's page dialogs and permission requests go when it starts a new
   page, and all its prompts go when it closes. The Heion fork tells
   Heion the requesting document's origin, so a frame is named as itself
-  with the page around it. Left: answer prompts by hand in two tabs and
-  check the decision reaches the frame that asked.
+  with the page around it. Download offers, sign-in challenges and
+  leave-page prompts queue per tab as well, so a prompt in one tab no
+  longer cancels another tab's, and a sign-in prompt goes when its tab
+  starts loading another page. Left: answer prompts by hand in two tabs
+  and check the decision reaches the frame that asked.
 - [x] **Open links and files from macOS.** Heion takes the `GURL` and
   `odoc` Apple Events from launch on, so links and HTML files open in new
   tabs on a cold start and in a running window, and a file dropped on the
@@ -164,6 +167,23 @@ then add a small regression fixture and run the affected
   the AUR packaging path.
 
 ## Polish and maintenance
+
+- Hardening pass, phase 1 (December 2026). Done: `zervo://` addresses are
+  internal everywhere (history, trouble pages, the address bar); prompts
+  queue per tab; saved sites normalise through the URL parser; ⌘⇧L fills
+  only a login for the same host; password export goes through the save
+  dialog; the macOS keychain never sees a secret in its arguments; the
+  address bar takes local servers and ports as `http://` and numbers as
+  searches; ⌘Y, ⌘D, ⌘[ ⌘], ⌃Tab, ⌘1–⌘9 and chrome-side zoom are bound, and
+  app shortcuts work while a chrome text field has focus; media widgets
+  forget a closed, crashed or sleeping tab; a live resize asks for frames
+  instead of drawing each event; the loading strip stops sweeping in the
+  background and with motion off; heion-core's HTTPS client sends the port
+  and IPv6 brackets in `Host` and refuses NAT64, Teredo, 6to4 of private
+  addresses, documentation, discard and IPv4-compatible IPv6. Left: the
+  Windows password backend (DPAPI blob in a PowerShell command line, file
+  names that can collide), held for the Windows port; walking the new
+  [TESTING.md](TESTING.md) checks by hand.
 
 - Rename `Palette` to reflect its role as the resolved style, together
   with the `palette` bindings that hold it. Do it with the
