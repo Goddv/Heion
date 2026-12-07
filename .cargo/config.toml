@@ -1,6 +1,9 @@
 # Heion's patched Servo source. See docs/SERVO.md.
 [patch.crates-io]
 servo = { path = "../servo/components/servo" }
+# surfman as Servo locks it, with patches/surfman applied, also prepared by
+# scripts/prepare-servo.sh: Windows presents through DirectComposition.
+surfman = { path = "../servo-surfman" }
 
 # Stylo with Heion's patches, prepared by scripts/prepare-servo.sh beside the
 # Servo checkout. scripts/lib/common.sh lists the same crates.

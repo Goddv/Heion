@@ -107,6 +107,21 @@ CI uses, and the build scripts pass the same override for
   `cqi`, `cqb`, `cqmin`, and `cqmax` units in Servo builds when
   `layout.css.container-queries.enabled` is set. Heion enables it.
 
+## surfman patches
+
+Servo takes surfman, its GL context and surface library, from crates.io.
+`prepare-servo.sh` reads the version and checksum from Servo's `Cargo.lock`,
+downloads that crate, checks it against the checksum, keeps it beside the
+Servo checkout (for example `../Heion-servo-surfman`) and applies
+`patches/surfman/*.patch`. Its `[patch]` works as Stylo's does.
+
+- [DirectComposition on Windows](../patches/surfman/0001-angle-direct-composition.patch):
+  with `SURFMAN_ANGLE_DIRECT_COMPOSITION` set, ANGLE presents the window
+  through DirectComposition with a premultiplied-alpha swap chain, which is
+  what lets Mica show through (`docs/WINDOWS-MATERIALS.md`). Without it, or
+  when ANGLE refuses, the surface is the ordinary opaque one. Offer upstream
+  once it is proven.
+
 Heion includes Servo's default web feature group and enables its experimental
 web preferences for layout, storage, workers, and other implemented APIs.
 WebRTC peer connections are available in GStreamer builds. For current

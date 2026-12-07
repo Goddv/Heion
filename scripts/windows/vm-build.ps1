@@ -53,6 +53,9 @@
 .PARAMETER Run
     Leave Heion open afterwards, under its own "vm-test" profile.
 
+.PARAMETER Mica
+    Launch with HEION_MICA=1, the Mica spike in docs/WINDOWS-MATERIALS.md.
+
 .EXAMPLE
     # From GitHub:
     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Goddv/Heion/main/scripts/windows/vm-build.ps1))) -Run
@@ -71,7 +74,8 @@ param(
     [switch] $Media,
     [switch] $Installer,
     [switch] $NoSmoke,
-    [switch] $Run
+    [switch] $Run,
+    [switch] $Mica
 )
 
 $ErrorActionPreference = 'Stop'
@@ -225,6 +229,7 @@ heion_resolve_servo ../servo x86_64-pc-windows-msvc
     & pwsh -NoProfile -File scripts\package-windows.ps1 @packageArgs
     if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
 
+    if ($Mica) { $env:HEION_MICA = '1' }
     $stage = Get-ChildItem $dist -Directory | Select-Object -First 1
     $exe = Join-Path $stage.FullName 'Heion.exe'
     if (-not $NoSmoke) {

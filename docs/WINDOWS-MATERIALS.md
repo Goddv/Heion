@@ -1,8 +1,9 @@
 # Native Fluent materials on Windows
 
-A plan for giving Heion's chrome the Windows 11 materials: Mica behind the
-window, Acrylic under the sidebar and the address pill, with the system's
-accent, dark mode and transparency settings respected. It is the Windows
+A plan for giving Heion's chrome the Windows 11 materials: Mica or Acrylic
+behind the window, chosen in Settings › Sidebar & Window, and Acrylic for
+everything translucent that floats (menus, popovers, cards, the address pill),
+with the system's accent, dark mode and transparency settings respected. It is the Windows
 counterpart of what `vibrancy.rs` and `overlay_glass.rs` do on the Mac. It is
 Windows-only work; macOS and Linux are untouched, and Settings gains no
 Windows-only section, keeping the Appearance page the same on every platform.
@@ -51,12 +52,42 @@ An ANGLE Vulkan backend exists upstream, but mozangle builds D3D11 only, and
 Vulkan cannot present through DirectComposition at all. D3D11 through ANGLE is
 the right path.
 
+## The material switch
+
+Settings › Sidebar & Window has the same two-way switch on both platforms
+with a system material:
+
+| | `SidebarMaterial::Solid` | `SidebarMaterial::Glass` |
+| --- | --- | --- |
+| macOS 26 and later | **Frosted**: the system's frosted material, with more of Heion's colour on it | **Liquid Glass** |
+| macOS 15 | **Solid**: opaque | **Glass**: the frosted material |
+| Windows 11 | **Mica**: `DWMSBT_MAINWINDOW`, the wallpaper's tint | **Acrylic**: `DWMSBT_TRANSIENTWINDOW`, the desktop blurred |
+
+The saved value is the same enum everywhere, so a profile carried between
+platforms keeps its meaning: the quieter material, or the see-through one.
+On Windows the section shows once the window has a system backdrop.
+
+## Acrylic everywhere else
+
+Whatever the switch says, everything translucent that floats is Acrylic:
+
+- **Over the chrome** (a menu from the sidebar, a card over it): the window's
+  own backdrop is under it. With Acrylic chosen it is Acrylic already. With
+  Mica chosen, Phase 3's host backdrop visuals put Acrylic under each such
+  surface, as `update_address` does on the Mac.
+- **Over the page** (menus, popovers, the downloads and favourites cards): the
+  desktop is not behind them; the page is. No system brush can sample Heion's
+  own page, so these keep `backdrop.rs`'s blurred copy of it, drawn to Fluent's
+  Acrylic recipe on Windows: the blur, a luminosity layer, the tint at
+  Fluent's opacities, and 2% noise. That recipe is Acrylic; only the sampler is
+  Heion's.
+
 ## How macOS does it, and what maps across
 
 | macOS | Windows 11 |
 | --- | --- |
 | Transparent `NSWindow`, surfman layer marked non-opaque | `WS_EX_NOREDIRECTIONBITMAP` window; ANGLE surface on DirectComposition with premultiplied alpha |
-| `NSVisualEffectView` behind the whole window (`vibrancy::install`) | DWM system backdrop: `DWMSBT_MAINWINDOW` (Mica) or `DWMSBT_TABBEDWINDOW` (Mica Alt) |
+| `NSVisualEffectView` behind the whole window (`vibrancy::install`) | DWM system backdrop: `DWMSBT_MAINWINDOW` (Mica) or `DWMSBT_TRANSIENTWINDOW` (Acrylic), from the switch |
 | Effect views under the sidebar and the address pill, moved every frame from `NativeGlass` | Windows.UI.Composition sprite visuals with a host backdrop brush, under the ANGLE visual, moved from the same rects (Phase 3) |
 | `overlay_glass` child windows for popovers | Keep Heion's `backdrop.rs` frost over the page; only content beyond the window would need its own Acrylic popup |
 | `NSAppearance` follows Heion's theme | `DWMWA_USE_IMMERSIVE_DARK_MODE` (winit's `set_theme`) |
@@ -66,6 +97,14 @@ the right path.
 
 Prove that the window can show the desktop through its pixels before building
 anything around it.
+
+**Status: built, not yet run on Windows.** `HEION_MICA=1` turns it on:
+`src/windows_backdrop.rs` sets the surfman variable, creates the window
+without a redirection bitmap, extends the frame, and gives it Mica or Acrylic
+from the switch (`windows_backdrop::apply`, changed live). The chrome then
+takes the window-backdrop path: a 4% trace of its colour over Acrylic, 12%
+over Mica, as over Liquid Glass and Frosted on the Mac.
+Try it with `vm-build.ps1 -Mica -Run`, and compare with a run without `-Mica`.
 
 1. Patch surfman's `create_window_surface` on Windows to pass
    `EGL_DIRECT_COMPOSITION_ANGLE (0x33A5) = EGL_TRUE`. The mozangle in this
@@ -128,9 +167,7 @@ the Mac does, meaning "the platform's own material":
 - `use_shipped_material` on Windows keeps `Translucency::LiquidGlass`.
 - `Translucency::label` and `Preset::note` say "Mica" on Windows. They already
   branch on `cfg!(target_os = "macos")`.
-- Settings › Sidebar & Window gets the Mac's Sidebar material choice:
-  `SidebarMaterial::ALL`, `label` and `note` widen from `cfg(macos)` to
-  `cfg(any(macos, windows))`. Glass means Mica and Solid means opaque.
+- Settings › Sidebar & Window has the switch above (done in Phase 0).
 
 **Palette.** The Mac's Liquid Glass fills are tuned against
 `NSVisualEffectView`. Over Mica, Fluent's layering uses low-alpha fills:
@@ -195,6 +232,13 @@ samples the desktop, not Heion's own page, so it cannot frost a menu against
 the web page under it. The existing blurred copy of the page is the right
 material there. Only a menu that leaves the window would need its own Acrylic
 window (`DWMSBT_TRANSIENTWINDOW`), and Heion has none today.
+
+## Phase 3b: Acrylic over the page (a few days)
+
+Give `backdrop.rs`'s frost Fluent's Acrylic recipe on Windows, so a menu over
+the page reads as the same material as one over the chrome: luminosity layer,
+tint opacities from the Fluent tokens, and a 2% noise texture. Pinned by a
+palette test like the Mac's.
 
 ## Phase 4: Fluent finish (optional, each small)
 

@@ -53,32 +53,58 @@ impl SearchEngine {
 /// What the pinned sidebar and the frame around the page are made of.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SidebarMaterial {
-    /// The window's own opaque background.
+    /// The window's own opaque background on the Mac; Mica on Windows, the
+    /// quieter of its two materials, tinted by the wallpaper.
     Solid,
     /// The system material: Liquid Glass on macOS 26 and later, and the
-    /// frosted sidebar material on earlier versions.
+    /// frosted sidebar material on earlier versions; Acrylic on Windows,
+    /// which blurs what is behind the window.
     #[default]
     Glass,
 }
 
 impl SidebarMaterial {
-    // Only the Mac offers a choice: elsewhere there is no system material.
-    #[cfg(target_os = "macos")]
+    // Only the Mac and Windows offer a choice: elsewhere there is no system
+    // material.
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub const ALL: [SidebarMaterial; 2] = [SidebarMaterial::Solid, SidebarMaterial::Glass];
 
+    /// Frosted or Liquid Glass where the Mac has Liquid Glass (`liquid`),
+    /// where Solid is the frosted material with more of Heion's colour on it;
+    /// Solid or Glass on earlier versions, where Solid is opaque.
     #[cfg(target_os = "macos")]
-    pub fn label(self) -> &'static str {
+    pub fn label(self, liquid: bool) -> &'static str {
+        match (self, liquid) {
+            (SidebarMaterial::Solid, true) => tr("theme-frosted"),
+            (SidebarMaterial::Glass, true) => tr("common-liquid-glass"),
+            (SidebarMaterial::Solid, false) => tr("theme-solid"),
+            (SidebarMaterial::Glass, false) => tr("settings-sidebar-material-glass"),
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn label(self, _liquid: bool) -> &'static str {
         match self {
-            SidebarMaterial::Solid => tr("theme-solid"),
-            SidebarMaterial::Glass => tr("settings-sidebar-material-glass"),
+            SidebarMaterial::Solid => tr("settings-sidebar-material-mica"),
+            SidebarMaterial::Glass => tr("settings-sidebar-material-acrylic"),
         }
     }
 
     #[cfg(target_os = "macos")]
-    pub fn note(self) -> &'static str {
+    pub fn note(self, liquid: bool) -> &'static str {
+        match (self, liquid) {
+            (SidebarMaterial::Solid, true) => tr("settings-sidebar-material-frosted-note"),
+            (SidebarMaterial::Glass, true) => tr("settings-sidebar-material-liquid-glass-note"),
+            (SidebarMaterial::Solid, false) => tr("settings-sidebar-material-solid-note"),
+            (SidebarMaterial::Glass, false) => tr("settings-sidebar-material-glass-note"),
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn note(self, _liquid: bool) -> &'static str {
         match self {
-            SidebarMaterial::Solid => tr("settings-sidebar-material-solid-note"),
-            SidebarMaterial::Glass => tr("settings-sidebar-material-glass-note"),
+            SidebarMaterial::Solid => tr("settings-sidebar-material-mica-note"),
+            SidebarMaterial::Glass => tr("settings-sidebar-material-acrylic-note"),
         }
     }
 

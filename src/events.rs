@@ -789,11 +789,13 @@ impl ApplicationHandler<WakerEvent> for App {
         let attributes = {
             use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
             let icon = winit::window::Icon::from_resource(1, None).ok();
-            attributes
-                .with_decorations(false)
-                .with_undecorated_shadow(true)
-                .with_window_icon(icon.clone())
-                .with_taskbar_icon(icon)
+            windows_backdrop::window_attributes(
+                attributes
+                    .with_decorations(false)
+                    .with_undecorated_shadow(true)
+                    .with_window_icon(icon.clone())
+                    .with_taskbar_icon(icon),
+            )
         };
         let window = event_loop
             .create_window(attributes)
@@ -833,7 +835,10 @@ impl ApplicationHandler<WakerEvent> for App {
         let translucent_window = vibrancy.is_some();
         #[cfg(target_os = "macos")]
         let glass_overlays = overlay_glass::GlassOverlays::install(&window);
-        #[cfg(not(target_os = "macos"))]
+        // Mica behind the window, when asked for with HEION_MICA.
+        #[cfg(target_os = "windows")]
+        let translucent_window = windows_backdrop::install(&window);
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         let translucent_window = false;
 
         let display_handle = event_loop

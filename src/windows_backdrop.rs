@@ -1,0 +1,108 @@
+//! Mica or Acrylic behind the window on Windows 11: Phase 0 of
+//! `docs/WINDOWS-MATERIALS.md`, behind `HEION_MICA=1` until it is proven.
+//! Settings › Sidebar & Window chooses between them, as it chooses Solid or
+//! Liquid Glass on the Mac.
+//!
+//! Three things have to hold for the Desktop Window Manager's backdrop to show
+//! through Heion's transparent pixels:
+//!
+//! * ANGLE presents through DirectComposition, with a premultiplied-alpha swap
+//!   chain. surfman asks for that when `SURFMAN_ANGLE_DIRECT_COMPOSITION` is
+//!   set (`patches/surfman`), and falls back to an opaque surface otherwise.
+//! * The window has no redirection bitmap, the opaque surface GDI would
+//!   otherwise keep under the composition visual.
+//! * The frame is extended over the whole client area, so the system backdrop
+//!   covers it on a window without a title bar.
+
+#![cfg(target_os = "windows")]
+
+use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use winit::window::{Window, WindowAttributes};
+
+/// Whether this run was asked to try Mica.
+pub fn requested() -> bool {
+    std::env::var_os("HEION_MICA").is_some()
+}
+
+/// Ask surfman for a DirectComposition surface. Call first in `main`.
+pub fn prepare() {
+    if requested() {
+        // SAFETY: called at the top of `main`, before any other thread starts,
+        // so nothing can be reading the environment at the same time.
+        unsafe { std::env::set_var("SURFMAN_ANGLE_DIRECT_COMPOSITION", "1") };
+    }
+}
+
+/// The window attributes Mica needs, when it was asked for.
+pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
+    use winit::platform::windows::{BackdropType, WindowAttributesExtWindows};
+
+    if !requested() {
+        return attributes;
+    }
+    attributes
+        .with_no_redirection_bitmap(true)
+        .with_system_backdrop(BackdropType::MainWindow)
+}
+
+/// Give the window the backdrop the sidebar material asks for: Mica for
+/// Solid, Acrylic for Glass. Cheap to call every frame; DWM is only told
+/// when the choice changes.
+pub fn apply(window: &Window, material: crate::settings::SidebarMaterial) {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    use winit::platform::windows::{BackdropType, WindowExtWindows};
+
+    static APPLIED: AtomicU8 = AtomicU8::new(u8::MAX);
+    let wanted = u8::from(material.is_glass());
+    if APPLIED.swap(wanted, Ordering::Relaxed) == wanted {
+        return;
+    }
+    window.set_system_backdrop(if material.is_glass() {
+        BackdropType::TransientWindow
+    } else {
+        BackdropType::MainWindow
+    });
+}
+
+#[repr(C)]
+struct Margins {
+    left: i32,
+    right: i32,
+    top: i32,
+    bottom: i32,
+}
+
+#[link(name = "dwmapi")]
+unsafe extern "system" {
+    fn DwmExtendFrameIntoClientArea(window: isize, margins: *const Margins) -> i32;
+}
+
+/// Extend the frame over the client area so the backdrop covers it. True when
+/// the window now has a backdrop to show through its transparent pixels.
+pub fn install(window: &Window) -> bool {
+    if !requested() {
+        return false;
+    }
+    let Ok(handle) = window.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return false;
+    };
+    // -1 on every side: "sheet of glass", the whole client area.
+    let margins = Margins {
+        left: -1,
+        right: -1,
+        top: -1,
+        bottom: -1,
+    };
+    // SAFETY: the handle is this live window's own, and `margins` outlives
+    // the call.
+    let result = unsafe { DwmExtendFrameIntoClientArea(handle.hwnd.get(), &margins) };
+    if result < 0 {
+        log::warn!("could not extend the frame for Mica: HRESULT {result:#x}");
+        return false;
+    }
+    log::info!("Mica requested: the window is drawn with a system backdrop");
+    true
+}

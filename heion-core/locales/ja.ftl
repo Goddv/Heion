@@ -5,6 +5,7 @@ language-fallback = 未翻訳の項目は英語で表示されます。
 
 ## 共通
 
+common-liquid-glass = Liquid Glass
 common-home = ホーム
 common-back = 戻る
 common-forward = 進む
@@ -76,6 +77,12 @@ settings-sidebar-material = サイドバーの素材
 settings-sidebar-material-glass = ガラス
 settings-sidebar-material-solid-note = 固定したサイドバーとページ周りの枠を不透明な背景にします。
 settings-sidebar-material-glass-note = 固定したサイドバーとページ周りの枠からデスクトップが透けて見えます。macOS 26 以降では Liquid Glass、それより前のバージョンではすりガラスの素材を使います。
+settings-sidebar-material-frosted-note = 固定したサイドバーとページの周りの枠の下に、システムのすりガラス素材を Heion の色を強めて重ねます。
+settings-sidebar-material-liquid-glass-note = 固定したサイドバーとページの周りの枠の下に Liquid Glass を使い、デスクトップが透けて見えます。
+settings-sidebar-material-mica = Mica
+settings-sidebar-material-acrylic = アクリル
+settings-sidebar-material-mica-note = 控えめな素材です。壁紙の色がサイドバーとページの周りの枠に映ります。
+settings-sidebar-material-acrylic-note = ウインドウの背後にあるものを、サイドバーとページの周りの枠の下にぼかして表示します。
 settings-nav-sidebar = サイドバーとウインドウ
 settings-nav-privacy = プライバシーとパスワード
 space-colour = カラー

@@ -113,6 +113,8 @@ mod ui;
 #[cfg(target_os = "macos")]
 mod vibrancy;
 mod widgets;
+#[cfg(target_os = "windows")]
+mod windows_backdrop;
 
 use actions::*;
 use redraw::*;
@@ -209,6 +211,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Before any thread starts: it sets the environment GStreamer reads.
     #[cfg(all(target_os = "linux", feature = "media"))]
     media::use_bundled_gstreamer();
+    // And the environment surfman reads to present with alpha, for Mica.
+    #[cfg(target_os = "windows")]
+    windows_backdrop::prepare();
     // An erase asked for in the last session happens before anything opens
     // the profile, and a profile saved before the rename moves to its current
     // folder before anything, the engine included, opens a file in it.

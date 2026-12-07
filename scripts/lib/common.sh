@@ -145,6 +145,8 @@ heion_cargo() {
         for crate in $HEION_STYLO_CRATES; do
             args+=(--config "patch.\"https://github.com/servo/stylo\".${crate%%:*}.path=\"$checkout-stylo/${crate#*:}\"")
         done
+        # And the patched surfman beside it.
+        args+=(--config "patch.crates-io.surfman.path=\"$checkout-surfman\"")
         cargo "${args[@]}" "$@"
     else
         cargo "$@"

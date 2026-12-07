@@ -1,0 +1,64 @@
+diff --git a/src/angle/device.rs b/src/angle/device.rs
+index 05bf506..dc81cd0 100644
+--- a/src/angle/device.rs
++++ b/src/angle/device.rs
+@@ -41,6 +41,10 @@ use winapi::um::winbase::INFINITE;
+ use winapi::Interface;
+ use wio::com::ComPtr;
+ 
++/// From ANGLE's `eglext_angle.h`: present a window surface through
++/// DirectComposition.
++const EGL_DIRECT_COMPOSITION_ANGLE: EGLint = 0x33A5;
++
+ const SURFACE_GL_TEXTURE_TARGET: u32 = gl::TEXTURE_2D;
+ 
+ thread_local! {
+@@ -841,13 +845,41 @@ impl Device {
+ 
+         unsafe {
+             EGL_FUNCTIONS.with(|egl| {
+-                let attributes = [egl::NONE as EGLint];
+-                let egl_surface = egl.CreateWindowSurface(
+-                    self.egl_display,
+-                    egl_config,
+-                    native_widget.egl_native_window,
+-                    attributes.as_ptr(),
+-                );
++                // Asked for through the environment, present through
++                // DirectComposition: ANGLE then makes a swap chain with
++                // premultiplied alpha (when the config has alpha), so the
++                // window's own backdrop, such as Mica, shows through
++                // transparent pixels. Falls back to an ordinary surface.
++                let mut egl_surface = egl::NO_SURFACE;
++                if std::env::var_os("SURFMAN_ANGLE_DIRECT_COMPOSITION").is_some() {
++                    let attributes = [
++                        EGL_DIRECT_COMPOSITION_ANGLE,
++                        egl::TRUE as EGLint,
++                        egl::NONE as EGLint,
++                    ];
++                    egl_surface = egl.CreateWindowSurface(
++                        self.egl_display,
++                        egl_config,
++                        native_widget.egl_native_window,
++                        attributes.as_ptr(),
++                    );
++                    if egl_surface == egl::NO_SURFACE {
++                        log::warn!(
++                            "ANGLE could not present through DirectComposition (EGL error {:#x}); \
++                             using an opaque window surface",
++                            egl.GetError()
++                        );
++                    }
++                }
++                if egl_surface == egl::NO_SURFACE {
++                    let attributes = [egl::NONE as EGLint];
++                    egl_surface = egl.CreateWindowSurface(
++                        self.egl_display,
++                        egl_config,
++                        native_widget.egl_native_window,
++                        attributes.as_ptr(),
++                    );
++                }
+                 assert_ne!(egl_surface, egl::NO_SURFACE);
+ 
+                 let mut width = 0;

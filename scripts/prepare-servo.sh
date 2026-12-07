@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Refresh the managed Servo and Stylo checkouts and apply Heion's patches.
+# Refresh the managed Servo, Stylo and surfman checkouts and apply Heion's patches.
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/common.sh"
@@ -173,5 +173,67 @@ if [ "$old_stylo_tree" != "$patched_stylo_tree" ]; then
     stylo read-tree -m -u "$old_stylo_tree" "$patched_stylo_tree"
 fi
 stylo update-ref --no-deref HEAD "$stylo_revision"
+
+# surfman comes from crates.io at the version Servo locks. Keep a patched copy
+# beside the Servo checkout too, for patches/surfman/*.patch; its [patch] is
+# in .cargo/config.toml and heion_cargo, as Stylo's is.
+surfman_destination="$destination-surfman"
+# awk reads to the end: leaving early would stop git show with SIGPIPE.
+surfman_lock="$(servo show "$patched_tree:Cargo.lock" | awk -F'"' '
+    /^name = / { found = ($0 == "name = \"surfman\"") }
+    found && /^version = / { version = $2 }
+    found && /^checksum = / { print version, $2; found = 0 }')"
+read -r surfman_version surfman_checksum <<<"$surfman_lock" || true
+[[ "${surfman_version:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "${surfman_checksum:-}" =~ ^[0-9a-f]{64}$ ]] ||
+    die "could not find the surfman version Servo locks"
+
+surfman() { git -C "$surfman_destination" "$@"; }
+if [ ! -e "$surfman_destination" ] && [ ! -L "$surfman_destination" ]; then
+    mkdir "$surfman_destination"
+    git init -q "$surfman_destination"
+    surfman config heion.managed true
+fi
+[ -d "$surfman_destination/.git" ] &&
+    [ "$(surfman config --local --get heion.managed || true)" = true ] ||
+    die "$surfman_destination already exists and is not a Heion-managed surfman checkout"
+surfman_ref="refs/heion/crate-$surfman_version"
+if ! surfman rev-parse -q --verify "$surfman_ref^{commit}" >/dev/null; then
+    say "fetching surfman $surfman_version from crates.io"
+    crate="$scratch/surfman-crate"
+    mkdir -p "$crate/source"
+    curl -sSfL "https://static.crates.io/crates/surfman/surfman-$surfman_version.crate" \
+        -o "$crate/surfman.crate" || die "could not download surfman $surfman_version"
+    [ "$(heion_sha256 "$crate/surfman.crate" | cut -d' ' -f1)" = "$surfman_checksum" ] ||
+        die "surfman $surfman_version does not match the checksum in Servo's Cargo.lock"
+    # Through stdin: GNU tar on Windows reads C: in a file name as a host.
+    (cd "$crate/source" && tar -xzf - --strip-components=1) <"$crate/surfman.crate"
+    surfman_git_dir="$(cd -- "$surfman_destination/.git" && pwd -P)"
+    surfman_import_tree="$(cd "$crate/source" &&
+        GIT_DIR="$surfman_git_dir" GIT_WORK_TREE=. GIT_INDEX_FILE="$scratch/surfman-import" git add -A . &&
+        GIT_DIR="$surfman_git_dir" GIT_INDEX_FILE="$scratch/surfman-import" git write-tree)"
+    surfman_import="$(GIT_AUTHOR_NAME=crates.io GIT_AUTHOR_EMAIL=crates@heion.invalid \
+        GIT_AUTHOR_DATE='1970-01-01T00:00:00Z' GIT_COMMITTER_NAME=crates.io \
+        GIT_COMMITTER_EMAIL=crates@heion.invalid GIT_COMMITTER_DATE='1970-01-01T00:00:00Z' \
+        surfman commit-tree "$surfman_import_tree" -m "surfman $surfman_version from crates.io")"
+    surfman update-ref "$surfman_ref" "$surfman_import"
+fi
+say "preparing surfman $surfman_version"
+surfman_scratch() { GIT_INDEX_FILE="$scratch/surfman-index" surfman "$@"; }
+surfman_scratch read-tree "$surfman_ref"
+for patch in "$PWD"/patches/surfman/*.patch; do
+    [ -e "$patch" ] || continue
+    if surfman_scratch apply --cached --reverse --check "$patch" 2>/dev/null; then
+        note "already applied: ${patch##*/}"
+    else
+        surfman_scratch apply --cached "$patch" >&2 || die "could not apply ${patch##*/}"
+    fi
+done
+patched_surfman_tree="$(surfman_scratch write-tree)"
+surfman diff --quiet || die "remove local edits from the managed surfman checkout"
+old_surfman_tree="$(surfman write-tree)"
+if [ "$old_surfman_tree" != "$patched_surfman_tree" ]; then
+    surfman read-tree -m -u "$old_surfman_tree" "$patched_surfman_tree"
+fi
+surfman update-ref --no-deref HEAD "$(surfman rev-parse "$surfman_ref")"
 
 printf '%s\n' "$(cd -- "$destination" && pwd -P)"
