@@ -134,8 +134,11 @@ zbus = { version = "5.19", default-features = false, features = ["async-io", "bl
 wayland-client = "0.31"
 wayland-backend = { version = "0.3", features = ["client_system"] }
 libc = "0.2"
-# The Linux updater: checking the release feed's Ed25519 signature and reading
-# it. Both are already in the build, through rustls and through the engine.
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+# The Linux and Windows updater: checking the release feed's Ed25519 signature
+# and reading it. Both are already in the build, through rustls and through
+# the engine.
 aws-lc-rs = "1"
 base64 = "0.22"
 
