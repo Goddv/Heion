@@ -8,6 +8,8 @@ pub(super) struct TabRowStyle<'a> {
     pub(super) url: &'a str,
     pub(super) selected: bool,
     pub(super) loading: bool,
+    /// The tab is the one playing media, so it wears a speaker.
+    pub(super) playing: bool,
     pub(super) pinnable: bool,
     pub(super) pinned: bool,
     pub(super) workspace: usize,
@@ -241,6 +243,15 @@ pub(super) fn note_tab_trace(ctx: &egui::Context, style: &TabRowStyle, rect: Rec
     });
 }
 
+/// The tab's name for assistive technology, which says when it is playing.
+pub(super) fn accessible_title(style: &TabRowStyle) -> String {
+    if style.playing {
+        crate::l10n::message("sidebar-tab-playing", [("title", style.title.into())])
+    } else {
+        style.title.to_owned()
+    }
+}
+
 pub(super) fn tab_row(
     ui: &mut Ui,
     style: TabRowStyle,
@@ -340,7 +351,7 @@ pub(super) fn tab_row(
             egui::Role::Tab,
             response.enabled(),
             style.selected,
-            style.title,
+            accessible_title(&style),
         )
     });
     close_response.widget_info(|| {
@@ -432,8 +443,23 @@ pub(super) fn tab_row(
     } else {
         ink_muted
     };
+    let show_close =
+        hovered || style.selected || style.always_show_close || close_response.has_focus();
+    // The speaker sits where the close button would, and steps left of it
+    // when the button shows.
+    let speaker = style.playing.then(|| {
+        let x = if show_close {
+            close_rect.left() - 9.0
+        } else {
+            close_rect.center().x
+        };
+        Rect::from_center_size(pos2(x, rect.center().y), vec2(13.0, 13.0))
+    });
     let title_x = rect.min.x + 34.0;
-    let title_width = (close_rect.left() - title_x - 4.0).max(0.0);
+    let title_end = speaker.map_or(close_rect.left(), |speaker| {
+        speaker.left().min(close_rect.left())
+    });
+    let title_width = (title_end - title_x - 4.0).max(0.0);
     let mut title = egui::text::LayoutJob::simple_singleline(
         style.title.to_owned(),
         FontId::proportional(13.5),
@@ -447,7 +473,10 @@ pub(super) fn tab_row(
         text_color,
     );
 
-    if hovered || style.selected || style.always_show_close || close_response.has_focus() {
+    if let Some(speaker) = speaker {
+        icons::draw_icon(painter, speaker, Icon::Speaker, ink);
+    }
+    if show_close {
         icons::paint_icon_button(ui, &close_response, Icon::Close, 11.0, palette);
     }
 

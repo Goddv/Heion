@@ -398,15 +398,6 @@ fn state_of(chrome: &ChromeContext, tab: &Tab, playing: Option<servo::WebViewId>
     }
 }
 
-/// The webview playing media, if the media widgets say one is.
-fn playing(chrome: &ChromeContext) -> Option<servo::WebViewId> {
-    chrome
-        .media
-        .playing
-        .then_some(chrome.media_webview)
-        .flatten()
-}
-
 /// "Seen 5 min ago", or that the tab has not been opened since launch.
 fn seen(chrome: &ChromeContext, tab: &Tab, state: State) -> String {
     if state == State::Front {
@@ -593,7 +584,7 @@ fn space_row(ui: &mut Ui, palette: &Palette, colour: Color32, name: &str) -> egu
 /// A pinned tab or one in a folder: one row of the card.
 fn tab_row(ui: &mut Ui, chrome: &ChromeContext, entry: &Entry, actions: &mut Vec<UiAction>) {
     let palette = chrome.palette;
-    let state = state_of(chrome, entry.tab, playing(chrome));
+    let state = state_of(chrome, entry.tab, chrome.playing_webview());
     ui.add_space(4.0);
     ui.allocate_ui_with_layout(
         vec2(ui.available_width(), 40.0),
@@ -639,7 +630,7 @@ fn tab_row(ui: &mut Ui, chrome: &ChromeContext, entry: &Entry, actions: &mut Vec
 fn tab_card(ui: &mut Ui, chrome: &ChromeContext, entry: &Entry, actions: &mut Vec<UiAction>) {
     let palette = chrome.palette;
     let tab = entry.tab;
-    let state = state_of(chrome, tab, playing(chrome));
+    let state = state_of(chrome, tab, chrome.playing_webview());
     let card = builtin_card(&palette);
     let selected = state == State::Front;
     let frame = egui::Frame::new()

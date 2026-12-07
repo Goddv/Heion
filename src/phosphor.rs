@@ -176,6 +176,9 @@ pub mod glyph {
     /// Phosphor `music-notes`
     pub const MUSICNOTES: &str = "\u{e340}";
 
+    /// Phosphor `speaker-high`
+    pub const SPEAKERHIGH: &str = "\u{e44a}";
+
     /// Phosphor `stack`
     pub const STACK: &str = "\u{e466}";
 

@@ -126,6 +126,7 @@ sidebar-tool-new-folder = 新規フォルダ
 sidebar-tool-reopen-closed-tab = 閉じたタブを再度開く
 sidebar-tool-notifications = 通知
 sidebar-tool-updates = アップデート
+sidebar-tab-playing = { $title }（再生中）
 setup-start-over = 最初から
 setup-start-browsing = ブラウジングを始める
 setup-finish = 完了

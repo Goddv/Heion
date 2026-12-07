@@ -672,6 +672,7 @@ sidebar-expand-folder = Развернуть «{ $name }»
 sidebar-collapse-folder = Свернуть «{ $name }»
 sidebar-unload-pin = Выгрузить закреплённую вкладку
 sidebar-unload-pin-title = Выгрузить «{ $title }»
+sidebar-tab-playing = { $title }, воспроизводится
 
 ## Редактор компоновки
 

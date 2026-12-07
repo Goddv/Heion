@@ -729,6 +729,7 @@ sidebar-expand-folder = Expand { $name }
 sidebar-collapse-folder = Collapse { $name }
 sidebar-unload-pin = Unload pinned tab
 sidebar-unload-pin-title = Unload { $title }
+sidebar-tab-playing = { $title }, playing
 
 ## Layout editor
 

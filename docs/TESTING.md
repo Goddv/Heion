@@ -401,6 +401,9 @@ holds permission. Any local file with a few buttons on it does.
       icon switch state together after each click.
 - [ ] A local or progressive `.mp4` plays, with sound.
 - [ ] The player widgets on the shelf show what is playing and drive it.
+- [ ] The tab that is playing shows a speaker in its sidebar row (left of
+      the close button when that shows) and on its pinned tile; it goes
+      when playback pauses. VoiceOver reads the row as "…, playing".
 - [ ] Close the tab that is playing: the widgets go blank rather than keep
       its title. The same after its content process crashes, and after it is
       put to sleep from tab management.

@@ -812,11 +812,28 @@ fn pinned_tile(
             ink,
         );
     }
+    if style.playing {
+        // A small speaker on a disc in the tile's corner, clear of the
+        // favicon.
+        let centre = rect.right_bottom() - vec2(9.0, 9.0);
+        ui.painter().circle_filled(centre, 7.5, palette.accent);
+        icons::draw_icon(
+            ui.painter(),
+            Rect::from_center_size(centre, vec2(10.0, 10.0)),
+            Icon::Speaker,
+            palette.ink_on(palette.accent).0,
+        );
+    }
     if let Some(material) = material {
         material.finish(ui, rect, crate::overlay_glass::Role::Tab);
     }
     response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::Tab, true, style.selected, style.title)
+        egui::WidgetInfo::selected(
+            egui::Role::Tab,
+            true,
+            style.selected,
+            accessible_title(&style),
+        )
     });
     tab_context_menu(&response, &style, actions);
     let drop_at = style
@@ -984,6 +1001,7 @@ pub(super) fn body(
             url: &tab.url,
             selected: chrome.browser.active_tab == Some(tab.id),
             loading: tab.loading,
+            playing: chrome.tab_playing(tab),
             pinnable: tab.kind == TabKind::Web,
             pinned: tab.pinned,
             workspace: active,

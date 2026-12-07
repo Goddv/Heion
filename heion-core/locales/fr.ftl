@@ -660,6 +660,7 @@ sidebar-expand-folder = Développer « { $name } »
 sidebar-collapse-folder = Réduire « { $name } »
 sidebar-unload-pin = Décharger l’onglet épinglé
 sidebar-unload-pin-title = Décharger « { $title } »
+sidebar-tab-playing = { $title }, en lecture
 
 ## Éditeur de disposition
 

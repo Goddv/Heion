@@ -345,6 +345,17 @@ pub struct ChromeContext<'a> {
 }
 
 impl ChromeContext<'_> {
+    /// The view playing media, if the media widgets say one is.
+    pub(crate) fn playing_webview(&self) -> Option<servo::WebViewId> {
+        self.media.playing.then_some(self.media_webview).flatten()
+    }
+
+    /// Whether this tab is the one playing media.
+    pub(crate) fn tab_playing(&self, tab: &crate::state::Tab) -> bool {
+        let playing = self.playing_webview();
+        playing.is_some() && tab.webview.as_ref().map(servo::WebView::id) == playing
+    }
+
     pub(crate) fn tab_icon(
         &self,
         ctx: &egui::Context,
