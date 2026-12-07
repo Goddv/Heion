@@ -224,7 +224,19 @@ pub(super) fn draw_address_pill(
         ctx.data_mut(|data| data.remove::<Rect>(Id::unique(BELL_ANCHOR)));
     }
 
-    let right_inset = 0.0;
+    // The page's zoom, when it is not at actual size: a figure at the end
+    // of the pill that puts it back when clicked.
+    let zoom_label = zoom_label(chrome.page_zoom);
+    let zoom_galley = zoom_label.as_ref().map(|label| {
+        inner.painter().layout_no_wrap(
+            label.clone(),
+            FontId::proportional(11.5),
+            palette.text_muted,
+        )
+    });
+    let right_inset = zoom_galley.as_ref().map_or(0.0, |galley| {
+        galley.size().x + 14.0 + inner.spacing().item_spacing.x
+    });
     let width = (inner.available_width() - right_inset).max(1.0);
     let address = &chrome.browser.address_bar;
     // A built-in page reads by its name, the way the sidebar already shows
@@ -254,6 +266,31 @@ pub(super) fn draw_address_pill(
     };
     if result.on_hover_text(tooltip).clicked() {
         actions.push(UiAction::OpenCommand(CommandMode::CurrentTab));
+    }
+    if let (Some(galley), Some(label)) = (zoom_galley, zoom_label) {
+        let (rect, response) =
+            inner.allocate_exact_size(vec2(galley.size().x + 14.0, 20.0), Sense::click());
+        let fill = if response.hovered() {
+            palette.surface_hover
+        } else {
+            palette.surface_hover.gamma_multiply(0.6)
+        };
+        inner.painter().rect_filled(rect, 10.0, fill);
+        if response.has_focus() {
+            icons::paint_focus(&inner, &palette, rect, Tier::Control);
+        }
+        inner
+            .painter()
+            .galley(rect.center() - galley.size() / 2.0, galley, palette.text);
+        let hint = crate::l10n::message("chrome-zoom-reset", [("zoom", label.into())]);
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hint));
+        if response
+            .on_hover_cursor(CursorIcon::PointingHand)
+            .on_hover_text(hint)
+            .clicked()
+        {
+            actions.push(UiAction::ResetZoom);
+        }
     }
     if loading {
         {
@@ -300,6 +337,12 @@ pub(super) fn draw_address_pill(
 
 /// What the connection to the page in front is: secure or not, and for a
 /// secure one the TLS it agreed and the certificate it showed.
+/// The zoom figure the pill shows, or nothing at actual size.
+pub(super) fn zoom_label(page_zoom: f32) -> Option<String> {
+    let percent = (page_zoom * 100.0).round();
+    (percent.is_finite() && percent > 0.0 && percent != 100.0).then(|| format!("{percent}%"))
+}
+
 pub(super) fn connection_panel(
     ui: &mut Ui,
     palette: &Palette,
@@ -468,4 +511,19 @@ pub(super) fn pill_site(address: &str) -> Option<String> {
     }
     let host = url.host_str()?;
     Some(host.strip_prefix("www.").unwrap_or(host).to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::zoom_label;
+
+    #[test]
+    fn the_zoom_figure_shows_only_away_from_actual_size() {
+        assert_eq!(zoom_label(1.0), None);
+        assert_eq!(zoom_label(1.0004), None);
+        assert_eq!(zoom_label(1.25), Some("125%".to_owned()));
+        assert_eq!(zoom_label(0.9), Some("90%".to_owned()));
+        assert_eq!(zoom_label(1.1 * 1.5), Some("165%".to_owned()));
+        assert_eq!(zoom_label(f32::NAN), None);
+    }
 }

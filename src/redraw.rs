@@ -238,6 +238,9 @@ impl RunningApp {
             let page_pointer = page_cursor
                 .map(|point| egui::pos2(point.x as f32, point.y as f32) / root.pixels_per_point());
             let settings = &mut self.settings;
+            let page_zoom = state
+                .active_webview()
+                .map_or(1.0, |view| view.page_zoom() * view.pinch_zoom());
             let mut browser = state.browser.borrow_mut();
             let mut controls = state.controls.borrow_mut();
             controls.set_active(active_webview.as_ref().map(WebView::id));
@@ -322,6 +325,7 @@ impl RunningApp {
                 },
                 certificate,
                 memory_footprint,
+                page_zoom,
             };
             let output = ui::draw(root, &mut chrome);
             #[cfg(all(unix, not(target_os = "macos")))]

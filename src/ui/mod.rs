@@ -163,6 +163,8 @@ pub enum UiAction {
     OpenDownloads,
     /// Show the downloads folder in the file manager.
     OpenDownloadsFolder,
+    /// Put the page in front back to actual size.
+    ResetZoom,
     /// Carry a finished download out of the window, to wherever it is
     /// dropped. Only the Mac does this so far.
     DragDownloadOut(crate::downloads::DownloadId),
@@ -345,6 +347,9 @@ pub struct ChromeContext<'a> {
     /// How much memory Heion is using, in bytes, while the Tabs page is in
     /// front and the system says.
     pub memory_footprint: Option<u64>,
+    /// How far the page in front is zoomed, page zoom and pinch together;
+    /// 1.0 at actual size.
+    pub page_zoom: f32,
 }
 
 impl ChromeContext<'_> {

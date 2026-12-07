@@ -105,6 +105,35 @@ pub struct AppState {
     pub window: Window,
 }
 
+/// A step of page zoom.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZoomStep {
+    In,
+    Out,
+    /// Back to actual size, which also undoes a pinch.
+    Reset,
+}
+
+/// Zoom the page one step. Page zoom lays the page out again at the new
+/// size; a pinch only magnifies it, so the reset undoes that too.
+pub fn zoom_page(webview: &WebView, step: ZoomStep) {
+    match step {
+        ZoomStep::In => webview.set_page_zoom(webview.page_zoom() + 0.1),
+        ZoomStep::Out => webview.set_page_zoom(webview.page_zoom() - 0.1),
+        ZoomStep::Reset => {
+            webview.set_page_zoom(1.0);
+            let pinch = webview.pinch_zoom();
+            if pinch > 0.0 && (pinch - 1.0).abs() > f32::EPSILON {
+                let size = webview.size();
+                webview.adjust_pinch_zoom(
+                    1.0 / pinch,
+                    servo::DevicePoint::new(size.width / 2.0, size.height / 2.0),
+                );
+            }
+        },
+    }
+}
+
 impl AppState {
     pub fn web_compatibility(servo: &Servo) -> Rc<UserContentManager> {
         const ANIMATIONS: &str = include_str!("../assets/web/web-animations-2.3.2.min.js");
@@ -1144,13 +1173,11 @@ impl servo::WebViewDelegate for AppState {
         }
         keyboard_types::ShortcutMatcher::from_event(keyboard_event.event)
             .shortcut(CMD_OR_CONTROL, 'R', || webview.reload())
-            .shortcut(CMD_OR_CONTROL, '=', || {
-                webview.set_page_zoom(webview.page_zoom() + 0.1);
-            })
-            .shortcut(CMD_OR_CONTROL, '-', || {
-                webview.set_page_zoom(webview.page_zoom() - 0.1);
-            })
-            .shortcut(CMD_OR_CONTROL, '0', || webview.set_page_zoom(1.0));
+            .shortcut(CMD_OR_CONTROL, '=', || zoom_page(&webview, ZoomStep::In))
+            .shortcut(CMD_OR_CONTROL, '-', || zoom_page(&webview, ZoomStep::Out))
+            .shortcut(CMD_OR_CONTROL, '0', || zoom_page(&webview, ZoomStep::Reset));
+        // The zoom pill reads the new figure.
+        self.window.request_redraw();
     }
 
     fn show_embedder_control(&self, _webview: WebView, control: servo::EmbedderControl) {

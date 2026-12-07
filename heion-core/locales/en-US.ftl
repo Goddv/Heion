@@ -345,6 +345,7 @@ chrome-loopback-connection = This page comes from this computer, so it never cro
 chrome-hide-notifications = Hide notifications
 chrome-search-or-enter-an-address = Search or enter an address
 chrome-search-or-url = Search or URL
+chrome-zoom-reset = Zoomed to { $zoom }. Click for actual size
 chrome-unpin = Unpin
 chrome-built-without-engine-downloads-responses-the-engine = Built without engine-downloads. Responses the engine cannot render — an archive, an installer — are not offered for saving, so they will not appear here.
 chrome-no-downloads-yet = No downloads yet

@@ -56,7 +56,7 @@ the site and username.
 | Native notifications | Heion queues in-window notifications. OS delivery, activation back to a tab, and notification images are unimplemented. |
 | Geolocation | On macOS, Heion answers the API from Core Location through [`GeolocationDelegate`][geolocation], after the page's permission prompt and macOS's own consent. Linux and Windows have no provider yet. |
 | Crash recovery | `notify_crashed` replaces the tab with `heion://crashed`. Its retry target currently reduces the original URL to a host. |
-| Everyday desktop actions | Reopen closed tab and bookmark import/export are in; the macOS menu bar is in; multiple windows need app work. |
+| Everyday desktop actions | Reopen closed tab and bookmark import/export are in; the macOS menu bar is in; a trackpad pinch magnifies the page about the pointer, and the address pill shows any zoom with a click back to actual size. Multiple windows need app work. |
 | Display work area | The screen geometry callback currently reports the whole display as both its size and its available area. |
 
 ## Engine integration

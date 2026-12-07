@@ -853,6 +853,12 @@ impl RunningApp {
                 let folder = crate::downloads::downloads_dir();
                 std::thread::spawn(move || crate::downloads::open_folder(&folder));
             },
+            UiAction::ResetZoom => {
+                if let Some(webview) = state.active_webview() {
+                    crate::app::zoom_page(&webview, crate::app::ZoomStep::Reset);
+                    state.window.request_redraw();
+                }
+            },
             UiAction::DragDownloadOut(id) => {
                 #[cfg(target_os = "macos")]
                 if let Some(item) =

@@ -331,6 +331,11 @@ other screens still need failure reporting from the engine. See
       Select All, Copy and Paste work in a page field and in the address
       field; typing and ⌘A/⌘C/⌘V still reach the page; ⌘H hides, ⌘M
       minimises, ⌘Q quits cleanly; menu titles follow the app language.
+- [ ] Zoom: ⌘+ twice shows "120%" at the end of the address pill; a
+      trackpad pinch over the page magnifies it about the pointer and the
+      figure follows; clicking the figure, ⌘0 or View › Actual Size undoes
+      both and the figure goes. One real mouse click on the figure must not
+      also open the command bar. A pinch over the sidebar does nothing.
 
 ## Accessibility
 - [ ] With VoiceOver on, the chrome is reachable: toggles, sliders and segmented

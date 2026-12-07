@@ -343,6 +343,7 @@ chrome-loopback-connection = Cette page vient de cet ordinateur et ne traverse a
 chrome-hide-notifications = Masquer les notifications
 chrome-search-or-enter-an-address = Rechercher ou saisir une adresse
 chrome-search-or-url = Recherche ou URL
+chrome-zoom-reset = Zoom à { $zoom }. Cliquez pour la taille réelle
 chrome-unpin = Désépingler
 chrome-built-without-engine-downloads-responses-the-engine = Cette version a été compilée sans la fonctionnalité engine-downloads. Les réponses que le moteur ne peut pas afficher, comme les archives et les programmes d’installation, ne peuvent donc pas être enregistrées et n’apparaîtront pas ici.
 chrome-no-downloads-yet = Aucun téléchargement pour l’instant

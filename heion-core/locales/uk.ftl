@@ -343,6 +343,7 @@ chrome-loopback-connection = Ця сторінка надходить із ць�
 chrome-hide-notifications = Приховати сповіщення
 chrome-search-or-enter-an-address = Шукати або ввести адресу
 chrome-search-or-url = Пошук або URL-адреса
+chrome-zoom-reset = Масштаб { $zoom }. Натисніть для справжнього розміру
 chrome-unpin = Відкріпити
 chrome-built-without-engine-downloads-responses-the-engine = Цю збірку створено без функції engine-downloads. Дані, які рушій не може відобразити, як-от архіви чи інсталятори, не пропонуються для збереження й тут не з’являться.
 chrome-no-downloads-yet = Завантажень поки немає

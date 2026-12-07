@@ -518,12 +518,13 @@ impl RunningApp {
             Command::Reload => self.apply_action(UiAction::Reload),
             Command::ZoomIn | Command::ZoomOut | Command::ActualSize => {
                 if let Some(webview) = state.active_webview() {
-                    let zoom = match command {
-                        Command::ZoomIn => webview.page_zoom() + 0.1,
-                        Command::ZoomOut => webview.page_zoom() - 0.1,
-                        _ => 1.0,
+                    let step = match command {
+                        Command::ZoomIn => crate::app::ZoomStep::In,
+                        Command::ZoomOut => crate::app::ZoomStep::Out,
+                        _ => crate::app::ZoomStep::Reset,
                     };
-                    webview.set_page_zoom(zoom);
+                    crate::app::zoom_page(&webview, step);
+                    state.window.request_redraw();
                 }
             },
             Command::Back => self.apply_action(UiAction::Back),

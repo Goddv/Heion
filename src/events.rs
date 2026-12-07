@@ -274,6 +274,9 @@ impl RunningApp {
                 });
             },
             WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(..) if keyboard_to_page => {},
+            // A pinch over the page is the page's; egui would only take it as
+            // a zoom of its own.
+            WindowEvent::PinchGesture { .. } if over_content => {},
             event => {
                 let response = self.egui_glow.on_window_event(&state.window, event);
                 if response.repaint {
@@ -384,6 +387,19 @@ impl RunningApp {
                             point.into(),
                         )));
                     }
+                }
+            },
+            WindowEvent::PinchGesture { delta, .. }
+                if over_content && let Some(position) = self.cursor =>
+            {
+                // A trackpad pinch magnifies the page about the pointer, as
+                // Safari does, without laying it out again.
+                if let Some(webview) = state.active_webview()
+                    && delta.is_finite()
+                {
+                    let magnification = (delta as f32).exp().clamp(0.5, 2.0);
+                    webview.adjust_pinch_zoom(magnification, self.webview_point(position, scale));
+                    state.window.request_redraw();
                 }
             },
             WindowEvent::MouseWheel { delta, .. }
@@ -546,14 +562,15 @@ impl RunningApp {
             && let Some(webview) = &active_webview
             && (modifiers == CMD_OR_CONTROL || modifiers == CMD_OR_CONTROL_SHIFT)
         {
-            let zoom = match character {
-                Some('=' | '+') => Some(webview.page_zoom() + 0.1),
-                Some('-' | '_') => Some(webview.page_zoom() - 0.1),
-                Some('0') if modifiers == CMD_OR_CONTROL => Some(1.0),
+            let step = match character {
+                Some('=' | '+') => Some(crate::app::ZoomStep::In),
+                Some('-' | '_') => Some(crate::app::ZoomStep::Out),
+                Some('0') if modifiers == CMD_OR_CONTROL => Some(crate::app::ZoomStep::Reset),
                 _ => None,
             };
-            if let Some(zoom) = zoom {
-                webview.set_page_zoom(zoom);
+            if let Some(step) = step {
+                crate::app::zoom_page(webview, step);
+                state.window.request_redraw();
                 return true;
             }
         }
