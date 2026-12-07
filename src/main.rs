@@ -88,7 +88,7 @@ mod updates;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 mod widget_composer;
 mod widget_photo;
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(not(target_os = "macos"))]
 mod window_buttons;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod window_shadow;
@@ -309,14 +309,14 @@ struct RunningApp {
     controls_hover_rect: Option<egui::Rect>,
     /// How visible Heion's own window buttons are: they fade out over a page
     /// until the pointer comes near, as the Mac's traffic lights do.
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     controls_opacity: Cell<f32>,
     /// The shadow under the window, on Wayland. See `window_shadow`.
     #[cfg(all(unix, not(target_os = "macos")))]
     window_shadow: Option<window_shadow::Shadow>,
     /// The window edge under the pointer, which a press would resize from.
     /// Linux only: the window has no frame of the desktop's to resize by.
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     resize_edge: Option<winit::window::ResizeDirection>,
     /// What `apply_theme` was last run for. Reapplying the theme
     /// means restyling egui, retuning the window's appearance and the frosted
@@ -455,9 +455,31 @@ impl ApplicationHandler<WakerEvent> for App {
                 // `round_window_corners`.
                 .with_transparent(event_loop.is_wayland())
         };
+        // No title bar on Windows either, for the same reason as on Linux:
+        // the sidebar runs to the top, and Heion draws the caption buttons
+        // (`window_buttons`). The undecorated shadow keeps the frame Windows
+        // draws around every window. The icon is the exe's own, which
+        // build.rs embeds as resource 1.
+        #[cfg(target_os = "windows")]
+        let attributes = {
+            use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
+            let icon = winit::window::Icon::from_resource(1, None).ok();
+            attributes
+                .with_decorations(false)
+                .with_undecorated_shadow(true)
+                .with_window_icon(icon.clone())
+                .with_taskbar_icon(icon)
+        };
         let window = event_loop
             .create_window(attributes)
             .expect("Failed to create winit Window");
+        // Windows 11 rounds a window's corners only when it has a title bar,
+        // unless asked; the chrome's corner radius on Windows assumes it does.
+        #[cfg(target_os = "windows")]
+        {
+            use winit::platform::windows::{CornerPreference, WindowExtWindows};
+            window.set_corner_preference(CornerPreference::Round);
+        }
         #[cfg(all(unix, not(target_os = "macos")))]
         let window_shadow = window_shadow::Shadow::new(&window);
         #[cfg(all(unix, not(target_os = "macos")))]
@@ -812,11 +834,11 @@ impl ApplicationHandler<WakerEvent> for App {
             painted_webview: None,
             composition: None,
             controls_hover_rect: None,
-            #[cfg(all(unix, not(target_os = "macos")))]
+            #[cfg(not(target_os = "macos"))]
             controls_opacity: Cell::new(1.0),
             #[cfg(all(unix, not(target_os = "macos")))]
             window_shadow,
-            #[cfg(all(unix, not(target_os = "macos")))]
+            #[cfg(not(target_os = "macos"))]
             resize_edge: None,
             applied_theme,
             applied_appearance,
@@ -1279,10 +1301,10 @@ impl RunningApp {
             _ => {},
         }
 
-        // The outermost points of the window are its frame on Linux: a resize
-        // cursor over them, and a press there hands the resize to the
-        // compositor rather than to the chrome or the page.
-        #[cfg(all(unix, not(target_os = "macos")))]
+        // The outermost points of the window are its frame on Linux and
+        // Windows: a resize cursor over them, and a press there hands the
+        // resize to the compositor rather than to the chrome or the page.
+        #[cfg(not(target_os = "macos"))]
         match &event {
             WindowEvent::CursorMoved { position, .. } => {
                 let edge = window_buttons::edge(&state.window, *position);
@@ -1879,19 +1901,17 @@ impl RunningApp {
             });
         // The desktop's start-side buttons take the chrome's window-control
         // space at the top left; its end-side ones sit at the top right.
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(not(target_os = "macos"))]
         let (start_buttons, end_buttons) = window_buttons::buttons();
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(not(target_os = "macos"))]
         let window_width_points = state.window.inner_size().width as f32
             / (state.window.scale_factor() as f32 * self.egui_glow.egui_ctx.zoom_factor());
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(not(target_os = "macos"))]
         let window_controls =
             window_buttons::rect(&state.window, start_buttons.len(), false, window_width_points);
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(not(target_os = "macos"))]
         let end_controls =
             window_buttons::rect(&state.window, end_buttons.len(), true, window_width_points);
-        #[cfg(not(any(target_os = "macos", unix)))]
-        let window_controls = None;
         if self.theme_fade.is_some() {
             // egui's own style has to follow the crossfade frame by frame:
             // stock widgets take their colors from there rather than from the
@@ -2066,7 +2086,7 @@ impl RunningApp {
                 },
             };
             let output = ui::draw(root, &mut chrome);
-            #[cfg(all(unix, not(target_os = "macos")))]
+            #[cfg(not(target_os = "macos"))]
             {
                 if let Some(rect) = window_controls {
                     window_buttons::show(
@@ -3623,11 +3643,11 @@ impl RunningApp {
             UiAction::DragWindow => {
                 let _ = state.window.drag_window();
             },
-            #[cfg(all(unix, not(target_os = "macos")))]
+            #[cfg(not(target_os = "macos"))]
             UiAction::ToggleMaximize => {
                 state.window.set_maximized(!state.window.is_maximized());
             },
-            #[cfg(all(unix, not(target_os = "macos")))]
+            #[cfg(not(target_os = "macos"))]
             UiAction::WindowMenu(point) => {
                 let scale = self.egui_glow.egui_ctx.pixels_per_point();
                 state.window.show_window_menu(PhysicalPosition::new(

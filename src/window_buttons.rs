@@ -1,4 +1,4 @@
-//! The window's own buttons and edges on Linux.
+//! The window's own buttons and edges on Linux and Windows.
 //!
 //! Heion's sidebar runs to the top of the window, as it does on the Mac, so
 //! the window has no title bar for the desktop to put its buttons in. Where
@@ -9,29 +9,70 @@
 //! shapes are the symbolic glyphs
 //! GNOME and Plasma both draw, on a round hover fill.
 //!
+//! Windows has no button layout to ask for: minimise, maximise and close sit
+//! flush in the top right corner, square, with close turning red under the
+//! pointer, as every Windows 11 title bar has them.
+//!
 //! Without a title bar the window also has no frame to resize it by, so the
 //! outermost few points of the window are the frame: the pointer turns into
 //! a resize cursor there, and pressing hands the move to the compositor.
 
-use egui::{Color32, Id, Order, Pos2, Rect, Sense, Stroke, pos2, vec2};
+use egui::{Color32, Id, Order, Pos2, Rect, Sense, Stroke, Vec2, pos2, vec2};
 use winit::window::{ResizeDirection, Window};
 
+#[cfg(unix)]
 use crate::freedesktop::{self, Button};
 use crate::l10n::text as tr;
 use crate::theme::Palette;
 
+/// One of the window's buttons. On Linux it is the desktop's, from its
+/// button layout.
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Minimize,
+    Maximize,
+    Close,
+}
+
 /// Each button's square, and the space between two.
-const SIZE: f32 = 24.0;
+#[cfg(unix)]
+const SIZE: Vec2 = vec2(24.0, 24.0);
+#[cfg(unix)]
 const GAP: f32 = 6.0;
 /// Where the row starts: the same inset the Mac's traffic lights take.
+#[cfg(unix)]
 const INSET: Pos2 = pos2(12.0, 11.0);
+/// Windows' caption buttons: wider than tall, touching each other and the
+/// window's corner.
+#[cfg(windows)]
+const SIZE: Vec2 = vec2(46.0, 32.0);
+#[cfg(windows)]
+const GAP: f32 = 0.0;
+#[cfg(windows)]
+const INSET: Pos2 = pos2(0.0, 0.0);
+/// Windows 11's close button red, under the pointer and pressed.
+#[cfg(windows)]
+const CLOSE_RED: Color32 = Color32::from_rgb(0xC4, 0x2B, 0x1C);
+#[cfg(windows)]
+const CLOSE_RED_PRESSED: Color32 = Color32::from_rgb(0xC8, 0x40, 0x31);
 /// How far in from the window's edge the resize frame reaches, in points.
 const FRAME: f32 = 6.0;
 
 /// The buttons the desktop's layout puts at the start of the title bar, and
 /// those it puts at the end, each in its order.
+#[cfg(unix)]
 pub fn buttons() -> (Vec<Button>, Vec<Button>) {
     freedesktop::look().buttons
+}
+
+/// Windows puts all three at the end, in the one order it has.
+#[cfg(windows)]
+pub fn buttons() -> (Vec<Button>, Vec<Button>) {
+    (
+        Vec::new(),
+        vec![Button::Minimize, Button::Maximize, Button::Close],
+    )
 }
 
 /// The rectangle a row of `count` buttons takes, in points: the start side's
@@ -42,13 +83,16 @@ pub fn rect(window: &Window, count: usize, end: bool, window_width: f32) -> Opti
     if count == 0 || window.fullscreen().is_some() {
         return None;
     }
-    let width = count as f32 * SIZE + (count - 1) as f32 * GAP;
+    let width = count as f32 * SIZE.x + (count - 1) as f32 * GAP;
     let left = if end {
         window_width - INSET.x - width
     } else {
         INSET.x
     };
-    Some(Rect::from_min_size(pos2(left, INSET.y), vec2(width, SIZE)))
+    Some(Rect::from_min_size(
+        pos2(left, INSET.y),
+        vec2(width, SIZE.y),
+    ))
 }
 
 /// Draw a row of buttons over everything else and do what a pressed one
@@ -68,6 +112,7 @@ pub fn show(
         return;
     }
     let maximized = window.is_maximized();
+    #[cfg(unix)]
     let plasma = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| desktop.contains("KDE"));
     let mut pressed = None;
     egui::Area::new(Id::unique(("heion_window_buttons", buttons[0] as u8)))
@@ -76,10 +121,8 @@ pub fn show(
         .show(ctx, |ui| {
             ui.set_opacity(opacity);
             for (index, button) in buttons.iter().enumerate() {
-                let square = Rect::from_min_size(
-                    rect.min + vec2(index as f32 * (SIZE + GAP), 0.0),
-                    vec2(SIZE, SIZE),
-                );
+                let square =
+                    Rect::from_min_size(rect.min + vec2(index as f32 * (SIZE.x + GAP), 0.0), SIZE);
                 let label = match button {
                     Button::Minimize => tr("window-minimize"),
                     Button::Maximize if maximized => tr("window-restore"),
@@ -98,27 +141,54 @@ pub fn show(
                     .ctx()
                     .animate_bool_with_time(response.id, response.hovered(), 0.12);
                 let held = response.is_pointer_button_down_on();
-                // Plasma's Breeze reddens its close button; GNOME greys every
-                // button alike.
-                let danger = plasma && *button == Button::Close;
-                let base = if danger {
-                    palette.danger
-                } else {
-                    palette.surface_hover
+                #[cfg(unix)]
+                let (painter, ink, area) = {
+                    // Plasma's Breeze reddens its close button; GNOME greys every
+                    // button alike.
+                    let danger = plasma && *button == Button::Close;
+                    let base = if danger {
+                        palette.danger
+                    } else {
+                        palette.surface_hover
+                    };
+                    let fill = if held {
+                        base.gamma_multiply(1.0)
+                    } else {
+                        base.gamma_multiply(0.55 + 0.45 * hover)
+                    };
+                    let painter = ui.painter();
+                    painter.circle_filled(square.center(), SIZE.x * 0.5, fill);
+                    let ink = if danger && hover > 0.5 {
+                        Color32::WHITE
+                    } else {
+                        palette.text
+                    };
+                    (painter, ink, square.shrink(7.5))
                 };
-                let fill = if held {
-                    base.gamma_multiply(1.0)
-                } else {
-                    base.gamma_multiply(0.55 + 0.45 * hover)
+                #[cfg(windows)]
+                let (painter, ink, area) = {
+                    let close = *button == Button::Close;
+                    let fill = match (close, held) {
+                        (true, true) => CLOSE_RED_PRESSED,
+                        (true, false) => CLOSE_RED.gamma_multiply(hover),
+                        (false, true) => palette.surface_hover,
+                        (false, false) => palette.surface_hover.gamma_multiply(hover),
+                    };
+                    let painter = ui.painter();
+                    painter.rect_filled(square, 0.0, fill);
+                    let ink = if close && (hover > 0.5 || held) {
+                        Color32::WHITE
+                    } else {
+                        palette.text
+                    };
+                    // Windows' glyphs are ten pixels across, centred.
+                    (
+                        painter,
+                        ink,
+                        Rect::from_center_size(square.center(), vec2(10.0, 10.0)),
+                    )
                 };
-                let painter = ui.painter();
-                painter.circle_filled(square.center(), SIZE * 0.5, fill);
-                let ink = if danger && hover > 0.5 {
-                    Color32::WHITE
-                } else {
-                    palette.text
-                };
-                glyph(painter, square.shrink(7.5), *button, maximized, ink);
+                glyph(painter, area, *button, maximized, ink);
                 if response.clicked() {
                     pressed = Some(*button);
                 }

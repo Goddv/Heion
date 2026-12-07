@@ -208,6 +208,12 @@ objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["
 [dev-dependencies]
 tempfile = "3"
 
+# The exe's icon, version information and manifest. The same crate and version
+# line Servo's own shell uses. Build scripts run on the host, so this is only
+# right because Windows builds are native, as Servo's are.
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1", default-features = false }
+
 [profile.release]
 opt-level = 3
 lto = "thin"

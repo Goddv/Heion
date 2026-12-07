@@ -536,7 +536,4 @@ otherwise surface three hours into a release build.
   feature; the other platforms draw the same chrome without the frosted backdrop
   behind it.
 - **Wayland versus X11** has had no testing at all.
-- **The Windows exe has no icon of its own.** The installer's shortcuts do;
-  Explorer shows the generic one, because embedding it needs a build script and
-  a resource compiler.
 - **Nothing is signed**, on any platform.
