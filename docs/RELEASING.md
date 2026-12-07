@@ -30,6 +30,9 @@ bar, Image Playground profile photos and wallpapers or Liquid Glass.
    - tabs and Spaces come back after a restart;
    - a download finishes and the file chooser opens;
    - the window follows the desktop's light or dark setting.
+4. On a Windows 11 VM, build, package and launch with
+   `scripts/windows/vm-build.ps1` from an elevated PowerShell (its header has
+   the one-line forms), then check the same list.
 
 ## Tag and build
 

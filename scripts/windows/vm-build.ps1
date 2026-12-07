@@ -1,0 +1,244 @@
+<#
+.SYNOPSIS
+    Set up a Windows machine, build Heion, package it and launch it: the
+    Windows CI job, on a VM you can look at.
+
+.DESCRIPTION
+    Run it from an elevated PowerShell. It is safe to run again: every tool it
+    installs is skipped when already there, and a second run updates the
+    checkout and rebuilds incrementally.
+
+    It does what .github/workflows/windows.yml does, in the same order and
+    with the same pins:
+
+      1. long paths on, Git's autocrlf off;
+      2. Git, PowerShell 7, Python, rustup, CMake, Ninja and the Visual Studio
+         2022 C++ build tools with the Windows SDK, through winget;
+      3. LLVM 22.1.8 for ANGLE's bindgen, checked against CI's checksum;
+      4. moztools, and GStreamer with -Media;
+      5. the Heion checkout, then Servo prepared beside it by
+         scripts/prepare-servo.sh (newest upstream and fork main, patched);
+      6. scripts/package-windows.ps1, then scripts/smoke-windows-package.ps1,
+         which starts the packaged Heion and saves a screenshot.
+
+    Use a throwaway VM: the smoke test runs Heion with this account's profile.
+
+.PARAMETER Source
+    What to clone. The GitHub repository by default. A shared folder works
+    too, such as \\Mac\Home\Development\Heion from Parallels, which builds the
+    commits on your Mac's main before they are pushed.
+
+.PARAMETER Ref
+    Branch, tag or commit to build. Default main.
+
+.PARAMETER Root
+    Where everything goes: the checkout, Servo beside it and the packages.
+    Keep it short; Windows paths stop at 260 characters. Default C:\h.
+
+.PARAMETER CargoProfile
+    release (default, what ships) or dev (much faster to build, slow to run).
+
+.PARAMETER Features
+    Cargo features, comma separated. Default engine-downloads, as CI builds.
+
+.PARAMETER Media
+    Also install GStreamer and build with media.
+
+.PARAMETER Installer
+    Also build the NSIS installer (installs NSIS).
+
+.PARAMETER NoSmoke
+    Build and package only.
+
+.PARAMETER Run
+    Leave Heion open afterwards, under its own "vm-test" profile.
+
+.EXAMPLE
+    # From GitHub:
+    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Goddv/Heion/main/scripts/windows/vm-build.ps1))) -Run
+
+.EXAMPLE
+    # From a Parallels shared folder, unpushed commits included:
+    & \\Mac\Home\Development\Heion\scripts\windows\vm-build.ps1 -Source \\Mac\Home\Development\Heion -Run
+#>
+
+param(
+    [string] $Source = 'https://github.com/Goddv/Heion.git',
+    [string] $Ref = 'main',
+    [string] $Root = 'C:\h',
+    [string] $CargoProfile = 'release',
+    [string] $Features = 'engine-downloads',
+    [switch] $Media,
+    [switch] $Installer,
+    [switch] $NoSmoke,
+    [switch] $Run
+)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+# The pins CI uses. Keep them in step with .github/workflows/windows.yml.
+$LlvmVersion = '22.1.8'
+$LlvmSha256 = '16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c'
+$MoztoolsVersion = '4.0'
+$GStreamerVersion = '1.22.8'
+$BuildDeps = 'https://github.com/servo/servo-build-deps/releases/download/msvc-deps'
+
+function Say { param($m) Write-Host "==> $m" -ForegroundColor Cyan }
+
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).
+    IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $admin) { throw 'Run this from an elevated PowerShell (Run as administrator).' }
+
+function Refresh-Path {
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+        [Environment]::GetEnvironmentVariable('Path', 'User')
+}
+
+function Install-Winget {
+    param([string] $Id, [string] $Override = '')
+    $listed = winget list --id $Id --exact --accept-source-agreements 2>$null | Out-String
+    if ($listed -match [regex]::Escape($Id)) { Write-Host "    $Id is installed"; return }
+    Say "Installing $Id"
+    $arguments = @('install', '--id', $Id, '--exact', '--silent',
+        '--accept-package-agreements', '--accept-source-agreements')
+    if ($Override) { $arguments += @('--override', $Override) }
+    & winget @arguments
+    if ($LASTEXITCODE -ne 0) { throw "winget could not install $Id ($LASTEXITCODE)" }
+}
+
+Say 'Allowing long paths'
+Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' `
+    -Name 'LongPathsEnabled' -Value 1 -Type DWord -Force
+
+if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    throw 'winget is missing. Install "App Installer" from the Microsoft Store, then run this again.'
+}
+Install-Winget 'Git.Git'
+Install-Winget 'Microsoft.PowerShell'
+Install-Winget 'Python.Python.3.12'
+Install-Winget 'Rustlang.Rustup'
+Install-Winget 'Kitware.CMake'
+Install-Winget 'Ninja-build.Ninja'
+Install-Winget 'Microsoft.VisualStudio.2022.BuildTools' `
+    '--quiet --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
+if ($Installer) { Install-Winget 'NSIS.NSIS' }
+Refresh-Path
+$env:Path += ";$env:USERPROFILE\.cargo\bin;${env:ProgramFiles(x86)}\NSIS"
+
+git config --system core.longpaths true
+git config --system core.autocrlf false
+# A shared folder belongs to another owner as far as Git can tell.
+git config --global --replace-all safe.directory '*'
+
+New-Item -ItemType Directory -Force -Path $Root | Out-Null
+$env:CARGO_TARGET_DIR = Join-Path $Root 't'
+$env:CARGO_NET_GIT_FETCH_WITH_CLI = 'true'
+$env:CMAKE_POLICY_VERSION_MINIMUM = '3.5'
+$env:RUST_BACKTRACE = '1'
+
+$llvm = Join-Path $Root 'llvm'
+if (-not (Test-Path "$llvm\bin\libclang.dll")) {
+    Say "Installing LLVM $LlvmVersion"
+    $exe = Join-Path $env:TEMP 'llvm-installer.exe'
+    Invoke-WebRequest "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LlvmVersion/LLVM-$LlvmVersion-win64.exe" -OutFile $exe
+    if ((Get-FileHash -Algorithm SHA256 $exe).Hash -ne $LlvmSha256) { throw 'LLVM installer checksum mismatch' }
+    $install = Start-Process -FilePath $exe -ArgumentList @('/S', "/D=$llvm") -Wait -PassThru
+    if ($install.ExitCode -ne 0) { throw "LLVM installation failed: $($install.ExitCode)" }
+}
+$env:LIBCLANG_PATH = "$llvm\bin"
+$env:Path = "$llvm\bin;$env:Path"
+
+$moztools = Join-Path $env:CARGO_TARGET_DIR "dependencies\moztools"
+if (-not (Test-Path "$moztools\$MoztoolsVersion")) {
+    Say 'Fetching moztools'
+    New-Item -ItemType Directory -Force -Path $moztools | Out-Null
+    Invoke-WebRequest "$BuildDeps/moztools-$MoztoolsVersion.zip" -OutFile "$moztools\moztools.zip"
+    Expand-Archive "$moztools\moztools.zip" -DestinationPath $moztools -Force
+    if (Test-Path "$moztools\moztools-$MoztoolsVersion") {
+        Move-Item "$moztools\moztools-$MoztoolsVersion" "$moztools\$MoztoolsVersion"
+    }
+}
+
+$gstreamer = $null
+if ($Media) {
+    $deps = Join-Path $env:CARGO_TARGET_DIR 'dependencies'
+    $gstreamer = "$deps\gstreamer\1.0\msvc_x86_64"
+    if (-not (Test-Path "$gstreamer\bin")) {
+        Say "Installing GStreamer $GStreamerVersion"
+        foreach ($pkg in @('gstreamer-1.0-msvc-x86_64', 'gstreamer-1.0-devel-msvc-x86_64')) {
+            $msi = Join-Path $env:TEMP "$pkg.msi"
+            Invoke-WebRequest "$BuildDeps/$pkg-$GStreamerVersion.msi" -OutFile $msi
+            Start-Process msiexec.exe -Wait -ArgumentList "/a `"$msi`" /qn TARGETDIR=`"$deps`""
+        }
+    }
+    $env:GSTREAMER_1_0_ROOT_MSVC_X86_64 = $gstreamer
+    $env:Path = "$gstreamer\bin;$env:Path"
+    if ($Features) { $Features += ',media' } else { $Features = 'media' }
+}
+
+$checkout = Join-Path $Root 'heion'
+if (-not (Test-Path "$checkout\.git")) {
+    Say "Cloning $Source"
+    git clone $Source $checkout
+}
+Push-Location $checkout
+try {
+    Say "Checking out $Ref"
+    git fetch --tags --force $Source "+refs/heads/*:refs/remotes/source/*"
+    $commit = git rev-parse --verify --quiet "source/$Ref^{commit}"
+    if (-not $commit) { $commit = git rev-parse --verify "$Ref^{commit}" }
+    git checkout --force --detach $commit
+    Write-Host "    $(git log -1 --oneline)"
+
+    Say 'Installing the pinned Rust toolchain'
+    rustup toolchain install --profile minimal
+    if ($LASTEXITCODE -ne 0) { throw 'rustup failed' }
+
+    # The same preparation CI runs through Git Bash: Servo upstream main and
+    # the fork's main, merged and patched into ..\servo and ..\servo-stylo.
+    Say 'Preparing Servo from the newest upstream and fork main'
+    $bash = Join-Path $env:ProgramFiles 'Git\bin\bash.exe'
+    $prepare = @'
+set -euo pipefail
+command -v python3 >/dev/null || python3() { python "$@"; }
+eval "$(scripts/prepare-servo.sh --resolve | sed 's/^upstream=/export HEION_SERVO_UPSTREAM=/; s/^fork=/export HEION_SERVO_FORK=/')"
+echo "Servo upstream $HEION_SERVO_UPSTREAM, fork $HEION_SERVO_FORK"
+scripts/prepare-servo.sh ../servo
+source scripts/lib/common.sh
+heion_resolve_servo ../servo x86_64-pc-windows-msvc
+'@
+    # Through a file with LF endings: Windows PowerShell mangles quotes in a
+    # native command's arguments, and bash chokes on a carriage return.
+    $prepareFile = Join-Path $Root 'prepare-servo.sh'
+    [IO.File]::WriteAllText($prepareFile, ($prepare -replace "`r`n", "`n"))
+    & $bash $prepareFile
+    if ($LASTEXITCODE -ne 0) { throw 'Preparing Servo failed' }
+
+    Say "Building and packaging ($CargoProfile)"
+    $dist = Join-Path $Root 'dist'
+    if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
+    $packageArgs = @('-CargoProfile', $CargoProfile, '-Output', $dist)
+    if ($Features) { $packageArgs += @('-Features', $Features) }
+    if ($Installer) { $packageArgs += '-Installer' }
+    if ($gstreamer) { $packageArgs += @('-GStreamerRoot', $gstreamer) }
+    & pwsh -NoProfile -File scripts\package-windows.ps1 @packageArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
+
+    $stage = Get-ChildItem $dist -Directory | Select-Object -First 1
+    $exe = Join-Path $stage.FullName 'Heion.exe'
+    if (-not $NoSmoke) {
+        Say 'Launching the package'
+        & pwsh -NoProfile -File scripts\smoke-windows-package.ps1 -Exe $exe -Screenshot (Join-Path $dist 'smoke.png')
+        if ($LASTEXITCODE -ne 0) { throw "The smoke test failed; see $dist\smoke.png" }
+    }
+    if ($Run) {
+        Say 'Opening Heion'
+        $env:HEION_PROFILE = 'vm-test'
+        Start-Process -FilePath $exe
+    }
+    Say "Done: $dist"
+    Get-ChildItem $dist | Format-Table Name, Length
+} finally {
+    Pop-Location
+}
