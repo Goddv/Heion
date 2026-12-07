@@ -51,6 +51,15 @@ VIAddVersionKey "ProductVersion"  "${VERSION}"
 VIAddVersionKey "CompanyName"     "${PUBLISHER}"
 VIAddVersionKey "LegalCopyright"  "Mozilla Public License 2.0"
 
+; With a real certificate, package-windows.ps1 passes signtool, the
+; certificate's thumbprint and a timestamp server: makensis then signs the
+; uninstaller as it writes it into the installer, and the installer last.
+!ifdef SIGN_THUMBPRINT
+  !define SIGNCMD '"${SIGNTOOL}" sign /fd SHA256 /s My /sha1 ${SIGN_THUMBPRINT} /tr ${SIGN_TIMESTAMP} /td SHA256'
+  !uninstfinalize '${SIGNCMD} "%1"' = 0
+  !finalize '${SIGNCMD} "%1"' = 0
+!endif
+
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !insertmacro GetSize

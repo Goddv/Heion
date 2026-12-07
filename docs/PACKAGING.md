@@ -380,8 +380,21 @@ one profile, and uninstalling keeps it.
 An MSIX installs only when Windows trusts its signature. Signing works as it
 does on the Mac. With a certificate (`-CertificatePfx`, its password in
 `WINDOWS_CERTIFICATE_PASSWORD`; in CI the `WINDOWS_CERTIFICATE` and
-`WINDOWS_CERTIFICATE_PASSWORD` secrets), `Heion.exe` and the package are
-signed and timestamped, and the publisher is the certificate's subject.
+`WINDOWS_CERTIFICATE_PASSWORD` secrets), everything shipped is signed and
+timestamped: `Heion.exe`, every DLL not already signed (ANGLE and GStreamer;
+Smart App Control judges each library a process loads), the NSIS installer
+and the uninstaller inside it, and the MSIX, whose publisher is the
+certificate's subject. The certificate is added to the user's store for the
+build and removed after it, and signtool uses it by thumbprint, so the
+password never appears on a command line. CI then checks every file with
+`signtool verify /pa`.
+
+Certificate authorities stopped issuing code-signing keys as exportable
+`.pfx` files in June 2023; a trusted key now lives in a hardware token or a
+cloud HSM. A `.pfx` secret therefore suits a certificate you made yourself or
+one issued before then. A publicly trusted one would come through a signing
+service such as Azure Artifact Signing, which signtool reaches through a
+plug-in.
 Without one, the package is signed with a self-signed certificate made for the
 build, the counterpart of an ad-hoc signature, and its `.cer` is published
 beside it. To install that build, trust the certificate first, from an

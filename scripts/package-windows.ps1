@@ -79,7 +79,12 @@ $PSNativeCommandUseErrorActionPreference = $true
 
 function Say  { param($m) Write-Host "==> $m" -ForegroundColor Cyan }
 function Note { param($m) Write-Host "    $m" }
-function Die  { param($m) Write-Error $m; exit 1 }
+function Die  {
+    param($m)
+    if (Get-Command Remove-SigningCertificate -ErrorAction SilentlyContinue) { Remove-SigningCertificate }
+    Write-Error $m
+    exit 1
+}
 
 # A tool from the newest Windows SDK installed. They are not on PATH, and
 # their directory is named after the SDK's version.
@@ -100,17 +105,35 @@ function Find-SdkTool {
     return $found
 }
 
-# Sign a file with the certificate in $SignPfx. A real certificate is
-# timestamped, so the signature outlives the certificate; a self-signed one
-# is not, because nothing will ever check it against a clock.
+# Where a real certificate's signatures are timestamped, so they outlive the
+# certificate. A self-signed one is not: nothing checks it against a clock.
+$TimestampUrl = 'http://timestamp.digicert.com'
+
+# Sign files with the certificate $SignThumbprint names in the user's store.
+# By thumbprint rather than with /f and /p, so no password is ever on a
+# command line, and makensis can be handed the same command to sign the
+# uninstaller it builds.
 function Invoke-Sign {
-    param([string] $Path)
-    $signArgs = @('sign', '/fd', 'SHA256', '/f', $SignPfx)
-    if ($SignPassword) { $signArgs += @('/p', $SignPassword) }
-    if (-not $SelfSigned) { $signArgs += @('/tr', 'http://timestamp.digicert.com', '/td', 'SHA256') }
-    & $SignTool @signArgs $Path
-    if ($LASTEXITCODE -ne 0) { Die "signtool failed on $Path with $LASTEXITCODE" }
-    Note "signed $(Split-Path -Leaf $Path)"
+    param([string[]] $Paths)
+    if (-not $Paths) { return }
+    $signArgs = @('sign', '/fd', 'SHA256', '/s', 'My', '/sha1', $SignThumbprint)
+    if (-not $SelfSigned) { $signArgs += @('/tr', $TimestampUrl, '/td', 'SHA256') }
+    & $SignTool @signArgs @Paths
+    if ($LASTEXITCODE -ne 0) { Die "signtool failed with $LASTEXITCODE" }
+    foreach ($path in $Paths) { Note "signed $(Split-Path -Leaf $path)" }
+}
+
+# Take the signing certificate back out of the user's store: a build should
+# not leave a code-signing key behind on the machine it ran on.
+function Remove-SigningCertificate {
+    if (-not $script:SignThumbprint) { return }
+    $store = [Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
+    $store.Open('ReadWrite')
+    foreach ($cert in @($store.Certificates.Find('FindByThumbprint', $script:SignThumbprint, $false))) {
+        $store.Remove($cert)
+    }
+    $store.Close()
+    $script:SignThumbprint = $null
 }
 
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSCommandPath)
@@ -290,21 +313,39 @@ if ($GStreamerRoot) {
 }
 
 # ── Signing ───────────────────────────────────────────────────────────────
-$SignPfx = $null
-$SignPassword = $env:WINDOWS_CERTIFICATE_PASSWORD
+# As on the Mac: a real certificate when one is given, which signs everything
+# Heion ships; otherwise, for the MSIX alone, a self-signed one made for this
+# build, the counterpart of an ad-hoc signature.
+$SignThumbprint = $null
 $SelfSigned = $false
 if ($CertificatePfx) {
     if (-not (Test-Path $CertificatePfx)) { Die "no certificate at $CertificatePfx" }
     $SignTool = Find-SdkTool 'signtool.exe'
-    $SignPfx = (Resolve-Path $CertificatePfx).Path
-    $pfxCert = [Security.Cryptography.X509Certificates.X509Certificate2]::new($SignPfx, $SignPassword)
+    $flags = [Security.Cryptography.X509Certificates.X509KeyStorageFlags]'UserKeySet, PersistKeySet'
+    $pfxCert = [Security.Cryptography.X509Certificates.X509Certificate2]::new(
+        (Resolve-Path $CertificatePfx).Path, $env:WINDOWS_CERTIFICATE_PASSWORD, $flags)
+    if (-not $pfxCert.HasPrivateKey) { Die "$CertificatePfx has no private key to sign with" }
+    $store = [Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
+    $store.Open('ReadWrite')
+    $store.Add($pfxCert)
+    $store.Close()
+    $SignThumbprint = $pfxCert.Thumbprint
     $Publisher = $pfxCert.Subject
-    $pfxCert.Dispose()
     Say "signing as $Publisher"
-    Invoke-Sign (Join-Path $Stage 'Heion.exe')
+
+    # Every program and library in the package that is not already signed:
+    # Heion.exe, ANGLE and GStreamer. Smart App Control judges each DLL a
+    # process loads, not only the exe. The C runtime comes signed by
+    # Microsoft and keeps that signature.
+    $unsigned = Get-ChildItem $Stage -File -Include *.exe, *.dll -Recurse |
+        Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' } |
+        ForEach-Object { $_.FullName }
+    # In batches: signtool takes many files, but a command line has a limit.
+    for ($i = 0; $i -lt $unsigned.Count; $i += 50) {
+        Invoke-Sign $unsigned[$i..([Math]::Min($i + 49, $unsigned.Count - 1))]
+    }
 } elseif ($Msix) {
-    # Made fresh for this one package, kept in the user's store only long
-    # enough to export, and never trusted on this machine.
+    # Never trusted on this machine. Only its .cer leaves the build.
     $SignTool = Find-SdkTool 'signtool.exe'
     $SelfSigned = $true
     Say "no certificate given: signing the MSIX self-signed as $Publisher"
@@ -312,12 +353,8 @@ if ($CertificatePfx) {
         -KeyUsage DigitalSignature -FriendlyName 'Heion development' `
         -CertStoreLocation 'Cert:\CurrentUser\My' `
         -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-    $SignPassword = [Guid]::NewGuid().ToString('N')
-    $SignPfx = Join-Path ([IO.Path]::GetTempPath()) "heion-msix-$PID.pfx"
-    $secure = ConvertTo-SecureString $SignPassword -AsPlainText -Force
-    Export-PfxCertificate -Cert $cert -FilePath $SignPfx -Password $secure | Out-Null
+    $SignThumbprint = $cert.Thumbprint
     Export-Certificate -Cert $cert -FilePath (Join-Path $Output "Heion-$Version-windows-$Arch.cer") | Out-Null
-    Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)"
 }
 
 Get-ChildItem $Stage | Format-Table Name, Length
@@ -379,14 +416,20 @@ if ($Installer) {
         # the repository root. Without this the documented local invocation —
         # which does not pass -Output — fails inside NSIS with "no files
         # found", pointing at scripts\windows\target\windows.
-        & $makensisPath `
-            '/NOCD' `
-            "/DVERSION=$Version" `
-            "/DFILEVERSION=$FileVersion" `
-            "/DARCH=$Arch" `
-            "/DSTAGE=$Stage" `
-            "/DOUTFILE=$(Join-Path $Output $SetupName)" `
-            "$RepoRoot\scripts\windows\heion.nsi"
+        $nsisArgs = @(
+            '/NOCD'
+            "/DVERSION=$Version"
+            "/DFILEVERSION=$FileVersion"
+            "/DARCH=$Arch"
+            "/DSTAGE=$Stage"
+            "/DOUTFILE=$(Join-Path $Output $SetupName)"
+        )
+        # With a real certificate, makensis signs the uninstaller it writes
+        # into the installer, and then the installer itself.
+        if ($SignThumbprint -and -not $SelfSigned) {
+            $nsisArgs += @("/DSIGNTOOL=$SignTool", "/DSIGN_THUMBPRINT=$SignThumbprint", "/DSIGN_TIMESTAMP=$TimestampUrl")
+        }
+        & $makensisPath @nsisArgs "$RepoRoot\scripts\windows\heion.nsi"
         if ($LASTEXITCODE -ne 0) { Die "makensis failed with $LASTEXITCODE" }
         $Setup = Join-Path $Output $SetupName
         (Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() + '  ' + $SetupName | Write-Host
@@ -420,7 +463,7 @@ if ($Msix) {
     (Get-FileHash $Package -Algorithm SHA256).Hash.ToLower() + '  ' + (Split-Path -Leaf $Package) | Write-Host
     Note $Package
 }
-if ($SelfSigned -and $SignPfx -and (Test-Path $SignPfx)) { Remove-Item -Force $SignPfx }
+Remove-SigningCertificate
 
 Say "in $Output"
 Get-ChildItem $Output | Format-Table Name, Length

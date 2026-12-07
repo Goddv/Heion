@@ -225,6 +225,16 @@ jobs:
         with:
           key: windows-x86_64
 
+      - name: Keep sccache to the C and C++
+        # A Servo crate's rustc command line, with an -L for every build
+        # script's output directory, runs past Windows' 32,767 characters.
+        # Cargo hands rustc an @argfile when that happens, but sccache
+        # re-launches rustc with the line spelled out, and the build dies
+        # with "The filename or extension is too long" (os error 206). An
+        # empty RUSTC_WRAPPER is no wrapper; the CMake launchers stay.
+        shell: bash
+        run: echo "RUSTC_WRAPPER=" >> "$GITHUB_ENV"
+
       - name: Prepare Servo, and resolve the lockfile against it
         # The same preparation as macOS and Linux, through Git Bash: the
         # upstream and fork pair a release passes, or both mains, merged and
@@ -301,6 +311,31 @@ jobs:
           if (-not $msix) { throw 'no MSIX in the package output' }
           "HEION_MSIX=$($msix.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
+      - name: Check the signatures
+        # With the signing secrets, everything shipped must carry a valid,
+        # timestamped signature: Heion.exe, every DLL, the installer and the
+        # MSIX. Without them only the MSIX is signed, self-signed, and that
+        # signature is checked by installing it, below.
+        shell: pwsh
+        env:
+          SIGNED: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+        run: |
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -like '*\x64\*' } | Sort-Object FullName -Descending | Select-Object -First 1
+          $files = @(Get-ChildItem $env:HEION_STAGE -File -Include *.exe, *.dll -Recurse) +
+            @(Get-ChildItem "$env:GITHUB_WORKSPACE\dist\*" -File -Include *.msix, *setup.exe)
+          $bad = 0
+          foreach ($file in $files) {
+            # signtool rather than Get-AuthenticodeSignature, which does not
+            # read an MSIX. /pa: the default Authenticode policy.
+            & $signtool.FullName verify /pa /q $file.FullName *> $null
+            $ok = $LASTEXITCODE -eq 0
+            Write-Host ("{0,-10} {1}" -f ($ok ? 'signed' : 'unsigned'), $file.Name)
+            if ($env:SIGNED -eq 'true' -and -not $ok) { $bad++ }
+          }
+          $global:LASTEXITCODE = 0
+          if ($bad) { throw "$bad files without a valid signature" }
+
       - name: Launch the packaged Heion
         # From the staged package, not the target directory, so a DLL the
         # package forgot is a failure here rather than on a user's machine.
@@ -324,6 +359,9 @@ jobs:
           if ($cer) {
             Import-Certificate -FilePath $cer.FullName -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           }
+          # Add-AppxPackage checks the signature itself, against
+          # TrustedPeople, where a self-signed certificate belongs and where
+          # signtool's Authenticode policy would not look.
           Add-AppxPackage -Path $env:HEION_MSIX
           $package = Get-AppxPackage -Name app.heion.browser
           if (-not $package) { throw 'the MSIX did not install' }
