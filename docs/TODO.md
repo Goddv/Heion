@@ -158,7 +158,7 @@ then add a small regression fixture and run the affected
   [PARITY.md](PARITY.md#engine-integration) for the current engine inventory.
 - [ ] **Revalidate Linux and Windows after the macOS baseline.** Exercise
   packaged launch, navigation, downloads, input, and accessibility before
-  resuming the [paused workflows](../.github/paused-workflows/). Check the
+  adding [`windows.yml`](../.github/workflows/windows.yml) to the release. Check the
   [Linux Xvfb smoke test](../scripts/smoke-linux-package.sh) against the current
   window title, test ANGLE and executable resources on Windows, and validate
   the AUR packaging path.

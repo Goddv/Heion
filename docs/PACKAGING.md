@@ -8,9 +8,11 @@ Build a macOS app and disk image for the current architecture.
 
 GitHub Actions builds Apple Silicon and Intel disk images on every push to
 `main`. A tagged release adds the source archive, `SHA256SUMS`, and signed
-appcasts and deltas for updater-enabled builds. Linux and
-Windows packaging is paused. Their scripts and [workflow definitions](../.github/paused-workflows)
-are retained for resuming support.
+appcasts and deltas for updater-enabled builds. Linux packages are built by
+[`linux.yml`](../.github/workflows/linux.yml). Windows is being brought back:
+[`windows.yml`](../.github/workflows/windows.yml) builds an x86_64 zip and
+installer and launches the packaged exe, run by hand for now and not yet part
+of a release.
 
 ## macOS
 

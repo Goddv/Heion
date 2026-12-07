@@ -38,7 +38,12 @@ InstallDirRegKey HKCU "Software\Heion" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
-VIProductVersion "${VERSION}.0"
+; Exactly four numeric parts, which VERSION may not be: 0.2.6.1 already
+; has four, 0.2.6 needs a fourth. The packaging script works it out.
+!ifndef FILEVERSION
+  !define FILEVERSION "${VERSION}.0"
+!endif
+VIProductVersion "${FILEVERSION}"
 VIAddVersionKey "ProductName"     "${APPNAME}"
 VIAddVersionKey "FileDescription" "Heion installer"
 VIAddVersionKey "FileVersion"     "${VERSION}"

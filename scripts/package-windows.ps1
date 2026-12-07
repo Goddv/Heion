@@ -74,13 +74,18 @@ foreach ($line in Get-Content Cargo.toml) {
 }
 if (-not $Version) { Die 'no version in the [package] section of Cargo.toml' }
 
-# NSIS's VIProductVersion takes exactly four numeric components, and the
-# installer script builds it as "$Version.0". Anything that is not three plain
-# numbers — a 0.5.0-rc.1, or the 0.3.3.1 this repository tagged once — makes
-# makensis fail at the end of the build rather than the start of it.
-if ($Installer -and $Version -notmatch '^\d+\.\d+\.\d+$') {
-    Die "the NSIS installer needs a three-component numeric version; Cargo.toml says $Version"
+# The version a package carries: Cargo build metadata, as in 0.2.6+1, is a
+# fourth release component, written 0.2.6.1. This is heion_package_version in
+# scripts/lib/common.sh, and the release tag uses the same number.
+$Version = $Version -replace '\+', '.'
+
+# NSIS's VIProductVersion takes exactly four numeric components. Three are
+# padded with a zero; anything else — a 0.5.0-rc.1 — would make makensis fail
+# at the end of the build rather than the start of it.
+if ($Version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
+    Die "a Windows package needs a three- or four-component numeric version; Cargo.toml says $Version"
 }
+$FileVersion = if ($Version -match '^\d+\.\d+\.\d+$') { "$Version.0" } else { $Version }
 
 # ── Where cargo put things ────────────────────────────────────────────────
 $TargetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }
@@ -292,6 +297,7 @@ if ($Installer) {
         & $makensisPath `
             '/NOCD' `
             "/DVERSION=$Version" `
+            "/DFILEVERSION=$FileVersion" `
             "/DARCH=$Arch" `
             "/DSTAGE=$Stage" `
             "/DOUTFILE=$(Join-Path $Output $SetupName)" `

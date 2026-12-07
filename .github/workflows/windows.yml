@@ -1,5 +1,11 @@
 name: Windows
+run-name: ${{ format('Windows packages · {0}', github.ref_name) }}
 
+# One build of Heion for Windows on x86_64: a portable zip and a per-user NSIS
+# installer, both from one binary, then a launch of the packaged exe to check
+# it opens its window. Like linux.yml, a release calls this and never waits on
+# it: the macOS release does not depend on Windows.
+#
 # x86_64 only, and that is a decision rather than an omission.
 #
 # aarch64-pc-windows-msvc is Rust tier 1, mozjs already publishes a prebuilt
@@ -32,6 +38,14 @@ on:
       media:
         type: boolean
         default: true
+      servo-upstream:
+        description: Servo upstream commit, the one the release's macOS build uses. Empty takes upstream main.
+        type: string
+        default: ""
+      servo-fork:
+        description: Heion Servo fork commit, as above. Empty takes the fork's main.
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       profile:
@@ -47,6 +61,14 @@ on:
         description: Build with audio and video (bundles GStreamer beside the exe)
         type: boolean
         default: true
+      servo-upstream:
+        description: Servo upstream commit. Empty takes upstream main.
+        type: string
+        default: ""
+      servo-fork:
+        description: Heion Servo fork commit. Empty takes the fork's main.
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -79,26 +101,33 @@ env:
 
 jobs:
   build:
-    name: x64
+    name: x86_64 · Build, package and launch
     runs-on: windows-2025
     timeout-minutes: 300
 
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Allow long paths
+      - name: Allow long paths, and keep line endings as committed
         # The Servo checkout contains web-platform-tests, whose test262 paths
         # run well past the 260-character limit Windows applies by default.
-        # Cargo cannot check the repository out at all without this, and fails
-        # ten minutes in with "path too long".
+        # Git cannot check the tree out at all without this, and fails with
+        # "path too long".
+        #
+        # autocrlf is on in the runner's Git. prepare-servo.sh checks its
+        # patches against the committed bytes, and the shell scripts this job
+        # runs through Git Bash must keep their LF endings, so it is off
+        # before anything is checked out.
         shell: pwsh
         run: |
           Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" `
             -Name "LongPathsEnabled" -Value 1 -Type DWord -Force
           git config --system core.longpaths true
           git config --global core.longpaths true
+          git config --system core.autocrlf false
+          git config --global core.autocrlf false
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install LLVM for ANGLE bindgen
         # Visual Studio 18.2's STL requires Clang 22+. The runner's clang and
@@ -181,7 +210,31 @@ jobs:
 
       - uses: ./.github/actions/setup-build
         with:
-          key: windows-x64
+          key: windows-x86_64
+
+      - name: Prepare Servo, and resolve the lockfile against it
+        # The same preparation as macOS and Linux, through Git Bash: the
+        # upstream and fork pair a release passes, or both mains, merged and
+        # patched into ../servo and ../servo-stylo beside the checkout, where
+        # .cargo/config.toml points Cargo. Resolving here is what lets the
+        # build below run --locked.
+        shell: bash
+        env:
+          UPSTREAM: ${{ inputs.servo-upstream }}
+          FORK: ${{ inputs.servo-fork }}
+        run: |
+          if [ -n "$UPSTREAM" ] && [ -n "$FORK" ]; then
+            export HEION_SERVO_UPSTREAM="$UPSTREAM" HEION_SERVO_FORK="$FORK"
+          else
+            eval "$(scripts/prepare-servo.sh --resolve | sed 's/^upstream=/export HEION_SERVO_UPSTREAM=/; s/^fork=/export HEION_SERVO_FORK=/')"
+          fi
+          echo "Servo upstream $HEION_SERVO_UPSTREAM, fork $HEION_SERVO_FORK"
+          scripts/prepare-servo.sh ../servo
+          # The runner's Python is python.exe; Git Bash has no python3.
+          command -v python3 >/dev/null || python3() { python "$@"; }
+          # shellcheck source=scripts/lib/common.sh
+          source scripts/lib/common.sh
+          heion_resolve_servo ../servo x86_64-pc-windows-msvc
 
       - name: Build and package
         shell: pwsh
@@ -215,13 +268,33 @@ jobs:
         # failure is a dialog rather than anything in a build log.
         run: |
           $stage = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Directory | Select-Object -First 1
-          foreach ($needed in @('Heion.exe', 'libEGL.dll', 'libGLESv2.dll')) {
+          foreach ($needed in @('Heion.exe', 'libEGL.dll', 'libGLESv2.dll', 'vcruntime140.dll')) {
             if (-not (Test-Path (Join-Path $stage.FullName $needed))) {
               throw "$needed missing from the package"
             }
             Write-Host "ok  $needed"
           }
           Get-ChildItem "$env:GITHUB_WORKSPACE\dist"
+          "HEION_STAGE=$($stage.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Launch the packaged Heion
+        # From the staged package, not the target directory, so a DLL the
+        # package forgot is a failure here rather than on a user's machine.
+        # The runner has no GPU; ANGLE draws through Direct3D 11 on the
+        # Microsoft Basic Render Driver.
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path smoke | Out-Null
+          & pwsh -NoProfile -File scripts/smoke-windows-package.ps1 `
+            -Exe (Join-Path $env:HEION_STAGE 'Heion.exe') `
+            -Screenshot "$env:GITHUB_WORKSPACE\smoke\heion-windows-x86_64.png"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: heion-windows-x86_64-smoke
+          path: smoke/
+          if-no-files-found: ignore
 
       - name: sccache stats
         shell: bash
@@ -229,7 +302,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: heion-windows-x64
+          name: heion-windows-x86_64-zip-installer
           path: |
             dist/*.zip
             dist/*setup.exe

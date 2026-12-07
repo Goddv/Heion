@@ -93,9 +93,9 @@ document. Save-on-submit and filling in cross-origin frames are still gaps.
 
 ## Platform validation
 
-The supported release targets are Apple Silicon and Intel macOS. Linux and
-Windows packaging workflows are paused. Existing packaging scripts and the
-Linux smoke harness are starting points for a future validation pass. See
+The supported release targets are Apple Silicon and Intel macOS, with Linux
+packages built beside them. Windows has a build, package and launch workflow
+that is not yet part of a release. See
 [Packaging](PACKAGING.md) and [Testing](TESTING.md#packaging).
 
 [delegate]: https://github.com/servo/servo/blob/26c7868903247e686fa38d3f4aa970c7078f732c/components/servo/webview_delegate.rs
