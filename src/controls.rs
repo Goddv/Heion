@@ -126,21 +126,22 @@ pub struct Controls {
     pending: Vec<EmbedderControl>,
     #[cfg(servo_tooltip)]
     tooltip: Option<PageTooltip>,
-    /// An authentication challenge on screen. One at a time.
-    auth: Option<Auth>,
+    /// Authentication challenges, oldest first. Each tab shows its own,
+    /// one at a time; a challenge in one tab never displaces another's.
+    auth: Vec<Auth>,
     /// A login typed into the sign-in prompt, waiting for its page to load.
     typed: Option<TypedLogin>,
     /// A typed login the site accepted, offered for saving.
     save: Option<TypedLogin>,
     /// Logins the user chose to save, for `main.rs` to store.
     saving: Vec<TypedLogin>,
-    /// A `beforeunload` confirmation.
-    unload: Option<Unload>,
+    /// `beforeunload` confirmations, at most one per tab.
+    unload: Vec<Unload>,
     /// Permissions pages asked for, oldest first, one shown at a time.
     permissions: Vec<Permission>,
-    /// A download waiting to be allowed.
+    /// Downloads waiting to be allowed, oldest first.
     #[cfg(feature = "engine-downloads")]
-    offer: Option<Offer>,
+    offer: Vec<Offer>,
     /// Downloads the user allowed, for `main.rs` to start.
     #[cfg(feature = "engine-downloads")]
     accepted: Vec<Accepted>,
@@ -178,15 +179,24 @@ impl Controls {
         self.active == Some(webview)
     }
 
+    /// The oldest of `items` that belongs to the tab on screen.
+    fn first_shown<T>(&self, items: &[T], webview: impl Fn(&T) -> WebViewId) -> Option<usize> {
+        items.iter().position(|item| self.shows(webview(item)))
+    }
+
     /// The tab closed, or its page went: whatever it asked goes too.
     /// Dropping a request answers it the safe way: cancelled or denied.
-    /// `beforeunload` and an authentication challenge are about the page
-    /// arriving, not the one leaving, so `navigated` keeps those.
+    ///
+    /// `navigated` means a new document has started loading. An
+    /// authentication challenge still waiting then belongs to a load that
+    /// lost to this one, so it goes too. `beforeunload` and a typed login are
+    /// about the page arriving, so `navigated` keeps those.
     pub fn forget(&mut self, webview: WebViewId, navigated: bool) {
         self.pending
             .retain(|control| control.id().webview_id != webview);
         self.permissions
             .retain(|permission| permission.webview != webview);
+        self.auth.retain(|auth| auth.webview != webview);
         if navigated {
             return;
         }
@@ -204,28 +214,9 @@ impl Controls {
         {
             self.save = None;
         }
-        if self
-            .auth
-            .as_ref()
-            .is_some_and(|auth| auth.webview == webview)
-        {
-            self.auth = None;
-        }
-        if self
-            .unload
-            .as_ref()
-            .is_some_and(|unload| unload.webview == webview)
-        {
-            self.unload = None;
-        }
+        self.unload.retain(|unload| unload.webview != webview);
         #[cfg(feature = "engine-downloads")]
-        if self
-            .offer
-            .as_ref()
-            .is_some_and(|offer| offer.webview == webview)
-        {
-            self.offer = None;
-        }
+        self.offer.retain(|offer| offer.webview != webview);
     }
 
     pub fn push(&mut self, control: EmbedderControl) {
@@ -241,20 +232,17 @@ impl Controls {
         host: String,
         login: crate::passwords::Login,
     ) {
-        // One at a time. A second challenge arriving while the first is still
-        // on screen is dropped, and dropping cancels — which is the safe answer
-        // for a request nobody has looked at.
-        if self.auth.is_none() {
-            self.auth = Some(Auth {
-                webview,
-                request,
-                host,
-                login: Some(login),
-                username: String::new(),
-                password: String::new(),
-                insecure: false,
-            });
-        }
+        // Queued behind any other challenge. Each tab answers its own in
+        // turn; nothing is sent until the prompt is answered.
+        self.auth.push(Auth {
+            webview,
+            request,
+            host,
+            login: Some(login),
+            username: String::new(),
+            password: String::new(),
+            insecure: false,
+        });
     }
 
     /// Ask for a username and password for a challenge no saved login
@@ -276,17 +264,15 @@ impl Controls {
         {
             self.typed = None;
         }
-        if self.auth.is_none() {
-            self.auth = Some(Auth {
-                webview,
-                request,
-                host,
-                login: None,
-                username: String::new(),
-                password: String::new(),
-                insecure,
-            });
-        }
+        self.auth.push(Auth {
+            webview,
+            request,
+            host,
+            login: None,
+            username: String::new(),
+            password: String::new(),
+            insecure,
+        });
     }
 
     /// A tab finished loading. A login typed for it, which the site has not
@@ -383,19 +369,15 @@ impl Controls {
     pub fn push_offer(
         &mut self,
         webview: WebViewId,
-        mut response: servo::UnsupportedResponse,
+        response: servo::UnsupportedResponse,
         filename: String,
     ) {
-        if self.offer.is_some() {
-            response.decline();
-            return;
-        }
         let host = response
             .url
             .host_str()
             .unwrap_or(tr("dialog-this-page"))
             .to_owned();
-        self.offer = Some(Offer {
+        self.offer.push(Offer {
             webview,
             response,
             host,
@@ -411,10 +393,11 @@ impl Controls {
 
     /// Queue a `beforeunload` confirmation.
     pub fn push_unload(&mut self, webview: WebViewId, request: AllowOrDenyRequest) {
-        // A second one while the first is up is dropped, and dropping allows —
-        // which is right here: the page has already been told once.
-        if self.unload.is_none() {
-            self.unload = Some(Unload { webview, request });
+        // A second one from the same tab while its first is up is dropped,
+        // and dropping allows — which is right here: the page has already
+        // been told once. Another tab's waits its turn.
+        if !self.unload.iter().any(|unload| unload.webview == webview) {
+            self.unload.push(Unload { webview, request });
         }
     }
 
@@ -437,9 +420,9 @@ impl Controls {
 
     /// The `beforeunload` confirmation: leave, or stay.
     fn draw_unload(&mut self, root: &mut Ui, palette: &Palette, content_rect: Rect) {
-        if self.unload.is_none() {
+        let Some(index) = self.first_shown(&self.unload, |unload| unload.webview) else {
             return;
-        }
+        };
         let ctx = root.ctx().clone();
         let mut stay = ctx.input(|input| input.key_pressed(egui::Key::Escape));
         let mut leave = false;
@@ -489,9 +472,7 @@ impl Controls {
         if !(stay || leave) {
             return;
         }
-        let Some(Unload { request, .. }) = self.unload.take() else {
-            return;
-        };
+        let Unload { request, .. } = self.unload.remove(index);
         if leave {
             request.allow();
         } else {
@@ -585,26 +566,16 @@ impl Controls {
     /// Whether the tab on screen has nothing waiting for an answer.
     pub fn is_empty(&self) -> bool {
         #[cfg(feature = "engine-downloads")]
-        if self
-            .offer
-            .as_ref()
-            .is_some_and(|offer| self.shows(offer.webview))
-        {
+        if self.offer.iter().any(|offer| self.shows(offer.webview)) {
             return false;
         }
         self.top_pending().is_none()
-            && !self
-                .auth
-                .as_ref()
-                .is_some_and(|auth| self.shows(auth.webview))
+            && !self.auth.iter().any(|auth| self.shows(auth.webview))
             && !self
                 .save
                 .as_ref()
                 .is_some_and(|save| self.shows(save.webview))
-            && !self
-                .unload
-                .as_ref()
-                .is_some_and(|unload| self.shows(unload.webview))
+            && !self.unload.iter().any(|unload| self.shows(unload.webview))
             && !self
                 .permissions
                 .iter()
@@ -621,9 +592,10 @@ impl Controls {
     /// The download prompt: who is offering, what it is called, two buttons.
     #[cfg(feature = "engine-downloads")]
     fn draw_offer(&mut self, root: &mut Ui, palette: &Palette, content_rect: Rect) {
-        let Some(offer) = &self.offer else {
+        let Some(index) = self.first_shown(&self.offer, |offer| offer.webview) else {
             return;
         };
+        let offer = &self.offer[index];
         let ctx = root.ctx().clone();
         let mut deny = ctx.input(|input| input.key_pressed(egui::Key::Escape));
         let mut allow = false;
@@ -681,9 +653,7 @@ impl Controls {
         if !(allow || deny) {
             return;
         }
-        let Some(offer) = self.offer.take() else {
-            return;
-        };
+        let offer = self.offer.remove(index);
         let mut response = offer.response;
         if !allow {
             response.decline();
@@ -704,11 +674,12 @@ impl Controls {
         content_rect: Rect,
         vault: &crate::passwords::Vault,
     ) {
-        let Some(auth) = &self.auth else {
+        let Some(index) = self.first_shown(&self.auth, |auth| auth.webview) else {
             return;
         };
+        let auth = &self.auth[index];
         let Some(login) = &auth.login else {
-            self.draw_auth_entry(root, palette, content_rect);
+            self.draw_auth_entry(index, root, palette, content_rect);
             return;
         };
         let ctx = root.ctx().clone();
@@ -788,9 +759,7 @@ impl Controls {
         }
         // Taken either way. Dropping the request is what cancels it, so a
         // refusal needs no further action.
-        let Some(auth) = self.auth.take() else {
-            return;
-        };
+        let auth = self.auth.remove(index);
         if !allow {
             return;
         }
@@ -808,8 +777,14 @@ impl Controls {
 
     /// A username and password typed for a site that asked, when no saved
     /// login answers it.
-    fn draw_auth_entry(&mut self, root: &mut Ui, palette: &Palette, content_rect: Rect) {
-        let Some(auth) = self.auth.as_mut() else {
+    fn draw_auth_entry(
+        &mut self,
+        index: usize,
+        root: &mut Ui,
+        palette: &Palette,
+        content_rect: Rect,
+    ) {
+        let Some(auth) = self.auth.get_mut(index) else {
             return;
         };
         let ctx = root.ctx().clone();
@@ -916,9 +891,7 @@ impl Controls {
         if !(allow || deny) {
             return;
         }
-        let Some(auth) = self.auth.take() else {
-            return;
-        };
+        let auth = self.auth.remove(index);
         if allow {
             // Over https, a login that works is worth keeping. Over plain
             // HTTP it is not: Heion only ever sends a saved one over https.
@@ -1017,11 +990,7 @@ impl Controls {
         let content_rect = page.bounds;
         // An authentication challenge takes the screen on its own: it is the
         // one dialog here whose OK hands something away.
-        if self
-            .auth
-            .as_ref()
-            .is_some_and(|auth| self.shows(auth.webview))
-        {
+        if self.auth.iter().any(|auth| self.shows(auth.webview)) {
             self.draw_auth(root, palette, content_rect, vault);
             return;
         }
@@ -1034,11 +1003,7 @@ impl Controls {
             return;
         }
         #[cfg(feature = "engine-downloads")]
-        if self
-            .offer
-            .as_ref()
-            .is_some_and(|offer| self.shows(offer.webview))
-        {
+        if self.offer.iter().any(|offer| self.shows(offer.webview)) {
             self.draw_offer(root, palette, content_rect);
             return;
         }
@@ -1050,11 +1015,7 @@ impl Controls {
             self.draw_permission(root, palette, content_rect);
             return;
         }
-        if self
-            .unload
-            .as_ref()
-            .is_some_and(|unload| self.shows(unload.webview))
-        {
+        if self.unload.iter().any(|unload| self.shows(unload.webview)) {
             self.draw_unload(root, palette, content_rect);
             return;
         }
