@@ -251,6 +251,18 @@ jobs:
           ./scripts/smoke-linux-package.sh heion
           ./scripts/smoke-linux-package.sh "$PWD"/target/linux/*.AppImage
 
+      # Banked before the snap, so a snap failure cannot lose the packages
+      # that were already built.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heion-linux-packages-${{ matrix.arch }}
+          path: |
+            target/linux/*.deb
+            target/linux/*.tar.gz
+            target/linux/*.AppImage
+            target/linux/*.zsync
+          if-no-files-found: error
+
       - name: Snap
         run: |
           sudo snap install snapcraft --classic
@@ -263,18 +275,16 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: heion-linux-packages-${{ matrix.arch }}
-          path: |
-            target/linux/*.deb
-            target/linux/*.tar.gz
-            target/linux/*.AppImage
-            target/linux/*.zsync
-            target/linux/*.snap
+          name: heion-linux-snap-${{ matrix.arch }}
+          path: target/linux/*.snap
           if-no-files-found: error
 
   rpm:
     name: Fedora ${{ matrix.arch }} .rpm
     needs: build
+    # Packed from the uploaded binary, so a later failure in build (the snap,
+    # say) does not stop this format.
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.runner }}
     # rpmbuild works the library requirements out from the binary, as
     # Fedora's sonames; installing the result below checks they resolve.
@@ -333,6 +343,9 @@ jobs:
   flatpak:
     name: Flatpak ${{ matrix.arch }}
     needs: build
+    # Packed from the uploaded binary, so a later failure in build (the snap,
+    # say) does not stop this format.
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.runner }}
     # Bubblewrap needs namespaces to build and launch the sandbox.
     container:
@@ -397,14 +410,15 @@ jobs:
   attach:
     name: Attach to ${{ inputs.release-tag }}
     needs: [build, rpm, flatpak]
-    if: inputs.release-tag != ''
+    # Attaches whatever was built: one broken format does not hold back the rest.
+    if: ${{ !cancelled() && inputs.release-tag != '' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: heion-linux-{packages,rpm,flatpak}-*
+          pattern: heion-linux-{packages,snap,rpm,flatpak}-*
           path: release
           merge-multiple: true
 
@@ -415,6 +429,7 @@ jobs:
           TAG: ${{ inputs.release-tag }}
         run: |
           cd release
+          shopt -s nullglob
           ls -la
           gh release view "$TAG" > /dev/null
           gh release download "$TAG" --pattern SHA256SUMS --output SHA256SUMS.old

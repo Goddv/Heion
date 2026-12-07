@@ -287,7 +287,8 @@ jobs:
           fi
           # Linux is optional: whatever its jobs produced comes along.
           shopt -s nullglob
-          for file in incoming/heion-linux-packages-*/* incoming/heion-linux-rpm-*/* \
+          for file in incoming/heion-linux-packages-*/* incoming/heion-linux-snap-*/* \
+              incoming/heion-linux-rpm-*/* \
               incoming/heion-linux-flatpak-*/*; do
             cp "$file" release/
           done
