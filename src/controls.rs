@@ -181,7 +181,7 @@ impl Controls {
 
     /// The oldest of `items` that belongs to the tab on screen.
     fn first_shown<T>(&self, items: &[T], webview: impl Fn(&T) -> WebViewId) -> Option<usize> {
-        items.iter().position(|item| self.shows(webview(item)))
+        first_for(self.active, items, webview)
     }
 
     /// The tab closed, or its page went: whatever it asked goes too.
@@ -1707,5 +1707,42 @@ fn permission_prompt(feature: servo::PermissionFeature) -> &'static str {
         // Deliberately exhaustive, with no catch-all: when Servo adds a
         // feature this stops compiling, which is the moment to decide what to
         // call it rather than shipping "a permission".
+    }
+}
+
+/// The oldest of `items` raised by the tab `active`. Another tab's waits its
+/// turn, however old, and is never answered on this tab's behalf.
+fn first_for<T, Id: PartialEq>(
+    active: Option<Id>,
+    items: &[T],
+    owner: impl Fn(&T) -> Id,
+) -> Option<usize> {
+    let active = active?;
+    items.iter().position(|item| owner(item) == active)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::first_for;
+
+    #[test]
+    fn each_tab_sees_only_its_own_oldest_prompt() {
+        // (tab, prompt), oldest first, as the queues hold them.
+        let queue = [(1, "a1"), (2, "b1"), (1, "a2"), (2, "b2")];
+        let owner = |item: &(u8, &str)| item.0;
+        assert_eq!(first_for(Some(1), &queue, owner), Some(0));
+        assert_eq!(first_for(Some(2), &queue, owner), Some(1));
+        assert_eq!(first_for(Some(3), &queue, owner), None);
+        assert_eq!(first_for(None, &queue, owner), None, "no tab, no prompt");
+        // Answering tab 1's first leaves tab 2's queue untouched.
+        let answered: Vec<_> = queue.iter().copied().skip(1).collect();
+        assert_eq!(
+            answered[first_for(Some(1), &answered, owner).unwrap()].1,
+            "a2"
+        );
+        assert_eq!(
+            answered[first_for(Some(2), &answered, owner).unwrap()].1,
+            "b1"
+        );
     }
 }
