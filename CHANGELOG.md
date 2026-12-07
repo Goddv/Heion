@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.2.6.2 — 7 December 2026
+
+- (macOS) A menu bar: App, File, Edit, View, History, Spaces and Window
+  menus run the same actions as the keyboard shortcuts, in all five
+  languages.
+- The tab playing sound wears a speaker in the sidebar, and a pinned tab
+  a small badge in its corner.
+- Downloads are remembered across restarts: the latest 200 finished,
+  stopped and failed ones, with a file that has since gone listed as moved
+  or deleted. (macOS) Drag a finished download from the downloads card or
+  page to Finder, Mail or anywhere else that takes a file.
+- While a page is zoomed, the address pill shows the level; click it for
+  − and +, a field to type a level and a reset to actual size. (macOS)
+  Pinch the trackpad to magnify the page about the pointer.
+- Heion remembers what you allowed or blocked when a site asked for
+  notifications, your location, the camera or the microphone, so it asks
+  once. **Settings › Privacy & Passwords** lists every answer, the
+  connection popover shows the current site's, and either can forget one.
+- New shortcuts: ⌘Y for History (Control-H on Linux), ⌘D to add or remove
+  a favourite, ⌘[ and ⌘] for back and forward on macOS, ⌃Tab and ⌃⇧Tab
+  to step through tabs, and ⌘1 to ⌘9 to pick one. App shortcuts such as
+  ⌘W and ⌘T keep working while a search field or the find bar has focus.
+- The address bar opens `localhost`, loopback addresses, `*.localhost`
+  and any host typed with a port over `http://`, and treats a number such
+  as 3.14 as a search.
+- The command bar ranks history matches from your whole history by host,
+  then by how often and how lately you visited, and `>` offers more
+  browser actions.
+- Download, sign-in and leave-page prompts queue per tab, so one tab's
+  prompt no longer cancels another's.
+- Exporting passwords asks where to save the file instead of writing it
+  to Downloads. (macOS) Keychain secrets no longer appear in the process
+  list, and ⌘⇧L fills only a login saved for the page's own host.
+- Certificate details behind the lock are kept briefly and only fetched
+  from public addresses; pages from this computer are no longer called
+  "not secure".
+- Fixes: light themes show styled controls from the first frame, media
+  widgets let go of a tab that closed, a stalled load in the background no
+  longer keeps the window redrawing, and old `zervo://` addresses are
+  treated as Heion's own everywhere.
+
 ## 0.2.6.1 — 7 December 2026
 
 - (Linux) The first release to arrive through Heion's own updater. An
