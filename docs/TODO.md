@@ -180,10 +180,12 @@ then add a small regression fixture and run the affected
   instead of drawing each event; the loading strip stops sweeping in the
   background and with motion off; heion-core's HTTPS client sends the port
   and IPv6 brackets in `Host` and refuses NAT64, Teredo, 6to4 of private
-  addresses, documentation, discard and IPv4-compatible IPv6. Left: the
-  Windows password backend (DPAPI blob in a PowerShell command line, file
-  names that can collide), held for the Windows port; walking the new
-  [TESTING.md](TESTING.md) checks by hand.
+  addresses, documentation, discard and IPv4-compatible IPv6. On Windows,
+  secrets and DPAPI blobs reach PowerShell on stdin rather than in its
+  script, and secret files are named by hash, so two logins can no longer
+  share one. Left: walking the new [TESTING.md](TESTING.md) checks by hand,
+  and on Windows: save, read back and delete a login, and check that one
+  saved before this change still reads and moves to its new file.
 
 - Rename `Palette` to reflect its role as the resolved style, together
   with the `palette` bindings that hold it. Do it with the

@@ -284,6 +284,7 @@ fn decode(stored: &str) -> Option<String> {
     String::from_utf8(bytes?).ok()
 }
 
+#[cfg(not(target_os = "windows"))]
 fn service(site: &str) -> String {
     service_in(
         &crate::profiles::keychain_namespace(crate::profiles::active()),
@@ -293,6 +294,7 @@ fn service(site: &str) -> String {
 
 /// The service a login for `site` is filed under in the profile whose
 /// Keychain name is `namespace`.
+#[cfg(not(target_os = "windows"))]
 fn service_in(namespace: &str, site: &str) -> String {
     format!("{namespace} — {site}")
 }
@@ -360,7 +362,8 @@ fn index_path() -> Option<std::path::PathBuf> {
 //
 // A secret never goes on a command line, where anyone who can list processes
 // could read it. secret-tool takes it on stdin; on macOS, `security -i` reads
-// the whole command from stdin.
+// the whole command from stdin; on Windows, PowerShell reads the secret and
+// the DPAPI blob from stdin.
 
 #[cfg(target_os = "macos")]
 fn store_secret(site: &str, username: &str, password: &str) -> Result<(), Failure> {
@@ -455,6 +458,28 @@ fn delete_secret_from(service: &str, username: &str) -> Result<(), Failure> {
     )
 }
 
+/// Run a PowerShell script with `input` on its standard input.
+///
+/// Secrets and DPAPI blobs travel on stdin, never in the script: the script
+/// is a command-line argument, which anyone on the machine can read while it
+/// runs, and a value spliced into it is code PowerShell will run.
+#[cfg(target_os = "windows")]
+fn powershell(script: &str, input: &str) -> std::io::Result<std::process::Output> {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let mut child = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(input.as_bytes())?;
+    }
+    child.wait_with_output()
+}
+
 #[cfg(target_os = "windows")]
 fn store_secret(site: &str, username: &str, password: &str) -> Result<(), Failure> {
     // DPAPI through PowerShell. Windows has no keychain command that hands a
@@ -464,47 +489,63 @@ fn store_secret(site: &str, username: &str, password: &str) -> Result<(), Failur
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    let script = format!(
-        "ConvertTo-SecureString -String '{}' -AsPlainText -Force | ConvertFrom-SecureString",
-        encode(password)
-    );
-    let output = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .output()
-        .map_err(|error| {
-            crate::l10n::message(
-                "password-encrypt-error",
-                [("error", error.to_string().into())],
-            )
-        })?;
-    if !output.status.success() {
+    let output = powershell(
+        "$p = [Console]::In.ReadToEnd().Trim(); \
+         ConvertTo-SecureString -String $p -AsPlainText -Force | ConvertFrom-SecureString",
+        &encode(password),
+    )
+    .map_err(|error| {
+        crate::l10n::message(
+            "password-encrypt-error",
+            [("error", error.to_string().into())],
+        )
+    })?;
+    let blob = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    if !output.status.success() || blob.is_empty() {
         return Err(tr("password-windows-would-not-encrypt-the-password").to_owned());
     }
     // This file *is* the secret on Windows, DPAPI-wrapped. It gets the same
     // write-and-rename as everything else in `store`, so a half-written blob
     // never replaces a good one.
-    crate::store::write_private(
-        &path,
-        String::from_utf8_lossy(&output.stdout).trim().as_bytes(),
-    )
-    .map_err(|error| {
+    crate::store::write_private(&path, blob.as_bytes()).map_err(|error| {
         crate::l10n::message("password-save-error", [("error", error.to_string().into())])
-    })
+    })?;
+    // A login saved under the old file name now has its own.
+    if let Some(legacy) = legacy_secret_path(site, username) {
+        let _ = std::fs::remove_file(legacy);
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "windows")]
 fn read_secret(site: &str, username: &str) -> Option<String> {
-    let stored = std::fs::read_to_string(secret_path(site, username).ok()?).ok()?;
-    let script = format!(
-        "$s = ConvertTo-SecureString '{}'; \
-         [Runtime.InteropServices.Marshal]::PtrToStringAuto( \
-           [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))",
-        stored.trim()
-    );
-    let output = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .output()
-        .ok()?;
+    let path = secret_path(site, username).ok()?;
+    if let Some(secret) = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|blob| unprotect(&blob))
+    {
+        return Some(secret);
+    }
+    // Saved before the files were named by hash: move it across.
+    let legacy = legacy_secret_path(site, username)?;
+    let secret = unprotect(&std::fs::read_to_string(&legacy).ok()?)?;
+    if store_secret(site, username, &secret).is_ok() {
+        let _ = std::fs::remove_file(legacy);
+    }
+    Some(secret)
+}
+
+/// Unwrap a DPAPI blob written by `store_secret`.
+#[cfg(target_os = "windows")]
+fn unprotect(blob: &str) -> Option<String> {
+    let output = powershell(
+        "$s = ConvertTo-SecureString ([Console]::In.ReadToEnd().Trim()); \
+         $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); \
+         try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } \
+         finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }",
+        blob.trim(),
+    )
+    .ok()?;
     output
         .status
         .success()
@@ -514,6 +555,9 @@ fn read_secret(site: &str, username: &str) -> Option<String> {
 
 #[cfg(target_os = "windows")]
 fn delete_secret(site: &str, username: &str) -> Result<(), Failure> {
+    if let Some(legacy) = legacy_secret_path(site, username) {
+        let _ = std::fs::remove_file(legacy);
+    }
     let path = secret_path(site, username)?;
     match std::fs::remove_file(&path) {
         Ok(()) => Ok(()),
@@ -529,13 +573,33 @@ fn delete_secret(site: &str, username: &str) -> Result<(), Failure> {
 /// than an index, so the file and the entry cannot drift apart.
 #[cfg(target_os = "windows")]
 fn secret_path(site: &str, username: &str) -> Result<std::path::PathBuf, Failure> {
+    crate::settings::data_dir()
+        .map(|dir| {
+            dir.join("credentials")
+                .join(secret_file_name(site, username))
+        })
+        .ok_or_else(|| tr("password-no-place-to-keep-credentials").to_owned())
+}
+
+/// The file name for one login's secret: a SHA-256 of the site and the
+/// username. Replacing every other character with `_`, as the first version
+/// did, gave `a.b`/`c` and `a_b`/`c` the same file, so saving one login
+/// overwrote another's password. The NUL between them keeps `ab` + `c` apart
+/// from `a` + `bc`; neither part can contain one.
+#[cfg(any(target_os = "windows", test))]
+fn secret_file_name(site: &str, username: &str) -> String {
+    let key = format!("{site}\0{username}");
+    format!("{}.dpapi", crate::favicons::sha256_hex(key.as_bytes()))
+}
+
+/// The name the first version gave a secret's file.
+#[cfg(target_os = "windows")]
+fn legacy_secret_path(site: &str, username: &str) -> Option<std::path::PathBuf> {
     let safe: String = format!("{site}-{username}")
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { '_' })
         .collect();
-    crate::settings::data_dir()
-        .map(|dir| dir.join("credentials").join(format!("{safe}.dpapi")))
-        .ok_or_else(|| tr("password-no-place-to-keep-credentials").to_owned())
+    crate::settings::data_dir().map(|dir| dir.join("credentials").join(format!("{safe}.dpapi")))
 }
 
 #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
@@ -601,6 +665,7 @@ fn delete_secret_from(service: &str, username: &str) -> Result<(), Failure> {
     )
 }
 
+#[cfg(not(target_os = "windows"))]
 fn run(command: &mut Command, error_message: &'static str) -> Result<(), Failure> {
     match command.output() {
         Ok(output) if output.status.success() => Ok(()),
@@ -695,6 +760,24 @@ mod tests {
         assert!(vault.for_fill("user.example.com").is_none());
         assert!(vault.for_fill("deep.sub.example.com").is_none());
         assert!(vault.for_fill("notexample.com").is_none());
+    }
+
+    /// Two logins whose names differ only in punctuation used to share a
+    /// file on Windows, so saving one overwrote the other's password.
+    #[test]
+    fn every_login_has_its_own_secret_file() {
+        let names = [
+            secret_file_name("a.example", "me"),
+            secret_file_name("a_example", "me"),
+            secret_file_name("a-example", "me"),
+            secret_file_name("ab", "c"),
+            secret_file_name("a", "bc"),
+        ];
+        for (i, name) in names.iter().enumerate() {
+            assert!(name.ends_with(".dpapi") && name.len() == 64 + 6, "{name}");
+            assert!(!names[i + 1..].contains(name), "{name} is shared");
+        }
+        assert_eq!(secret_file_name("a", "b"), secret_file_name("a", "b"));
     }
 
     #[test]

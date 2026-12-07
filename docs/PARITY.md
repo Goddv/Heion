@@ -20,8 +20,9 @@ on an HTTPS page when invoked by the user, for a login saved for that very
 host (`www.` aside). The script runs in the top-level document. Secrets reach
 the macOS `security` tool on stdin, never in its arguments, and an export is
 written only where the system save dialog says. Save-on-submit and filling in
-cross-origin frames are still gaps. The Windows backend still passes its
-DPAPI blob through a PowerShell command line.
+cross-origin frames are still gaps. On Windows, PowerShell reads the secret
+and its DPAPI blob from stdin, and each blob's file is named by a SHA-256 of
+the site and username.
 
 ## Media and downloads
 
