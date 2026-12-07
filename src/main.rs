@@ -1266,7 +1266,12 @@ impl RunningApp {
                     state.window_rendering_context.resize(new_size);
                 }
                 let _ = self.egui_glow.on_window_event(&state.window, &event);
-                self.redraw();
+                // Asked for rather than drawn here. A live resize sends one of
+                // these for every pixel the pointer moves, and drawing each
+                // one waits on the GPU and commits a Core Animation
+                // transaction; the system coalesces requests into one frame
+                // per display refresh.
+                state.window.request_redraw();
                 return;
             },
             WindowEvent::RedrawRequested => {

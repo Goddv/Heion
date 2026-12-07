@@ -425,6 +425,16 @@ impl AppState {
         self.window.request_redraw();
     }
 
+    /// The view the media widgets follow is gone: closed, crashed or put to
+    /// sleep. Its title and play state go with it, or the widgets would
+    /// keep offering to pause a page that no longer exists.
+    fn forget_media(&self, webview: servo::WebViewId) {
+        if self.media_webview.get() == Some(webview) {
+            self.media_webview.set(None);
+            *self.media.borrow_mut() = Default::default();
+        }
+    }
+
     /// Put background tabs to sleep: their engine views are let go and made
     /// again when each is next chosen. The tab in front, and the one playing
     /// media, are left awake. Returns how many went to sleep.
@@ -456,6 +466,7 @@ impl AppState {
         // a view can call back into the delegate.
         for webview in &released {
             self.controls.borrow_mut().forget(webview.id(), false);
+            self.forget_media(webview.id());
         }
         let count = released.len();
         drop(released);
@@ -513,6 +524,7 @@ impl AppState {
         // whatever its page was still asking.
         if let Some(webview) = &closing {
             self.controls.borrow_mut().forget(webview.id(), false);
+            self.forget_media(webview.id());
         }
         drop(closing);
         if let Some(next) = next {
@@ -1270,6 +1282,7 @@ impl servo::WebViewDelegate for AppState {
                 .map(|trace| format!("\n{trace}"))
                 .unwrap_or_default()
         );
+        self.forget_media(webview.id());
         let mut browser = self.browser.borrow_mut();
         let Some(tab) = browser.tab_for_webview_mut(&webview) else {
             drop(browser);

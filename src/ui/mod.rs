@@ -3531,18 +3531,28 @@ fn draw_address_pill(
             let painter = ui.painter().with_clip_rect(band.intersect(ui.clip_rect()));
             painter.rect_filled(pill_rect, radius, palette.accent.gamma_multiply(0.18));
             let width = pill_rect.width() * 0.35;
-            let phase = (ctx.input(|input| input.time) % SWEEP_PERIOD) / SWEEP_PERIOD;
-            let eased = {
+            // The sweep runs only where someone can see it move: not with
+            // motion turned off, and not in a window in the background, where
+            // a load that stalls would otherwise keep the GPU busy for
+            // nothing. Either way the lit part waits at the start of the
+            // strip, still saying the page is loading.
+            let moving = palette.material.animation > 0.0 && ctx.input(|input| input.focused);
+            let eased = if moving {
+                let phase = (ctx.input(|input| input.time) % SWEEP_PERIOD) / SWEEP_PERIOD;
                 let t = phase as f32;
                 t * t * (3.0 - 2.0 * t)
+            } else {
+                width / (pill_rect.width() + width)
             };
             let x = pill_rect.min.x - width + (pill_rect.width() + width) * eased;
             let lit = Rect::from_min_max(pos2(x, band.min.y), pos2(x + width, band.max.y));
             ui.painter()
                 .with_clip_rect(band.intersect(lit).intersect(ui.clip_rect()))
                 .rect_filled(pill_rect, radius, palette.accent);
-            // Nothing else is going to wake us to move it.
-            ctx.request_repaint();
+            if moving {
+                // Nothing else is going to wake us to move it.
+                ctx.request_repaint();
+            }
         }
     }
     if let Some(material) = material {
