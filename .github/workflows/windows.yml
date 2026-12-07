@@ -193,7 +193,7 @@ jobs:
           Get-ChildItem $dir
 
       - name: Install GStreamer
-        if: inputs.media
+        if: github.event_name == 'push' || inputs.media
         # Servo's own pinned MSIs, unpacked administratively rather than
         # installed, which is what `mach bootstrap` does. There is no arm64
         # build published, which is one of the reasons the arm64 leg is off.
@@ -244,11 +244,11 @@ jobs:
       - name: Build and package
         shell: pwsh
         env:
-          FEATURES_ENGINE_DOWNLOADS: ${{ inputs.engine-downloads }}
-          FEATURES_MEDIA: ${{ inputs.media }}
+          FEATURES_ENGINE_DOWNLOADS: ${{ github.event_name == 'push' || inputs.engine-downloads }}
+          FEATURES_MEDIA: ${{ github.event_name == 'push' || inputs.media }}
           # Through the environment rather than interpolated into the script
           # body. `profile` is a free-form string on the workflow_call side.
-          PROFILE: ${{ inputs.profile }}
+          PROFILE: ${{ inputs.profile || 'release' }}
         run: |
           $features = @()
           if ($env:FEATURES_ENGINE_DOWNLOADS -eq 'true') { $features += 'engine-downloads' }
