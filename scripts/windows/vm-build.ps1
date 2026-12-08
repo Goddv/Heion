@@ -128,6 +128,38 @@ Install-Winget 'Microsoft.VisualStudio.2022.BuildTools' `
     '--quiet --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
 if ($Installer) { Install-Winget 'NSIS.NSIS' }
 Refresh-Path
+
+# winget reports Build Tools as installed whether or not the C++ tools are in
+# it, so ask the Visual Studio Installer for them by name. Both hosts' tools:
+# x64 for the build itself, ARM64 so the toolchain works on either machine.
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+$vcTools = 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
+$withTools = & $vswhere -products * -requires $vcTools -property installationPath
+if (-not $withTools) {
+    $buildTools = & $vswhere -products * -property installationPath | Select-Object -First 1
+    if (-not $buildTools) { throw 'Visual Studio Build Tools did not install.' }
+    Say 'Adding the C++ build tools to Visual Studio Build Tools'
+    $setup = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
+    $modify = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList @(
+        'modify', '--installPath', "`"$buildTools`"",
+        '--add', 'Microsoft.VisualStudio.Workload.VCTools',
+        '--add', $vcTools,
+        '--add', 'Microsoft.VisualStudio.Component.VC.Tools.ARM64',
+        '--includeRecommended', '--quiet', '--norestart')
+    if ($modify.ExitCode -notin 0, 3010) { throw "The Visual Studio Installer failed: $($modify.ExitCode)" }
+}
+
+# Heion ships x64 only: Servo and GStreamer have no Windows on ARM build yet,
+# and Windows 11 on ARM runs the x64 package under emulation. On an ARM64
+# machine, use the x64 toolchain, so rustc and every build script run as x64
+# and load the x64 libclang, exactly as on CI.
+$Triple = 'x86_64-pc-windows-msvc'
+if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') {
+    Say 'Windows on ARM: building the x64 Heion under emulation'
+    $env:Path += ";$env:USERPROFILE\.cargo\bin"
+    rustup set default-host $Triple
+    if ($LASTEXITCODE -ne 0) { throw 'rustup could not switch to the x64 toolchain' }
+}
 $env:Path += ";$env:USERPROFILE\.cargo\bin;${env:ProgramFiles(x86)}\NSIS"
 
 git config --system core.longpaths true
@@ -241,7 +273,7 @@ heion_resolve_servo ../servo x86_64-pc-windows-msvc
     Say "Building and packaging ($CargoProfile)"
     $dist = Join-Path $Root 'dist'
     if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
-    $packageArgs = @('-CargoProfile', $CargoProfile, '-Output', $dist)
+    $packageArgs = @('-CargoProfile', $CargoProfile, '-Output', $dist, '-Target', $Triple)
     if ($Features) { $packageArgs += @('-Features', $Features) }
     if ($Installer) { $packageArgs += '-Installer' }
     if ($gstreamer) { $packageArgs += @('-GStreamerRoot', $gstreamer) }
