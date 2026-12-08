@@ -54,14 +54,27 @@ the right path.
 
 ## The material switch
 
-Settings › Sidebar & Window has the same two-way switch on both platforms
-with a system material:
+Windows' two materials stand where the Mac's do: **Mica is Frosted, and
+Acrylic is Liquid Glass.** A window with a system backdrop takes the Mac's
+Liquid Glass preset (`settings::use_platform_material`), so every path the Mac
+takes for its material, Windows takes too, in its own:
+
+| Mac | Windows 11 |
+| --- | --- |
+| Liquid Glass behind the window | Acrylic, `DWMSBT_TRANSIENTWINDOW` |
+| The frosted material behind the window | Mica, `DWMSBT_MAINWINDOW` |
+| Solid, opaque | No system backdrop |
+| Liquid Glass for floating surfaces (the address bar, the floating sidebar, menus) | Heion's glass in Windows' matte Acrylic recipe: the blur and a tint, no specular wash |
+
+Settings › Sidebar & Window has the same two-way switch on every platform with
+a system material:
 
 | | `SidebarMaterial::Solid` | `SidebarMaterial::Glass` |
 | --- | --- | --- |
 | macOS 26 and later | **Frosted**: the system's frosted material, with more of Heion's colour on it | **Liquid Glass** |
 | macOS 15 | **Solid**: opaque | **Glass**: the frosted material |
-| Windows 11 | **Mica**: `DWMSBT_MAINWINDOW`, the wallpaper's tint | **Acrylic**: `DWMSBT_TRANSIENTWINDOW`, the desktop blurred |
+| Windows 11, Liquid Glass | **Mica** | **Acrylic** |
+| Windows 11, frosted | **Solid** | **Mica** |
 
 The saved value is the same enum everywhere, so a profile carried between
 platforms keeps its meaning: the quieter material, or the see-through one.

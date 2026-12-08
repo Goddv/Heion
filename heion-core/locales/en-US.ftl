@@ -50,6 +50,7 @@ common-new-tab-action = New tab
 
 setup-welcome-description = Browse with Servo. Organise your tabs into Spaces and folders.
 setup-system-glass = Liquid Glass follows your macOS appearance.
+setup-system-glass-windows = Mica and Acrylic follow your Windows appearance.
 setup-name-your-first-space = Name your first space
 setup-spaces-description = Each Space has its own tabs and folders. Swipe across the sidebar to switch Spaces.
 setup-spaces-color-note = Pick a colour for the Space indicator.

@@ -50,6 +50,22 @@ pub(super) fn draw_address_pill(
     } else if material
         .as_ref()
         .is_some_and(|surface| !surface.is_native())
+        && cfg!(target_os = "windows")
+        && palette.translucency == theme::Translucency::LiquidGlass
+    {
+        // Where the Mac lays Liquid Glass under the bar, Windows has Acrylic:
+        // the glass material, which takes Windows' Acrylic recipe.
+        crate::glass::paint(
+            ui.painter(),
+            pill_rect,
+            &palette,
+            crate::glass::Glass::of(crate::theme::Surface::Input)
+                .radius_exact(radius as u8)
+                .no_shadow(),
+        );
+    } else if material
+        .as_ref()
+        .is_some_and(|surface| !surface.is_native())
     {
         ui.painter().rect_filled(pill_rect, radius, palette.surface);
         ui.painter().rect_stroke(

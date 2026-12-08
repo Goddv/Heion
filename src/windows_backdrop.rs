@@ -1,7 +1,8 @@
 //! Mica or Acrylic behind the window on Windows 11: Phase 0 of
 //! `docs/WINDOWS-MATERIALS.md`, behind `HEION_MICA=1` until it is proven.
-//! Settings › Sidebar & Window chooses between them, as it chooses Solid or
-//! Liquid Glass on the Mac.
+//! They stand where the Mac's materials do: Mica for Frosted, Acrylic for
+//! Liquid Glass, and Settings › Sidebar & Window chooses between them as it
+//! chooses Frosted or Liquid Glass on the Mac.
 //!
 //! Two things have to hold for the Desktop Window Manager's backdrop to show
 //! through Heion's transparent pixels:
@@ -47,23 +48,31 @@ pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
     attributes.with_system_backdrop(BackdropType::MainWindow)
 }
 
-/// Give the window the backdrop the sidebar material asks for: Mica for
-/// Solid, Acrylic for Glass. Cheap to call every frame; DWM is only told
-/// when the choice changes.
-pub fn apply(window: &Window, material: crate::settings::SidebarMaterial) {
+/// Give the window the backdrop the Mac would have behind it, in Windows'
+/// materials: none for Solid, Mica where the Mac is frosted, and for Liquid
+/// Glass whichever the sidebar switch asks for, Mica for Frosted and Acrylic
+/// for Liquid Glass. Cheap to call every frame; DWM is only told when the
+/// choice changes.
+pub fn apply(
+    window: &Window,
+    translucency: crate::theme::Translucency,
+    material: crate::settings::SidebarMaterial,
+) {
+    use crate::theme::Translucency;
     use std::sync::atomic::{AtomicU8, Ordering};
     use winit::platform::windows::{BackdropType, WindowExtWindows};
 
     static APPLIED: AtomicU8 = AtomicU8::new(u8::MAX);
-    let wanted = u8::from(material.is_glass());
-    if APPLIED.swap(wanted, Ordering::Relaxed) == wanted {
+    let wanted = match translucency {
+        Translucency::Solid => BackdropType::None,
+        Translucency::Frosted => BackdropType::MainWindow,
+        Translucency::LiquidGlass if material.is_glass() => BackdropType::TransientWindow,
+        Translucency::LiquidGlass => BackdropType::MainWindow,
+    };
+    if APPLIED.swap(wanted as u8, Ordering::Relaxed) == wanted as u8 {
         return;
     }
-    window.set_system_backdrop(if material.is_glass() {
-        BackdropType::TransientWindow
-    } else {
-        BackdropType::MainWindow
-    });
+    window.set_system_backdrop(wanted);
 }
 
 #[repr(C)]

@@ -53,12 +53,14 @@ impl SearchEngine {
 /// What the pinned sidebar and the frame around the page are made of.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SidebarMaterial {
-    /// The window's own opaque background on the Mac; Mica on Windows, the
-    /// quieter of its two materials, tinted by the wallpaper.
+    /// The frosted system material on macOS 26 and later, the window's own
+    /// opaque background on earlier versions. On Windows, Mica where the Mac
+    /// has Frosted, and opaque where it has Solid.
     Solid,
     /// The system material: Liquid Glass on macOS 26 and later, and the
-    /// frosted sidebar material on earlier versions; Acrylic on Windows,
-    /// which blurs what is behind the window.
+    /// frosted sidebar material on earlier versions. On Windows, Acrylic
+    /// where the Mac has Liquid Glass, and Mica where it has the frosted
+    /// material.
     #[default]
     Glass,
 }
@@ -82,11 +84,16 @@ impl SidebarMaterial {
         }
     }
 
+    /// Windows' materials in the Mac's places: Mica for Frosted and Acrylic
+    /// for Liquid Glass (`liquid`); Solid and Mica otherwise, Mica being the
+    /// frosted one.
     #[cfg(target_os = "windows")]
-    pub fn label(self, _liquid: bool) -> &'static str {
-        match self {
-            SidebarMaterial::Solid => tr("settings-sidebar-material-mica"),
-            SidebarMaterial::Glass => tr("settings-sidebar-material-acrylic"),
+    pub fn label(self, liquid: bool) -> &'static str {
+        match (self, liquid) {
+            (SidebarMaterial::Solid, true) => tr("settings-sidebar-material-mica"),
+            (SidebarMaterial::Glass, true) => tr("settings-sidebar-material-acrylic"),
+            (SidebarMaterial::Solid, false) => tr("theme-solid"),
+            (SidebarMaterial::Glass, false) => tr("settings-sidebar-material-mica"),
         }
     }
 
@@ -101,10 +108,13 @@ impl SidebarMaterial {
     }
 
     #[cfg(target_os = "windows")]
-    pub fn note(self, _liquid: bool) -> &'static str {
-        match self {
-            SidebarMaterial::Solid => tr("settings-sidebar-material-mica-note"),
-            SidebarMaterial::Glass => tr("settings-sidebar-material-acrylic-note"),
+    pub fn note(self, liquid: bool) -> &'static str {
+        match (self, liquid) {
+            (SidebarMaterial::Solid, true) | (SidebarMaterial::Glass, false) => {
+                tr("settings-sidebar-material-mica-note")
+            },
+            (SidebarMaterial::Glass, true) => tr("settings-sidebar-material-acrylic-note"),
+            (SidebarMaterial::Solid, false) => tr("settings-sidebar-material-solid-note"),
         }
     }
 
@@ -456,7 +466,7 @@ fn sidebar_default_appearance() -> crate::theme::Appearance {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 fn use_native_material(appearance: &mut crate::theme::Appearance) {
     use crate::theme::{Appearance, Preset, Seam};
 
@@ -507,11 +517,19 @@ fn use_shipped_material(appearance: &mut crate::theme::Appearance) {
 }
 
 /// The material this platform always draws with: Liquid Glass on the Mac,
-/// Heion's shipped one elsewhere.
+/// and on Windows when the window has a system backdrop (Mica or Acrylic)
+/// behind it, which then stands in for the Mac's; Heion's shipped one
+/// elsewhere.
 fn use_platform_material(appearance: &mut crate::theme::Appearance) {
     #[cfg(target_os = "macos")]
     use_native_material(appearance);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    if crate::windows_backdrop::requested() {
+        use_native_material(appearance);
+    } else {
+        use_shipped_material(appearance);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     use_shipped_material(appearance);
 }
 

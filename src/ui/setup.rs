@@ -545,7 +545,12 @@ fn welcome(
     ui.add_space(16.0);
     staged(ui, 3, motion, |ui| {
         if chrome.native_glass.window_backdrop {
-            ui.label(RichText::new(tr("setup-system-glass")).color(palette.text_muted));
+            let line = if cfg!(target_os = "windows") {
+                tr("setup-system-glass-windows")
+            } else {
+                tr("setup-system-glass")
+            };
+            ui.label(RichText::new(line).color(palette.text_muted));
             ui.add_space(10.0);
         }
         super::language_picker(ui, chrome.settings, actions);

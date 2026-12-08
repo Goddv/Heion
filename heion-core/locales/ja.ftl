@@ -83,6 +83,7 @@ settings-sidebar-material-mica = Mica
 settings-sidebar-material-acrylic = アクリル
 settings-sidebar-material-mica-note = 控えめな素材です。壁紙の色がサイドバーとページの周りの枠に映ります。
 settings-sidebar-material-acrylic-note = ウインドウの背後にあるものを、サイドバーとページの周りの枠の下にぼかして表示します。
+setup-system-glass-windows = Mica と Acrylic は Windows の外観に合わせます。
 settings-nav-sidebar = サイドバーとウインドウ
 settings-nav-privacy = プライバシーとパスワード
 space-colour = カラー

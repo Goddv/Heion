@@ -50,6 +50,7 @@ common-new-tab-action = Nouvel onglet
 
 setup-welcome-description = Naviguez avec Servo. Organisez vos onglets en espaces et en dossiers.
 setup-system-glass = Liquid Glass suit l’apparence de macOS.
+setup-system-glass-windows = Mica et Acrylic suivent l’apparence de Windows.
 setup-name-your-first-space = Nommez votre premier espace
 setup-spaces-description = Chaque espace a ses propres onglets et dossiers. Balayez la barre latérale pour passer d’un espace à l’autre.
 setup-spaces-color-note = Choisissez une couleur pour l’indicateur d’espace.

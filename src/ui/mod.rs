@@ -387,7 +387,10 @@ impl ChromeContext<'_> {
     fn uses_native_sidebar(&self) -> bool {
         // Liquid Glass keeps the sidebar on its native layer in both
         // materials, so the tab rows stay frosted over the solid backdrop.
-        self.native_glass.vibrancy_available
+        // Only AppKit has such a layer: on Windows the window's own backdrop
+        // is the sidebar's material, and the chrome is drawn over it.
+        cfg!(target_os = "macos")
+            && self.native_glass.vibrancy_available
             && self.palette.translucency.is_translucent()
             && self.settings.layout.is_sidebar()
             && (self.native_glass.window_backdrop || self.settings.sidebar_material.is_glass())

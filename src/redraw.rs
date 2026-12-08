@@ -98,14 +98,23 @@ impl RunningApp {
                     .is_some_and(vibrancy::Vibrancy::has_window_glass);
             (palette, native_available, reduce_transparency, window_glass)
         };
-        // A window with Mica behind it carries the chrome as Liquid Glass
-        // does on the Mac: the chrome paints only a trace of its colour.
+        // A window with a system backdrop takes the Mac's paths in Windows'
+        // materials: Mica where the Mac is frosted, and under Liquid Glass
+        // the chrome paints only a trace of its colour over Mica or Acrylic,
+        // as the sidebar switch says.
         #[cfg(target_os = "windows")]
         let (native_available, reduce_transparency, window_glass) = {
+            let material = if new_tab {
+                self.settings.new_tab_background.material()
+            } else {
+                palette.translucency
+            };
             if self.translucent_window {
-                windows_backdrop::apply(&state.window, self.settings.sidebar_material);
+                windows_backdrop::apply(&state.window, material, self.settings.sidebar_material);
             }
-            (self.translucent_window, false, self.translucent_window)
+            let window_glass =
+                self.translucent_window && material == theme::Translucency::LiquidGlass;
+            (self.translucent_window, false, window_glass)
         };
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         let (native_available, reduce_transparency, window_glass) = (false, false, false);

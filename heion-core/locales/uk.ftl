@@ -50,6 +50,7 @@ common-new-tab-action = Нова вкладка
 
 setup-welcome-description = Переглядайте вебсторінки з Servo. Упорядковуйте вкладки в просторах і папках.
 setup-system-glass = Liquid Glass підлаштовується під вигляд macOS.
+setup-system-glass-windows = Mica та Acrylic підлаштовуються під вигляд Windows.
 setup-name-your-first-space = Назвіть свій перший простір
 setup-spaces-description = Кожен простір має власні вкладки й папки. Проведіть пальцями по бічній панелі, щоб перемкнути простір.
 setup-spaces-color-note = Виберіть колір індикатора простору.

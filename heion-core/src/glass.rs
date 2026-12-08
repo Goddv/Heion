@@ -455,7 +455,13 @@ pub fn shapes(rect: Rect, palette: &Palette, glass: Glass) -> Vec<Shape> {
         } else {
             material.fill + material.fill_strength * strength
         });
-    let sheen = if dark {
+    // Windows' Acrylic, which stands where the Mac's Liquid Glass does, is
+    // matte: the blur and a tint, with no specular wash laid over it.
+    let sheen = if cfg!(target_os = "windows")
+        && palette.translucency == crate::theme::Translucency::LiquidGlass
+    {
+        0.0
+    } else if dark {
         material.sheen_dark
     } else {
         material.sheen_light

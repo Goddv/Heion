@@ -5,6 +5,10 @@
 - (Windows) Settings › Appearance matches macOS and Linux: the Material
   section, the specimen and the extra page frames are gone, and a material
   chosen on the old page returns to Heion's own on the next launch.
+- (Windows) With `HEION_MICA=1`, Windows' materials stand where the Mac's
+  do: Mica for Frosted and Acrylic for Liquid Glass, behind the window and in
+  the sidebar switch, and the address bar and floating sidebar take a matte
+  Acrylic version of Heion's glass.
 - (Windows, Linux) The minimise, maximise and close buttons over the top of
   the page work again: the page was taking their clicks.
 
