@@ -248,7 +248,11 @@ try {
     }
 
     Say 'Installing the pinned Rust toolchain'
-    rustup toolchain install --profile minimal
+    # On ARM64 the toolchain is x64's, which rustup installs only when told:
+    # Windows 11 runs it under emulation.
+    $toolchainArgs = @('toolchain', 'install', '--profile', 'minimal')
+    if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { $toolchainArgs += '--force-non-host' }
+    rustup @toolchainArgs
     if ($LASTEXITCODE -ne 0) { throw 'rustup failed' }
 
     # The same preparation CI runs through Git Bash: Servo upstream main and
