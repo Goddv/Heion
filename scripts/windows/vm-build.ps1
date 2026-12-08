@@ -203,9 +203,28 @@ try {
     # the fork's main, merged and patched into ..\servo and ..\servo-stylo.
     Say 'Preparing Servo from the newest upstream and fork main'
     $bash = Join-Path $env:ProgramFiles 'Git\bin\bash.exe'
+    # The real Python, not the Microsoft Store placeholders in WindowsApps:
+    # those answer to python and python3 too, and do nothing useful.
+    $python = Get-Command python.exe, py.exe -All -ErrorAction SilentlyContinue |
+        Where-Object { $_.Source -notlike '*\WindowsApps\*' } |
+        Select-Object -First 1
+    if (-not $python) { throw 'Python is not on PATH. Open a new elevated PowerShell and run this again.' }
+    $env:HEION_PYTHON = $python.Source
+    $env:HEION_PYTHON_ARGS = if ($python.Name -eq 'py.exe') { '-3' } else { '' }
+    Write-Host "    Python: $($python.Source)"
+    $env:HEION_PREPARE_LOG = Join-Path $Root 'prepare-servo.log'
+
     $prepare = @'
 set -euo pipefail
-command -v python3 >/dev/null || python3() { python "$@"; }
+# Every line of this step, and which command failed, in prepare-servo.log.
+exec > >(tee "$(cygpath -u "$HEION_PREPARE_LOG")") 2>&1
+trap 'echo "failed (exit $?) at line $LINENO: $BASH_COMMAND" >&2' ERR
+# A function wins over PATH, so the Store placeholder named python3 never runs.
+HEION_PYTHON="$(cygpath -u "$HEION_PYTHON")"
+export HEION_PYTHON
+python3() { "$HEION_PYTHON" ${HEION_PYTHON_ARGS:+"$HEION_PYTHON_ARGS"} "$@"; }
+export -f python3
+echo "python3 is $(python3 --version 2>&1) at $HEION_PYTHON"
 eval "$(scripts/prepare-servo.sh --resolve | sed 's/^upstream=/export HEION_SERVO_UPSTREAM=/; s/^fork=/export HEION_SERVO_FORK=/')"
 echo "Servo upstream $HEION_SERVO_UPSTREAM, fork $HEION_SERVO_FORK"
 scripts/prepare-servo.sh ../servo
@@ -217,7 +236,7 @@ heion_resolve_servo ../servo x86_64-pc-windows-msvc
     $prepareFile = Join-Path $Root 'prepare-servo.sh'
     [IO.File]::WriteAllText($prepareFile, ($prepare -replace "`r`n", "`n"))
     & $bash $prepareFile
-    if ($LASTEXITCODE -ne 0) { throw 'Preparing Servo failed' }
+    if ($LASTEXITCODE -ne 0) { throw "Preparing Servo failed; see $Root\prepare-servo.log" }
 
     Say "Building and packaging ($CargoProfile)"
     $dist = Join-Path $Root 'dist'
