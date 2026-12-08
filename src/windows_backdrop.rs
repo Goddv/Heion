@@ -3,16 +3,20 @@
 //! Settings › Sidebar & Window chooses between them, as it chooses Solid or
 //! Liquid Glass on the Mac.
 //!
-//! Three things have to hold for the Desktop Window Manager's backdrop to show
+//! Two things have to hold for the Desktop Window Manager's backdrop to show
 //! through Heion's transparent pixels:
 //!
 //! * ANGLE presents through DirectComposition, with a premultiplied-alpha swap
 //!   chain. surfman asks for that when `SURFMAN_ANGLE_DIRECT_COMPOSITION` is
 //!   set (`patches/surfman`), and falls back to an opaque surface otherwise.
-//! * The window has no redirection bitmap, the opaque surface GDI would
-//!   otherwise keep under the composition visual.
 //! * The frame is extended over the whole client area, so the system backdrop
 //!   covers it on a window without a title bar.
+//!
+//! The window keeps its redirection bitmap. Without one
+//! (`WS_EX_NOREDIRECTIONBITMAP`) nothing Heion draws reached the screen in a
+//! Windows 11 VM, with DirectComposition or without: only the backdrop
+//! showed. With it, the composition visual is drawn over the bitmap and the
+//! backdrop shows through the chrome.
 
 #![cfg(target_os = "windows")]
 
@@ -40,9 +44,7 @@ pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
     if !requested() {
         return attributes;
     }
-    attributes
-        .with_no_redirection_bitmap(true)
-        .with_system_backdrop(BackdropType::MainWindow)
+    attributes.with_system_backdrop(BackdropType::MainWindow)
 }
 
 /// Give the window the backdrop the sidebar material asks for: Mica for

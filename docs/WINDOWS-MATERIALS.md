@@ -86,7 +86,7 @@ Whatever the switch says, everything translucent that floats is Acrylic:
 
 | macOS | Windows 11 |
 | --- | --- |
-| Transparent `NSWindow`, surfman layer marked non-opaque | `WS_EX_NOREDIRECTIONBITMAP` window; ANGLE surface on DirectComposition with premultiplied alpha |
+| Transparent `NSWindow`, surfman layer marked non-opaque | ANGLE surface on DirectComposition with premultiplied alpha, over the window's own redirection bitmap |
 | `NSVisualEffectView` behind the whole window (`vibrancy::install`) | DWM system backdrop: `DWMSBT_MAINWINDOW` (Mica) or `DWMSBT_TRANSIENTWINDOW` (Acrylic), from the switch |
 | Effect views under the sidebar and the address pill, moved every frame from `NativeGlass` | Windows.UI.Composition sprite visuals with a host backdrop brush, under the ANGLE visual, moved from the same rects (Phase 3) |
 | `overlay_glass` child windows for popovers | Keep Heion's `backdrop.rs` frost over the page; only content beyond the window would need its own Acrylic popup |
@@ -98,12 +98,22 @@ Whatever the switch says, everything translucent that floats is Acrylic:
 Prove that the window can show the desktop through its pixels before building
 anything around it.
 
-**Status: built, not yet run on Windows.** `HEION_MICA=1` turns it on:
-`src/windows_backdrop.rs` sets the surfman variable, creates the window
-without a redirection bitmap, extends the frame, and gives it Mica or Acrylic
-from the switch (`windows_backdrop::apply`, changed live). The chrome then
-takes the window-backdrop path: a 4% trace of its colour over Acrylic, 12%
-over Mica, as over Liquid Glass and Frosted on the Mac.
+**Status: Mica shows through the sidebar in the Windows 11 VM, with the page
+opaque.** `HEION_MICA=1` turns it on: `src/windows_backdrop.rs` sets the
+surfman variable, extends the frame, and gives the window Mica or Acrylic from
+the switch (`windows_backdrop::apply`, changed live). The chrome then takes
+the window-backdrop path: a 4% trace of its colour over Acrylic, 12% over
+Mica, as over Liquid Glass and Frosted on the Mac. Not yet checked: the switch
+changing the backdrop live, Acrylic, and resizing and maximising without
+flicker or black.
+
+The first try also created the window without a redirection bitmap
+(`with_no_redirection_bitmap`), as composition-only apps do. Then nothing
+Heion drew reached the screen, with DirectComposition or without: the window
+was the bare backdrop. Leaving each part out in turn showed that flag was the
+one; with the bitmap kept, the composition visual draws over it and the
+backdrop shows through the chrome.
+
 Try it with `vm-build.ps1 -Mica -Run`, and compare with a run without `-Mica`.
 
 1. Patch surfman's `create_window_surface` on Windows to pass
@@ -111,8 +121,8 @@ Try it with `vm-build.ps1 -Mica -Run`, and compare with a run without `-Mica`.
    build has the path (`NativeWindow11Win32.cpp`: `DCompositionCreateDevice`,
    `CreateSwapChainForComposition` with `DXGI_ALPHA_MODE_PREMULTIPLIED` when the
    config has alpha).
-2. Create the window with `with_no_redirection_bitmap(true)` and
-   `with_system_backdrop(BackdropType::MainWindow)` (both in winit 0.30), and
+2. Create the window with `with_system_backdrop(BackdropType::MainWindow)`
+   (winit 0.30), keeping its redirection bitmap, and
    extend the frame into the whole client area with
    `DwmExtendFrameIntoClientArea(-1)`.
 3. Behind a debug environment variable, make the sidebar fill transparent.
