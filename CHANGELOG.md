@@ -5,6 +5,8 @@
 - (Windows) Settings › Appearance matches macOS and Linux: the Material
   section, the specimen and the extra page frames are gone, and a material
   chosen on the old page returns to Heion's own on the next launch.
+- (Windows, Linux) The minimise, maximise and close buttons over the top of
+  the page work again: the page was taking their clicks.
 
 ## 0.2.6.2 — 7 December 2026
 

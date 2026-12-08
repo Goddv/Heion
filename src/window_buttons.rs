@@ -119,6 +119,10 @@ pub fn show(
         .order(Order::Foreground)
         .fixed_pos(rect.min)
         .show(ctx, |ui| {
+            // The buttons only `interact`, which takes no room, so without
+            // this the area is empty: `layer_id_at` then finds nothing over
+            // the page under them, and every press goes to the page instead.
+            ui.expand_to_include_rect(rect);
             ui.set_opacity(opacity);
             for (index, button) in buttons.iter().enumerate() {
                 let square =
