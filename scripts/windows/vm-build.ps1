@@ -75,7 +75,9 @@ param(
     [switch] $Installer,
     [switch] $NoSmoke,
     [switch] $Run,
-    [switch] $Mica
+    [switch] $Mica,
+    # Set when the script has handed over to the copy it checked out.
+    [switch] $FromCheckout
 )
 
 $ErrorActionPreference = 'Stop'
@@ -226,6 +228,24 @@ try {
     if (-not $commit) { $commit = git rev-parse --verify "$Ref^{commit}" }
     git checkout --force --detach $commit
     Write-Host "    $(git log -1 --oneline)"
+
+    # The copy that started this run may be older than the one just checked
+    # out: GitHub's raw files are cached for minutes after a push. Hand over
+    # to the checked-out script, so every step runs as committed.
+    if (-not $FromCheckout) {
+        $script = Join-Path $checkout 'scripts\windows\vm-build.ps1'
+        Say 'Continuing with the checked-out build script'
+        $forward = foreach ($parameter in $PSBoundParameters.GetEnumerator()) {
+            if ($parameter.Value -is [switch]) {
+                if ($parameter.Value) { "-$($parameter.Key)" }
+            } else {
+                "-$($parameter.Key)"
+                "$($parameter.Value)"
+            }
+        }
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $script @forward -FromCheckout
+        exit $LASTEXITCODE
+    }
 
     Say 'Installing the pinned Rust toolchain'
     rustup toolchain install --profile minimal
