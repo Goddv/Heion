@@ -4,6 +4,10 @@
 //! is painted into a transparent buffer and displayed as the AppKit glass
 //! view's content. The window's original framebuffer stays intact beneath
 //! the glass, so AppKit samples the actual page and chrome as they move.
+//!
+//! On Windows, with Mica or Acrylic behind the window, a surface instead
+//! erases the framebuffer under itself before its ink is drawn, so the
+//! window's own system material shows through it.
 
 use egui::{Context, InnerResponse, Rect, Ui};
 
@@ -50,6 +54,8 @@ impl Role {
 pub(crate) struct Surface {
     #[cfg(target_os = "macos")]
     capture: Option<macos::Capture>,
+    #[cfg(target_os = "windows")]
+    capture: Option<windows::Capture>,
 }
 
 impl Surface {
@@ -66,15 +72,21 @@ impl Surface {
             } else {
                 None
             },
+            #[cfg(target_os = "windows")]
+            capture: if capture {
+                windows::Capture::begin(ui)
+            } else {
+                None
+            },
         }
     }
 
     pub(crate) fn is_native(&self) -> bool {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
             self.capture.is_some()
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
             false
         }
@@ -94,7 +106,7 @@ impl Surface {
 
     fn finish_on(self, painter: &egui::Painter, rect: Rect, role: Role) {
         let _ = (painter, rect, role);
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         if let Some(capture) = self.capture {
             capture.finish(painter, rect, role);
         }
@@ -234,7 +246,11 @@ fn enabled(ctx: &Context) -> bool {
     {
         macos::enabled(ctx)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        windows::enabled(ctx)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         false
     }
@@ -319,6 +335,124 @@ impl ComboBoxGlassExt for egui::ComboBox<'_> {
 
 #[cfg(target_os = "macos")]
 pub(crate) use macos::GlassOverlays;
+#[cfg(target_os = "windows")]
+pub(crate) use windows::prepare as prepare_windows;
+
+/// Windows: a surface is a hole in the framebuffer through to the window's
+/// Mica or Acrylic, with its ink drawn over the hole.
+#[cfg(target_os = "windows")]
+mod windows {
+    use std::sync::{Arc, Mutex};
+
+    use egui::{Color32, Id, Rect, Shape, Stroke, StrokeKind, Ui};
+    use egui_glow::CallbackFn;
+
+    use super::Role;
+    use crate::backdrop::Eraser;
+
+    fn eraser_id() -> Id {
+        Id::unique("heion_windows_system_material")
+    }
+
+    /// Start a frame: with an eraser while the window has a system material
+    /// behind it, and without one otherwise, when surfaces draw themselves.
+    pub(crate) fn prepare(ctx: &egui::Context, eraser: Option<Arc<Mutex<Eraser>>>) {
+        ctx.data_mut(|data| match eraser {
+            Some(eraser) => {
+                data.insert_temp(eraser_id(), eraser);
+            },
+            None => data.remove::<Arc<Mutex<Eraser>>>(eraser_id()),
+        });
+    }
+
+    pub(super) fn enabled(ctx: &egui::Context) -> bool {
+        ctx.data(|data| data.get_temp::<Arc<Mutex<Eraser>>>(eraser_id()).is_some())
+    }
+
+    pub(super) struct Capture {
+        eraser: Arc<Mutex<Eraser>>,
+        start: egui::layers::ShapeIdx,
+    }
+
+    impl Capture {
+        pub(super) fn begin(ui: &Ui) -> Option<Self> {
+            if !ui.is_visible() || ui.is_sizing_pass() {
+                return None;
+            }
+            let eraser = ui
+                .ctx()
+                .data(|data| data.get_temp::<Arc<Mutex<Eraser>>>(eraser_id()))?;
+            // Marks where the surface starts in its layer, so the hole is
+            // made under the surface's ink and over whatever came before.
+            Some(Self {
+                eraser,
+                start: ui.painter().add(Shape::Noop),
+            })
+        }
+
+        pub(super) fn finish(self, painter: &egui::Painter, rect: Rect, role: Role) {
+            let ctx = painter.ctx();
+            let screen = ctx.content_rect();
+            // Surfaces inside a scrolling list or a field stop at its edge;
+            // floating ones may reach anywhere in the window.
+            let clip = match role {
+                Role::Field
+                | Role::Tab
+                | Role::SearchPill
+                | Role::DashboardCard
+                | Role::DashboardControl
+                | Role::DashboardDragPreview => painter.clip_rect(),
+                _ => screen,
+            };
+            let visible = rect.intersect(screen).intersect(clip);
+            if !visible.is_positive() || !visible.is_finite() {
+                return;
+            }
+            let radius = f32::from(role.radius());
+            let eraser = self.eraser;
+            painter.set(
+                self.start,
+                egui::PaintCallback {
+                    rect,
+                    callback: Arc::new(CallbackFn::new(move |info, painter| {
+                        let view = info.viewport_in_pixels();
+                        let clip = info.clip_rect_in_pixels();
+                        let Ok(mut eraser) = eraser.lock() else {
+                            return;
+                        };
+                        eraser.erase_rounded_rect(
+                            painter.gl(),
+                            [
+                                view.left_px,
+                                view.from_bottom_px,
+                                view.width_px,
+                                view.height_px,
+                            ],
+                            radius * info.pixels_per_point,
+                            [
+                                clip.left_px,
+                                clip.from_bottom_px,
+                                clip.width_px,
+                                clip.height_px,
+                            ],
+                        );
+                    })),
+                },
+            );
+            // Fluent's edge: a hairline of light round a flyout. A docked
+            // sidebar meets the window's own edge, and a tab row sits inside
+            // the sidebar's, so neither takes one.
+            if !matches!(role, Role::DockedSidebar | Role::Tab) {
+                painter.with_clip_rect(clip).rect_stroke(
+                    rect,
+                    radius,
+                    Stroke::new(1.0, Color32::from_white_alpha(22)),
+                    StrokeKind::Inside,
+                );
+            }
+        }
+    }
+}
 
 #[cfg(target_os = "macos")]
 mod macos {

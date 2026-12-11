@@ -550,13 +550,103 @@ impl Eraser {
             }
         }
 
+        Self::draw(gl, (program, array, buffer), &vertices, None);
+    }
+
+    /// Erase a whole rounded rectangle, feathered by a pixel at its edge, so
+    /// the window's own material shows through where a floating surface sits.
+    ///
+    /// `rect` and `clip` are in physical pixels with a bottom-left origin, as
+    /// a viewport is; `radius` is in the same units. Nothing outside `clip` is
+    /// touched.
+    #[cfg(target_os = "windows")]
+    pub fn erase_rounded_rect(
+        &mut self,
+        gl: &glow::Context,
+        rect: [i32; 4],
+        radius: f32,
+        clip: [i32; 4],
+    ) {
+        let [x, y, width, height] = rect;
+        if width <= 0 || height <= 0 {
+            return;
+        }
+        let Some(objects) = self.ready(gl) else {
+            return;
+        };
+        let (left, bottom) = (x as f32, y as f32);
+        let (right, top) = ((x + width) as f32, (y + height) as f32);
+        let radius = radius.clamp(0.0, (width.min(height) as f32) / 2.0);
+        let to_ndc = |px: f32, py: f32| {
+            (
+                (px - left) / width as f32 * 2.0 - 1.0,
+                (py - bottom) / height as f32 * 2.0 - 1.0,
+            )
+        };
+        // The outline, inset by half the feather, as one point per step round
+        // each corner: the fill fans from the centre to it, and the feather
+        // runs from it out to the full edge.
+        let steps = ((radius * 2.0).ceil() as usize).clamp(4, 96);
+        let centres = [
+            (right - radius, top - radius, 0.0),
+            (left + radius, top - radius, 0.5),
+            (left + radius, bottom + radius, 1.0),
+            (right - radius, bottom + radius, 1.5),
+        ];
+        let mut ring = Vec::with_capacity(4 * (steps + 1));
+        for (cx, cy, start) in centres {
+            for step in 0..=steps {
+                let angle = (start + 0.5 * step as f32 / steps as f32) * std::f32::consts::PI;
+                ring.push((cx, cy, angle.cos(), angle.sin()));
+            }
+        }
+        let inner = (radius - FEATHER_PX * 0.5).max(0.0);
+        let outer = radius + FEATHER_PX * 0.5;
+        let point = |(cx, cy, dx, dy): (f32, f32, f32, f32), r: f32| (cx + dx * r, cy + dy * r);
+        let centre = ((left + right) / 2.0, (bottom + top) / 2.0);
+        let mut vertices: Vec<f32> = Vec::with_capacity(ring.len() * 27);
+        let mut push = |p: (f32, f32), alpha: f32| {
+            let (nx, ny) = to_ndc(p.0, p.1);
+            vertices.extend_from_slice(&[nx, ny, alpha]);
+        };
+        for index in 0..ring.len() {
+            let (a, b) = (ring[index], ring[(index + 1) % ring.len()]);
+            let (a_in, b_in) = (point(a, inner), point(b, inner));
+            let (a_out, b_out) = (point(a, outer), point(b, outer));
+            push(centre, 1.0);
+            push(a_in, 1.0);
+            push(b_in, 1.0);
+            push(a_in, 1.0);
+            push(a_out, 0.0);
+            push(b_out, 0.0);
+            push(a_in, 1.0);
+            push(b_out, 0.0);
+            push(b_in, 1.0);
+        }
+        Self::draw(gl, objects, &vertices, Some(clip));
+    }
+
+    /// Draw erase geometry, `[x, y, coverage]` per vertex in the viewport's
+    /// normalised coordinates, as destination-out.
+    fn draw(
+        gl: &glow::Context,
+        (program, array, buffer): (glow::Program, glow::VertexArray, glow::Buffer),
+        vertices: &[f32],
+        scissor: Option<[i32; 4]>,
+    ) {
         // SAFETY: a current context, and every piece of state this changes is
         // put back before returning.
         unsafe {
             let blending = gl.is_enabled(glow::BLEND);
             let scissoring = gl.is_enabled(glow::SCISSOR_TEST);
             let previous_program = gl.get_parameter_i32(glow::CURRENT_PROGRAM);
-            gl.disable(glow::SCISSOR_TEST);
+            match scissor {
+                Some([x, y, width, height]) => {
+                    gl.enable(glow::SCISSOR_TEST);
+                    gl.scissor(x, y, width, height);
+                },
+                None => gl.disable(glow::SCISSOR_TEST),
+            }
             gl.enable(glow::BLEND);
             // Destination-out: keep none of the source's colour, and keep the
             // destination in proportion to what the source did not cover.
@@ -572,7 +662,7 @@ impl Eraser {
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffer));
             gl.buffer_data_u8_slice(
                 glow::ARRAY_BUFFER,
-                bytemuck_cast(&vertices),
+                bytemuck_cast(vertices),
                 glow::STREAM_DRAW,
             );
             gl.enable_vertex_attrib_array(0);
@@ -598,6 +688,8 @@ impl Eraser {
             }
             if scissoring {
                 gl.enable(glow::SCISSOR_TEST);
+            } else {
+                gl.disable(glow::SCISSOR_TEST);
             }
         }
     }
@@ -666,25 +758,33 @@ impl Eraser {
         // this call unowned.
         unsafe {
             let program = gl.create_program().ok()?;
-            const VERTEX: &str = "#version 150\n\
-                in vec2 position;\n\
+            // Desktop GL on the Mac and Linux; OpenGL ES through ANGLE on
+            // Windows, which takes neither `#version 150` nor a fragment
+            // shader without a precision.
+            let header = if gl.version().is_embedded {
+                "#version 300 es\nprecision mediump float;\n"
+            } else {
+                "#version 150\n"
+            };
+            const VERTEX: &str = "in vec2 position;\n\
                 in float coverage;\n\
                 out float shade;\n\
                 void main() {\n\
                     shade = coverage;\n\
                     gl_Position = vec4(position, 0.0, 1.0);\n\
                 }\n";
-            const FRAGMENT: &str = "#version 150\n\
-                in float shade;\n\
+            const FRAGMENT: &str = "in float shade;\n\
                 out vec4 colour;\n\
                 void main() {\n\
                     colour = vec4(0.0, 0.0, 0.0, shade);\n\
                 }\n";
             let mut shaders = Vec::new();
-            for (kind, source) in [
+            for (kind, body) in [
                 (glow::VERTEX_SHADER, VERTEX),
                 (glow::FRAGMENT_SHADER, FRAGMENT),
             ] {
+                let source = format!("{header}{body}");
+                let source = source.as_str();
                 let Ok(shader) = gl.create_shader(kind) else {
                     Self::discard(gl, program, &shaders);
                     return None;

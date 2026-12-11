@@ -7,8 +7,16 @@
   chosen on the old page returns to Heion's own on the next launch.
 - (Windows) With `HEION_MICA=1`, Windows' materials stand where the Mac's
   do: Mica for Frosted and Acrylic for Liquid Glass, behind the window and in
-  the sidebar switch, and the address bar and floating sidebar take a matte
-  Acrylic version of Heion's glass.
+  the sidebar switch. Menus, popups, tooltips, the address bar and the
+  floating or peeking sidebar show the window's own Mica or Acrylic through
+  them, with a hairline edge, instead of a flat fill.
+- (Windows) The sidebar material picked in Settings holds on every page: a
+  frosted New Tab background no longer changes the window's material.
+- (Windows) With Mica or Acrylic on, Windows no longer draws a second set of
+  caption buttons a few pixels off Heion's own, and Alt+F4 still closes
+  Heion.
+- (Windows) The page's rounded corners are cut again: the shader that cuts
+  them did not compile on Windows' OpenGL ES.
 - (Windows, Linux) The minimise, maximise and close buttons over the top of
   the page work again: the page was taking their clicks.
 

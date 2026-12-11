@@ -101,19 +101,21 @@ impl RunningApp {
         // A window with a system backdrop takes the Mac's paths in Windows'
         // materials: Mica where the Mac is frosted, and under Liquid Glass
         // the chrome paints only a trace of its colour over Mica or Acrylic,
-        // as the sidebar switch says.
+        // as the sidebar switch says. The window has one backdrop, so the New
+        // Tab background does not choose it: a frosted New Tab shows the
+        // window's material through it, and the sidebar keeps the one picked
+        // in Settings on every page.
         #[cfg(target_os = "windows")]
         let (native_available, reduce_transparency, window_glass) = {
-            let material = if new_tab {
-                self.settings.new_tab_background.material()
-            } else {
-                palette.translucency
-            };
             if self.translucent_window {
-                windows_backdrop::apply(&state.window, material, self.settings.sidebar_material);
+                windows_backdrop::apply(
+                    &state.window,
+                    palette.translucency,
+                    self.settings.sidebar_material,
+                );
             }
             let window_glass =
-                self.translucent_window && material == theme::Translucency::LiquidGlass;
+                self.translucent_window && palette.translucency == theme::Translucency::LiquidGlass;
             (self.translucent_window, false, window_glass)
         };
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -177,6 +179,13 @@ impl RunningApp {
         });
         #[cfg(not(target_os = "macos"))]
         let native_overlays = false;
+        // Floating surfaces show the window's Mica or Acrylic through them,
+        // as the Mac's show Liquid Glass.
+        #[cfg(target_os = "windows")]
+        overlay_glass::prepare_windows(
+            &self.egui_glow.egui_ctx,
+            self.translucent_window.then(|| self.corner_eraser.clone()),
+        );
 
         // Native overlays sample the live webpage directly. The software
         // copy still supplies portable overlays and the new-tab materials.

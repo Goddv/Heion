@@ -64,7 +64,7 @@ takes for its material, Windows takes too, in its own:
 | Liquid Glass behind the window | Acrylic, `DWMSBT_TRANSIENTWINDOW` |
 | The frosted material behind the window | Mica, `DWMSBT_MAINWINDOW` |
 | Solid, opaque | No system backdrop |
-| Liquid Glass for floating surfaces (the address bar, the floating sidebar, menus) | Heion's glass in Windows' matte Acrylic recipe: the blur and a tint, no specular wash |
+| Liquid Glass for floating surfaces (the address bar, the floating sidebar, menus) | The window's own Mica or Acrylic, shown through a hole cut in the frame under each surface, with a hairline edge |
 
 Settings › Sidebar & Window has the same two-way switch on every platform with
 a system material:
@@ -78,7 +78,10 @@ a system material:
 
 The saved value is the same enum everywhere, so a profile carried between
 platforms keeps its meaning: the quieter material, or the see-through one.
-On Windows the section shows once the window has a system backdrop.
+On Windows the section shows once the window has a system backdrop. A
+window has one backdrop, so the New Tab background does not choose it: a
+frosted New Tab shows the window's material, and the switch holds on every
+page.
 
 ## Acrylic everywhere else
 

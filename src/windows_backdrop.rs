@@ -69,10 +69,74 @@ pub fn apply(
         Translucency::LiquidGlass if material.is_glass() => BackdropType::TransientWindow,
         Translucency::LiquidGlass => BackdropType::MainWindow,
     };
+    hide_system_caption_buttons(window);
     if APPLIED.swap(wanted as u8, Ordering::Relaxed) == wanted as u8 {
         return;
     }
     window.set_system_backdrop(wanted);
+}
+
+const GWL_STYLE: i32 = -16;
+const WS_SYSMENU: isize = 0x0008_0000;
+const SWP_NOSIZE: u32 = 0x0001;
+const SWP_NOMOVE: u32 = 0x0002;
+const SWP_NOZORDER: u32 = 0x0004;
+const SWP_NOACTIVATE: u32 = 0x0010;
+const SWP_FRAMECHANGED: u32 = 0x0020;
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn GetWindowLongPtrW(window: isize, index: i32) -> isize;
+    fn SetWindowLongPtrW(window: isize, index: i32, value: isize) -> isize;
+    fn SetWindowPos(
+        window: isize,
+        after: isize,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        flags: u32,
+    ) -> i32;
+}
+
+/// Keep the system menu style off the window.
+///
+/// With the frame extended over the whole window, the Desktop Window Manager
+/// draws the caption buttons of any window with a system menu into it, under
+/// Heion's transparent chrome: two sets in the corner, a few pixels apart.
+/// winit sets the style back whenever it restyles the window (on maximising,
+/// say), so this checks every frame and only touches the window when the
+/// style has come back. Alt+F4 and the window menu do not need it: Heion
+/// handles the one, and the other is fetched with `GetSystemMenu`.
+fn hide_system_caption_buttons(window: &Window) {
+    let Some(hwnd) = hwnd(window) else {
+        return;
+    };
+    // SAFETY: the handle is this live window's own.
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        if style & WS_SYSMENU == 0 {
+            return;
+        }
+        SetWindowLongPtrW(hwnd, GWL_STYLE, style & !WS_SYSMENU);
+        SetWindowPos(
+            hwnd,
+            0,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+    }
+}
+
+fn hwnd(window: &Window) -> Option<isize> {
+    let handle = window.window_handle().ok()?;
+    match handle.as_raw() {
+        RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
+        _ => None,
+    }
 }
 
 #[repr(C)]
@@ -94,10 +158,7 @@ pub fn install(window: &Window) -> bool {
     if !requested() {
         return false;
     }
-    let Ok(handle) = window.window_handle() else {
-        return false;
-    };
-    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+    let Some(hwnd) = hwnd(window) else {
         return false;
     };
     // -1 on every side: "sheet of glass", the whole client area.
@@ -109,7 +170,7 @@ pub fn install(window: &Window) -> bool {
     };
     // SAFETY: the handle is this live window's own, and `margins` outlives
     // the call.
-    let result = unsafe { DwmExtendFrameIntoClientArea(handle.hwnd.get(), &margins) };
+    let result = unsafe { DwmExtendFrameIntoClientArea(hwnd, &margins) };
     if result < 0 {
         log::warn!("could not extend the frame for Mica: HRESULT {result:#x}");
         return false;

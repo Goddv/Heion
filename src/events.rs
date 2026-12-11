@@ -587,7 +587,10 @@ impl RunningApp {
             }
         }
         let mut handled = true;
-        #[cfg_attr(not(target_os = "macos"), expect(unused_mut))]
+        #[cfg_attr(
+            not(any(target_os = "macos", target_os = "windows")),
+            expect(unused_mut)
+        )]
         let mut matcher = ShortcutMatcher::from_event(key_event.event.clone())
             .shortcut(CMD_OR_CONTROL_SHIFT, 'T', || {
                 self.apply_action(UiAction::ReopenClosedTab);
@@ -679,6 +682,21 @@ impl RunningApp {
             matcher = matcher
                 .shortcut(CMD_OR_CONTROL, '[', || self.apply_action(UiAction::Back))
                 .shortcut(CMD_OR_CONTROL, ']', || self.apply_action(UiAction::Forward));
+        }
+        // Alt+F4 closes the window, as everywhere on Windows. Handled here
+        // rather than left to the system menu: a window with a system
+        // backdrop goes without one, so Windows does not draw its own
+        // caption buttons under Heion's.
+        #[cfg(target_os = "windows")]
+        {
+            matcher = matcher.shortcut(
+                keyboard_types::Modifiers::ALT,
+                Key::Named(NamedKey::F4),
+                || {
+                    state.quit_requested.set(true);
+                    state.window.request_redraw();
+                },
+            );
         }
         if to_chrome {
             matcher.otherwise(|| handled = false);
