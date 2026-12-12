@@ -452,6 +452,7 @@ impl RunningApp {
 
     pub(super) fn pointer_hits_page(&self, point: egui::Pos2) -> bool {
         self.content_rect_points.contains(point)
+            && point.y >= self.content_rect_points.min.y + self.window_drag_band
             && !self.settings_open
             && !self.controls_open
             // Popup presses and outside dismissal belong to the chrome, even
@@ -1165,6 +1166,7 @@ impl ApplicationHandler<WakerEvent> for App {
             cursor: None,
             hovered_webview: None,
             content_rect_points: egui::Rect::ZERO,
+            window_drag_band: 0.0,
             sidebar_overlay: None,
             sidebar_bounds: None,
             page_rect_points: egui::Rect::ZERO,

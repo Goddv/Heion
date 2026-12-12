@@ -282,6 +282,9 @@ struct RunningApp {
     hovered_webview: Option<WebView>,
     /// The content rect left over after the chrome panels, in egui points.
     content_rect_points: egui::Rect,
+    /// How far down from the page's top edge presses move the window rather
+    /// than reach the page. Zero while the page is fullscreen.
+    window_drag_band: f32,
     sidebar_overlay: Option<egui::Rect>,
     sidebar_bounds: Option<egui::Rect>,
     /// The surface the page was painted on last frame, which is what the

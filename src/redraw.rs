@@ -324,6 +324,10 @@ impl RunningApp {
                 settings,
                 palette,
                 window_controls,
+                #[cfg(not(target_os = "macos"))]
+                end_window_controls: end_controls,
+                #[cfg(target_os = "macos")]
+                end_window_controls: None,
                 sidebar_presence: 0.0,
                 device_pixels_per_css_pixel,
                 #[cfg(servo_tooltip)]
@@ -637,6 +641,11 @@ impl RunningApp {
         let mut native_geometry = None;
         if let Some(output) = ui_output {
             self.content_rect_points = output.content_rect;
+            self.window_drag_band = if page_fullscreen {
+                0.0
+            } else {
+                ui::WINDOW_DRAG_EDGE
+            };
             self.page_rect_points = output.page_rect;
             self.sidebar_overlay = output.sidebar_overlay;
             self.sidebar_bounds = output.sidebar_bounds;

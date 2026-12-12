@@ -324,6 +324,9 @@ pub struct ChromeContext<'a> {
     pub settings: &'a mut Settings,
     pub palette: Palette,
     pub window_controls: Option<Rect>,
+    /// The window buttons at the top right, where the desktop puts them
+    /// there. They sit over the page whatever the sidebar does.
+    pub end_window_controls: Option<Rect>,
     pub sidebar_presence: f32,
     pub device_pixels_per_css_pixel: f32,
     pub native_glass: NativeGlass,
@@ -396,10 +399,48 @@ impl ChromeContext<'_> {
             && (self.native_glass.window_backdrop || self.settings.sidebar_material.is_glass())
     }
 
+    /// How far a page's own content starts below the window's top edge, to
+    /// stay clear of the window buttons. A docked sidebar takes over the
+    /// start-side ones, as it does the Mac's traffic lights; end-side ones,
+    /// as on Windows, stay over the page.
     pub(crate) fn window_controls_room(&self) -> f32 {
-        self.window_controls.map_or(0.0, |controls| {
+        let start = self.window_controls.map_or(0.0, |controls| {
             (controls.bottom() + 8.0) * (1.0 - self.sidebar_presence)
-        })
+        });
+        let end = self
+            .end_window_controls
+            .map_or(0.0, |controls| controls.bottom() + 8.0);
+        start.max(end)
+    }
+}
+
+/// How deep a band along the page's top edge moves the window, in points.
+/// Clears the resize border along the top, which takes the first six points
+/// on Linux and Windows.
+pub(crate) const WINDOW_DRAG_EDGE: f32 = 14.0;
+
+/// Make `rect` act as the window's title bar wherever nothing drawn later
+/// takes the pointer: a drag moves the window, and on Linux and Windows a
+/// double click maximises and a right click opens the system's window menu.
+fn title_bar(ui: &Ui, rect: Rect, id: Id, actions: &mut Vec<UiAction>) {
+    #[cfg(not(target_os = "macos"))]
+    let sense = Sense::click_and_drag();
+    #[cfg(target_os = "macos")]
+    let sense = Sense::drag();
+    let response = ui.interact(rect, id, sense);
+    if response.drag_started() {
+        actions.push(UiAction::DragWindow);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        if response.double_clicked() {
+            actions.push(UiAction::ToggleMaximize);
+        }
+        if response.secondary_clicked()
+            && let Some(point) = response.interact_pointer_pos()
+        {
+            actions.push(UiAction::WindowMenu(point));
+        }
     }
 }
 
@@ -595,6 +636,31 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     } else {
         content_rect
     };
+    // Without a title bar of its own, the whole window is one on Linux and
+    // Windows: any empty part of the chrome or of Heion's own pages moves it.
+    // Registered before the page, so every control on it comes first. A
+    // website's rectangle stays the page's own, for its clicks and drags; the
+    // frame round it still moves the window.
+    #[cfg(not(target_os = "macos"))]
+    {
+        let id = Id::unique("heion_window_drag");
+        if active_kind.is_some_and(|kind| kind != TabKind::Web) {
+            title_bar(root, outer, id, &mut actions);
+        } else {
+            let page = content_rect.intersect(outer);
+            let frame = [
+                Rect::from_min_max(outer.min, pos2(outer.max.x, page.min.y)),
+                Rect::from_min_max(pos2(outer.min.x, page.max.y), outer.max),
+                Rect::from_min_max(pos2(outer.min.x, page.min.y), pos2(page.min.x, page.max.y)),
+                Rect::from_min_max(pos2(page.max.x, page.min.y), pos2(outer.max.x, page.max.y)),
+            ];
+            for (index, strip) in frame.into_iter().enumerate() {
+                if strip.is_positive() {
+                    title_bar(root, strip, id.with(index), &mut actions);
+                }
+            }
+        }
+    }
     match active_kind {
         Some(TabKind::Settings) => {
             draw_settings_page(root, chrome, content_rect, &mut actions);
@@ -618,6 +684,25 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             crate::trouble::draw(root, chrome, trouble, content_rect, &mut actions);
         },
         _ => {},
+    }
+    // The top edge of the page moves the window everywhere: on every page,
+    // with the sidebar pinned or hidden, on every platform. The event loop
+    // keeps presses there from the website (`pointer_hits_page`), and this is
+    // registered after the page so its drags come before a scrolling page's.
+    // Drags only, so a click there still reaches a button under it; the
+    // window buttons are drawn later still. Not while a page is fullscreen.
+    if !chrome.page_fullscreen {
+        let strip = Rect::from_min_max(
+            outer.min,
+            pos2(
+                outer.max.x,
+                content_rect.min.y.max(outer.min.y) + WINDOW_DRAG_EDGE,
+            ),
+        );
+        let response = root.interact(strip, Id::unique("heion_window_top_edge"), Sense::drag());
+        if response.drag_started() {
+            actions.push(UiAction::DragWindow);
+        }
     }
     // ── The page that is leaving, over the one that has arrived.
     //

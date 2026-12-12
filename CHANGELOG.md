@@ -17,6 +17,18 @@
   Heion.
 - (Windows) The page's rounded corners are cut again: the shader that cuts
   them did not compile on Windows' OpenGL ES.
+- (Windows, Linux) The window moves from anywhere it has nothing else to
+  do: any empty part of the sidebar, of the frame round the page and of
+  Heion's own pages, and a band along the top edge of every page, websites
+  included, with the sidebar pinned or hidden. Over that band a click still
+  reaches the page; only a drag moves the window. A double click maximises,
+  and a right click opens the window menu.
+- (macOS) The top edge of the page moves the window with the sidebar pinned
+  as well.
+- (Windows) The window buttons no longer take the clicks meant for the right
+  half of the page's top 32 points, such as a website's own menu there.
+- (Windows, Linux) The New Tab's customise button sits below the window
+  buttons rather than under the maximise button.
 - (Windows, Linux) The minimise, maximise and close buttons over the top of
   the page work again: the page was taking their clicks.
 

@@ -118,7 +118,14 @@ pub fn show(
     egui::Area::new(Id::unique(("heion_window_buttons", buttons[0] as u8)))
         .order(Order::Foreground)
         .fixed_pos(rect.min)
+        // Exactly the buttons' rectangle. Left to itself an area that lays
+        // nothing out takes egui's default size, 600 points wide, and is then
+        // pushed back onto the screen: over the right half of the window's
+        // top, where it took the page's clicks and the window's drags.
+        .default_size(rect.size())
+        .constrain(false)
         .show(ctx, |ui| {
+            ui.set_max_size(rect.size());
             // The buttons only `interact`, which takes no room, so without
             // this the area is empty: `layer_id_at` then finds nothing over
             // the page under them, and every press goes to the page instead.
