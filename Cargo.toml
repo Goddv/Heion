@@ -76,7 +76,6 @@ servo = { version = "=0.9.0", default-features = false, features = [
     "baked-in-resources",
     "bundled_freetype",
     "default_web_features",
-    "harfrust",
     "js_jit",
 ] }
 

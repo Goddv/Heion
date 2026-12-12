@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Built on the latest Servo, merged into Heion's fork on 12 December 2026,
+  with vertical text, upstream's new line baseline handling and its other
+  fixes since 0.2.6.2. Downloads, notifications, media and the rest of
+  Heion's engine changes carry over.
 - (Windows) Settings › Appearance matches macOS and Linux: the Material
   section, the specimen and the extra page frames are gone, and a material
   chosen on the old page returns to Heion's own on the next launch.

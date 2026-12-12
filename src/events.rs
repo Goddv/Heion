@@ -990,7 +990,6 @@ impl ApplicationHandler<WakerEvent> for App {
             dom_allow_preloading_module_descendants: true,
             dom_async_clipboard_enabled: true,
             dom_composition_event_enabled: true,
-            dom_cookiestore_enabled: true,
             dom_entries_api_enabled: true,
             dom_exec_command_enabled: true,
             dom_fontface_enabled: true,
