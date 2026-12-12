@@ -8,7 +8,6 @@ import sys
 
 
 TAG = r"heion-v(\d+\.\d+\.\d+(?:\.\d+)?)"
-ARCHITECTURES = ("arm64", "x86_64")
 
 
 def version_order(version: str) -> tuple[int, ...]:
@@ -44,15 +43,17 @@ def main() -> None:
     page = replace_once(page, f'content="{minimum_tag}"', f'content="{latest_tag}"')
     page = replace_once(page, f"{base}/tag/{minimum_tag}", f"{base}/tag/{latest_tag}")
     page = replace_once(page, f"Get Heion {minimum_version}</h2>", f"Get Heion {latest_version}</h2>")
-    for arch in ARCHITECTURES:
-        filename = f"Heion-{latest_version}-{arch}.dmg"
+    # Every installer the page links to, for macOS, Windows and Linux, is
+    # named after the release; each must be public in the latest one.
+    prefix = f"{base}/download/{minimum_tag}/"
+    linked = sorted(set(re.findall(rf'{re.escape(prefix)}([^"]+)"', page)))
+    if not linked:
+        raise SystemExit("Expected installer links in docs/index.html")
+    for previous in linked:
+        filename = previous.replace(minimum_version, latest_version)
         if filename not in assets:
             raise SystemExit(f"Missing public installer {filename}")
-        page = replace_once(
-            page,
-            f"{base}/download/{minimum_tag}/Heion-{minimum_version}-{arch}.dmg",
-            f"{base}/download/{latest_tag}/{filename}",
-        )
+        page = page.replace(f"{prefix}{previous}", f"{base}/download/{latest_tag}/{filename}")
 
     stage = Path("_site")
     shutil.copytree(docs / "site", stage / "site")

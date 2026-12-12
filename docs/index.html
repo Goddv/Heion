@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Heion is a calm macOS browser with Spaces, a customizable New Tab, and native glass. Built on Servo.">
+  <meta name="description" content="Heion is a calm browser for macOS, Windows and Linux with Spaces, a customizable New Tab, and native glass. Built on Servo.">
   <meta name="theme-color" content="#101422">
-  <meta name="heion-release" content="heion-v0.1.2.1">
+  <meta name="heion-release" content="heion-v0.2.6.3">
   <meta property="og:title" content="Heion — A calmer place to browse">
-  <meta property="og:description" content="A workspace-oriented macOS browser built on Servo.">
-  <meta property="og:image" content="https://goddv.github.io/Heion/site/heion-tidelight.webp">
+  <meta property="og:description" content="A workspace-oriented browser for macOS, Windows and Linux, built on Servo.">
+  <meta property="og:image" content="https://goddv.github.io/Heion/site/mac-newtab.webp">
   <link rel="canonical" href="https://goddv.github.io/Heion/">
   <link rel="icon" href="site/heion.png" type="image/png">
   <link rel="stylesheet" href="site/style.css">
@@ -22,7 +22,9 @@
       Heion
     </a>
     <nav aria-label="Main navigation">
+      <a href="#tour">Tour</a>
       <a href="#features">Features</a>
+      <a href="#download">Download</a>
       <a href="https://github.com/Goddv/Heion">GitHub</a>
     </nav>
   </header>
@@ -30,17 +32,51 @@
   <main id="content">
     <section class="hero shell" aria-labelledby="hero-title">
       <div>
-        <p class="overline">An open-source browser for macOS</p>
+        <p class="overline">An open-source browser for macOS, Windows and Linux</p>
         <h1 id="hero-title">A calmer place<br class="hero-break"> to <em>browse.</em></h1>
-        <p class="intro">Keep projects in their own Spaces, make New Tab your own, and browse in a native macOS window. Built on Servo.</p>
+        <p class="intro">Keep projects in their own Spaces, make New Tab your own, and browse in a window that feels at home on your desktop. Built on Servo.</p>
         <div class="actions">
           <a class="button primary" href="#download">Download Heion</a>
-          <a class="link" href="https://github.com/Goddv/Heion/releases/tag/heion-v0.1.2.1">Release notes</a>
+          <a class="link" href="https://github.com/Goddv/Heion/releases/tag/heion-v0.2.6.3">Release notes</a>
         </div>
+        <ul class="platforms" aria-label="Available for">
+          <li>macOS</li><li>Windows</li><li>Linux · DEB</li><li>Linux · RPM</li>
+        </ul>
       </div>
       <figure class="hero-preview">
-        <img src="site/heion-tidelight.webp" alt="Heion in dark mode with a Studio Space in the sidebar and New Tab widgets over the blue Tidelight wallpaper." width="1540" height="1027" fetchpriority="high">
+        <img src="site/mac-newtab.webp" alt="Heion on macOS in dark mode: the sidebar with the Home Space, and New Tab widgets over the blue Tidelight wallpaper." width="1600" height="1067" fetchpriority="high">
       </figure>
+    </section>
+
+    <section class="tour" id="tour" aria-labelledby="tour-title">
+      <div class="shell">
+        <p class="overline">Side by side</p>
+        <h2 id="tour-title">One Heion, at home on every desktop</h2>
+        <p class="tour-intro">The same Spaces, New Tab and Settings, drawn with each system's own window controls and materials. Pick a scene to compare.</p>
+
+        <div class="scenes" role="tablist" aria-label="Scenes">
+          <button role="tab" aria-selected="true" aria-controls="tour-stage" data-scene="newtab">New Tab</button>
+          <button role="tab" aria-selected="false" aria-controls="tour-stage" data-scene="web" tabindex="-1">Websites</button>
+          <button role="tab" aria-selected="false" aria-controls="tour-stage" data-scene="grid" tabindex="-1">Light</button>
+          <button role="tab" aria-selected="false" aria-controls="tour-stage" data-scene="settings" tabindex="-1">Settings</button>
+        </div>
+
+        <div class="stage" id="tour-stage" role="tabpanel" aria-live="polite">
+          <figure class="device" data-platform="mac">
+            <button class="zoom" type="button" aria-label="Enlarge the macOS screenshot">
+              <img src="site/mac-newtab.webp" alt="" width="1600" height="1067" loading="lazy">
+            </button>
+            <figcaption><span class="dot"></span>macOS</figcaption>
+          </figure>
+          <figure class="device" data-platform="win">
+            <button class="zoom" type="button" aria-label="Enlarge the Windows screenshot">
+              <img src="site/win-newtab.webp" alt="" width="1600" height="1067" loading="lazy">
+            </button>
+            <figcaption><span class="dot"></span>Windows 11</figcaption>
+          </figure>
+        </div>
+        <p class="scene-note" id="scene-note">Widgets over the Tidelight wallpaper, with the sidebar beside them.</p>
+      </div>
     </section>
 
     <section class="features shell" id="features" aria-labelledby="features-title">
@@ -52,11 +88,23 @@
         </article>
         <article>
           <h3>Search from anywhere</h3>
-          <p>Press <kbd>⌘L</kbd> to search or open an address. Type <kbd>&gt;</kbd> in the command bar to find browser actions.</p>
+          <p>Press <kbd>⌘L</kbd> or <kbd>Ctrl+L</kbd> to search or open an address. Type <kbd>&gt;</kbd> in the command bar to find browser actions.</p>
         </article>
         <article>
           <h3>Updates inside Heion</h3>
-          <p>Use About to install signed incremental updates. Your profile, history, and saved logins carry forward.</p>
+          <p>Settings › About installs signed updates on every platform. Your profile, history, and saved logins carry forward.</p>
+        </article>
+        <article>
+          <h3>Media and downloads</h3>
+          <p>Audio and video play in the page. Downloads save in the background, and you can cancel or retry them.</p>
+        </article>
+        <article>
+          <h3>Native window</h3>
+          <p>Frosted and Liquid Glass follow macOS. Windows and Linux get their own window buttons and rounded corners.</p>
+        </article>
+        <article>
+          <h3>Move it from anywhere</h3>
+          <p>Drag the window by any empty part of the sidebar, Heion’s own pages, or the top edge of a website.</p>
         </article>
       </div>
     </section>
@@ -66,23 +114,58 @@
         <div>
           <p class="overline">New Tab</p>
           <h2 id="new-tab-title">A little more room to make it yours</h2>
-          <p>Add, move, or resize the widgets you use. The grid lights up around the pointer, and Frosted and Liquid Glass follow macOS transparency settings.</p>
+          <p>Add, move, or resize the widgets you use. Pick Tidelight, Aurora, Afterglow, the dotted grid or a picture of your own.</p>
           <p>On Apple Silicon with macOS 26 and Apple Intelligence, describe a widget by voice or typing and preview it before adding it.</p>
         </div>
-        <img src="site/heion-grid.webp" alt="Heion’s light New Tab showing the dashboard and a blue glow around the cursor on the dotted grid." width="1540" height="1027" loading="lazy">
+        <img src="site/mac-aurora.webp" alt="Heion’s dark New Tab with widgets over the green and violet Aurora wallpaper." width="1600" height="1067" loading="lazy">
       </div>
     </section>
 
     <section class="downloads shell" id="download" aria-labelledby="download-title">
-      <h2 id="download-title">Get Heion 0.1.2.1</h2>
-      <p>Choose the disk image for your Mac, then drag Heion into Applications.</p>
-      <div class="actions">
-        <a class="button primary" href="https://github.com/Goddv/Heion/releases/download/heion-v0.1.2.1/Heion-0.1.2.1-arm64.dmg">Apple Silicon</a>
-        <a class="button secondary" href="https://github.com/Goddv/Heion/releases/download/heion-v0.1.2.1/Heion-0.1.2.1-x86_64.dmg">Intel</a>
+      <h2 id="download-title">Get Heion 0.2.6.3</h2>
+      <p>Free and open source. Choose your system.</p>
+      <div class="download-grid">
+        <article class="download-card">
+          <h3>macOS</h3>
+          <p>Open the disk image, then drag Heion into Applications.</p>
+          <div class="card-actions">
+            <a class="button primary" href="https://github.com/Goddv/Heion/releases/download/heion-v0.2.6.3/Heion-0.2.6.3-arm64.dmg">Apple Silicon</a>
+            <a class="button secondary" href="https://github.com/Goddv/Heion/releases/download/heion-v0.2.6.3/Heion-0.2.6.3-x86_64.dmg">Intel</a>
+          </div>
+        </article>
+        <article class="download-card">
+          <h3>Windows</h3>
+          <p>Windows 10 and 11, x64. Windows on ARM runs it through its x64 emulation.</p>
+          <div class="card-actions">
+            <a class="button primary" href="https://github.com/Goddv/Heion/releases/download/heion-v0.2.6.3/Heion-0.2.6.3-windows-x64-install.exe">Installer</a>
+            <a class="button secondary" href="https://github.com/Goddv/Heion/releases/download/heion-v0.2.6.3/Heion-0.2.6.3-windows-x64-setup.exe">Classic setup</a>
+          </div>
+        </article>
+        <article class="download-card">
+          <h3>Linux · DEB</h3>
+          <p>Debian, Ubuntu and their relatives. Updates install from Settings › About.</p>
+          <div class="card-actions">
+            <a class="button primary" href="https://github.com/Goddv/Heion/releases/download/heion-v0.2.6.3/heion_0.2.6.3_amd64.deb">x86_64</a>
+            <a class="button secondary" href="https://github.com/Goddv/Heion/releases/download/heion-v0.2.6.3/heion_0.2.6.3_arm64.deb">ARM64</a>
+          </div>
+        </article>
+        <article class="download-card">
+          <h3>Linux · RPM</h3>
+          <p>Fedora and other RPM-based distributions, through <code>dnf</code>.</p>
+          <div class="card-actions">
+            <a class="button primary" href="https://github.com/Goddv/Heion/releases/download/heion-v0.2.6.3/heion-0.2.6.3-1.fc44.x86_64.rpm">x86_64</a>
+            <a class="button secondary" href="https://github.com/Goddv/Heion/releases/download/heion-v0.2.6.3/heion-0.2.6.3-1.fc44.aarch64.rpm">ARM64</a>
+          </div>
+        </article>
       </div>
-      <p class="download-links"><a href="https://github.com/Goddv/Heion/releases">All releases</a> · <a href="https://github.com/Goddv/Heion/blob/main/docs/UPDATES.md">Installation and updates</a></p>
+      <p class="download-links"><a href="https://github.com/Goddv/Heion/releases">All releases</a>, including the AppImage, Flatpak, snap and MSIX · <a href="https://github.com/Goddv/Heion/blob/main/docs/UPDATES.md">Installation and updates</a></p>
     </section>
   </main>
+
+  <dialog class="lightbox" id="lightbox" aria-label="Enlarged screenshot">
+    <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+    <img src="" alt="">
+  </dialog>
 
   <footer class="site-footer shell">
     <span>Heion (平穏) · A steady, untroubled state of peace.</span>
@@ -92,5 +175,6 @@
       <a href="https://servo.org/">Servo</a>
     </nav>
   </footer>
+  <script src="site/tour.js" defer></script>
 </body>
 </html>
