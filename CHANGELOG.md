@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.6.3 — 12 December 2026
 
 - Built on the latest Servo, merged into Heion's fork on 12 December 2026,
   with vertical text, upstream's new line baseline handling and its other
