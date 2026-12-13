@@ -92,6 +92,9 @@ then add a small regression fixture and run the affected
   Still to do: search cross-origin frames, which needs an engine find API.
 - [ ] **Add print and Save as PDF.** Verify print styles, usable page breaks
   in a multi-page document, and that the exported PDF opens in Preview.
+  Blocked on the engine: Servo lays pages out for the screen only, with no
+  paged media, `@page` or print media queries, so this needs a paged
+  layout mode in Servo before Heion can offer either.
 - [ ] **Manage site data and permissions.** Done: Privacy settings list
   the sites keeping cookies or web storage, and remove one site's data
   without touching the others. Answers to notification, location, camera

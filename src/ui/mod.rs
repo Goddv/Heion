@@ -143,6 +143,9 @@ pub enum UiAction {
     EndSplit,
     /// Trade the panes' places.
     SwapSplit,
+    /// Share a tab's page, or the active one's, from a menu under the
+    /// rect: the system's on macOS, a copied link elsewhere.
+    Share(Option<crate::state::TabId>, egui::Rect),
     /// Panes one above the other, or side by side.
     StackSplit(bool),
     /// Let the DevTools client waiting to connect in, or turn it away.

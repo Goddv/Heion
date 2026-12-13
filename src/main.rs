@@ -70,6 +70,8 @@ mod macos_location;
 mod macos_menu;
 #[cfg(target_os = "macos")]
 mod macos_open;
+#[cfg(target_os = "macos")]
+mod macos_share;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 mod macos_sheet;
 // The GStreamer a Linux package carries in lib/heion, found before the engine

@@ -698,6 +698,10 @@ pub(super) fn tab_context_menu(
                 }
             });
         }
+        if style.pinnable && ui.button(tr("share-menu")).clicked() {
+            actions.push(UiAction::Share(Some(style.tab_id), response.rect));
+            ui.close();
+        }
         match style.split {
             TabSplit::Offer => {
                 if ui.button(tr("sidebar-open-in-split-view")).clicked() {

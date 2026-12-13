@@ -1098,6 +1098,41 @@ impl RunningApp {
                 state.start_split(other);
             },
             UiAction::EndSplit => state.end_split(),
+            UiAction::Share(tab, anchor) => {
+                let url = {
+                    let browser = state.browser.borrow();
+                    tab.or(browser.active_tab)
+                        .and_then(|tab| browser.tab(tab))
+                        .and_then(|tab| Url::parse(&tab.url).ok())
+                        .filter(|url| matches!(url.scheme(), "http" | "https" | "file"))
+                };
+                let Some(url) = url else {
+                    return;
+                };
+                #[cfg(target_os = "macos")]
+                {
+                    let zoom = f64::from(self.egui_glow.egui_ctx.zoom_factor());
+                    let anchor = [
+                        f64::from(anchor.min.x) * zoom,
+                        f64::from(anchor.min.y) * zoom,
+                        f64::from(anchor.width()) * zoom,
+                        f64::from(anchor.height()) * zoom,
+                    ];
+                    if crate::macos_share::share(&state.window, &url, anchor) {
+                        return;
+                    }
+                }
+                let _ = anchor;
+                self.egui_glow.egui_ctx.copy_text(url.to_string());
+                state.toasts.borrow_mut().raise(
+                    crate::l10n::text("share-link-copied").to_owned(),
+                    String::new(),
+                    "heion-share".to_owned(),
+                    false,
+                    std::time::Instant::now(),
+                );
+                state.window.request_redraw();
+            },
             UiAction::SwapSplit => {
                 state.browser.borrow_mut().swap_split();
                 state.window.request_redraw();

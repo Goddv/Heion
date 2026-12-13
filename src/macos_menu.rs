@@ -55,6 +55,7 @@ pub(crate) enum Command {
     Reload,
     QuietMode,
     SplitView,
+    Share,
     ZoomIn,
     ZoomOut,
     ActualSize,
@@ -71,7 +72,7 @@ pub(crate) enum Command {
 }
 
 impl Command {
-    const ALL: [Command; 37] = [
+    const ALL: [Command; 38] = [
         Command::About,
         Command::Settings,
         Command::Quit,
@@ -109,6 +110,7 @@ impl Command {
         Command::PreviousTab,
         Command::QuietMode,
         Command::SplitView,
+        Command::Share,
     ];
 
     /// The item's tag: its place in [`Command::ALL`], from one, since AppKit
@@ -152,6 +154,7 @@ impl Command {
             Command::Reload => "menu-reload",
             Command::QuietMode => "menu-quiet-mode",
             Command::SplitView => "menu-split-view",
+            Command::Share => "share-menu",
             Command::ZoomIn => "menu-zoom-in",
             Command::ZoomOut => "menu-zoom-out",
             Command::ActualSize => "menu-actual-size",
@@ -216,6 +219,7 @@ impl Command {
             | Command::ImportBookmarks
             | Command::ExportBookmarks
             | Command::ShowDownloads
+            | Command::Share
             | Command::ShowAllTabs => ("", NONE),
         }
     }
@@ -396,6 +400,7 @@ pub(crate) fn install(proxy: EventLoopProxy<WakerEvent>) {
     }
     add_separator(&file, mtm);
     add_command(&file, mtm, &target, Command::CloseTab);
+    add_command(&file, mtm, &target, Command::Share);
     add_separator(&file, mtm);
     add_command(&file, mtm, &target, Command::ImportBookmarks);
     add_command(&file, mtm, &target, Command::ExportBookmarks);
@@ -544,6 +549,15 @@ impl RunningApp {
             Command::ToggleFavourite => self.apply_action(UiAction::ToggleFavourite),
             Command::QuietMode => self.apply_action(UiAction::ToggleQuiet),
             Command::SplitView => self.apply_action(UiAction::ToggleSplit),
+            // At the top of the page, under the address.
+            Command::Share => {
+                let content = self.content_rect_points;
+                let at = egui::Rect::from_center_size(
+                    egui::pos2(content.center().x, content.min.y + 8.0),
+                    egui::vec2(1.0, 1.0),
+                );
+                self.apply_action(UiAction::Share(None, at));
+            },
             Command::PreviousSpace => {
                 self.apply_gesture(gestures::GestureAction::PreviousWorkspace);
             },

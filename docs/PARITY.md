@@ -27,6 +27,9 @@ pane brings it forward; the active pane wears a ring in the accent and owns
 the address bar, and both tabs wear a two-pane badge in the sidebar with their
 own half filled. The split is not kept across launches.
 
+Share… (File, or a web tab's menu) hands the page's address to the macOS
+sharing services; on Windows and Linux it copies the address and says so.
+
 Resting the pointer on a tab shows a card with a picture of its page as it
 last looked in front, its host, and where it stands: in front, awake,
 playing or asleep, in Split View, and when it was last seen. The picture is a

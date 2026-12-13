@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Share… in File and in a tab's menu offers the page's link to Mail,
+  Messages, AirDrop, Notes and the other macOS sharing services. Elsewhere
+  it copies the link.
 - Split View can stack its panes, and the handle between them resizes
   them: drag it, double-click it to even them, or right-click it to stack,
   swap or close. Both tabs wear a badge in the sidebar showing their pane.

@@ -67,6 +67,10 @@ clear site data or terminate the app.
       neither goes under a fifth. Double-click it: even again. Right-click,
       Stacked: one above the other, and clicks, scrolling and the ring follow
       each pane. Swap Panes trades them. The sidebar badges show which half.
+- [ ] File › Share… and Share… in a tab's menu: the macOS share menu
+      opens under the address or the tab, and Messages or Mail receive the
+      page's link. On Windows and Linux: "Link copied", and the clipboard
+      holds the address.
 - [ ] Rest the pointer on a tab for half a second: its card shows beside the
       sidebar, with a picture for a tab seen this session. Moving to the next
       tab shows its card at once. Pressing or dragging hides it.
