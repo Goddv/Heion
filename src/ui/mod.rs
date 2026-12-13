@@ -283,6 +283,10 @@ pub struct UiOutput {
     pub content_rect: egui::Rect,
     /// Layout size of the engine page. The moving sidebar clips this viewport.
     pub webview_size: egui::Vec2,
+    /// How far down the card a website starts, in points, so the window's
+    /// own buttons sit over a strip of the page's colour rather than over
+    /// the site. Zero everywhere but Windows.
+    pub page_inset: f32,
     /// The surface the page is painted on.
     ///
     /// The same rectangle, except at the last step of the seam, where the
@@ -300,6 +304,16 @@ pub struct UiOutput {
     /// True while a page-initiated dialog or menu is up; the chrome owns the
     /// pointer over the content area for as long as it is.
     pub controls_open: bool,
+}
+
+impl UiOutput {
+    /// Where the website itself is drawn and takes input: the card, less the
+    /// strip at its top kept for the window's buttons.
+    pub fn web_rect(&self) -> Rect {
+        let mut rect = self.content_rect;
+        rect.min.y = (rect.min.y + self.page_inset).min(rect.max.y);
+        rect
+    }
 }
 
 pub struct ChromeContext<'a> {
@@ -419,6 +433,34 @@ impl ChromeContext<'_> {
 /// on Linux and Windows.
 pub(crate) const WINDOW_DRAG_EDGE: f32 = 14.0;
 
+/// The card's distance from the window's top edge.
+///
+/// On Windows the card starts the same gap below the caption buttons as it
+/// keeps from the window's other edges, the way a Windows 11 window's
+/// content starts below its title bar, so their hover fill never touches it.
+/// Everywhere else it is the gap.
+fn card_top_margin(chrome: &ChromeContext) -> f32 {
+    let gap = theme::content_margin(&chrome.palette);
+    if cfg!(target_os = "windows") && gap > 0.0 {
+        chrome
+            .end_window_controls
+            .map_or(gap, |controls| controls.bottom() + gap)
+    } else {
+        gap
+    }
+}
+
+/// How much of the card's top the window's end-side buttons cover, in
+/// points: the strip a website starts below. Zero where the card already
+/// sits clear of them, and where there are none.
+pub(crate) fn caption_inset(controls: Option<Rect>, card: Rect) -> f32 {
+    controls
+        .filter(|controls| controls.left() < card.right() && controls.right() > card.left())
+        .map_or(0.0, |controls| {
+            (controls.bottom() - card.top()).clamp(0.0, card.height())
+        })
+}
+
 /// Make `rect` act as the window's title bar wherever nothing drawn later
 /// takes the pointer: a drag moves the window, and on Linux and Windows a
 /// double click maximises and a right click opens the system's window menu.
@@ -497,6 +539,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             native_glass: std::mem::take(&mut chrome.native_glass),
             content_rect: window,
             webview_size: window.size(),
+            page_inset: 0.0,
             page_rect: window,
             settings_open: true,
             sidebar_overlay: None,
@@ -517,6 +560,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             native_glass: std::mem::take(&mut chrome.native_glass),
             content_rect: window,
             webview_size: window.size(),
+            page_inset: 0.0,
             page_rect: window,
             settings_open: false,
             sidebar_overlay: None,
@@ -608,15 +652,20 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             chrome.native_glass.sidebar.map(|sidebar| sidebar.right()),
         );
     }
-    let top_margin = theme::content_margin(&chrome.palette) * present;
+    let top_margin = card_top_margin(chrome) * present;
     let content_rect = paint_content_backdrop(root, outer, &chrome.palette, top_margin);
+    let page_inset = if active_kind == Some(TabKind::Web) {
+        caption_inset(chrome.end_window_controls, content_rect)
+    } else {
+        0.0
+    };
     // Lay out the wide endpoint once. While docking or undocking, reveal a
     // top-left crop at native scale so text and pointer coordinates stay aligned.
     let webview_size = if present != f32::from(layout.is_sidebar()) {
         window.size()
     } else {
         content_rect.size()
-    };
+    } - vec2(0.0, page_inset);
 
     // The last step of the seam: the chrome stops being a panel beside the
     // page and becomes a tint laid on it. The sidebar keeps its own layout
@@ -647,7 +696,9 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         if active_kind.is_some_and(|kind| kind != TabKind::Web) {
             title_bar(root, outer, id, &mut actions);
         } else {
-            let page = content_rect.intersect(outer);
+            // The caption strip over a website is title bar too.
+            let mut page = content_rect.intersect(outer);
+            page.min.y += page_inset;
             let frame = [
                 Rect::from_min_max(outer.min, pos2(outer.max.x, page.min.y)),
                 Rect::from_min_max(pos2(outer.min.x, page.max.y), outer.max),
@@ -861,10 +912,14 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         &origin,
         chrome.vault,
     );
+    // Stacked below the window's own buttons wherever they reach into the
+    // card, on Heion's pages as well as over websites.
+    let mut toast_area = content_rect;
+    toast_area.min.y += caption_inset(chrome.end_window_controls, content_rect);
     draw_toasts(
         root,
         &chrome.palette,
-        content_rect,
+        toast_area,
         &chrome.notifications,
         &mut actions,
     );
@@ -879,6 +934,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         native_glass: std::mem::take(&mut chrome.native_glass),
         content_rect,
         webview_size,
+        page_inset,
         page_rect,
         settings_open,
         sidebar_overlay,

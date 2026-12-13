@@ -263,7 +263,9 @@ pub(super) fn page_frame_settings(
             };
             note(ui, palette, detail);
 
-            if !seam.closes_gap() {
+            // Windows sets the card's gap itself: Windows' spacing at the
+            // sides, the caption buttons' height at the top.
+            if !seam.closes_gap() && !cfg!(target_os = "windows") {
                 ui.add_space(10.0);
                 if tuning(
                     ui,

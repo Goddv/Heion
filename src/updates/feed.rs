@@ -680,14 +680,17 @@ impl Worker {
             // same package identity and publisher, so it is an update rather
             // than a second Heion.
             Install::Msix { .. } => {
+                // The path goes in the environment: `-Command` joins what
+                // follows it into the script, so `$args` would stay empty.
                 let status = std::process::Command::new("powershell.exe")
                     .args([
                         "-NoProfile",
                         "-NonInteractive",
                         "-Command",
-                        "Add-AppxPackage -Path $args[0] -DeferRegistrationWhenPackagesAreInUse",
+                        "Add-AppxPackage -Path $env:HEION_UPDATE_PACKAGE \
+                         -DeferRegistrationWhenPackagesAreInUse -ErrorAction Stop",
                     ])
-                    .arg(package)
+                    .env("HEION_UPDATE_PACKAGE", package)
                     .creation_flags(CREATE_NO_WINDOW)
                     .status()
                     .map_err(|error| Failure::Error(format!("powershell: {error}")))?;

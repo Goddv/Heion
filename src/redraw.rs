@@ -437,6 +437,7 @@ impl RunningApp {
                 // The page is copied during paint, before applying tab or resize actions.
                 let page = unsafe { gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING) };
                 if let Some(page) = page {
+                    let inset = output.page_inset;
                     root.layer_painter(LayerId::background())
                         .add(egui::PaintCallback {
                             rect: content_rect,
@@ -444,16 +445,30 @@ impl RunningApp {
                                 let clip = info.viewport_in_pixels();
                                 let x = clip.left_px;
                                 let y = clip.from_bottom_px;
+                                let strip = ((inset * info.pixels_per_point).round() as i32)
+                                    .clamp(0, clip.height_px);
+                                let height = clip.height_px - strip;
                                 compositor::blit(
                                     painter.gl(),
                                     page,
                                     compositor::page_crop(
                                         size.height as i32,
                                         clip.width_px,
-                                        clip.height_px,
+                                        height,
                                     ),
-                                    [x, y, x + clip.width_px, y + clip.height_px],
+                                    [x, y, x + clip.width_px, y + height],
                                 );
+                                // Above the site, under the window's buttons:
+                                // its top row drawn on up, so its own colour
+                                // carries to the card's edge.
+                                if strip > 0 {
+                                    compositor::blit(
+                                        painter.gl(),
+                                        page,
+                                        compositor::page_crop(size.height as i32, clip.width_px, 1),
+                                        [x, y + height, x + clip.width_px, y + clip.height_px],
+                                    );
+                                }
                             })),
                         });
 
@@ -538,7 +553,7 @@ impl RunningApp {
                 && !output.settings_open
             {
                 let id = egui::Id::unique(("heion_page_accessibility", webview.id()));
-                let rect = output.content_rect;
+                let rect = output.web_rect();
                 root.interact(rect, id, egui::Sense::hover());
                 let scale = f64::from(root.pixels_per_point()).recip();
                 let built = root.ctx().accesskit_node_builder(id, |node| {
@@ -640,11 +655,13 @@ impl RunningApp {
         #[cfg(target_os = "macos")]
         let mut native_geometry = None;
         if let Some(output) = ui_output {
-            self.content_rect_points = output.content_rect;
+            // Input goes to the site where the site is, below any strip
+            // kept for the window's buttons.
+            self.content_rect_points = output.web_rect();
             self.window_drag_band = if page_fullscreen {
                 0.0
             } else {
-                ui::WINDOW_DRAG_EDGE
+                (ui::WINDOW_DRAG_EDGE - output.page_inset).max(0.0)
             };
             self.page_rect_points = output.page_rect;
             self.sidebar_overlay = output.sidebar_overlay;

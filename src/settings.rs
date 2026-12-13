@@ -447,7 +447,11 @@ fn sidebar_default_appearance() -> crate::theme::Appearance {
     Appearance {
         preset: native.then_some(preset),
         seam: Seam::Card,
-        gap: 9.0,
+        gap: if cfg!(target_os = "windows") {
+            WINDOWS_CARD_GAP
+        } else {
+            9.0
+        },
         corners: if native {
             preset.appearance().corners
         } else {
@@ -516,6 +520,11 @@ fn use_shipped_material(appearance: &mut crate::theme::Appearance) {
     };
 }
 
+/// The card's gap on Windows, which has no slider for it: Windows 11's own
+/// spacing between surfaces. The card's top sits under the caption buttons
+/// instead (`ui::card_top_margin`).
+const WINDOWS_CARD_GAP: f32 = 8.0;
+
 /// The material this platform always draws with: Liquid Glass on the Mac,
 /// and on Windows when the window has a system backdrop (Mica or Acrylic)
 /// behind it, which then stands in for the Mac's; Heion's shipped one
@@ -524,10 +533,13 @@ fn use_platform_material(appearance: &mut crate::theme::Appearance) {
     #[cfg(target_os = "macos")]
     use_native_material(appearance);
     #[cfg(target_os = "windows")]
-    if crate::windows_backdrop::requested() {
-        use_native_material(appearance);
-    } else {
-        use_shipped_material(appearance);
+    {
+        if crate::windows_backdrop::requested() {
+            use_native_material(appearance);
+        } else {
+            use_shipped_material(appearance);
+        }
+        appearance.gap = WINDOWS_CARD_GAP;
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     use_shipped_material(appearance);

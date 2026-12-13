@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- (Windows) Updates install again from the MSIX. The package's path never
+  reached Windows' installer, so every update stopped at "The update could
+  not be completed".
+- (Windows) A website starts below the window's caption buttons. The strip
+  under them carries the page's own top colour, so the buttons never sit
+  over a site's header and nothing looks different.
+- (Windows) In the Card frame the page starts below the caption buttons,
+  with Windows' 8pt gap round it. The gap slider is gone on Windows.
+- (Windows) Notifications, the update notice among them, stack below the
+  caption buttons rather than under them.
+
 ## 0.2.6.3 — 12 December 2026
 
 - Built on the latest Servo, merged into Heion's fork on 12 December 2026,
