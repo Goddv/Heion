@@ -114,6 +114,12 @@ either.
   rather than over all of it. Its frame starts at that rect's origin, so pinch
   zoom stays about the webview, and hit tests offset embedder points by it.
   Split View paints two pages of one context side by side with it.
+- [Site user agents](../patches/servo/0002-site-user-agents.patch) adds the
+  `user_agent_site_overrides` preference: lines of a host, a tab and a user
+  agent. A request takes the first named among its URL's host and its
+  origin's; WebSocket handshakes go by their URL, and `navigator.userAgent`
+  by the document's. Anything unnamed keeps `user_agent`. Heion's site panel
+  writes it and sets it at run time.
 
 ## Stylo patches
 

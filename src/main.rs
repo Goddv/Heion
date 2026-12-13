@@ -108,6 +108,7 @@ mod process_memory;
 mod redraw;
 mod settings;
 mod shot;
+mod site_compat;
 mod site_permissions;
 mod site_security;
 mod state;

@@ -24,6 +24,15 @@ web tabs side by side, each half of the page area. A click on the other pane
 brings it forward; the active pane wears a ring in the accent and owns the
 address bar. The split is not kept across launches.
 
+The site panel (the lock in the address bar) chooses what a site is told this
+browser is: Automatic (Firefox, or Servo with the global switch off), Firefox,
+Chrome, Safari or Servo. The choice covers the site's subdomains, applies to
+requests the site makes and to requests for its pages, and reaches
+`navigator.userAgent`; the page loads again. Report a Broken Site opens a new
+GitHub issue filled in with the page's address, without its query, fragment
+or credentials, the Heion and Servo versions and that choice, for the reader
+to check and send. Nothing is sent by itself.
+
 Cookies and site storage can be cleared through Settings. History has its own
 clear action. The macOS login vault uses Keychain, and ⌘⇧L fills a saved login
 on an HTTPS page when invoked by the user, for a login saved for that very

@@ -244,6 +244,11 @@ pub enum UiAction {
     RemovePassword(String, String),
     /// Forget what an origin was allowed or blocked from, so it asks again.
     ForgetPermission(String, crate::site_permissions::Kind),
+    /// Tell a site this browser is something else, or `None` to follow
+    /// Settings; the page loads again.
+    SetSiteIdentity(String, Option<crate::site_compat::Identity>),
+    /// Open a new issue about the page in front, filled in to check and send.
+    ReportBrokenSite,
     ExportPasswords,
     ImportPasswords,
     ExportBookmarks,
@@ -359,6 +364,7 @@ pub struct ChromeContext<'a> {
     pub vault: &'a mut crate::passwords::Vault,
     /// What each site was allowed or blocked from.
     pub site_permissions: &'a crate::site_permissions::SitePermissions,
+    pub site_compat: &'a crate::site_compat::SiteCompat,
     /// What the page is playing.
     pub media: &'a crate::dashboard::Media,
     /// The view the media widgets follow.

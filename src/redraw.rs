@@ -286,6 +286,7 @@ impl RunningApp {
             let mut library = state.library.borrow_mut();
             let mut vault = state.vault.borrow_mut();
             let site_permissions = state.site_permissions.borrow();
+            let site_compat = state.site_compat.borrow();
             let media = state.media.borrow().clone();
             // Cloned rather than borrowed across the pass: `ui.rs` holds four
             // `RefMut`s already, and a fifth live borrow is one more way to
@@ -352,6 +353,7 @@ impl RunningApp {
                 library: &mut library,
                 vault: &mut vault,
                 site_permissions: &site_permissions,
+                site_compat: &site_compat,
                 media: &media,
                 media_webview: state.media_webview.get(),
                 settings,

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The site panel can tell a site this browser is Firefox, Chrome, Safari or
+  Servo, for sites that turn a browser away by its name. It reaches the
+  site's requests and `navigator.userAgent`, covers its subdomains, and is
+  kept. Report a Broken Site opens a filled-in GitHub issue to check and
+  send, with the page's address stripped of its query and credentials.
 - Split View: `⌘\` (`Control-\` on Windows and Linux), View › Split View, or
   Open in Split View on a tab shows two web pages side by side. Click a pane
   to bring it forward; the one in front wears a ring in the accent and has

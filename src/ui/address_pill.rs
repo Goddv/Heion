@@ -156,6 +156,11 @@ pub(super) fn draw_address_pill(
                     .collect()
             })
             .unwrap_or_default();
+        let site = crate::site_compat::site_of(&url);
+        let identity = site
+            .as_deref()
+            .and_then(|site| chrome.site_compat.identity(site));
+        let compat_default = chrome.settings.user_agent_compat;
         crate::overlay_glass::popup(popup, ui.ctx(), |ui| {
             connection_panel(
                 ui,
@@ -165,6 +170,9 @@ pub(super) fn draw_address_pill(
                 (origin.as_deref(), &permissions),
                 actions,
             );
+            if let Some(site) = &site {
+                site_compat_rows(ui, &palette, site, identity, compat_default, actions);
+            }
         });
     }
     inner.add_space(22.0);
@@ -812,6 +820,74 @@ pub(super) fn connection_panel(
                 .color(palette.text_muted),
             );
         },
+    }
+}
+
+/// What the site is told this browser is, and a way to report it broken.
+fn site_compat_rows(
+    ui: &mut Ui,
+    palette: &Palette,
+    site: &str,
+    identity: Option<crate::site_compat::Identity>,
+    compat_default: bool,
+    actions: &mut Vec<UiAction>,
+) {
+    use crate::site_compat::Identity;
+    ui.add_space(6.0);
+    ui.separator();
+    ui.label(
+        RichText::new(tr("connection-compatibility"))
+            .size(11.5)
+            .color(palette.text_muted),
+    );
+    let automatic = crate::l10n::message(
+        "site-identity-automatic",
+        [(
+            "browser",
+            if compat_default {
+                Identity::Firefox.label()
+            } else {
+                Identity::Servo.label()
+            }
+            .into(),
+        )],
+    );
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(tr("connection-present-as"))
+                .size(12.0)
+                .color(palette.text_muted),
+        );
+        let shown = identity.map_or(automatic.clone(), |identity| identity.label().to_owned());
+        egui::ComboBox::from_id_salt(("heion_site_identity", site))
+            .selected_text(RichText::new(shown).size(12.0))
+            .show_ui(ui, |ui| {
+                if ui
+                    .selectable_label(identity.is_none(), &automatic)
+                    .clicked()
+                {
+                    actions.push(UiAction::SetSiteIdentity(site.to_owned(), None));
+                }
+                for choice in Identity::ALL {
+                    if ui
+                        .selectable_label(identity == Some(choice), choice.label())
+                        .clicked()
+                        && identity != Some(choice)
+                    {
+                        actions.push(UiAction::SetSiteIdentity(site.to_owned(), Some(choice)));
+                    }
+                }
+            });
+    });
+    ui.label(
+        RichText::new(tr("connection-present-as-detail"))
+            .size(11.0)
+            .color(palette.text_muted),
+    );
+    ui.add_space(4.0);
+    if ui.button(tr("connection-report-broken-site")).clicked() {
+        actions.push(UiAction::ReportBrokenSite);
+        ui.close();
     }
 }
 

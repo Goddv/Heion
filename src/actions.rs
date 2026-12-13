@@ -399,6 +399,35 @@ impl RunningApp {
                 state.vault.borrow_mut().remove(&site, &username);
                 state.window.request_redraw();
             },
+            UiAction::SetSiteIdentity(site, identity) => {
+                let preference = {
+                    let mut compat = state.site_compat.borrow_mut();
+                    compat.set(&site, identity);
+                    compat.preference()
+                };
+                state.servo.set_preference(
+                    "user_agent_site_overrides",
+                    servo::PrefValue::Str(preference),
+                );
+                if let Some(webview) = state.active_tab_webview() {
+                    webview.reload();
+                }
+                state.window.request_redraw();
+            },
+            UiAction::ReportBrokenSite => {
+                let report = state.browser.borrow().active_tab().and_then(|tab| {
+                    let identity = crate::site_compat::site_of(&tab.url)
+                        .and_then(|site| state.site_compat.borrow().identity(&site));
+                    crate::site_compat::report_url(
+                        &tab.url,
+                        identity,
+                        self.settings.user_agent_compat,
+                    )
+                });
+                if let Some(url) = report.and_then(|report| Url::parse(&report).ok()) {
+                    state.open_new_tab(url);
+                }
+            },
             UiAction::ForgetPermission(origin, kind) => {
                 state.site_permissions.borrow_mut().forget(&origin, kind);
                 state.window.request_redraw();

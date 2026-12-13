@@ -1088,6 +1088,10 @@ impl ApplicationHandler<WakerEvent> for App {
             dom_media_source_enabled: true,
             ..Default::default()
         };
+        // Servo's own user agent, before Settings' replaces it: what a site
+        // set to Servo is told.
+        let site_compat = crate::site_compat::SiteCompat::load(preferences.user_agent.clone());
+        preferences.user_agent_site_overrides = site_compat.preference();
         if settings.user_agent_compat {
             preferences.user_agent = COMPAT_USER_AGENT.to_owned();
         }
@@ -1146,6 +1150,7 @@ impl ApplicationHandler<WakerEvent> for App {
             media_webview: Cell::new(None),
             vault: RefCell::new(passwords::Vault::load()),
             site_permissions: RefCell::new(crate::site_permissions::SitePermissions::load()),
+            site_compat: RefCell::new(site_compat),
             visible_input_method: Cell::new(None),
             content_origin: Cell::new((0.0, 0.0)),
             status_text: RefCell::new(None),

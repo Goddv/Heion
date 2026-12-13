@@ -76,6 +76,8 @@ pub struct AppState {
     pub vault: RefCell<Vault>,
     /// What each site was allowed or blocked from.
     pub site_permissions: RefCell<crate::site_permissions::SitePermissions>,
+    /// What each site is told this browser is, where the reader chose.
+    pub site_compat: RefCell<crate::site_compat::SiteCompat>,
     /// The input method interface Servo currently wants shown, if any. Only a
     /// dismissal of one we asked for should be reported back, or changing focus
     /// blurs the element that just gained it.

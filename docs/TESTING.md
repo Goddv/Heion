@@ -57,6 +57,12 @@ clear site data or terminate the app.
       alone, in the app's theme, with the book in the address pill lit.
       Press it again: the page as it was. On a page without prose a toast
       says there is no article.
+- [ ] On https://httpbin.org/headers open the site panel and set Present as
+      to Chrome: the page reloads and its User-Agent says Chrome; another
+      site still says Firefox. Back to Automatic: Firefox again. After a
+      restart the choice is kept.
+- [ ] Report a Broken Site on a page with a query: a new tab opens a GitHub
+      issue whose page line has no query, and nothing is sent.
 - [ ] With two web tabs, press `⌘\`: the active tab on the left and the
       other on the right, the left ringed. Click the right pane: its tab is
       selected, the ring moves and the address bar follows. Scroll, click a
