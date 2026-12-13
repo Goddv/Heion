@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.6.4 — 13 December 2026
 
+- Built on the latest Servo, merged into Heion's fork on 13 December 2026,
+  with upstream's vertically centred `<input>` text, `display: math` behind
+  the MathML preference and its other fixes since 0.2.6.3. Downloads,
+  notifications, media and the rest of Heion's engine changes carry over.
 - (Windows) Updates install again from the MSIX. The package's path never
   reached Windows' installer, so every update stopped at "The update could
   not be completed".
