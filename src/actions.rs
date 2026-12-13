@@ -1042,6 +1042,14 @@ impl RunningApp {
                     }
                 }
             },
+            UiAction::SaveProfiles(registry) => {
+                state.profiles.borrow_mut().replace(registry);
+            },
+            UiAction::EraseProfile(id) => profiles::erase(&id),
+            UiAction::RemoveProfilePhoto(id) => {
+                profiles::remove_photo(&id);
+                state.profiles.borrow_mut().refresh();
+            },
             UiAction::SetSpaceColour(index, colour) => {
                 if state.browser.borrow_mut().set_space_colour(index, colour) {
                     state.window.request_redraw();

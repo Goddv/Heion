@@ -129,6 +129,12 @@ pub enum UiAction {
     EraseEverything,
     /// Make this profile the one Heion opens on, and reopen Heion on it.
     SwitchProfile(String),
+    /// Keep this list of profiles: one was added, renamed or removed.
+    SaveProfiles(crate::profiles::Registry),
+    /// Delete a removed profile's folders.
+    EraseProfile(String),
+    /// Go back to a profile's initial in place of its photo.
+    RemoveProfilePhoto(String),
     /// Choose a Space's colour; `None` goes back to the automatic one.
     SetSpaceColour(usize, Option<[u8; 3]>),
     SelectWorkspace(usize),
@@ -308,6 +314,8 @@ pub struct UiOutput {
 }
 
 pub struct ChromeContext<'a> {
+    /// The profiles, the one in use and their photos, read by the app.
+    pub profiles: &'a crate::profiles::Shown,
     /// The active page is fullscreen: it takes the whole window, chrome and
     /// all, until it leaves or asks something of the reader.
     pub page_fullscreen: bool,

@@ -33,13 +33,19 @@ pub(crate) fn application_icon(ui: &Ui, dark: bool) -> Option<TextureHandle> {
 
 /// A profile's picture: its photo where it has one, otherwise its initial in
 /// a circle coloured from its name, so each profile keeps its own colour.
-pub(crate) fn paint_profile_avatar(ui: &Ui, rect: Rect, id: &str, name: &str) {
+pub(crate) fn paint_profile_avatar(
+    ui: &Ui,
+    rect: Rect,
+    profiles: &crate::profiles::Shown,
+    id: &str,
+    name: &str,
+) {
     #[derive(Clone)]
     struct Cached {
         generation: u64,
         texture: Option<TextureHandle>,
     }
-    let generation = crate::profiles::PHOTO_GENERATION.load(std::sync::atomic::Ordering::Relaxed);
+    let generation = profiles.generation();
     let key = Id::unique("heion_profile_photo").with(id);
     let cached = ui
         .ctx()
@@ -48,22 +54,14 @@ pub(crate) fn paint_profile_avatar(ui: &Ui, rect: Rect, id: &str, name: &str) {
     let texture = match cached {
         Some(cached) => cached.texture,
         None => {
-            let texture = crate::profiles::photo_path(id)
-                .and_then(|path| std::fs::read(path).ok())
-                .and_then(|bytes| image::load_from_memory(&bytes).ok())
-                .map(|picture| {
-                    let pixels = picture.into_rgba8();
-                    let colour = egui::ColorImage::from_rgba_unmultiplied(
-                        [pixels.width() as usize, pixels.height() as usize],
-                        pixels.as_raw(),
-                    );
-                    ui.ctx().load_texture(
-                        format!("profile photo {id}"),
-                        colour,
-                        egui::TextureOptions::LINEAR
-                            .with_mipmap_mode(Some(egui::TextureFilter::Linear)),
-                    )
-                });
+            let texture = profiles.photo(id).map(|photo| {
+                ui.ctx().load_texture(
+                    format!("profile photo {id}"),
+                    std::sync::Arc::unwrap_or_clone(photo),
+                    egui::TextureOptions::LINEAR
+                        .with_mipmap_mode(Some(egui::TextureFilter::Linear)),
+                )
+            });
             ui.ctx().data_mut(|data| {
                 data.insert_temp(
                     key,

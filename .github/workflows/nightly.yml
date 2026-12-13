@@ -1,0 +1,45 @@
+name: Nightly engine checks
+
+# Pull requests check only heion-core: the engine is too large to build on
+# each one, and its build output does not fit GitHub's cache. Once a night,
+# when main has moved, the macOS build runs clippy and the tests against the
+# engine instead, so the app's own code cannot drift between releases.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  changed:
+    name: Did main move today
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    outputs:
+      moved: ${{ steps.moved.outputs.moved }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: moved
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ] ||
+            [ -n "$(git log --since='25 hours ago' --format=%H -1)" ]; then
+            echo "moved=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "moved=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  macos:
+    needs: changed
+    if: needs.changed.outputs.moved == 'true'
+    uses: ./.github/workflows/macos.yml
+    # No signing secrets: the disk images are only a by-product, signed
+    # ad hoc, and are not published.
+    with:
+      checks: true

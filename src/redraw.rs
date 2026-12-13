@@ -312,7 +312,10 @@ impl RunningApp {
                 // woken for — and sits over the page until unrelated input.
                 (held.view(frame_now), held.count(), held.is_open())
             };
+            state.profiles.borrow_mut().refresh();
+            let profiles = state.profiles.borrow();
             let mut chrome = ui::ChromeContext {
+                profiles: &profiles,
                 page_fullscreen,
                 browser: &mut browser,
                 controls: &mut controls,

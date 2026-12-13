@@ -219,15 +219,14 @@ then add a small regression fixture and run the affected
   Settings match macOS and Linux. On Linux and Windows a saved appearance
   keeps its frame, gap, ground, accent and motion; everything an older page
   set beyond those returns to the shipped Heion on load, as macOS already did.
-- Engine checks on pull requests. The macOS release build already runs
-  clippy and the tests against the engine, but pull requests check only
-  `heion-core`. Caching the engine's `target/` does not fit: its build
-  scripts' output alone is about 15 GB, past GitHub's 10 GB cache for the
-  whole repository. Options, cheapest first: run the macOS workflow with
-  `checks` nightly on `main`; turn on sccache's GitHub Actions backend for
-  a `cargo clippy` job, so only changed crates recompile; or a self-hosted
-  Mac runner keeping one warm `target/`. Note too that "Test the engine
-  build" is `continue-on-error`, so a failing test does not fail a release
+- Engine checks (December 2026). Pull requests check only `heion-core`:
+  caching the engine's `target/` does not fit, as its build scripts'
+  output alone is about 15 GB, past GitHub's 10 GB cache for the whole
+  repository. Done: `nightly.yml` runs the macOS build with `checks` each
+  night `main` has moved. Left, if nightly is too slow to catch drift:
+  sccache's GitHub Actions backend for a `cargo clippy` job, or a
+  self-hosted Mac runner keeping one warm `target/`. "Test the engine
+  build" is still `continue-on-error`, so a failing test does not fail a
   build.
 
 - Rename `Palette` to reflect its role as the resolved style, together
@@ -238,10 +237,11 @@ then add a small regression fixture and run the affected
   512) split into one module per part, with the code moved unchanged;
   `TabId` and `DownloadId` are newtypes; the lock panel, "Open folder",
   the Space switch and the Tabs page's memory figure no longer start
-  threads, read clocks or make system calls from `src/ui/`. Left: the
-  profile photo is still read from disk in `ui/art.rs` on first draw;
-  pure model actions still live in `RunningApp::apply_action`; and there
-  is no UI coverage for sidebar drag-and-drop or cross-Space moves.
+  threads, read clocks or make system calls from `src/ui/`. The profiles
+  and their photos are read by the app and handed to the chrome, which
+  saves, erases and clears photos through actions. Left: pure model
+  actions still live in `RunningApp::apply_action`, and there is no UI
+  coverage for sidebar drag-and-drop or cross-Space moves.
 - Consider a notes widget and a downloads widget for New Tab. Revisit
   three- and four-finger swipes only when the platform can distinguish them
   from configured system gestures.

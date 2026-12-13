@@ -206,7 +206,7 @@ pub(super) fn draw_sidebar_tools(
     }
 
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        profile_switcher(ui, &palette, actions);
+        profile_switcher(ui, &palette, chrome.profiles, actions);
     });
 
     if let Some(anchor) = downloads_anchor {
@@ -216,21 +216,15 @@ pub(super) fn draw_sidebar_tools(
 
 /// The profile in use, at the right end of the sidebar's foot: its picture,
 /// and a menu of every profile to open another, add one or manage them.
-pub(super) fn profile_switcher(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
+pub(super) fn profile_switcher(
+    ui: &mut Ui,
+    palette: &Palette,
+    shown: &crate::profiles::Shown,
+    actions: &mut Vec<UiAction>,
+) {
     use crate::profiles;
-    // Shared with the Profiles section of Settings, so a change made there
-    // shows here at once.
-    let id = Id::unique("heion_profiles");
-    let registry = ui
-        .ctx()
-        .data(|data| data.get_temp::<profiles::Registry>(id))
-        .unwrap_or_else(|| {
-            let registry = profiles::load();
-            ui.ctx()
-                .data_mut(|data| data.insert_temp(id, registry.clone()));
-            registry
-        });
-    let in_use = profiles::active();
+    let registry = &shown.registry;
+    let in_use = shown.active.as_str();
     let current = registry
         .get(in_use)
         .cloned()
@@ -246,7 +240,7 @@ pub(super) fn profile_switcher(ui: &mut Ui, palette: &Palette, actions: &mut Vec
     }
     let avatar =
         Rect::from_center_size(rect.center(), vec2(SIDEBAR_ICON + 3.0, SIDEBAR_ICON + 3.0));
-    paint_profile_avatar(ui, avatar, &current.id, &current.label());
+    paint_profile_avatar(ui, avatar, shown, &current.id, &current.label());
     let label = tr("profiles-title");
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let response = crate::overlay_glass::tooltip(response, palette, current.label())
@@ -275,6 +269,7 @@ pub(super) fn profile_switcher(ui: &mut Ui, palette: &Palette, actions: &mut Vec
             paint_profile_avatar(
                 ui,
                 Rect::from_center_size(pos2(row.left() + 16.0, row.center().y), vec2(24.0, 24.0)),
+                shown,
                 &profile.id,
                 &profile.label(),
             );

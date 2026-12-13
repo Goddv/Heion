@@ -1089,6 +1089,7 @@ impl ApplicationHandler<WakerEvent> for App {
             content_origin: Cell::new((0.0, 0.0)),
             status_text: RefCell::new(None),
             toasts: RefCell::new(crate::notifications::Toasts::default()),
+            profiles: RefCell::new(crate::profiles::Shown::load()),
             last_window_title: RefCell::new(String::new()),
             page_fullscreen: Cell::new(None),
             accessibility_active: Cell::new(false),

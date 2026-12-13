@@ -9,7 +9,13 @@ pub(crate) fn settings_general(
     actions: &mut Vec<UiAction>,
 ) {
     sync_placeholder(ui, palette);
-    profile_settings(ui, palette, chrome.wallpaper.can_generate(), actions);
+    profile_settings(
+        ui,
+        palette,
+        chrome.profiles,
+        chrome.wallpaper.can_generate(),
+        actions,
+    );
 
     settings_section(ui, palette, tr("settings-language"), |ui| {
         language_picker(ui, chrome.settings, actions);
@@ -62,12 +68,13 @@ pub(crate) fn settings_general(
 
 /// The profiles on this Mac: open, rename, remove and add them.
 ///
-/// The list is read from disk once and kept while the page is open, and
-/// written back after each change. Opening one reopens Heion on it, because
-/// the engine cannot change folders while it runs.
+/// The list is the app's: each change goes back to it as an action, which
+/// writes it to disk. Opening one reopens Heion on it, because the engine
+/// cannot change folders while it runs.
 pub(super) fn profile_settings(
     ui: &mut Ui,
     palette: &Palette,
+    shown: &crate::profiles::Shown,
     can_generate: bool,
     actions: &mut Vec<UiAction>,
 ) {
@@ -87,13 +94,11 @@ pub(super) fn profile_settings(
 
     let id = Id::unique("heion_profiles");
     let ctx = ui.ctx().clone();
-    let mut registry = ctx
-        .data(|data| data.get_temp::<profiles::Registry>(id))
-        .unwrap_or_else(profiles::load);
+    let mut registry = shown.registry.clone();
     let mut editing = ctx
         .data(|data| data.get_temp::<Editing>(id.with("editing")))
         .unwrap_or_default();
-    let in_use = profiles::active();
+    let in_use = shown.active.as_str();
     let mut changed = false;
 
     settings_section(ui, palette, tr("profiles-title"), |ui| {
@@ -109,6 +114,7 @@ pub(super) fn profile_settings(
                 profile_badge(
                     ui,
                     palette,
+                    shown,
                     &profile,
                     if current { 44.0 } else { 28.0 },
                     can_generate,
@@ -250,7 +256,7 @@ pub(super) fn profile_settings(
                     .clicked()
                 {
                     if registry.remove(&which, in_use) {
-                        profiles::erase(&which);
+                        actions.push(UiAction::EraseProfile(which.clone()));
                         changed = true;
                     }
                     ui.close();
@@ -263,12 +269,9 @@ pub(super) fn profile_settings(
     }
 
     if changed {
-        profiles::save(&registry);
+        actions.push(UiAction::SaveProfiles(registry));
     }
-    ctx.data_mut(|data| {
-        data.insert_temp(id, registry);
-        data.insert_temp(id.with("editing"), editing);
-    });
+    ctx.data_mut(|data| data.insert_temp(id.with("editing"), editing));
 }
 
 /// A profile's photo or initial. Clicking it offers a photo from a file, one
@@ -277,13 +280,14 @@ pub(super) fn profile_settings(
 pub(super) fn profile_badge(
     ui: &mut Ui,
     palette: &Palette,
+    shown: &crate::profiles::Shown,
     profile: &crate::profiles::Profile,
     size: f32,
     can_generate: bool,
     actions: &mut Vec<UiAction>,
 ) {
     let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::click());
-    super::paint_profile_avatar(ui, rect, &profile.id, &profile.label());
+    super::paint_profile_avatar(ui, rect, shown, &profile.id, &profile.label());
     let hover = ui
         .ctx()
         .animate_bool_with_time(response.id, response.hovered(), 0.12);
@@ -319,11 +323,11 @@ pub(super) fn profile_badge(
             actions.push(UiAction::GenerateProfilePhoto(profile.id.clone()));
             ui.close();
         }
-        let has_photo = crate::profiles::photo_path(&profile.id).is_some_and(|path| path.is_file());
+        let has_photo = shown.photo(&profile.id).is_some();
         if has_photo
             && super::menu_row(ui, palette, Icon::Trash, tr("profiles-photo-remove")).clicked()
         {
-            crate::profiles::remove_photo(&profile.id);
+            actions.push(UiAction::RemoveProfilePhoto(profile.id.clone()));
             ui.close();
         }
     });

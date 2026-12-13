@@ -334,6 +334,75 @@ pub fn remove_photo(id: &str) {
     photos_changed();
 }
 
+/// The profiles as the chrome shows them: the list, the one in use and each
+/// one's photo, decoded. Kept by the app, which reads the disk, and handed
+/// to `src/ui/`, which only paints what it is given.
+pub struct Shown {
+    pub registry: Registry,
+    pub active: String,
+    photos: std::collections::HashMap<String, std::sync::Arc<egui::ColorImage>>,
+    generation: u64,
+}
+
+impl Shown {
+    pub fn load() -> Self {
+        let mut shown = Self {
+            registry: load(),
+            active: active().to_owned(),
+            photos: Default::default(),
+            generation: u64::MAX,
+        };
+        shown.refresh();
+        shown
+    }
+
+    /// Read the photos again if one was set or removed since the last look.
+    /// Cheap when nothing changed: one atomic load.
+    pub fn refresh(&mut self) {
+        let generation = PHOTO_GENERATION.load(std::sync::atomic::Ordering::Relaxed);
+        if generation == self.generation {
+            return;
+        }
+        self.generation = generation;
+        self.photos = self
+            .registry
+            .profiles
+            .iter()
+            .filter_map(|profile| Some((profile.id.clone(), read_photo(&profile.id)?)))
+            .collect();
+    }
+
+    /// A new list, after the chrome changed it; written to disk too.
+    pub fn replace(&mut self, registry: Registry) {
+        save(&registry);
+        self.registry = registry;
+        self.generation = u64::MAX;
+        self.refresh();
+    }
+
+    /// `id`'s photo, if it has one.
+    pub fn photo(&self, id: &str) -> Option<std::sync::Arc<egui::ColorImage>> {
+        self.photos.get(id).cloned()
+    }
+
+    /// Moves on whenever a photo might have changed, for the chrome's
+    /// texture cache.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+}
+
+fn read_photo(id: &str) -> Option<std::sync::Arc<egui::ColorImage>> {
+    let bytes = std::fs::read(photo_path(id)?).ok()?;
+    let pixels = image::load_from_memory(&bytes).ok()?.into_rgba8();
+    Some(std::sync::Arc::new(
+        egui::ColorImage::from_rgba_unmultiplied(
+            [pixels.width() as usize, pixels.height() as usize],
+            pixels.as_raw(),
+        ),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

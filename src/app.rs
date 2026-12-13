@@ -88,6 +88,8 @@ pub struct AppState {
     pub status_text: RefCell<Option<String>>,
     /// Notifications raised by pages, waiting to be drawn over the content.
     pub toasts: RefCell<crate::notifications::Toasts>,
+    /// The profiles the chrome shows, with their photos decoded.
+    pub profiles: RefCell<crate::profiles::Shown>,
     /// Last title pushed to the OS window, to avoid redundant sets.
     pub last_window_title: RefCell<String>,
     /// The page shown fullscreen through the Fullscreen API, and whether the
