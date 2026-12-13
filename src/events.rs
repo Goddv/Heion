@@ -854,7 +854,7 @@ impl ApplicationHandler<WakerEvent> for App {
         let translucent_window = vibrancy.is_some();
         #[cfg(target_os = "macos")]
         let glass_overlays = overlay_glass::GlassOverlays::install(&window);
-        // Mica behind the window, when asked for with HEION_MICA.
+        // Mica behind the window, from Windows 11 22H2 unless HEION_MICA=0.
         #[cfg(target_os = "windows")]
         let translucent_window = windows_backdrop::install(&window);
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]

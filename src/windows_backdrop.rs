@@ -1,5 +1,6 @@
 //! Mica or Acrylic behind the window on Windows 11: Phase 0 of
-//! `docs/WINDOWS-MATERIALS.md`, behind `HEION_MICA=1` until it is proven.
+//! `docs/WINDOWS-MATERIALS.md`. On by default from Windows 11 22H2, the
+//! first release with these backdrops; `HEION_MICA=0` turns it off.
 //! They stand where the Mac's materials do: Mica for Frosted, Acrylic for
 //! Liquid Glass, and Settings › Sidebar & Window chooses between them as it
 //! chooses Frosted or Liquid Glass on the Mac.
@@ -24,9 +25,53 @@
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Window, WindowAttributes};
 
-/// Whether this run was asked to try Mica.
+/// Whether this run draws Mica or Acrylic behind the window: from Windows 11
+/// 22H2 (build 22621) on, unless `HEION_MICA=0` says not to. Earlier
+/// Windows has no system backdrop to show, and a transparent window there
+/// would show the desktop itself through the chrome.
 pub fn requested() -> bool {
-    std::env::var_os("HEION_MICA").is_some()
+    static REQUESTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *REQUESTED.get_or_init(|| match std::env::var("HEION_MICA") {
+        Ok(value) if value == "0" => false,
+        Ok(_) => true,
+        Err(_) => windows_build() >= FIRST_BACKDROP_BUILD,
+    })
+}
+
+/// Windows 11 22H2, which brought `DWMWA_SYSTEMBACKDROP_TYPE`.
+const FIRST_BACKDROP_BUILD: u32 = 22621;
+
+/// The running Windows' build number, 0 if it cannot be read. Asked of
+/// `RtlGetVersion`, which answers truthfully where `GetVersionEx` answers
+/// what the manifest claims.
+fn windows_build() -> u32 {
+    #[repr(C)]
+    struct OsVersionInfo {
+        size: u32,
+        major: u32,
+        minor: u32,
+        build: u32,
+        platform: u32,
+        service_pack: [u16; 128],
+    }
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn RtlGetVersion(info: *mut OsVersionInfo) -> i32;
+    }
+    let mut info = OsVersionInfo {
+        size: std::mem::size_of::<OsVersionInfo>() as u32,
+        major: 0,
+        minor: 0,
+        build: 0,
+        platform: 0,
+        service_pack: [0; 128],
+    };
+    // SAFETY: `info` is a valid OSVERSIONINFOW with its size filled in.
+    if unsafe { RtlGetVersion(&mut info) } == 0 {
+        info.build
+    } else {
+        0
+    }
 }
 
 /// Ask surfman for a DirectComposition surface. Call first in `main`.

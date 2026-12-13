@@ -283,9 +283,10 @@ pub struct UiOutput {
     pub content_rect: egui::Rect,
     /// Layout size of the engine page. The moving sidebar clips this viewport.
     pub webview_size: egui::Vec2,
-    /// How far down the card a website starts, in points, so the window's
-    /// own buttons sit over a strip of the page's colour rather than over
-    /// the site. Zero everywhere but Windows.
+    /// How deep a strip along the card's top belongs to the window's own
+    /// buttons, in points. The site is drawn on under it, but the strip
+    /// moves the window and its clicks never reach the page. Zero everywhere
+    /// but Windows.
     pub page_inset: f32,
     /// The surface the page is painted on.
     ///
@@ -304,16 +305,6 @@ pub struct UiOutput {
     /// True while a page-initiated dialog or menu is up; the chrome owns the
     /// pointer over the content area for as long as it is.
     pub controls_open: bool,
-}
-
-impl UiOutput {
-    /// Where the website itself is drawn and takes input: the card, less the
-    /// strip at its top kept for the window's buttons.
-    pub fn web_rect(&self) -> Rect {
-        let mut rect = self.content_rect;
-        rect.min.y = (rect.min.y + self.page_inset).min(rect.max.y);
-        rect
-    }
 }
 
 pub struct ChromeContext<'a> {
@@ -665,7 +656,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         window.size()
     } else {
         content_rect.size()
-    } - vec2(0.0, page_inset);
+    };
 
     // The last step of the seam: the chrome stops being a panel beside the
     // page and becomes a tint laid on it. The sidebar keeps its own layout
@@ -696,7 +687,8 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         if active_kind.is_some_and(|kind| kind != TabKind::Web) {
             title_bar(root, outer, id, &mut actions);
         } else {
-            // The caption strip over a website is title bar too.
+            // The caption strip over a website is title bar too: the site
+            // shows through it, and the window takes its clicks.
             let mut page = content_rect.intersect(outer);
             page.min.y += page_inset;
             let frame = [

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- (Windows) Mica and Acrylic are on by default from Windows 11 22H2, with
+  no `HEION_MICA=1` needed: Frosted shows Mica and Liquid Glass shows
+  Acrylic. `HEION_MICA=0` turns them off; earlier Windows keeps the solid
+  window.
+- (Windows) A website runs on under the window's caption buttons again,
+  rather than starting below them over a strip of its top row stretched
+  upward. The strip the buttons sit in stays the window's: it moves the
+  window, and its clicks never reach the site.
+
 ## 0.2.6.4 — 13 December 2026
 
 - Built on the latest Servo, merged into Heion's fork on 13 December 2026,
