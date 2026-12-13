@@ -1,0 +1,257 @@
+//! Small pictures of pages, for the cards tabs show on hover.
+//!
+//! Each is the top of a page as it last looked in front, copied on the GPU
+//! from the frame Servo painted into a texture of its own: no readback, and
+//! a few hundred kilobytes a tab. A picture is retaken a moment after the
+//! page last changed, so the card shows the page as it settled rather than
+//! half loaded.
+
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+use glow::HasContext;
+
+use crate::state::TabId;
+
+const WIDTH: i32 = 480;
+const HEIGHT: i32 = (WIDTH as f32 * crate::ui::TAB_PICTURE_ASPECT) as i32;
+/// How long a page is left to settle before its picture is retaken.
+const SETTLE: Duration = Duration::from_millis(1200);
+/// Pictures kept at once; the longest untouched go first.
+const KEEP: usize = 64;
+
+struct Slot {
+    texture: glow::Texture,
+    framebuffer: glow::Framebuffer,
+    /// Set once egui knows the texture.
+    id: Option<egui::TextureId>,
+    taken: Instant,
+}
+
+#[derive(Default)]
+pub struct TabPreviews {
+    slots: HashMap<TabId, Slot>,
+    /// Pages that changed since their picture, and when they last did.
+    changed: HashMap<TabId, Instant>,
+    /// What the chrome draws from: each tab's picture as egui knows it.
+    ids: HashMap<TabId, egui::TextureId>,
+    /// Pictures dropped for room inside a frame, freed at the next `sync`.
+    retired: Vec<(egui::TextureId, glow::Framebuffer)>,
+}
+
+impl TabPreviews {
+    pub fn ids(&self) -> &HashMap<TabId, egui::TextureId> {
+        &self.ids
+    }
+
+    /// The page in front painted a new frame.
+    pub fn changed(&mut self, tab: TabId) {
+        self.changed.insert(tab, Instant::now());
+    }
+
+    /// Whether `tab`'s page has a change waiting to be pictured, and how
+    /// long until it may be.
+    pub fn due_in(&self, tab: TabId) -> Option<Duration> {
+        let at = self.changed.get(&tab)?;
+        Some(SETTLE.saturating_sub(at.elapsed()))
+    }
+
+    /// Copy `tab`'s pane of the page framebuffer `source`, once its page has
+    /// settled. `pane` is the pane in the framebuffer's own pixels, from its
+    /// bottom left: left, bottom, right, top. The copy is of the pane's top,
+    /// in the picture's shape.
+    ///
+    /// # Safety
+    ///
+    /// `source` must be a live framebuffer of `gl`'s context, holding the
+    /// page as Servo last painted it.
+    pub unsafe fn capture(
+        &mut self,
+        gl: &glow::Context,
+        tab: TabId,
+        source: glow::Framebuffer,
+        pane: [i32; 4],
+    ) {
+        if self.due_in(tab) != Some(Duration::ZERO) {
+            return;
+        }
+        let [left, bottom, right, top] = pane;
+        let width = right - left;
+        if width < 16 || top - bottom < 16 {
+            return;
+        }
+        let height = ((width as f32 * crate::ui::TAB_PICTURE_ASPECT) as i32).min(top - bottom);
+        if !self.slots.contains_key(&tab) {
+            self.make_room(gl);
+            // SAFETY: the caller's context is current.
+            let Some(slot) = (unsafe { new_slot(gl) }) else {
+                return;
+            };
+            self.slots.insert(tab, slot);
+        }
+        let Some(slot) = self.slots.get_mut(&tab) else {
+            return;
+        };
+        // SAFETY: both framebuffers are live in this context. The blit
+        // reads and writes GPU storage only; the bindings and scissor it
+        // changes are put back.
+        unsafe {
+            let read = gl.get_parameter_framebuffer(glow::READ_FRAMEBUFFER_BINDING);
+            let draw = gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING);
+            let scissor = gl.is_enabled(glow::SCISSOR_TEST);
+            gl.disable(glow::SCISSOR_TEST);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(source));
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(slot.framebuffer));
+            // Upside down on the way: the framebuffer's rows run from the
+            // bottom, an egui texture's from the top.
+            gl.blit_framebuffer(
+                left,
+                top - height,
+                right,
+                top,
+                0,
+                HEIGHT,
+                WIDTH,
+                0,
+                glow::COLOR_BUFFER_BIT,
+                glow::LINEAR,
+            );
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, read);
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, draw);
+            if scissor {
+                gl.enable(glow::SCISSOR_TEST);
+            }
+        }
+        slot.taken = Instant::now();
+        self.changed.remove(&tab);
+    }
+
+    /// Hand new pictures to egui, and let go of those whose tab has closed.
+    /// Outside the frame, where the painter is free.
+    pub fn sync(&mut self, painter: &mut egui_glow::Painter, live: impl Fn(TabId) -> bool) {
+        for (id, framebuffer) in self.retired.drain(..) {
+            // SAFETY: the framebuffer is ours alone; egui deletes the texture.
+            unsafe { painter.gl().delete_framebuffer(framebuffer) };
+            painter.free_texture(id);
+        }
+        let gone: Vec<TabId> = self
+            .slots
+            .keys()
+            .copied()
+            .filter(|tab| !live(*tab))
+            .collect();
+        for tab in gone {
+            if let Some(slot) = self.slots.remove(&tab) {
+                release(painter, slot);
+            }
+            self.ids.remove(&tab);
+        }
+        self.changed.retain(|tab, _| live(*tab));
+        for (tab, slot) in &mut self.slots {
+            if slot.id.is_none() {
+                let id = painter.register_native_texture(slot.texture);
+                slot.id = Some(id);
+                self.ids.insert(*tab, id);
+            }
+        }
+    }
+
+    /// Past the limit, the picture longest untouched goes. Its texture is
+    /// left for `sync` to free through egui, which owns it once registered.
+    fn make_room(&mut self, gl: &glow::Context) {
+        if self.slots.len() < KEEP {
+            return;
+        }
+        let Some(oldest) = self
+            .slots
+            .iter()
+            .min_by_key(|(_, slot)| slot.taken)
+            .map(|(tab, _)| *tab)
+        else {
+            return;
+        };
+        if let Some(slot) = self.slots.remove(&oldest) {
+            self.ids.remove(&oldest);
+            match slot.id {
+                Some(id) => self.retired.push((id, slot.framebuffer)),
+                // SAFETY: never handed to egui, so it is still only ours.
+                None => unsafe {
+                    gl.delete_framebuffer(slot.framebuffer);
+                    gl.delete_texture(slot.texture);
+                },
+            }
+        }
+    }
+}
+
+/// A texture of the picture's size with a framebuffer to draw into it.
+///
+/// # Safety
+///
+/// `gl`'s context must be current.
+unsafe fn new_slot(gl: &glow::Context) -> Option<Slot> {
+    // SAFETY: plain object creation in the current context; the texture
+    // binding is put back.
+    unsafe {
+        let texture = gl.create_texture().ok()?;
+        let bound = gl.get_parameter_texture(glow::TEXTURE_BINDING_2D);
+        gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+        gl.tex_image_2d(
+            glow::TEXTURE_2D,
+            0,
+            glow::RGBA8 as i32,
+            WIDTH,
+            HEIGHT,
+            0,
+            glow::RGBA,
+            glow::UNSIGNED_BYTE,
+            glow::PixelUnpackData::Slice(None),
+        );
+        for (parameter, value) in [
+            (glow::TEXTURE_MIN_FILTER, glow::LINEAR),
+            (glow::TEXTURE_MAG_FILTER, glow::LINEAR),
+            (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE),
+            (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE),
+        ] {
+            gl.tex_parameter_i32(glow::TEXTURE_2D, parameter, value as i32);
+        }
+        gl.bind_texture(glow::TEXTURE_2D, bound);
+        let Ok(framebuffer) = gl.create_framebuffer() else {
+            gl.delete_texture(texture);
+            return None;
+        };
+        let draw = gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING);
+        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(framebuffer));
+        gl.framebuffer_texture_2d(
+            glow::DRAW_FRAMEBUFFER,
+            glow::COLOR_ATTACHMENT0,
+            glow::TEXTURE_2D,
+            Some(texture),
+            0,
+        );
+        let complete =
+            gl.check_framebuffer_status(glow::DRAW_FRAMEBUFFER) == glow::FRAMEBUFFER_COMPLETE;
+        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, draw);
+        if !complete {
+            gl.delete_framebuffer(framebuffer);
+            gl.delete_texture(texture);
+            return None;
+        }
+        Some(Slot {
+            texture,
+            framebuffer,
+            id: None,
+            taken: Instant::now(),
+        })
+    }
+}
+
+fn release(painter: &mut egui_glow::Painter, slot: Slot) {
+    // SAFETY: the framebuffer is ours alone; egui deletes the texture.
+    unsafe { painter.gl().delete_framebuffer(slot.framebuffer) };
+    match slot.id {
+        Some(id) => painter.free_texture(id),
+        // SAFETY: never handed to egui.
+        None => unsafe { painter.gl().delete_texture(slot.texture) },
+    }
+}

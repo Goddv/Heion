@@ -82,6 +82,10 @@ pub(crate) fn settings_sidebar(
                 tr("settings-always-show-tab-close-buttons"),
             ),
             (
+                &mut chrome.settings.tab_previews,
+                tr("settings-tab-previews"),
+            ),
+            (
                 &mut chrome.settings.compact_sidebar,
                 tr("settings-compact-rows"),
             ),

@@ -328,6 +328,8 @@ pub struct Settings {
     legacy_new_tab_widgets: Option<Vec<crate::newtab_widgets::Widget>>,
     /// Show tab close buttons always, instead of only on hover.
     pub always_show_tab_close: bool,
+    /// Resting the pointer on a tab shows a card with its page.
+    pub tab_previews: bool,
     /// Put background tabs to sleep once they have gone this many minutes
     /// without being looked at. Zero never does.
     pub suspend_tabs_after: u32,
@@ -568,6 +570,7 @@ impl Default for Settings {
             new_tab_custom_widgets: Vec::new(),
             legacy_new_tab_widgets: None,
             always_show_tab_close: false,
+            tab_previews: true,
             suspend_tabs_after: 0,
             show_forward_button: true,
             show_reload_button: true,

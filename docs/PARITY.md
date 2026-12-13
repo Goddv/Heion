@@ -20,9 +20,18 @@ pictures; reloading leaves it. On a Mac with Apple Intelligence it puts the
 article's key points at its top, written on the device.
 
 Split View (`⌘\`, View › Split View, or Open in Split View on a tab) shows two
-web tabs side by side, each half of the page area. A click on the other pane
-brings it forward; the active pane wears a ring in the accent and owns the
-address bar. The split is not kept across launches.
+web tabs side by side or one above the other. Dragging the handle between them
+shares the room differently, from a fifth to four fifths; a double-click makes
+it even, and its menu stacks, swaps or closes the panes. A click on the other
+pane brings it forward; the active pane wears a ring in the accent and owns
+the address bar, and both tabs wear a two-pane badge in the sidebar with their
+own half filled. The split is not kept across launches.
+
+Resting the pointer on a tab shows a card with a picture of its page as it
+last looked in front, its host, and where it stands: in front, awake,
+playing or asleep, in Split View, and when it was last seen. The picture is a
+GPU copy of the page's top, retaken once the page settles, and is not kept
+across launches. Sidebar & Window settings turn the cards off.
 
 The site panel (the lock in the address bar) chooses what a site is told this
 browser is: Automatic (Firefox, or Servo with the global switch off), Firefox,

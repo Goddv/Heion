@@ -63,6 +63,13 @@ clear site data or terminate the app.
       restart the choice is kept.
 - [ ] Report a Broken Site on a page with a query: a new tab opens a GitHub
       issue whose page line has no query, and nothing is sent.
+- [ ] In Split View drag the handle between the panes: both pages reflow;
+      neither goes under a fifth. Double-click it: even again. Right-click,
+      Stacked: one above the other, and clicks, scrolling and the ring follow
+      each pane. Swap Panes trades them. The sidebar badges show which half.
+- [ ] Rest the pointer on a tab for half a second: its card shows beside the
+      sidebar, with a picture for a tab seen this session. Moving to the next
+      tab shows its card at once. Pressing or dragging hides it.
 - [ ] With two web tabs, press `⌘\`: the active tab on the left and the
       other on the right, the left ringed. Click the right pane: its tab is
       selected, the ring moves and the address bar follows. Scroll, click a

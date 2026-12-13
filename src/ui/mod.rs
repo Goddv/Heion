@@ -39,6 +39,10 @@ mod history_page;
 mod notifications_ui;
 mod sidebar;
 mod sidebar_tools;
+mod tab_preview;
+
+/// The shape of a tab's picture on its hover card: height over width.
+pub const TAB_PICTURE_ASPECT: f32 = 10.0 / 16.0;
 mod tab_row;
 mod text;
 mod updates_page;
@@ -137,6 +141,10 @@ pub enum UiAction {
     SplitWith(crate::state::TabId),
     /// Back to one page.
     EndSplit,
+    /// Trade the panes' places.
+    SwapSplit,
+    /// Panes one above the other, or side by side.
+    StackSplit(bool),
     /// Let the DevTools client waiting to connect in, or turn it away.
     AnswerDevtools(bool),
     /// Quit and open Heion again, for a setting read only at launch.
@@ -365,6 +373,8 @@ pub struct ChromeContext<'a> {
     /// What each site was allowed or blocked from.
     pub site_permissions: &'a crate::site_permissions::SitePermissions,
     pub site_compat: &'a crate::site_compat::SiteCompat,
+    /// The pages of tabs as they last looked, for their hover cards.
+    pub tab_previews: &'a HashMap<TabId, egui::TextureId>,
     /// What the page is playing.
     pub media: &'a crate::dashboard::Media,
     /// The view the media widgets follow.

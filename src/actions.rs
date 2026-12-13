@@ -1098,6 +1098,14 @@ impl RunningApp {
                 state.start_split(other);
             },
             UiAction::EndSplit => state.end_split(),
+            UiAction::SwapSplit => {
+                state.browser.borrow_mut().swap_split();
+                state.window.request_redraw();
+            },
+            UiAction::StackSplit(stacked) => {
+                state.browser.borrow_mut().split_layout.stacked = stacked;
+                state.window.request_redraw();
+            },
             UiAction::AnswerDevtools(allow) => state.devtools.answer(allow),
             UiAction::Relaunch => {
                 reset::relaunch();

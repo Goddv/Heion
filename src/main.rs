@@ -112,6 +112,7 @@ mod site_compat;
 mod site_permissions;
 mod site_security;
 mod state;
+mod tab_previews;
 mod ui;
 #[cfg(target_os = "macos")]
 mod vibrancy;
@@ -325,6 +326,8 @@ struct RunningApp {
     animation_waker: Waker,
     animation_pending: bool,
     painted_webview: Option<WebViewId>,
+    /// Pictures of pages for the tabs' hover cards.
+    tab_previews: tab_previews::TabPreviews,
     /// In Split View: where the pane beside the active one is, in points,
     /// and its tab.
     split_other: Option<(egui::Rect, TabId)>,

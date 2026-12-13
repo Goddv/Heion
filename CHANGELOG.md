@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Split View can stack its panes, and the handle between them resizes
+  them: drag it, double-click it to even them, or right-click it to stack,
+  swap or close. Both tabs wear a badge in the sidebar showing their pane.
+- Resting on a tab shows a card with a picture of its page and where it
+  stands: awake or asleep, in Split View, and when it was last seen.
 - The site panel can tell a site this browser is Firefox, Chrome, Safari or
   Servo, for sites that turn a browser away by its name. It reaches the
   site's requests and `navigator.userAgent`, covers its subdomains, and is

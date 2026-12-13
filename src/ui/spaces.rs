@@ -994,7 +994,10 @@ pub(super) fn body(
         }
     }
 
-    let beside = chrome.browser.split_beside().map(|(other, _)| other);
+    let split_beside = chrome.browser.split_beside();
+    let beside = split_beside.map(|(other, _)| other);
+    let stacked = chrome.browser.split_layout.stacked;
+    let playing = chrome.playing_webview();
     let active_is_web = chrome
         .browser
         .active_tab()
@@ -1010,8 +1013,24 @@ pub(super) fn body(
         } else {
             TabSplit::No
         };
+        let split_pane = split_beside.and_then(|(_, active_first)| match split {
+            TabSplit::Member => Some((active_first, stacked)),
+            TabSplit::Beside => Some((!active_first, stacked)),
+            _ => None,
+        });
+        let preview =
+            (chrome.settings.tab_previews && !tab.pinned).then(|| super::tab_preview::Preview {
+                title: &tab.title,
+                url: &tab.url,
+                picture: chrome.tab_previews.get(&tab.id).copied(),
+                state: super::tabs_page::state_of(chrome, tab, playing),
+                last_seen: chrome.browser.last_seen.get(&tab.id).copied(),
+                in_split: split_pane.is_some(),
+            });
         let style = TabRowStyle {
             split,
+            split_pane,
+            preview,
             tab_id: tab.id,
             title: &tab.title,
             url: &tab.url,

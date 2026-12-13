@@ -77,7 +77,7 @@ struct Entry<'a> {
 
 /// What a tab is doing, as a word and a colour.
 #[derive(Clone, Copy, PartialEq)]
-enum State {
+pub(super) enum State {
     Front,
     Playing,
     Awake,
@@ -87,7 +87,7 @@ enum State {
 }
 
 impl State {
-    fn label(self) -> &'static str {
+    pub(super) fn label(self) -> &'static str {
         tr(match self {
             Self::Front => "tabs-state-front",
             Self::Playing => "tabs-state-playing",
@@ -380,7 +380,11 @@ fn group_heading(ui: &mut Ui, palette: &Palette, title: &str, count: usize) {
     ui.add_space(8.0);
 }
 
-fn state_of(chrome: &ChromeContext, tab: &Tab, playing: Option<servo::WebViewId>) -> State {
+pub(super) fn state_of(
+    chrome: &ChromeContext,
+    tab: &Tab,
+    playing: Option<servo::WebViewId>,
+) -> State {
     if chrome.browser.active_tab == Some(tab.id) {
         State::Front
     } else if tab.kind != TabKind::Web {

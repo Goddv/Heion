@@ -1255,6 +1255,7 @@ impl ApplicationHandler<WakerEvent> for App {
             animation_waker: waker.clone(),
             animation_pending: false,
             painted_webview: None,
+            tab_previews: Default::default(),
             split_other: None,
             split_painted: None,
             #[cfg(all(target_os = "macos", target_arch = "aarch64"))]

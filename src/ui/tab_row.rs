@@ -25,6 +25,11 @@ pub(super) struct TabRowStyle<'a> {
     pub(super) native_overlay: bool,
     /// Where the tab stands with Split View.
     pub(super) split: TabSplit,
+    /// For a tab on screen in Split View: whether it is the first pane,
+    /// and whether the panes are stacked.
+    pub(super) split_pane: Option<(bool, bool)>,
+    /// The hover card's picture of the page and what it says about it.
+    pub(super) preview: Option<super::tab_preview::Preview<'a>>,
 }
 
 /// A tab's place in Split View, for its row and its menu.
@@ -476,10 +481,27 @@ pub(super) fn tab_row(
         };
         Rect::from_center_size(pos2(x, rect.center().y), vec2(13.0, 13.0))
     });
-    let title_x = rect.min.x + 34.0;
-    let title_end = speaker.map_or(close_rect.left(), |speaker| {
-        speaker.left().min(close_rect.left())
+    // Split View's two panes, the tab's own filled in.
+    let pane_badge = style.split_pane.map(|pane| {
+        let right = speaker.map_or(
+            if show_close {
+                close_rect.left() - 2.0
+            } else {
+                close_rect.right()
+            },
+            |speaker| speaker.left() - 2.0,
+        );
+        (
+            Rect::from_center_size(pos2(right - 7.0, rect.center().y), vec2(14.0, 11.0)),
+            pane,
+        )
     });
+    let title_x = rect.min.x + 34.0;
+    let title_end = pane_badge
+        .map(|(badge, _)| badge.left())
+        .or(speaker.map(|speaker| speaker.left()))
+        .unwrap_or(close_rect.left())
+        .min(close_rect.left());
     let title_width = (title_end - title_x - 4.0).max(0.0);
     let mut title = egui::text::LayoutJob::simple_singleline(
         style.title.to_owned(),
@@ -496,6 +518,17 @@ pub(super) fn tab_row(
 
     if let Some(speaker) = speaker {
         icons::draw_icon(painter, speaker, Icon::Speaker, ink);
+    }
+    if let Some((badge, (first, stacked))) = pane_badge {
+        paint_split_badge(
+            painter,
+            badge,
+            first,
+            stacked,
+            style.selected,
+            palette,
+            ink_muted,
+        );
     }
     if show_close {
         icons::paint_icon_button(ui, &close_response, Icon::Close, 11.0, palette);
@@ -539,9 +572,13 @@ pub(super) fn tab_row(
     let close_clicked = close_response.clicked();
     let drag_started = response.drag_started();
     if style.dragging.is_none() {
-        response
-            .on_hover_cursor(CursorIcon::PointingHand)
-            .on_hover_text(style.url);
+        let response = response.on_hover_cursor(CursorIcon::PointingHand);
+        match &style.preview {
+            Some(preview) => super::tab_preview::show(ui, &response, palette, favicon, preview),
+            None => {
+                response.on_hover_text(style.url);
+            },
+        }
     }
     if let Some(frost) = frost {
         frost.finish(ui, rect, crate::overlay_glass::Role::Tab);
@@ -552,6 +589,47 @@ pub(super) fn tab_row(
         drag_started,
         drop_at,
     }
+}
+
+/// Two panes in a rounded frame, the tab's own filled: in the accent for the
+/// one in front, in the row's ink for the one beside it.
+fn paint_split_badge(
+    painter: &egui::Painter,
+    badge: Rect,
+    first: bool,
+    stacked: bool,
+    front: bool,
+    palette: &Palette,
+    ink: Color32,
+) {
+    let stroke = Stroke::new(1.2, ink);
+    painter.rect_stroke(
+        badge,
+        CornerRadius::same(3),
+        stroke,
+        egui::StrokeKind::Inside,
+    );
+    let inner = badge.shrink(2.2);
+    let half = if stacked {
+        let mid = inner.center().y;
+        if first {
+            Rect::from_min_max(inner.min, pos2(inner.max.x, mid - 0.6))
+        } else {
+            Rect::from_min_max(pos2(inner.min.x, mid + 0.6), inner.max)
+        }
+    } else {
+        let mid = inner.center().x;
+        if first {
+            Rect::from_min_max(inner.min, pos2(mid - 0.6, inner.max.y))
+        } else {
+            Rect::from_min_max(pos2(mid + 0.6, inner.min.y), inner.max)
+        }
+    };
+    painter.rect_filled(
+        half,
+        CornerRadius::same(1),
+        if front { palette.accent } else { ink },
+    );
 }
 
 pub(super) fn tab_context_menu(
@@ -628,6 +706,20 @@ pub(super) fn tab_context_menu(
                 }
             },
             TabSplit::Member | TabSplit::Beside => {
+                let stacked = style.split_pane.is_some_and(|(_, stacked)| stacked);
+                if ui.button(tr("split-swap")).clicked() {
+                    actions.push(UiAction::SwapSplit);
+                    ui.close();
+                }
+                let (label, to) = if stacked {
+                    (tr("split-side-by-side"), false)
+                } else {
+                    (tr("split-stacked"), true)
+                };
+                if ui.button(label).clicked() {
+                    actions.push(UiAction::StackSplit(to));
+                    ui.close();
+                }
                 if ui.button(tr("sidebar-close-split-view")).clicked() {
                     actions.push(UiAction::EndSplit);
                     ui.close();

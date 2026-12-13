@@ -92,6 +92,39 @@ impl TabKind {
     }
 }
 
+/// How Split View shares the page area: the first pane's share of it, and
+/// whether the panes sit side by side or one above the other.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SplitLayout {
+    pub ratio: f32,
+    pub stacked: bool,
+}
+
+impl SplitLayout {
+    /// Neither pane is made narrower than this share of the page area.
+    pub const MIN_RATIO: f32 = 0.2;
+
+    pub fn with_ratio(self, ratio: f32) -> Self {
+        Self {
+            ratio: if ratio.is_finite() {
+                ratio.clamp(Self::MIN_RATIO, 1.0 - Self::MIN_RATIO)
+            } else {
+                0.5
+            },
+            ..self
+        }
+    }
+}
+
+impl Default for SplitLayout {
+    fn default() -> Self {
+        Self {
+            ratio: 0.5,
+            stacked: false,
+        }
+    }
+}
+
 pub struct Tab {
     pub id: TabId,
     pub kind: TabKind,
@@ -310,6 +343,8 @@ pub struct BrowserState {
     /// Two web tabs shown side by side, left then right, whenever either is
     /// the active tab. One split at a time.
     pub split: Option<[TabId; 2]>,
+    /// How Split View shares the page area between its two panes.
+    pub split_layout: SplitLayout,
     /// The sites keeping data, as last read for the privacy settings, or
     /// `None` to read them again.
     pub site_data: Option<Vec<crate::browsing_data::SiteEntry>>,
@@ -385,6 +420,7 @@ impl BrowserState {
             history_query: String::new(),
             browsing_data_cleared: false,
             split: None,
+            split_layout: SplitLayout::default(),
             site_data: None,
             password_draft: (String::new(), String::new(), String::new()),
             password_notice: String::new(),
@@ -966,7 +1002,16 @@ impl BrowserState {
             return false;
         }
         self.split = Some([active, other]);
+        self.split_layout.ratio = 0.5;
         true
+    }
+
+    /// Trade the two panes' places. The active tab stays in front.
+    pub fn swap_split(&mut self) {
+        if let Some([first, second]) = self.split {
+            self.split = Some([second, first]);
+            self.split_layout.ratio = 1.0 - self.split_layout.ratio;
+        }
     }
 
     /// The other web tab the active one would split with: the one most

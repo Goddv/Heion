@@ -16,6 +16,129 @@ struct Split {
     theirs: egui::Rect,
 }
 
+/// The two panes of Split View in `full`, first then second, `gap` apart:
+/// side by side, or one above the other, the first taking `ratio` of the
+/// room. Whole points, so neither pane's edge falls between pixels.
+fn split_panes(
+    full: egui::Rect,
+    layout: crate::state::SplitLayout,
+    gap: f32,
+) -> (egui::Rect, egui::Rect) {
+    let layout = layout.with_ratio(layout.ratio);
+    if layout.stacked {
+        let room = (full.height() - gap).max(2.0);
+        let first = (room * layout.ratio).round().clamp(1.0, room - 1.0);
+        (
+            egui::Rect::from_min_max(full.min, egui::pos2(full.max.x, full.min.y + first)),
+            egui::Rect::from_min_max(egui::pos2(full.min.x, full.min.y + first + gap), full.max),
+        )
+    } else {
+        let room = (full.width() - gap).max(2.0);
+        let first = (room * layout.ratio).round().clamp(1.0, room - 1.0);
+        (
+            egui::Rect::from_min_max(full.min, egui::pos2(full.min.x + first, full.max.y)),
+            egui::Rect::from_min_max(egui::pos2(full.min.x + first + gap, full.min.y), full.max),
+        )
+    }
+}
+
+/// The handle between the panes: drag to share the room differently,
+/// double-click to halve it, and a menu for the rest.
+fn split_divider(
+    root: &mut egui::Ui,
+    palette: &theme::Palette,
+    full: egui::Rect,
+    (first, second): (egui::Rect, egui::Rect),
+    layout: &mut crate::state::SplitLayout,
+    actions: &mut Vec<UiAction>,
+) {
+    let stacked = layout.stacked;
+    let gap = if stacked {
+        egui::Rect::from_min_max(
+            egui::pos2(full.min.x, first.max.y),
+            egui::pos2(full.max.x, second.min.y),
+        )
+    } else {
+        egui::Rect::from_min_max(
+            egui::pos2(first.max.x, full.min.y),
+            egui::pos2(second.min.x, full.max.y),
+        )
+    };
+    let id = egui::Id::unique("heion_split_divider");
+    let response = root
+        .interact(gap, id, egui::Sense::click_and_drag())
+        .on_hover_cursor(if stacked {
+            egui::CursorIcon::ResizeRow
+        } else {
+            egui::CursorIcon::ResizeColumn
+        });
+    if response.dragged()
+        && let Some(pointer) = response.interact_pointer_pos()
+    {
+        let ratio = if stacked {
+            (pointer.y - full.min.y - gap.height() / 2.0) / (full.height() - gap.height())
+        } else {
+            (pointer.x - full.min.x - gap.width() / 2.0) / (full.width() - gap.width())
+        };
+        *layout = layout.with_ratio(ratio);
+    }
+    if response.double_clicked() {
+        *layout = layout.with_ratio(0.5);
+    }
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Slider, true, crate::l10n::text("split-divider"))
+    });
+    let active = response.hovered() || response.dragged();
+    let grow = root
+        .ctx()
+        .animate_bool_with_time(id.with("grow"), active, 0.12);
+    let length = 28.0 + 16.0 * grow;
+    let handle = if stacked {
+        egui::Rect::from_center_size(gap.center(), egui::vec2(length, 4.0))
+    } else {
+        egui::Rect::from_center_size(gap.center(), egui::vec2(4.0, length))
+    };
+    let colour = if response.dragged() {
+        palette.accent
+    } else {
+        palette.text_muted.gamma_multiply(0.45 + 0.4 * grow)
+    };
+    root.painter()
+        .rect_filled(handle, egui::CornerRadius::same(2), colour);
+    crate::overlay_glass::context_menu(&response, |ui| {
+        if ui
+            .radio(!stacked, crate::l10n::text("split-side-by-side"))
+            .clicked()
+        {
+            actions.push(UiAction::StackSplit(false));
+            ui.close();
+        }
+        if ui
+            .radio(stacked, crate::l10n::text("split-stacked"))
+            .clicked()
+        {
+            actions.push(UiAction::StackSplit(true));
+            ui.close();
+        }
+        ui.separator();
+        if ui.button(crate::l10n::text("split-swap")).clicked() {
+            actions.push(UiAction::SwapSplit);
+            ui.close();
+        }
+        if ui.button(crate::l10n::text("split-even")).clicked() {
+            *layout = layout.with_ratio(0.5);
+            ui.close();
+        }
+        if ui
+            .button(crate::l10n::text("sidebar-close-split-view"))
+            .clicked()
+        {
+            actions.push(UiAction::EndSplit);
+            ui.close();
+        }
+    });
+}
+
 impl RunningApp {
     pub(super) fn redraw(&mut self) {
         let state = self.state.clone();
@@ -272,6 +395,7 @@ impl RunningApp {
         let page_cursor = self.cursor;
         state.sync_accessibility();
         let mut grafted = None;
+        let preview_ids = self.tab_previews.ids().clone();
         self.egui_glow.run(&state.window, |root| {
             #[cfg(servo_tooltip)]
             let page_pointer = page_cursor
@@ -354,6 +478,7 @@ impl RunningApp {
                 vault: &mut vault,
                 site_permissions: &site_permissions,
                 site_compat: &site_compat,
+                tab_previews: &preview_ids,
                 media: &media,
                 media_webview: state.media_webview.get(),
                 settings,
@@ -401,19 +526,27 @@ impl RunningApp {
             let split = if output.settings_open || page_fullscreen || active_webview.is_none() {
                 None
             } else {
-                browser.split_beside().and_then(|(other, active_left)| {
+                browser.split_beside().and_then(|(other, active_first)| {
                     let webview = browser.tab(other)?.webview.clone()?;
                     let full = output.content_rect;
-                    let half = ((full.width() - SPLIT_GAP) / 2.0).floor().max(1.0);
-                    let left = egui::Rect::from_min_size(full.min, egui::vec2(half, full.height()));
-                    let right = egui::Rect::from_min_max(
-                        egui::pos2(full.max.x - half, full.min.y),
-                        full.max,
+                    let mut layout = browser.split_layout;
+                    let panes = split_panes(full, layout, SPLIT_GAP);
+                    split_divider(
+                        root,
+                        &palette,
+                        full,
+                        panes,
+                        &mut layout,
+                        &mut output.actions,
                     );
-                    let (mine, theirs) = if active_left {
-                        (left, right)
+                    if layout != browser.split_layout {
+                        browser.split_layout = layout;
+                    }
+                    let (first, second) = split_panes(full, layout, SPLIT_GAP);
+                    let (mine, theirs) = if active_first {
+                        (first, second)
                     } else {
-                        (right, left)
+                        (second, first)
                     };
                     output.content_rect = mine;
                     output.webview_size = full.size();
@@ -462,6 +595,7 @@ impl RunningApp {
             if find_open && !output.settings_open {
                 find_command = find::show(root, output.content_rect, &palette, &mut self.find);
             }
+            let active_tab_id = browser.active_tab;
             drop(browser);
             drop(controls);
             drop(library);
@@ -494,26 +628,31 @@ impl RunningApp {
                 // Where each page sits in the shared context, in device
                 // pixels: in Split View its pane, otherwise all of it.
                 // Unchanged rects cost nothing.
-                let pane_x = |full: egui::Rect, pane: egui::Rect| {
-                    ((pane.min.x - full.min.x) * scale).round().max(0.0)
+                // A pane's offset into the page area and its size, in
+                // device pixels.
+                let pane_at = |full: egui::Rect, pane: egui::Rect| {
+                    let offset = ((pane.min - full.min) * scale).round();
+                    (
+                        [offset.x.max(0.0) as i32, offset.y.max(0.0) as i32],
+                        PhysicalSize::new(
+                            (pane.width() * scale).round().max(1.0) as u32,
+                            (pane.height() * scale).round().max(1.0) as u32,
+                        ),
+                    )
                 };
-                let pane_width = |pane: egui::Rect| (pane.width() * scale).round().max(1.0) as u32;
-                let page_x = match &split {
+                let place = |webview: &WebView, ([x, y], size): ([i32; 2], PhysicalSize<u32>)| {
+                    webview.set_rect(servo::DevicePoint::new(x as f32, y as f32), size);
+                };
+                let page_at = match &split {
                     Some(split) => {
-                        let mine_x = pane_x(split.full, split.mine);
-                        webview.set_rect(
-                            servo::DevicePoint::new(mine_x, 0.0),
-                            PhysicalSize::new(pane_width(split.mine), size.height),
-                        );
-                        split.webview.set_rect(
-                            servo::DevicePoint::new(pane_x(split.full, split.theirs), 0.0),
-                            PhysicalSize::new(pane_width(split.theirs), size.height),
-                        );
-                        mine_x as i32
+                        let mine = pane_at(split.full, split.mine);
+                        place(webview, mine);
+                        place(&split.webview, pane_at(split.full, split.theirs));
+                        mine.0
                     },
                     None => {
                         webview.set_rect(servo::DevicePoint::origin(), size);
-                        0
+                        [0, 0]
                     },
                 };
                 let split_now = split.as_ref().map(|split| split.webview.id());
@@ -530,6 +669,14 @@ impl RunningApp {
                     webview.paint();
                     self.painted_webview = Some(webview.id());
                 }
+                if frame_ready {
+                    for tab in active_tab_id
+                        .into_iter()
+                        .chain(split.as_ref().map(|split| split.other))
+                    {
+                        self.tab_previews.changed(tab);
+                    }
+                }
 
                 // Blit the page under all chrome widgets. Only when a live
                 // webview exists — otherwise the FBO holds a stale frame.
@@ -538,12 +685,47 @@ impl RunningApp {
                 // The page is copied during paint, before applying tab or resize actions.
                 let page = unsafe { gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING) };
                 if let Some(page) = page {
-                    let panes = std::iter::once((content_rect, page_x)).chain(
+                    // Pictures for the tabs' hover cards, of pages that have
+                    // settled since they changed.
+                    let height = size.height as i32;
+                    let framebuffer_pane = |([x, y], pane): ([i32; 2], PhysicalSize<u32>)| {
+                        [
+                            x,
+                            height - y - pane.height as i32,
+                            x + pane.width as i32,
+                            height - y,
+                        ]
+                    };
+                    let pictured = active_tab_id
+                        .map(|tab| {
+                            let pane = match &split {
+                                Some(split) => pane_at(split.full, split.mine),
+                                None => ([0, 0], size),
+                            };
+                            (tab, framebuffer_pane(pane))
+                        })
+                        .into_iter()
+                        .chain(split.as_ref().map(|split| {
+                            (
+                                split.other,
+                                framebuffer_pane(pane_at(split.full, split.theirs)),
+                            )
+                        }));
+                    for (tab, pane) in pictured {
+                        // SAFETY: Servo has just painted this framebuffer,
+                        // and its context is current.
+                        unsafe { self.tab_previews.capture(&gl, tab, page, pane) };
+                        if let Some(wait) = self.tab_previews.due_in(tab) {
+                            root.ctx()
+                                .request_repaint_after(wait + std::time::Duration::from_millis(16));
+                        }
+                    }
+                    let panes = std::iter::once((content_rect, page_at)).chain(
                         split
                             .as_ref()
-                            .map(|split| (split.theirs, pane_x(split.full, split.theirs) as i32)),
+                            .map(|split| (split.theirs, pane_at(split.full, split.theirs).0)),
                     );
-                    for (pane, from_x) in panes {
+                    for (pane, [from_x, from_y]) in panes {
                         root.layer_painter(LayerId::background())
                             .add(egui::PaintCallback {
                                 rect: pane,
@@ -552,7 +734,7 @@ impl RunningApp {
                                     let x = clip.left_px;
                                     let y = clip.from_bottom_px;
                                     let [left, bottom, right, top] = compositor::page_crop(
-                                        size.height as i32,
+                                        size.height as i32 - from_y,
                                         clip.width_px,
                                         clip.height_px,
                                     );
@@ -725,6 +907,12 @@ impl RunningApp {
             gl.color_mask(true, true, true, true);
             gl.clear_color(0.0, 0.0, 0.0, 0.0);
             gl.clear(glow::COLOR_BUFFER_BIT);
+        }
+        {
+            let browser = state.browser.borrow();
+            self.tab_previews.sync(&mut self.egui_glow.painter, |tab| {
+                browser.tab(tab).is_some()
+            });
         }
         self.egui_glow.paint(&state.window);
 
@@ -1503,4 +1691,43 @@ pub(super) fn window_outline(ctx: &egui::Context) {
         egui::Stroke::new(1.0 / ctx.zoom_factor(), egui::Color32::from_white_alpha(18)),
         egui::StrokeKind::Inside,
     );
+}
+
+#[cfg(test)]
+mod split_tests {
+    use super::split_panes;
+    use crate::state::SplitLayout;
+
+    fn rect(w: f32, h: f32) -> egui::Rect {
+        egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(w, h))
+    }
+
+    #[test]
+    fn side_by_side_panes_share_the_width_around_the_gap() {
+        let (first, second) = split_panes(rect(808.0, 600.0), SplitLayout::default(), 8.0);
+        assert_eq!(first.width(), 400.0);
+        assert_eq!(second.width(), 400.0);
+        assert_eq!(second.min.x - first.max.x, 8.0);
+        assert_eq!(first.height(), 600.0);
+    }
+
+    #[test]
+    fn stacked_panes_share_the_height_by_the_ratio() {
+        let layout = SplitLayout {
+            ratio: 0.25,
+            stacked: true,
+        };
+        let (first, second) = split_panes(rect(800.0, 408.0), layout, 8.0);
+        assert_eq!(first.height(), 100.0);
+        assert_eq!(second.height(), 300.0);
+        assert_eq!(second.min.y - first.max.y, 8.0);
+        assert_eq!(first.width(), 800.0);
+    }
+
+    #[test]
+    fn neither_pane_shrinks_past_a_fifth() {
+        let layout = SplitLayout::default().with_ratio(0.01);
+        assert_eq!(layout.ratio, SplitLayout::MIN_RATIO);
+        assert_eq!(SplitLayout::default().with_ratio(f32::NAN).ratio, 0.5);
+    }
 }
