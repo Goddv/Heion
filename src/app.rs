@@ -321,6 +321,40 @@ impl AppState {
         }
     }
 
+    /// Show `other` beside the active tab, giving it a webview first if it
+    /// has none yet.
+    pub fn start_split(self: &Rc<Self>, other: TabId) -> bool {
+        let Some(active) = self.browser.borrow().active_tab else {
+            return false;
+        };
+        if !self.browser.borrow_mut().start_split(other) {
+            return false;
+        }
+        let missing = self
+            .browser
+            .borrow()
+            .tab(other)
+            .filter(|tab| tab.webview.is_none())
+            .map(|tab| tab.url.clone());
+        if let Some(url) = missing.and_then(|url| Url::parse(&url).ok()) {
+            self.open_tab(other, url);
+        }
+        self.activate_tab(active);
+        true
+    }
+
+    /// Back to one page: the active tab's.
+    pub fn end_split(&self) {
+        let active = {
+            let mut browser = self.browser.borrow_mut();
+            browser.split = None;
+            browser.active_tab
+        };
+        if let Some(active) = active {
+            self.activate_tab(active);
+        }
+    }
+
     /// Whether the active tab's page is fullscreen, which hides the chrome.
     pub fn page_is_fullscreen(&self) -> bool {
         self.page_fullscreen.get().is_some_and(|(id, _)| {
@@ -450,6 +484,9 @@ impl AppState {
         if !browser.select_tab(tab_id) {
             return;
         }
+        // In Split View the tab beside it is on screen too, painting but not
+        // focused.
+        let beside = browser.split_beside().map(|(other, _)| other);
         for workspace in &browser.workspaces {
             for tab in &workspace.tabs {
                 let Some(webview) = &tab.webview else {
@@ -457,7 +494,7 @@ impl AppState {
                 };
                 let active = tab.id == tab_id;
                 webview.set_focused(active && self.window.has_focus());
-                if active {
+                if active || Some(tab.id) == beside {
                     webview.show();
                 } else {
                     webview.hide();
@@ -957,16 +994,17 @@ impl servo::WebViewDelegate for AppState {
         //
         // A frame from a background tab is likewise not worth a repaint; the
         // tab is hidden and throttled, and switching to it asks for one anyway.
-        let showing = self
-            .browser
-            .borrow()
-            .active_tab()
-            .and_then(|tab| {
-                tab.webview
-                    .as_ref()
-                    .map(|active| active.id() == webview.id())
-            })
-            .unwrap_or(false);
+        let showing = {
+            let browser = self.browser.borrow();
+            let shows = |tab: Option<&crate::state::Tab>| {
+                tab.and_then(|tab| tab.webview.as_ref())
+                    .is_some_and(|shown| shown.id() == webview.id())
+            };
+            shows(browser.active_tab())
+                || browser
+                    .split_beside()
+                    .is_some_and(|(other, _)| shows(browser.tab(other)))
+        };
         if !showing {
             return;
         }

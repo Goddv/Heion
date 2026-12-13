@@ -2,6 +2,20 @@
 
 use super::*;
 
+/// The gap between the panes of Split View, in points.
+const SPLIT_GAP: f32 = 8.0;
+
+/// Split View, as laid out for one frame.
+struct Split {
+    /// The tab in the pane beside the active one, and its page.
+    other: crate::state::TabId,
+    webview: WebView,
+    /// The whole page area, then the active page's pane and the other's.
+    full: egui::Rect,
+    mine: egui::Rect,
+    theirs: egui::Rect,
+}
+
 impl RunningApp {
     pub(super) fn redraw(&mut self) {
         let state = self.state.clone();
@@ -377,7 +391,40 @@ impl RunningApp {
                 memory_footprint,
                 page_zoom,
             };
-            let output = ui::draw(root, &mut chrome);
+            let mut output = ui::draw(root, &mut chrome);
+            // Split View: the page area holds two panes side by side. The
+            // engine paints both into the one context, each at its own
+            // place; the active page takes its pane as the content area, so
+            // input, find and every overlay follow it.
+            let split = if output.settings_open || page_fullscreen || active_webview.is_none() {
+                None
+            } else {
+                browser.split_beside().and_then(|(other, active_left)| {
+                    let webview = browser.tab(other)?.webview.clone()?;
+                    let full = output.content_rect;
+                    let half = ((full.width() - SPLIT_GAP) / 2.0).floor().max(1.0);
+                    let left = egui::Rect::from_min_size(full.min, egui::vec2(half, full.height()));
+                    let right = egui::Rect::from_min_max(
+                        egui::pos2(full.max.x - half, full.min.y),
+                        full.max,
+                    );
+                    let (mine, theirs) = if active_left {
+                        (left, right)
+                    } else {
+                        (right, left)
+                    };
+                    output.content_rect = mine;
+                    output.webview_size = full.size();
+                    Some(Split {
+                        other,
+                        webview,
+                        full,
+                        mine,
+                        theirs,
+                    })
+                })
+            };
+            self.split_other = split.as_ref().map(|split| (split.theirs, split.other));
             #[cfg(not(target_os = "macos"))]
             {
                 if let Some(rect) = window_controls {
@@ -442,9 +489,42 @@ impl RunningApp {
                     // sized to exactly the content viewport.
                     webview.resize(size);
                 }
+                // Where each page sits in the shared context, in device
+                // pixels: in Split View its pane, otherwise all of it.
+                // Unchanged rects cost nothing.
+                let pane_x = |full: egui::Rect, pane: egui::Rect| {
+                    ((pane.min.x - full.min.x) * scale).round().max(0.0)
+                };
+                let pane_width = |pane: egui::Rect| (pane.width() * scale).round().max(1.0) as u32;
+                let page_x = match &split {
+                    Some(split) => {
+                        let mine_x = pane_x(split.full, split.mine);
+                        webview.set_rect(
+                            servo::DevicePoint::new(mine_x, 0.0),
+                            PhysicalSize::new(pane_width(split.mine), size.height),
+                        );
+                        split.webview.set_rect(
+                            servo::DevicePoint::new(pane_x(split.full, split.theirs), 0.0),
+                            PhysicalSize::new(pane_width(split.theirs), size.height),
+                        );
+                        mine_x as i32
+                    },
+                    None => {
+                        webview.set_rect(servo::DevicePoint::origin(), size);
+                        0
+                    },
+                };
+                let split_now = split.as_ref().map(|split| split.webview.id());
+                let split_changed = self.split_painted != split_now;
+                self.split_painted = split_now;
                 // Keep the last page texture during chrome-only animation.
                 let frame_ready = state.page_frame_ready.replace(false);
-                if frame_ready || resized || self.painted_webview != Some(webview.id()) {
+                if frame_ready
+                    || resized
+                    || split_changed
+                    || self.painted_webview != Some(webview.id())
+                {
+                    // One paint draws every page on screen, both panes.
                     webview.paint();
                     self.painted_webview = Some(webview.id());
                 }
@@ -456,25 +536,33 @@ impl RunningApp {
                 // The page is copied during paint, before applying tab or resize actions.
                 let page = unsafe { gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING) };
                 if let Some(page) = page {
-                    root.layer_painter(LayerId::background())
-                        .add(egui::PaintCallback {
-                            rect: content_rect,
-                            callback: Arc::new(CallbackFn::new(move |info, painter| {
-                                let clip = info.viewport_in_pixels();
-                                let x = clip.left_px;
-                                let y = clip.from_bottom_px;
-                                compositor::blit(
-                                    painter.gl(),
-                                    page,
-                                    compositor::page_crop(
+                    let panes = std::iter::once((content_rect, page_x)).chain(
+                        split
+                            .as_ref()
+                            .map(|split| (split.theirs, pane_x(split.full, split.theirs) as i32)),
+                    );
+                    for (pane, from_x) in panes {
+                        root.layer_painter(LayerId::background())
+                            .add(egui::PaintCallback {
+                                rect: pane,
+                                callback: Arc::new(CallbackFn::new(move |info, painter| {
+                                    let clip = info.viewport_in_pixels();
+                                    let x = clip.left_px;
+                                    let y = clip.from_bottom_px;
+                                    let [left, bottom, right, top] = compositor::page_crop(
                                         size.height as i32,
                                         clip.width_px,
                                         clip.height_px,
-                                    ),
-                                    [x, y, x + clip.width_px, y + clip.height_px],
-                                );
-                            })),
-                        });
+                                    );
+                                    compositor::blit(
+                                        painter.gl(),
+                                        page,
+                                        [left + from_x, bottom, right + from_x, top],
+                                        [x, y, x + clip.width_px, y + clip.height_px],
+                                    );
+                                })),
+                            });
+                    }
 
                     // And immediately after it, while the page is the only
                     // thing on the framebuffer, take the blurred copy the
@@ -498,19 +586,23 @@ impl RunningApp {
                     // leaves black, which is worse than the square corner it
                     // was cutting away — there, the mask below is drawn opaque
                     // over the page instead.
+                    let panes = std::iter::once(content_rect)
+                        .chain(split.as_ref().map(|split| split.theirs));
                     if translucent_window && !page_fullscreen {
-                        backdrop::cut_corners_into(
-                            &root.layer_painter(LayerId::background()),
-                            content_rect,
-                            // The eraser walks the framebuffer's own corners,
-                            // whose origin is at the bottom left: south-west,
-                            // south-east, north-west, north-east.
-                            {
-                                let [nw, ne, se, sw] = theme::content_corner_radii(&palette);
-                                [sw, se, nw, ne]
-                            },
-                            &eraser,
-                        );
+                        for pane in panes {
+                            backdrop::cut_corners_into(
+                                &root.layer_painter(LayerId::background()),
+                                pane,
+                                // The eraser walks the framebuffer's own corners,
+                                // whose origin is at the bottom left: south-west,
+                                // south-east, north-west, north-east.
+                                {
+                                    let [nw, ne, se, sw] = theme::content_corner_radii(&palette);
+                                    [sw, se, nw, ne]
+                                },
+                                &eraser,
+                            );
+                        }
                     }
                     blitted = true;
                 }
@@ -527,29 +619,47 @@ impl RunningApp {
                 window_rounded && (palette.fills_window || palette.appearance.seam.closes_gap());
             #[cfg(not(all(unix, not(target_os = "macos"))))]
             let window_cuts_corners = false;
-            ui::finish_content_frame(
-                root,
-                content_rect,
-                &palette,
-                if !blitted || page_fullscreen || window_cuts_corners {
-                    ui::Corners::NoMask
-                } else if translucent_window {
-                    ui::Corners::Cut
-                } else {
-                    ui::Corners::Masked
-                },
-                ui::CardFrame {
-                    backdrop_tint: ui::window_chrome_tint(
-                        &palette,
-                        window_glass,
-                        settings.sidebar_material,
-                    ),
-                    border: settings.content_border && !new_tab_without_frame && !page_fullscreen,
-                    shadow: (settings.content_shadow && !new_tab_without_frame && !page_fullscreen)
-                        .then_some(settings.content_shadow_amount),
-                },
-            );
+            for pane in
+                std::iter::once(content_rect).chain(split.as_ref().map(|split| split.theirs))
+            {
+                ui::finish_content_frame(
+                    root,
+                    pane,
+                    &palette,
+                    if !blitted || page_fullscreen || window_cuts_corners {
+                        ui::Corners::NoMask
+                    } else if translucent_window {
+                        ui::Corners::Cut
+                    } else {
+                        ui::Corners::Masked
+                    },
+                    ui::CardFrame {
+                        backdrop_tint: ui::window_chrome_tint(
+                            &palette,
+                            window_glass,
+                            settings.sidebar_material,
+                        ),
+                        border: settings.content_border
+                            && !new_tab_without_frame
+                            && !page_fullscreen,
+                        shadow: (settings.content_shadow
+                            && !new_tab_without_frame
+                            && !page_fullscreen)
+                            .then_some(settings.content_shadow_amount),
+                    },
+                );
+            }
 
+            // In Split View, a ring in the accent marks the pane that has
+            // the keyboard and the address bar.
+            if split.is_some() {
+                root.layer_painter(LayerId::background()).rect_stroke(
+                    content_rect.shrink(0.75),
+                    theme::content_corners(&palette),
+                    egui::Stroke::new(1.5, palette.accent.gamma_multiply(0.85)),
+                    egui::StrokeKind::Inside,
+                );
+            }
             // The page's accessibility tree hangs from a node over the page,
             // which places its device-pixel bounds in the window.
             if let Some(webview) = &active_webview

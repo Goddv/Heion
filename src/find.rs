@@ -247,7 +247,7 @@ impl RunningApp {
         }
     }
 
-    fn find_webview(&self, id: WebViewId) -> Option<servo::WebView> {
+    pub(crate) fn find_webview(&self, id: WebViewId) -> Option<servo::WebView> {
         self.state
             .browser
             .borrow()

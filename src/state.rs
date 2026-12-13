@@ -307,6 +307,9 @@ pub struct BrowserState {
     /// Search box on the history page.
     pub history_query: String,
     pub browsing_data_cleared: bool,
+    /// Two web tabs shown side by side, left then right, whenever either is
+    /// the active tab. One split at a time.
+    pub split: Option<[TabId; 2]>,
     /// The sites keeping data, as last read for the privacy settings, or
     /// `None` to read them again.
     pub site_data: Option<Vec<crate::browsing_data::SiteEntry>>,
@@ -381,6 +384,7 @@ impl BrowserState {
             folder_edit: None,
             history_query: String::new(),
             browsing_data_cleared: false,
+            split: None,
             site_data: None,
             password_draft: (String::new(), String::new(), String::new()),
             password_notice: String::new(),
@@ -934,6 +938,50 @@ impl BrowserState {
         self.tab(self.active_tab?)
     }
 
+    /// The tab beside the active one in Split View, and whether the active
+    /// one is the left pane. `None` when the active tab is not in a split,
+    /// or either side is no longer a web page.
+    pub fn split_beside(&self) -> Option<(TabId, bool)> {
+        let [left, right] = self.split?;
+        let active = self.active_tab?;
+        let other = if active == left {
+            right
+        } else if active == right {
+            left
+        } else {
+            return None;
+        };
+        let web = |id| self.tab(id).is_some_and(|tab| tab.kind == TabKind::Web);
+        (web(left) && web(right)).then_some((other, active == left))
+    }
+
+    /// Show `other` beside the active tab, on the right. False when either
+    /// is not a web page, or they are the same tab.
+    pub fn start_split(&mut self, other: TabId) -> bool {
+        let Some(active) = self.active_tab else {
+            return false;
+        };
+        let web = |id| self.tab(id).is_some_and(|tab| tab.kind == TabKind::Web);
+        if active == other || !web(active) || !web(other) {
+            return false;
+        }
+        self.split = Some([active, other]);
+        true
+    }
+
+    /// The other web tab the active one would split with: the one most
+    /// recently in front in this Space.
+    pub fn split_candidate(&self) -> Option<TabId> {
+        let active = self.active_tab?;
+        let space = self.workspaces.get(self.active_workspace)?;
+        space
+            .tabs
+            .iter()
+            .filter(|tab| tab.id != active && tab.kind == TabKind::Web)
+            .max_by_key(|tab| self.last_seen.get(&tab.id).copied())
+            .map(|tab| tab.id)
+    }
+
     /// The active Space's tabs in the order the sidebar lists them: pins,
     /// then each open folder's tabs, then the loose ones. Tabs in a collapsed
     /// folder are left out, and so is tab management, which is not a tab.
@@ -1079,6 +1127,9 @@ impl BrowserState {
     /// Remove a tab, returning its webview (if any) so the caller can drop it
     /// after releasing any engine-side references.
     pub fn remove_tab(&mut self, id: TabId) -> Option<WebView> {
+        if self.split.is_some_and(|pair| pair.contains(&id)) {
+            self.split = None;
+        }
         for (workspace_index, workspace) in self.workspaces.iter_mut().enumerate() {
             if let Some(index) = workspace.tabs.iter().position(|tab| tab.id == id) {
                 self.session_dirty = true;

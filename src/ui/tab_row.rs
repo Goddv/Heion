@@ -23,6 +23,21 @@ pub(super) struct TabRowStyle<'a> {
     /// The tab being dragged, if any — including possibly this one.
     pub(super) dragging: Option<TabId>,
     pub(super) native_overlay: bool,
+    /// Where the tab stands with Split View.
+    pub(super) split: TabSplit,
+}
+
+/// A tab's place in Split View, for its row and its menu.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum TabSplit {
+    /// It cannot be split with the active tab.
+    No,
+    /// It can be shown beside the active tab.
+    Offer,
+    /// It is one of the two panes on screen.
+    Member,
+    /// It is the pane beside the active tab: on screen, not in front.
+    Beside,
 }
 
 /// Where a drop on a tab row would put the dragged tab.
@@ -382,6 +397,12 @@ pub(super) fn tab_row(
         style.selected,
         palette.material.animation,
     ));
+    // The pane beside the active one is on screen too: half a selection.
+    let select_t = if style.split == TabSplit::Beside {
+        select_t.max(0.4)
+    } else {
+        select_t
+    };
     // The row's own ink, before anything is drawn with it: at full candy the
     // selected row is half its accent, and the theme's ink is not guaranteed to
     // read on that.
@@ -598,6 +619,21 @@ pub(super) fn tab_context_menu(
                     }
                 }
             });
+        }
+        match style.split {
+            TabSplit::Offer => {
+                if ui.button(tr("sidebar-open-in-split-view")).clicked() {
+                    actions.push(UiAction::SplitWith(style.tab_id));
+                    ui.close();
+                }
+            },
+            TabSplit::Member | TabSplit::Beside => {
+                if ui.button(tr("sidebar-close-split-view")).clicked() {
+                    actions.push(UiAction::EndSplit);
+                    ui.close();
+                }
+            },
+            TabSplit::No => {},
         }
         let close_label = if style.pinned {
             tr("sidebar-unload-pin")

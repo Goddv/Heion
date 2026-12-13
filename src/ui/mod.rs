@@ -131,6 +131,12 @@ pub enum UiAction {
     SwitchProfile(String),
     /// Show the page's article alone, or the page again.
     ToggleQuiet,
+    /// Split the active tab with the web tab last in front, or end the split.
+    ToggleSplit,
+    /// Show this tab beside the active one.
+    SplitWith(crate::state::TabId),
+    /// Back to one page.
+    EndSplit,
     /// Let the DevTools client waiting to connect in, or turn it away.
     AnswerDevtools(bool),
     /// Quit and open Heion again, for a setting read only at launch.

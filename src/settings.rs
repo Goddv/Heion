@@ -392,6 +392,9 @@ pub struct Settings {
     /// `about:debugging` can inspect Heion's pages. Read at launch.
     #[serde(default)]
     pub developer_tools: bool,
+    /// In Quiet Mode, put the article's key points at its top, written by
+    /// the Mac's own model. Only where Apple Intelligence is on.
+    pub quiet_summary: bool,
     /// Save files without asking where.
     pub downloads_auto: bool,
     /// Where downloads go, when somebody chose a folder other than the
@@ -589,6 +592,7 @@ impl Default for Settings {
             sidebar_widgets: crate::dashboard::Placed::defaults(),
             user_agent_compat: true,
             developer_tools: false,
+            quiet_summary: true,
             downloads_auto: true,
             downloads_folder: None,
             content_border: true,

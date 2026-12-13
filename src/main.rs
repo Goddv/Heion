@@ -324,6 +324,15 @@ struct RunningApp {
     animation_waker: Waker,
     animation_pending: bool,
     painted_webview: Option<WebViewId>,
+    /// In Split View: where the pane beside the active one is, in points,
+    /// and its tab.
+    split_other: Option<(egui::Rect, TabId)>,
+    /// The webview last painted beside the active one, so a change of
+    /// split repaints.
+    split_painted: Option<WebViewId>,
+    /// The page Quiet Mode is summarising, while the model writes.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    quiet_summarizing: Option<WebViewId>,
     /// Private GPU target. Only the completed composition is copied to the window.
     composition: Option<compositor::ColorTarget>,
     /// Area where page pointer motion also reveals the native traffic lights.
@@ -457,6 +466,18 @@ enum WakerEvent {
     PullRefreshChecked {
         stroke: std::time::Instant,
         at_top: bool,
+    },
+    /// The article's text in Quiet Mode, read for its summary.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    QuietText {
+        webview: servo::WebViewId,
+        text: String,
+    },
+    /// The on-device model's key points for that article, or `None`.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    QuietSummary {
+        webview: servo::WebViewId,
+        points: Option<Vec<String>>,
     },
     /// The page answered Quiet Mode.
     QuietAnswered {

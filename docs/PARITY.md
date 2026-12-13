@@ -16,7 +16,13 @@ Notifications appear inside the window, and the chrome has an AccessKit tree.
 Quiet Mode (⇧⌘R, F9 on Windows and Linux, or the book in the address pill) shows a page's article
 alone in Heion's type and colours, as Safari's Reader does. It reads the page
 with a fixed script and copies only text, headings, lists, tables, links and
-pictures; reloading leaves it. There is no on-device summary yet.
+pictures; reloading leaves it. On a Mac with Apple Intelligence it puts the
+article's key points at its top, written on the device.
+
+Split View (`⌘\`, View › Split View, or Open in Split View on a tab) shows two
+web tabs side by side, each half of the page area. A click on the other pane
+brings it forward; the active pane wears a ring in the accent and owns the
+address bar. The split is not kept across launches.
 
 Cookies and site storage can be cleared through Settings. History has its own
 clear action. The macOS login vault uses Keychain, and ⌘⇧L fills a saved login

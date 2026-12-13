@@ -92,6 +92,13 @@ pre { background: {surface}; padding: 14px 16px; border-radius: 10px; overflow-x
 table { border-collapse: collapse; width: 100%; font-size: 16px; }
 td, th { border-bottom: 1px solid {surface}; padding: 6px 8px; text-align: left; }
 hr { border: 0; border-top: 1px solid {surface}; margin: 2em 0; }
+#heion-summary { font: 16px/1.55 system-ui, sans-serif; background: {surface};
+  border-radius: 14px; padding: 16px 20px 4px; margin: 0 0 36px; }
+#heion-summary .heion-summary-label { font-weight: 600; font-size: 12px;
+  letter-spacing: .06em; text-transform: uppercase; color: {accent}; margin-bottom: 8px; }
+#heion-summary ul { padding-left: 20px; margin: 0 0 12px; }
+#heion-summary li { margin-bottom: 6px; }
+#heion-summary .heion-summary-pending { color: {muted}; margin: 0 0 12px; }
 "#;
 
 const SCRIPT: &str = r#"(() => {
@@ -260,6 +267,88 @@ const SCRIPT: &str = r#"(() => {
   return true;
 })()"#;
 
+/// At most this much of the article goes to the on-device model, whose
+/// context is a few thousand tokens.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const SUMMARY_TEXT_LIMIT: usize = 6_000;
+
+/// The script that reads the article's text in Quiet Mode: its title and
+/// paragraphs, at most `limit` characters.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn text_script(limit: usize) -> String {
+    format!(
+        r#"(() => {{
+  if (!document.documentElement.dataset.heionQuiet) return "";
+  const title = (document.querySelector("h1.heion-title") || {{}}).textContent || "";
+  const parts = [...document.querySelectorAll("main > div p, main > div li, main > div h2, main > div h3")]
+    .map((node) => (node.textContent || "").replace(/\s+/g, " ").trim())
+    .filter((text) => text.length > 0);
+  return (title + "\n\n" + parts.join("\n")).slice(0, {limit});
+}})()"#
+    )
+}
+
+/// The script that shows the summary box at the top of the article in
+/// Quiet Mode: `points` under `label`, or `pending` while they are being
+/// written, or nothing at all, taking the box away, when both are empty.
+/// Every string goes in as a JSON string literal.
+fn summary_script(label: &str, points: &[String], pending: Option<&str>) -> String {
+    let json = |value: &dyn erased::Json| value.json();
+    format!(
+        r#"(() => {{
+  if (!document.documentElement.dataset.heionQuiet) return false;
+  const main = document.querySelector("main");
+  if (!main) return false;
+  const points = {points};
+  const pending = {pending};
+  let box = document.getElementById("heion-summary");
+  if (points.length === 0 && pending === null) {{ if (box) box.remove(); return true; }}
+  if (!box) {{
+    box = document.createElement("section");
+    box.id = "heion-summary";
+    box.setAttribute("aria-live", "polite");
+    const header = main.querySelector("header");
+    main.insertBefore(box, header ? header.nextSibling : main.firstChild);
+  }}
+  box.textContent = "";
+  const heading = document.createElement("div");
+  heading.className = "heion-summary-label";
+  heading.textContent = {label};
+  box.appendChild(heading);
+  if (points.length === 0) {{
+    const line = document.createElement("p");
+    line.className = "heion-summary-pending";
+    line.textContent = pending;
+    box.appendChild(line);
+  }} else {{
+    const list = document.createElement("ul");
+    for (const point of points) {{
+      const item = document.createElement("li");
+      item.textContent = point;
+      list.appendChild(item);
+    }}
+    box.appendChild(list);
+  }}
+  return true;
+}})()"#,
+        points = json(&points),
+        pending = json(&pending),
+        label = json(&label),
+    )
+}
+
+/// Writing a value as a JavaScript literal, through `serde_json`.
+mod erased {
+    pub trait Json {
+        fn json(&self) -> String;
+    }
+    impl<T: serde::Serialize + ?Sized> Json for T {
+        fn json(&self) -> String {
+            serde_json::to_string(self).unwrap_or_else(|_| "null".to_owned())
+        }
+    }
+}
+
 impl crate::RunningApp {
     /// Put the active page into Quiet Mode, or take it out by loading it
     /// again.
@@ -270,6 +359,11 @@ impl crate::RunningApp {
         let id = webview.id();
         if self.state.quiet.borrow().contains(&id) {
             self.state.quiet.borrow_mut().remove(&id);
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            if self.quiet_summarizing == Some(id) {
+                self.quiet_summarizing = None;
+                crate::macos_sheet::cancel_summary();
+            }
             webview.reload();
             self.state.window.request_redraw();
             return;
@@ -287,6 +381,8 @@ impl crate::RunningApp {
         match outcome {
             Outcome::Quiet => {
                 self.state.quiet.borrow_mut().insert(webview);
+                #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                self.start_quiet_summary(webview);
             },
             Outcome::NoArticle => {
                 self.state.toasts.borrow_mut().raise(
@@ -299,6 +395,70 @@ impl crate::RunningApp {
             },
         }
         self.state.window.request_redraw();
+    }
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+impl crate::RunningApp {
+    /// With the setting on and the model on this Mac, read the article and
+    /// ask for its key points, saying so at the top meanwhile.
+    fn start_quiet_summary(&mut self, webview: servo::WebViewId) {
+        if !self.settings.quiet_summary
+            || self.quiet_summarizing.is_some()
+            || !crate::macos_sheet::summary_available()
+        {
+            return;
+        }
+        let Some(page) = self.find_webview(webview) else {
+            return;
+        };
+        self.quiet_summarizing = Some(webview);
+        page.evaluate_javascript(
+            summary_script(
+                crate::l10n::text("quiet-summary-label"),
+                &[],
+                Some(crate::l10n::text("quiet-summary-pending")),
+            ),
+            |_| {},
+        );
+        let proxy = self.animation_waker.0.clone();
+        page.evaluate_javascript(text_script(SUMMARY_TEXT_LIMIT), move |result| {
+            let text = match result {
+                Ok(servo::JSValue::String(text)) => text,
+                _ => String::new(),
+            };
+            let _ = proxy.send_event(crate::WakerEvent::QuietText { webview, text });
+        });
+    }
+
+    pub(crate) fn summarize_quiet(&mut self, webview: servo::WebViewId, text: String) {
+        let proxy = self.animation_waker.0.clone();
+        if self.quiet_summarizing != Some(webview)
+            || !crate::macos_sheet::summarize(&text, webview, proxy)
+        {
+            self.show_quiet_summary(webview, None);
+        }
+    }
+
+    pub(crate) fn show_quiet_summary(
+        &mut self,
+        webview: servo::WebViewId,
+        points: Option<Vec<String>>,
+    ) {
+        if self.quiet_summarizing == Some(webview) {
+            self.quiet_summarizing = None;
+        }
+        if !self.state.quiet.borrow().contains(&webview) {
+            return;
+        }
+        let Some(page) = self.find_webview(webview) else {
+            return;
+        };
+        let points = points.unwrap_or_default();
+        page.evaluate_javascript(
+            summary_script(crate::l10n::text("quiet-summary-label"), &points, None),
+            |_| {},
+        );
     }
 }
 
@@ -319,5 +479,12 @@ mod tests {
         assert!(!script.contains("__HEION_STYLE__"));
         assert!(!script.contains("{background}"));
         assert!(script.contains("style.textContent = \""));
+    }
+
+    #[test]
+    fn a_summary_cannot_break_out_of_its_string() {
+        let script = summary_script("Summary", &["\"); alert(1); (\"".to_owned()], None);
+        assert!(script.contains(r#"const points = ["\"); alert(1); (\""];"#));
+        assert!(script.contains("const pending = null;"));
     }
 }

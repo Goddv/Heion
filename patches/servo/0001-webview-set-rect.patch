@@ -1,0 +1,128 @@
+diff --git a/components/paint/paint.rs b/components/paint/paint.rs
+index 9405f1e45e7..20ec6829053 100644
+--- a/components/paint/paint.rs
++++ b/components/paint/paint.rs
+@@ -706,6 +706,18 @@ impl Paint {
+             .set_webview_hidden(webview_id, false)
+     }
+ 
++    pub fn set_webview_rect(
++        &self,
++        webview_id: WebViewId,
++        rect: DeviceRect,
++    ) -> Result<(), UnknownWebView> {
++        if self.shutdown_state() != ShutdownState::NotShuttingDown {
++            return Ok(());
++        }
++        self.painter_mut(webview_id.into())
++            .set_webview_rect(webview_id, rect)
++    }
++
+     pub fn hide_webview(&self, webview_id: WebViewId) -> Result<(), UnknownWebView> {
+         self.painter_mut(webview_id.into())
+             .set_webview_hidden(webview_id, true)
+diff --git a/components/paint/painter.rs b/components/paint/painter.rs
+index 529da7e9ef8..e7a2421de27 100644
+--- a/components/paint/painter.rs
++++ b/components/paint/painter.rs
+@@ -45,7 +45,7 @@ use webrender::{
+     SceneBuilderHooks, ShaderPrecacheFlags, Transaction, UploadMethod,
+ };
+ use webrender_api::units::{
+-    DevicePixel, DevicePoint, LayoutPoint, LayoutRect, LayoutSize, LayoutTransform, LayoutVector2D,
++    DevicePixel, DevicePoint, DeviceRect, LayoutPoint, LayoutRect, LayoutSize, LayoutTransform, LayoutVector2D,
+     WorldPoint,
+ };
+ use webrender_api::{
+@@ -703,8 +703,12 @@ impl Painter {
+             let hidpi_scale = webview_renderer
+                 .device_pixels_per_page_pixel_not_including_pinch_zoom()
+                 .get();
++            // Each webview's frame starts at its own rect's origin, so pinch
++            // zoom scales about the webview rather than the context, and an
++            // embedder can lay several webviews out side by side.
++            let webview_origin = webview_renderer.rect.min;
+             let hidpi_scale_reference_frame = builder.push_reference_frame(
+-                LayoutPoint::zero(),
++                LayoutPoint::new(webview_origin.x, webview_origin.y),
+                 root_reference_frame,
+                 TransformStyle::Flat,
+                 PropertyBinding::Value(LayoutTransform::scale(hidpi_scale, hidpi_scale, 1.0)),
+@@ -731,7 +735,9 @@ impl Painter {
+                 },
+             );
+ 
+-            let scaled_webview_rect = webview_renderer.rect /
++            let scaled_webview_rect = webview_renderer
++                .rect
++                .translate(-webview_origin.to_vector()) /
+                 webview_renderer.device_pixels_per_page_pixel_not_including_pinch_zoom();
+             builder.push_iframe(
+                 LayoutRect::from_untyped(&scaled_webview_rect.to_untyped()),
+@@ -1378,6 +1384,26 @@ impl Painter {
+         Ok(())
+     }
+ 
++    /// Place a webview within the rendering context, in device pixels.
++    /// [`Self::resize_rendering_context`] puts every webview back at the
++    /// whole viewport.
++    pub(crate) fn set_webview_rect(
++        &mut self,
++        webview_id: WebViewId,
++        rect: DeviceRect,
++    ) -> Result<(), UnknownWebView> {
++        let Some(webview_renderer) = self.webview_renderer_mut(webview_id) else {
++            return Err(UnknownWebView(webview_id));
++        };
++        if !webview_renderer.set_rect(rect) {
++            return Ok(());
++        }
++        webview_renderer.webview.notify_viewport_updated();
++        self.send_root_pipeline_display_list();
++        self.set_needs_repaint(RepaintReason::Resize);
++        Ok(())
++    }
++
+     pub(crate) fn set_hidpi_scale_factor(
+         &mut self,
+         webview_id: WebViewId,
+diff --git a/components/paint/webview_renderer.rs b/components/paint/webview_renderer.rs
+index c5870807b6e..86e3a766a49 100644
+--- a/components/paint/webview_renderer.rs
++++ b/components/paint/webview_renderer.rs
+@@ -175,6 +175,9 @@ impl WebViewRenderer {
+     }
+ 
+     fn hit_test(&self, webrender_api: &RenderApi, point: DevicePoint) -> Vec<PaintHitTestResult> {
++        // Embedders give points relative to the webview, which need not sit
++        // at the context's origin.
++        let point = point + self.rect.min.to_vector();
+         Painter::hit_test_at_point_with_api_and_document(
+             webrender_api,
+             self.webrender_document,
+diff --git a/components/servo/webview.rs b/components/servo/webview.rs
+index cd172a37e77..4fd358d41a4 100644
+--- a/components/servo/webview.rs
++++ b/components/servo/webview.rs
+@@ -514,6 +514,21 @@ impl WebView {
+             .expect("BUG: invalid WebView instance");
+     }
+ 
++    /// Place this [`WebView`] within its [`RenderingContext`], in device
++    /// pixels from the context's top left. Resizing the context puts every
++    /// webview back at the whole of it. Points given to the webview, as in
++    /// input events, stay relative to its own top left.
++    pub fn set_rect(&self, origin: DevicePoint, size: PhysicalSize<u32>) {
++        let rect = webrender_api::units::DeviceRect::from_origin_and_size(
++            origin,
++            Size2D::new(size.width as f32, size.height as f32),
++        );
++        self.servo()
++            .paint()
++            .set_webview_rect(self.id(), rect)
++            .expect("BUG: invalid WebView instance");
++    }
++
+     /// Hide this [`WebView`] within its [`RenderingContext`].
+     pub fn hide(&self) {
+         self.servo()

@@ -325,3 +325,99 @@ extern "C" fn complete(context: *mut c_void, bytes: *const u8, length: isize) {
     };
     let _ = pending.proxy.send_event((pending.event)(result));
 }
+
+type Summarize = unsafe extern "C" fn(*const u8, isize, *mut c_void, Completion) -> bool;
+
+struct SummaryBridge {
+    summarize: Summarize,
+    cancel: End,
+}
+
+/// Quiet Mode's summary, from the same library as the widget composer. Its
+/// own lookup, so a library without it leaves the composer working.
+fn summary_bridge() -> Option<&'static SummaryBridge> {
+    static CACHE: OnceLock<Option<SummaryBridge>> = OnceLock::new();
+    MainThreadMarker::new()?;
+    widget_bridge()?;
+    CACHE
+        .get_or_init(|| {
+            let exe = std::env::current_exe().ok()?;
+            let path = exe
+                .parent()?
+                .parent()?
+                .join("Frameworks/HeionWidgetPlayground.dylib");
+            // SAFETY: The same bundled library the widget bridge loaded.
+            let library = unsafe { libloading::Library::new(path).ok()? };
+            // SAFETY: Declared with exactly these C signatures in
+            // HeionWidgetPlayground.swift; the library is never unloaded.
+            let bridge = unsafe {
+                SummaryBridge {
+                    summarize: *library.get(b"heion_summary_generate\0").ok()?,
+                    cancel: *library.get(b"heion_summary_cancel\0").ok()?,
+                }
+            };
+            let _loaded = std::mem::ManuallyDrop::new(library);
+            Some(bridge)
+        })
+        .as_ref()
+}
+
+/// Whether this Mac can summarise an article on device.
+pub fn summary_available() -> bool {
+    summary_bridge().is_some() && widget_available()
+}
+
+struct SummaryRequest {
+    proxy: Proxy,
+    webview: servo::WebViewId,
+}
+
+/// Ask the on-device model for the key points of `article`. False when it
+/// cannot start; otherwise `WakerEvent::QuietSummary` follows once.
+pub fn summarize(article: &str, webview: servo::WebViewId, proxy: Proxy) -> bool {
+    let Some(bridge) = summary_bridge() else {
+        return false;
+    };
+    let context = Box::into_raw(Box::new(SummaryRequest { proxy, webview }));
+    // SAFETY: The bridge copies the borrowed UTF-8 synchronously. Acceptance
+    // transfers the context to the exactly-once completion on the main thread.
+    let started = unsafe {
+        (bridge.summarize)(
+            article.as_ptr(),
+            article.len() as isize,
+            context.cast(),
+            summarized,
+        )
+    };
+    if !started {
+        // SAFETY: A declined request leaves the context owned by this call.
+        drop(unsafe { Box::from_raw(context) });
+    }
+    started
+}
+
+/// Stop the summary being written, if any. Its completion still comes, empty.
+pub fn cancel_summary() {
+    if let Some(bridge) = summary_bridge() {
+        // SAFETY: summary_bridge restricts calls to the main thread.
+        unsafe { (bridge.cancel)() };
+    }
+}
+
+extern "C" fn summarized(context: *mut c_void, bytes: *const u8, length: isize) {
+    // SAFETY: Swift transfers the boxed context once. A positive length
+    // describes the immutable bytes borrowed during this invocation.
+    let context = unsafe { Box::from_raw(context.cast::<SummaryRequest>()) };
+    let points = match length {
+        1..=65_536 if !bytes.is_null() => {
+            // SAFETY: The bridge supplies this many readable bytes for the call.
+            let bytes = unsafe { std::slice::from_raw_parts(bytes, length as usize) };
+            serde_json::from_slice::<Vec<String>>(bytes).ok()
+        },
+        _ => None,
+    };
+    let _ = context.proxy.send_event(WakerEvent::QuietSummary {
+        webview: context.webview,
+        points,
+    });
+}

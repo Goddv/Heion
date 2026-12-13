@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Split View: `⌘\` (`Control-\` on Windows and Linux), View › Split View, or
+  Open in Split View on a tab shows two web pages side by side. Click a pane
+  to bring it forward; the one in front wears a ring in the accent and has
+  the address bar. Servo paints both in one pass, through a new
+  `WebView::set_rect` that Heion carries as an engine patch.
+- (macOS) Quiet Mode summarises the article at its top with Apple
+  Intelligence, on this Mac. Settings › Privacy & Passwords turns it off.
 - Quiet Mode: ⇧⌘R (F9 on Windows and Linux), or the book in the address pill, shows the article on
   the page alone, in Heion's type and colours, light or dark. Wikipedia's
   sections, blog posts and news stories are found by where their paragraphs

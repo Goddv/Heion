@@ -57,6 +57,14 @@ clear site data or terminate the app.
       alone, in the app's theme, with the book in the address pill lit.
       Press it again: the page as it was. On a page without prose a toast
       says there is no article.
+- [ ] With two web tabs, press `⌘\`: the active tab on the left and the
+      other on the right, the left ringed. Click the right pane: its tab is
+      selected, the ring moves and the address bar follows. Scroll, click a
+      link and pinch-zoom in each pane. Close one tab: the other fills the
+      page. Press `⌘\` again: one page.
+- [ ] (Apple silicon, Apple Intelligence on) In Quiet Mode on a long
+      article, "Summarising on this Mac…" turns into three to five points.
+      Turn Summarise articles off in Privacy & Passwords: no box.
 - [ ] Press ⌘⌥I (Control-Shift-I elsewhere): Settings opens on Privacy &
       Passwords. Turn on "Let Firefox inspect pages", restart, and check the
       section says it listens on `localhost:6080`. In Firefox's

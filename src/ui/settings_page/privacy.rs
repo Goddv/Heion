@@ -87,6 +87,20 @@ pub(super) fn settings_privacy(
             actions.push(UiAction::SettingsChanged);
         }
     });
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    if crate::macos_sheet::summary_available() {
+        settings_section(ui, palette, tr("settings-quiet-mode"), |ui| {
+            if switch(
+                ui,
+                &mut chrome.settings.quiet_summary,
+                tr("settings-quiet-summary"),
+                Some(tr("settings-quiet-summary-detail")),
+                palette,
+            ) {
+                actions.push(UiAction::SettingsChanged);
+            }
+        });
+    }
     developer_tools_settings(ui, chrome, palette, actions);
 }
 

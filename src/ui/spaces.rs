@@ -994,8 +994,24 @@ pub(super) fn body(
         }
     }
 
+    let beside = chrome.browser.split_beside().map(|(other, _)| other);
+    let active_is_web = chrome
+        .browser
+        .active_tab()
+        .is_some_and(|tab| tab.kind == TabKind::Web);
     let draw_tab = |ui: &mut Ui, index, tab: &Tab, actions: &mut Vec<UiAction>| {
+        let is_active = chrome.browser.active_tab == Some(tab.id);
+        let split = if beside == Some(tab.id) {
+            TabSplit::Beside
+        } else if beside.is_some() && is_active {
+            TabSplit::Member
+        } else if active_is_web && !is_active && tab.kind == TabKind::Web {
+            TabSplit::Offer
+        } else {
+            TabSplit::No
+        };
         let style = TabRowStyle {
+            split,
             tab_id: tab.id,
             title: &tab.title,
             url: &tab.url,

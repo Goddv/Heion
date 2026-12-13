@@ -54,6 +54,7 @@ pub(crate) enum Command {
     ToggleSidebar,
     Reload,
     QuietMode,
+    SplitView,
     ZoomIn,
     ZoomOut,
     ActualSize,
@@ -70,7 +71,7 @@ pub(crate) enum Command {
 }
 
 impl Command {
-    const ALL: [Command; 36] = [
+    const ALL: [Command; 37] = [
         Command::About,
         Command::Settings,
         Command::Quit,
@@ -107,6 +108,7 @@ impl Command {
         Command::NextTab,
         Command::PreviousTab,
         Command::QuietMode,
+        Command::SplitView,
     ];
 
     /// The item's tag: its place in [`Command::ALL`], from one, since AppKit
@@ -149,6 +151,7 @@ impl Command {
             Command::ToggleSidebar => "menu-toggle-sidebar",
             Command::Reload => "menu-reload",
             Command::QuietMode => "menu-quiet-mode",
+            Command::SplitView => "menu-split-view",
             Command::ZoomIn => "menu-zoom-in",
             Command::ZoomOut => "menu-zoom-out",
             Command::ActualSize => "menu-actual-size",
@@ -195,6 +198,7 @@ impl Command {
             Command::ToggleSidebar => ("s", cmd),
             Command::Reload => ("r", cmd),
             Command::QuietMode => ("r", cmd_shift),
+            Command::SplitView => ("\\", cmd),
             Command::ZoomIn => ("+", cmd),
             Command::ZoomOut => ("-", cmd),
             Command::ActualSize => ("0", cmd),
@@ -420,6 +424,7 @@ pub(crate) fn install(proxy: EventLoopProxy<WakerEvent>) {
     add_separator(&view, mtm);
     add_command(&view, mtm, &target, Command::Reload);
     add_command(&view, mtm, &target, Command::QuietMode);
+    add_command(&view, mtm, &target, Command::SplitView);
     add_separator(&view, mtm);
     for command in [Command::ZoomIn, Command::ZoomOut, Command::ActualSize] {
         add_command(&view, mtm, &target, command);
@@ -538,6 +543,7 @@ impl RunningApp {
             Command::ShowDownloads => self.apply_action(UiAction::OpenDownloads),
             Command::ToggleFavourite => self.apply_action(UiAction::ToggleFavourite),
             Command::QuietMode => self.apply_action(UiAction::ToggleQuiet),
+            Command::SplitView => self.apply_action(UiAction::ToggleSplit),
             Command::PreviousSpace => {
                 self.apply_gesture(gestures::GestureAction::PreviousWorkspace);
             },

@@ -120,6 +120,33 @@ impl RunningApp {
         let cursor_points = self.cursor_points(scale);
         let pointer_on_page = cursor_points.is_some_and(|point| self.pointer_hits_page(point));
 
+        // In Split View a press on the other pane brings its tab forward.
+        // The press goes no further: until the next frame the pane's
+        // geometry is still the other tab's.
+        if matches!(
+            &event,
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                ..
+            }
+        ) && let Some((rect, other)) = self.split_other
+            && cursor_points.is_some_and(|point| {
+                rect.contains(point)
+                    && !self.settings_open
+                    && !self.controls_open
+                    && !egui::Popup::is_any_open(&self.egui_glow.egui_ctx)
+                    && self
+                        .egui_glow
+                        .egui_ctx
+                        .layer_id_at(point)
+                        .is_none_or(|layer| layer.order == egui::Order::Background)
+            })
+        {
+            self.leave_webview();
+            state.activate_tab(other);
+            return;
+        }
+
         // Re-decided on every press rather than remembered indefinitely, so a
         // mouse-up we never see — AppKit swallows one whenever it runs its own
         // window-drag loop — cannot wedge either side on. Not cleared on
@@ -671,6 +698,10 @@ impl RunningApp {
             .shortcut(CMD_OR_CONTROL, 'F', || self.open_find())
             .shortcut(CMD_OR_CONTROL_SHIFT, 'G', || self.step_find(false))
             .shortcut(CMD_OR_CONTROL, 'G', || self.step_find(true))
+            // ⌘\: Split View, the active tab beside the one last in front.
+            .shortcut(CMD_OR_CONTROL, '\\', || {
+                self.apply_action(UiAction::ToggleSplit);
+            })
             .shortcut(CMD_OR_CONTROL, 'D', || {
                 self.apply_action(UiAction::ToggleFavourite);
             })
@@ -1219,6 +1250,10 @@ impl ApplicationHandler<WakerEvent> for App {
             animation_waker: waker.clone(),
             animation_pending: false,
             painted_webview: None,
+            split_other: None,
+            split_painted: None,
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            quiet_summarizing: None,
             composition: None,
             controls_hover_rect: None,
             #[cfg(not(target_os = "macos"))]
@@ -1299,6 +1334,10 @@ impl ApplicationHandler<WakerEvent> for App {
             WakerEvent::QuietAnswered { webview, outcome } => {
                 app.resolve_quiet(webview, outcome);
             },
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            WakerEvent::QuietText { webview, text } => app.summarize_quiet(webview, text),
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            WakerEvent::QuietSummary { webview, points } => app.show_quiet_summary(webview, points),
             WakerEvent::FindResult { ticket, found } => {
                 app.resolve_find(ticket, found);
             },

@@ -146,7 +146,12 @@ impl RunningApp {
                     })
             },
             UiAction::SelectTab(id) => {
-                (state.browser.borrow().active_tab != Some(*id)).then_some(transition::Way::On)
+                let browser = state.browser.borrow();
+                // Moving between the panes of a split goes nowhere.
+                let beside = browser
+                    .split_beside()
+                    .is_some_and(|(other, _)| other == *id);
+                (browser.active_tab != Some(*id) && !beside).then_some(transition::Way::On)
             },
             UiAction::OpenSettings
             | UiAction::OpenSettingsSection(_)
@@ -1043,6 +1048,27 @@ impl RunningApp {
                 }
             },
             UiAction::ToggleQuiet => self.toggle_quiet(),
+            UiAction::ToggleSplit => {
+                if state.browser.borrow().split_beside().is_some() {
+                    state.end_split();
+                } else {
+                    let candidate = state.browser.borrow().split_candidate();
+                    if !candidate.is_some_and(|other| state.start_split(other)) {
+                        state.toasts.borrow_mut().raise(
+                            crate::l10n::text("split-needs-two-pages").to_owned(),
+                            String::new(),
+                            "heion-split".to_owned(),
+                            false,
+                            std::time::Instant::now(),
+                        );
+                        state.window.request_redraw();
+                    }
+                }
+            },
+            UiAction::SplitWith(other) => {
+                state.start_split(other);
+            },
+            UiAction::EndSplit => state.end_split(),
             UiAction::AnswerDevtools(allow) => state.devtools.answer(allow),
             UiAction::Relaunch => {
                 reset::relaunch();

@@ -107,6 +107,14 @@ either.
   come from upstream. The fork carried its own fix for the second until
   upstream's landed.
 
+## Patches not yet on the fork
+
+- [Webview rects](../patches/servo/0001-webview-set-rect.patch) adds
+  `WebView::set_rect`, which places a webview inside its rendering context
+  rather than over all of it. Its frame starts at that rect's origin, so pinch
+  zoom stays about the webview, and hit tests offset embedder points by it.
+  Split View paints two pages of one context side by side with it.
+
 ## Stylo patches
 
 Servo takes Stylo from Git at the revision its `Cargo.toml` pins.

@@ -392,3 +392,90 @@ public func heionWidgetSpeechStop() {
 public func heionWidgetSpeechCancel() {
     dictation?.finish(0, discard: true)
 }
+
+// MARK: - Quiet Mode's summary
+
+@Generable
+private struct ArticleSummary: Codable {
+    @Guide(description: "The article's key points: three to five short, plain sentences, each one fact or claim the article makes, in the article's own language. No opinions of your own.", .count(3...5))
+    var points: [String]
+}
+
+@MainActor private var summary: ArticleSummarizing?
+
+@MainActor
+private final class ArticleSummarizing {
+    let context: UnsafeMutableRawPointer?
+    let completion: Completion
+    var task: Task<Void, Never>?
+
+    init(context: UnsafeMutableRawPointer?, completion: @escaping Completion) {
+        self.context = context
+        self.completion = completion
+    }
+
+    func start(_ article: String) {
+        task = Task { @MainActor [weak self] in
+            let session = LanguageModelSession(
+                model: SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations),
+                instructions: """
+                    Summarise the article the user gives you for someone deciding whether to read it.
+                    Keep to what the article says. Do not add facts, advice or commentary.
+                    Write in the same language as the article.
+                    """
+            )
+            do {
+                let points = try await session.respond(
+                    to: article,
+                    generating: ArticleSummary.self,
+                    options: GenerationOptions(samplingMode: .greedy)
+                ).content.points
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                try Task.checkCancellation()
+                guard !points.isEmpty else {
+                    self?.finish(nil, status: -1)
+                    return
+                }
+                self?.finish(try JSONEncoder().encode(points), status: -1)
+            } catch {
+                self?.finish(nil, status: Task.isCancelled ? 0 : -1)
+            }
+        }
+    }
+
+    func finish(_ data: Data?, status: Int) {
+        guard summary === self else { return }
+        summary = nil
+        task = nil
+        if let data { send(data, to: completion, context: context) }
+        else { completion(context, nil, status) }
+    }
+}
+
+/// Summarise `length` bytes of UTF-8 article text. False, with no callback,
+/// when the model is unavailable or a summary is already being written.
+@MainActor
+@_cdecl("heion_summary_generate")
+public func heionSummaryGenerate(
+    _ bytes: UnsafePointer<UInt8>,
+    _ length: Int,
+    _ context: UnsafeMutableRawPointer?,
+    _ completion: @escaping Completion
+) -> Bool {
+    guard summary == nil, heionWidgetPlaygroundAvailable(), (200...24_000).contains(length),
+          let article = String(bytes: UnsafeBufferPointer(start: bytes, count: length), encoding: .utf8)
+    else { return false }
+    let request = ArticleSummarizing(context: context, completion: completion)
+    summary = request
+    request.start(article)
+    return true
+}
+
+@MainActor
+@_cdecl("heion_summary_cancel")
+public func heionSummaryCancel() {
+    guard let request = summary else { return }
+    request.task?.cancel()
+    request.finish(nil, status: 0)
+}
