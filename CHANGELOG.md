@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Quiet Mode: ⇧⌘R (F9 on Windows and Linux), or the book in the address pill, shows the article on
+  the page alone, in Heion's type and colours, light or dark. Wikipedia's
+  sections, blog posts and news stories are found by where their paragraphs
+  gather; the page's scripts, styles, sidebars and boxes are left behind.
+  Reload, or press it again, for the page.
 - Developer tools: Settings › Privacy & Passwords can start Servo's
   DevTools server, on this computer only, so Firefox's `about:debugging`
   can inspect Heion's pages. Heion asks before each connection. ⌘⌥I, or

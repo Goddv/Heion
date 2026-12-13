@@ -571,6 +571,17 @@ impl RunningApp {
             ));
             return true;
         }
+        // Quiet Mode: ⇧⌘R as Safari's Reader. Elsewhere Control-Shift-R is
+        // a hard reload, so F9, as in Edge and Firefox.
+        let quiet = if cfg!(target_os = "macos") {
+            modifiers == CMD_OR_CONTROL_SHIFT && key_event.event.code == keyboard_types::Code::KeyR
+        } else {
+            modifiers.is_empty() && key_event.event.key == Key::Named(NamedKey::F9)
+        };
+        if quiet {
+            self.apply_action(UiAction::ToggleQuiet);
+            return true;
+        }
         // ⌘1 to ⌘8 pick that tab of the Space, ⌘9 the last one.
         if modifiers == CMD_OR_CONTROL
             && let Some(n) = character.and_then(|c| c.to_digit(10))
@@ -1109,6 +1120,7 @@ impl ApplicationHandler<WakerEvent> for App {
             status_text: RefCell::new(None),
             toasts: RefCell::new(crate::notifications::Toasts::default()),
             devtools: crate::devtools::Devtools::default(),
+            quiet: RefCell::new(std::collections::HashSet::new()),
             developer_tools,
             profiles: RefCell::new(crate::profiles::Shown::load()),
             last_window_title: RefCell::new(String::new()),
@@ -1283,6 +1295,9 @@ impl ApplicationHandler<WakerEvent> for App {
             },
             WakerEvent::PullRefreshChecked { stroke, at_top } => {
                 app.resolve_pull_refresh(stroke, at_top);
+            },
+            WakerEvent::QuietAnswered { webview, outcome } => {
+                app.resolve_quiet(webview, outcome);
             },
             WakerEvent::FindResult { ticket, found } => {
                 app.resolve_find(ticket, found);

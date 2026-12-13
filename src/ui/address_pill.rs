@@ -236,6 +236,40 @@ pub(super) fn draw_address_pill(
         ctx.data_mut(|data| data.remove::<Rect>(Id::unique(BELL_ANCHOR)));
     }
 
+    // Quiet Mode: the article alone. Lit while the page is in it.
+    if let Some(quiet) = chrome.quiet {
+        let response = icons::icon_button(&mut inner, Icon::BookOpen, 15.0, &palette, true);
+        let label = if quiet {
+            tr("chrome-leave-quiet")
+        } else {
+            tr("chrome-enter-quiet")
+        };
+        if quiet {
+            inner.painter().rect_filled(
+                response.rect.expand(2.0),
+                egui::CornerRadius::same(6),
+                palette.accent.gamma_multiply(0.18),
+            );
+            icons::draw_icon(
+                inner.painter(),
+                Rect::from_center_size(response.rect.center(), vec2(15.0, 15.0)),
+                Icon::BookOpen,
+                palette.accent,
+            );
+        }
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::Button, response.enabled(), quiet, label)
+        });
+        let key = if cfg!(target_os = "macos") {
+            "⇧⌘R"
+        } else {
+            "F9"
+        };
+        if response.on_hover_text(format!("{label}  {key}")).clicked() {
+            actions.push(UiAction::ToggleQuiet);
+        }
+    }
+
     // The page's zoom, when it is not at actual size: a figure at the end
     // of the pill that opens into − and + buttons, a field to type a level
     // into, and a way back to actual size.

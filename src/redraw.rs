@@ -314,6 +314,15 @@ impl RunningApp {
             };
             state.profiles.borrow_mut().refresh();
             let profiles = state.profiles.borrow();
+            let quiet = browser
+                .active_tab()
+                .and_then(|tab| tab.webview.as_ref())
+                .and_then(|webview| {
+                    let web = webview
+                        .url()
+                        .is_some_and(|url| matches!(url.scheme(), "http" | "https"));
+                    web.then(|| state.quiet.borrow().contains(&webview.id()))
+                });
             let mut chrome = ui::ChromeContext {
                 devtools: ui::DevtoolsView {
                     launched: state.developer_tools,
@@ -321,6 +330,7 @@ impl RunningApp {
                     failed: state.devtools.failed.get(),
                     asking: state.devtools.request.borrow().is_some(),
                 },
+                quiet,
                 profiles: &profiles,
                 page_fullscreen,
                 browser: &mut browser,

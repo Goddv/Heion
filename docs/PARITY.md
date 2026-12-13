@@ -13,6 +13,10 @@ favourites, and a persistent favicon cache. Common embedding paths include
 popups as tabs, page zoom, clipboard and IME, JavaScript dialogs, HTML file
 inputs, context menus, and `beforeunload` on engine-driven navigation.
 Notifications appear inside the window, and the chrome has an AccessKit tree.
+Quiet Mode (⇧⌘R, F9 on Windows and Linux, or the book in the address pill) shows a page's article
+alone in Heion's type and colours, as Safari's Reader does. It reads the page
+with a fixed script and copies only text, headings, lists, tables, links and
+pictures; reloading leaves it. There is no on-device summary yet.
 
 Cookies and site storage can be cleared through Settings. History has its own
 clear action. The macOS login vault uses Keychain, and ⌘⇧L fills a saved login

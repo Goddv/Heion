@@ -53,6 +53,10 @@ clear site data or terminate the app.
       then release. The page reloads once. Release immediately in a second
       attempt after reaching the distance threshold. Repeat partway down the
       page and with a short pull. None of these attempts should reload.
+- [ ] On a Wikipedia article and a blog post, press ⇧⌘R (F9 elsewhere): the article
+      alone, in the app's theme, with the book in the address pill lit.
+      Press it again: the page as it was. On a page without prose a toast
+      says there is no article.
 - [ ] Press ⌘⌥I (Control-Shift-I elsewhere): Settings opens on Privacy &
       Passwords. Turn on "Let Firefox inspect pages", restart, and check the
       section says it listens on `localhost:6080`. In Firefox's

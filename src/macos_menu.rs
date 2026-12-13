@@ -53,6 +53,7 @@ pub(crate) enum Command {
     FillLogin,
     ToggleSidebar,
     Reload,
+    QuietMode,
     ZoomIn,
     ZoomOut,
     ActualSize,
@@ -69,7 +70,7 @@ pub(crate) enum Command {
 }
 
 impl Command {
-    const ALL: [Command; 35] = [
+    const ALL: [Command; 36] = [
         Command::About,
         Command::Settings,
         Command::Quit,
@@ -105,6 +106,7 @@ impl Command {
         Command::ShowAllTabs,
         Command::NextTab,
         Command::PreviousTab,
+        Command::QuietMode,
     ];
 
     /// The item's tag: its place in [`Command::ALL`], from one, since AppKit
@@ -146,6 +148,7 @@ impl Command {
             Command::FillLogin => "menu-fill-login",
             Command::ToggleSidebar => "menu-toggle-sidebar",
             Command::Reload => "menu-reload",
+            Command::QuietMode => "menu-quiet-mode",
             Command::ZoomIn => "menu-zoom-in",
             Command::ZoomOut => "menu-zoom-out",
             Command::ActualSize => "menu-actual-size",
@@ -191,6 +194,7 @@ impl Command {
             Command::FillLogin => ("l", cmd_shift),
             Command::ToggleSidebar => ("s", cmd),
             Command::Reload => ("r", cmd),
+            Command::QuietMode => ("r", cmd_shift),
             Command::ZoomIn => ("+", cmd),
             Command::ZoomOut => ("-", cmd),
             Command::ActualSize => ("0", cmd),
@@ -415,6 +419,7 @@ pub(crate) fn install(proxy: EventLoopProxy<WakerEvent>) {
     add_command(&view, mtm, &target, Command::ToggleSidebar);
     add_separator(&view, mtm);
     add_command(&view, mtm, &target, Command::Reload);
+    add_command(&view, mtm, &target, Command::QuietMode);
     add_separator(&view, mtm);
     for command in [Command::ZoomIn, Command::ZoomOut, Command::ActualSize] {
         add_command(&view, mtm, &target, command);
@@ -532,6 +537,7 @@ impl RunningApp {
             Command::ShowHistory => self.apply_action(UiAction::OpenHistory),
             Command::ShowDownloads => self.apply_action(UiAction::OpenDownloads),
             Command::ToggleFavourite => self.apply_action(UiAction::ToggleFavourite),
+            Command::QuietMode => self.apply_action(UiAction::ToggleQuiet),
             Command::PreviousSpace => {
                 self.apply_gesture(gestures::GestureAction::PreviousWorkspace);
             },

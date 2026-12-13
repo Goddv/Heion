@@ -1042,6 +1042,7 @@ impl RunningApp {
                     }
                 }
             },
+            UiAction::ToggleQuiet => self.toggle_quiet(),
             UiAction::AnswerDevtools(allow) => state.devtools.answer(allow),
             UiAction::Relaunch => {
                 reset::relaunch();

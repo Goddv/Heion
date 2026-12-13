@@ -1001,3 +1001,7 @@ menu-window = Window
 menu-minimize = Minimize
 menu-zoom-window = Zoom
 menu-bring-all-to-front = Bring All to Front
+chrome-enter-quiet = Quiet Mode
+chrome-leave-quiet = Leave Quiet Mode
+quiet-no-article = Quiet Mode found no article on this page.
+menu-quiet-mode = Quiet Mode

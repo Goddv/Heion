@@ -88,6 +88,8 @@ pub struct AppState {
     pub status_text: RefCell<Option<String>>,
     /// Notifications raised by pages, waiting to be drawn over the content.
     pub toasts: RefCell<crate::notifications::Toasts>,
+    /// The pages shown in Quiet Mode. A page leaves it when it loads again.
+    pub quiet: RefCell<std::collections::HashSet<servo::WebViewId>>,
     /// Servo's DevTools server, when Settings turned it on at launch.
     pub devtools: crate::devtools::Devtools,
     /// Whether this launch asked for the DevTools server.
@@ -1101,6 +1103,7 @@ impl servo::WebViewDelegate for AppState {
         // back, following a typed address — uncovers the webview. If it fails
         // too, `notify_load_failed` covers it again.
         if status == LoadStatus::Started {
+            self.quiet.borrow_mut().remove(&webview.id());
             // What the leaving page asked is no longer anyone's to answer.
             self.controls.borrow_mut().forget(webview.id(), true);
             let mut browser = self.browser.borrow_mut();

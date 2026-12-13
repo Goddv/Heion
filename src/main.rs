@@ -86,6 +86,7 @@ mod passwords;
 mod phosphor;
 mod profiles;
 mod pull_refresh;
+mod quiet;
 mod reset;
 mod transition;
 mod trouble;
@@ -456,6 +457,11 @@ enum WakerEvent {
     PullRefreshChecked {
         stroke: std::time::Instant,
         at_top: bool,
+    },
+    /// The page answered Quiet Mode.
+    QuietAnswered {
+        webview: servo::WebViewId,
+        outcome: quiet::Outcome,
     },
     /// A find-in-page search has come back from the page.
     FindResult {
