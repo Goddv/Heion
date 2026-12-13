@@ -67,6 +67,11 @@ clear site data or terminate the app.
       neither goes under a fifth. Double-click it: even again. Right-click,
       Stacked: one above the other, and clicks, scrolling and the ring follow
       each pane. Swap Panes trades them. The sidebar badges show which half.
+- [ ] `⇧⌘N`: a Space named Private with a lock. Sign in to a site there:
+      the same site in another Space is signed out, and the other way round.
+      Visit pages: History lists none of them. Quit and relaunch: the
+      Private Space is gone. Close Private Space, open a new one: the
+      sign-in is gone too.
 - [ ] File › Share… and Share… in a tab's menu: the macOS share menu
       opens under the address or the tab, and Messages or Mail receive the
       page's link. On Windows and Linux: "Link copied", and the clipboard

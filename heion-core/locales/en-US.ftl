@@ -1032,3 +1032,6 @@ tab-preview-in-split = In Split View
 settings-tab-previews = Show tab previews on hover
 share-menu = Share…
 share-link-copied = Link copied
+space-private-name = Private
+space-new-private = New Private Space
+space-close-private = Close Private Space

@@ -121,6 +121,13 @@ either.
   by the document's. Anything unnamed keeps `user_agent`. Heion's site panel
   writes it and sets it at run time.
 
+- [Private webviews](../patches/servo/0003-private-webviews.patch) adds
+  `WebViewBuilder::private`, carried to the constellation in
+  `NewWebViewDetails`, so a top-level webview uses the private resource and
+  storage threads Servo already keeps; a crashed page's replacement stays
+  in its session. `SiteDataManager::clear_private_data` clears the private
+  cookie jar and private web storage without touching public data.
+
 ## Stylo patches
 
 Servo takes Stylo from Git at the revision its `Cargo.toml` pins.

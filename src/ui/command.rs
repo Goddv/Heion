@@ -497,6 +497,11 @@ fn commands(chrome: &ChromeContext, workspace: usize) -> Vec<(&'static str, Icon
             UiAction::NewWorkspace,
         ),
         (
+            tr("space-new-private"),
+            Icon::Lock,
+            UiAction::NewPrivateWorkspace,
+        ),
+        (
             tr("command-toggle-compact"),
             Icon::Sidebar,
             UiAction::ToggleSidebar,

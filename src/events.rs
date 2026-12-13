@@ -648,6 +648,9 @@ impl RunningApp {
             .shortcut(CMD_OR_CONTROL_SHIFT, 'T', || {
                 self.apply_action(UiAction::ReopenClosedTab);
             })
+            .shortcut(CMD_OR_CONTROL_SHIFT, 'N', || {
+                self.apply_action(UiAction::NewPrivateWorkspace);
+            })
             .shortcut(CMD_OR_CONTROL, 'T', || {
                 self.apply_action(UiAction::OpenCommand(ui::CommandMode::NewTab));
             })

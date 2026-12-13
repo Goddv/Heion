@@ -100,6 +100,8 @@ struct Permission {
 
 /// An answer to a permission prompt, to keep for the origin that asked.
 pub struct Decided {
+    /// The page that asked, so a private Space's answers can be left out.
+    pub webview: WebViewId,
     pub origin: String,
     pub kind: crate::site_permissions::Kind,
     pub decision: crate::site_permissions::Decision,
@@ -577,6 +579,7 @@ impl Controls {
         {
             use crate::site_permissions::Decision;
             self.decided.push(Decided {
+                webview: pending.webview,
                 origin: pending.request.requesting_origin().to_owned(),
                 kind,
                 decision: if allow {

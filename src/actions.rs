@@ -1174,6 +1174,14 @@ impl RunningApp {
                 };
                 self.apply_action(UiAction::SelectWorkspace(index));
             },
+            UiAction::NewPrivateWorkspace => {
+                let index = state
+                    .browser
+                    .borrow_mut()
+                    .add_private_workspace(l10n::text("space-private-name"));
+                self.apply_action(UiAction::SelectWorkspace(index));
+            },
+            UiAction::ClosePrivateSpace(index) => state.close_private_space(index),
             UiAction::RemoveWorkspace(index) => {
                 let selection = {
                     let mut browser = state.browser.borrow_mut();

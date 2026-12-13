@@ -27,6 +27,16 @@ pane brings it forward; the active pane wears a ring in the accent and owns
 the address bar, and both tabs wear a two-pane badge in the sidebar with their
 own half filled. The split is not kept across launches.
 
+A private Space (New Private Space, `⇧⌘N`) wears a lock beside its name.
+Servo gives its pages the engine's private network and storage threads:
+their own cookie jar, HSTS list, authentication and HTTP caches, held in
+memory, and web storage in a temporary directory. Heion keeps no history,
+session entry, site icons, closed tabs or permission answers from it; its
+Close Private Space menu closes every tab in it, and once no private Space is
+left the private cookies and storage are cleared. All private Spaces share
+one private session while any is open. Downloads still save where chosen,
+and per-site choices made in a private tab (zoom, Present as) are kept.
+
 Share… (File, or a web tab's menu) hands the page's address to the macOS
 sharing services; on Windows and Linux it copies the address and says so.
 

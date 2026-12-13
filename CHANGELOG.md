@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Private Spaces: New Private Space (`⇧⌘N`, File, the sidebar's + menu or
+  the command bar) opens a Space with a lock whose pages keep their cookies,
+  cache and web storage apart from every other Space's and in memory. It
+  leaves no history, saved session, site icons, closed tabs or permission
+  answers, and closing the last private Space forgets its cookies and
+  storage. Servo creates its pages private through a new
+  `WebViewBuilder::private`, which Heion carries as an engine patch.
 - Share… in File and in a tab's menu offers the page's link to Mail,
   Messages, AirDrop, Notes and the other macOS sharing services. Elsewhere
   it copies the link.

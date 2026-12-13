@@ -322,6 +322,9 @@ pub struct Workspace {
     pub tabs: Vec<Tab>,
     pub folders: Vec<TabFolder>,
     last_active: Option<TabId>,
+    /// A private Space: its pages keep their cookies and storage apart and
+    /// in memory, and it leaves no history, session, icons or closed tabs.
+    pub private: bool,
 }
 
 pub struct BrowserState {
@@ -409,6 +412,7 @@ impl BrowserState {
                 tabs: Vec::new(),
                 folders: Vec::new(),
                 last_active: None,
+                private: false,
             }],
             active_workspace: 0,
             active_tab: None,
@@ -554,11 +558,20 @@ impl BrowserState {
     }
 
     fn saved_spaces(&self) -> SavedSpaces {
+        // Private Spaces are never written; the Space in front is counted
+        // among the rest, or the last of them when it is private.
+        let kept = |index: usize| !self.workspaces[index].private;
+        let active = (0..self.workspaces.len())
+            .filter(|index| kept(*index))
+            .take_while(|index| *index <= self.active_workspace)
+            .count()
+            .saturating_sub(1);
         SavedSpaces {
-            active: self.active_workspace,
+            active,
             spaces: self
                 .workspaces
                 .iter()
+                .filter(|space| !space.private)
                 .map(|space| SavedSpace {
                     name: space.name.clone(),
                     colour: space.colour,
@@ -842,8 +855,61 @@ impl BrowserState {
             tabs: Vec::new(),
             folders: Vec::new(),
             last_active: None,
+            private: false,
         });
         self.workspaces.len() - 1
+    }
+
+    /// A private Space, after the others.
+    pub fn add_private_workspace(&mut self, name: impl Into<String>) -> usize {
+        let index = self.add_workspace(name);
+        self.workspaces[index].private = true;
+        index
+    }
+
+    /// Close a private Space and every tab in it, whatever they hold.
+    /// Returns its tabs' pages, for the engine to close, or `None` when it
+    /// is not private or is the only Space.
+    pub fn remove_private_workspace(&mut self, index: usize) -> Option<Vec<WebView>> {
+        if self.workspaces.len() < 2 || !self.workspaces.get(index)?.private {
+            return None;
+        }
+        let space = self.workspaces.remove(index);
+        if self.split.is_some_and(|pair| {
+            pair.iter()
+                .any(|id| space.tabs.iter().any(|tab| tab.id == *id))
+        }) {
+            self.split = None;
+        }
+        for tab in &space.tabs {
+            self.last_seen.remove(&tab.id);
+        }
+        if self.active_workspace == index {
+            self.active_tab = None;
+        } else if self.active_workspace > index {
+            self.active_workspace -= 1;
+        }
+        self.active_workspace = self.active_workspace.min(self.workspaces.len() - 1);
+        self.workspace_edit = None;
+        Some(
+            space
+                .tabs
+                .into_iter()
+                .filter_map(|tab| tab.webview)
+                .collect(),
+        )
+    }
+
+    /// Whether `id` is a tab of a private Space.
+    pub fn tab_is_private(&self, id: TabId) -> bool {
+        self.workspaces
+            .iter()
+            .any(|space| space.private && space.tabs.iter().any(|tab| tab.id == id))
+    }
+
+    /// Whether any private Space is still open.
+    pub fn has_private_space(&self) -> bool {
+        self.workspaces.iter().any(|space| space.private)
     }
 
     /// The colour a Space is shown in: the one chosen for it, or else the
@@ -1093,6 +1159,15 @@ impl BrowserState {
         order.get(n.checked_sub(1)?).copied()
     }
 
+    /// The tab owning the given webview, by the engine's webview id.
+    pub fn tab_for_webview(&self, webview: &WebView) -> Option<&Tab> {
+        let id = webview.id();
+        self.workspaces
+            .iter()
+            .flat_map(|workspace| workspace.tabs.iter())
+            .find(|tab| tab.webview.as_ref().is_some_and(|wv| wv.id() == id))
+    }
+
     /// Find the tab owning the given webview, by the engine's webview id.
     pub fn tab_for_webview_mut(&mut self, webview: &WebView) -> Option<&mut Tab> {
         let id = webview.id();
@@ -1182,7 +1257,7 @@ impl BrowserState {
                 let reopenable = matches!(tab.kind, TabKind::Web | TabKind::Trouble(_))
                     && Url::parse(&tab.url)
                         .is_ok_and(|url| matches!(url.scheme(), "http" | "https" | "file"));
-                if reopenable {
+                if reopenable && !workspace.private {
                     if self.closed_tabs.len() == CLOSED_TABS_KEPT {
                         self.closed_tabs.remove(0);
                     }
@@ -1655,5 +1730,21 @@ mod tests {
         assert!(state.remove_workspace(0));
         assert_eq!(state.active_workspace, 0);
         assert_eq!(state.active_tab, Some(initial));
+    }
+
+    #[test]
+    fn a_private_space_is_never_saved_nor_reopened() {
+        let mut state = BrowserState::new("https://example.com/");
+        let private = state.add_private_workspace("Private");
+        let secret = state.add_tab(private, "https://secret.test/");
+        state.select_tab(secret);
+        let saved = state.saved_spaces();
+        assert_eq!(saved.spaces.len(), 1);
+        assert_eq!(saved.active, 0);
+        assert!(state.tab_is_private(secret));
+        state.remove_tab(secret);
+        assert!(state.closed_tabs.is_empty());
+        assert!(state.remove_private_workspace(private).is_some());
+        assert!(!state.has_private_space());
     }
 }

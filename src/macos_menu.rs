@@ -36,6 +36,7 @@ pub(crate) enum Command {
     Quit,
     NewTab,
     NewSpace,
+    NewPrivateSpace,
     ReopenClosedTab,
     OpenLocation,
     CloseTab,
@@ -72,12 +73,13 @@ pub(crate) enum Command {
 }
 
 impl Command {
-    const ALL: [Command; 38] = [
+    const ALL: [Command; 39] = [
         Command::About,
         Command::Settings,
         Command::Quit,
         Command::NewTab,
         Command::NewSpace,
+        Command::NewPrivateSpace,
         Command::ReopenClosedTab,
         Command::OpenLocation,
         Command::CloseTab,
@@ -134,6 +136,7 @@ impl Command {
             Command::Quit => return message("menu-quit", [("app", heion_core::APP_NAME.into())]),
             Command::Settings => "menu-settings",
             Command::NewTab => "menu-new-tab",
+            Command::NewPrivateSpace => "space-new-private",
             Command::NewSpace => "menu-new-space",
             Command::ReopenClosedTab => "menu-reopen-closed-tab",
             Command::OpenLocation => "menu-open-location",
@@ -185,6 +188,7 @@ impl Command {
             Command::Settings => (",", cmd),
             Command::Quit => ("q", cmd),
             Command::NewTab => ("t", cmd),
+            Command::NewPrivateSpace => ("n", cmd_shift),
             Command::ReopenClosedTab => ("t", cmd_shift),
             Command::OpenLocation => ("l", cmd),
             Command::CloseTab => ("w", cmd),
@@ -393,6 +397,7 @@ pub(crate) fn install(proxy: EventLoopProxy<WakerEvent>) {
     for command in [
         Command::NewTab,
         Command::NewSpace,
+        Command::NewPrivateSpace,
         Command::ReopenClosedTab,
         Command::OpenLocation,
     ] {
@@ -507,6 +512,7 @@ impl RunningApp {
             },
             Command::NewTab => self.apply_action(UiAction::OpenCommand(ui::CommandMode::NewTab)),
             Command::NewSpace => self.apply_action(UiAction::NewWorkspace),
+            Command::NewPrivateSpace => self.apply_action(UiAction::NewPrivateWorkspace),
             Command::ReopenClosedTab => self.apply_action(UiAction::ReopenClosedTab),
             Command::OpenLocation => {
                 self.apply_action(UiAction::OpenCommand(ui::CommandMode::CurrentTab));

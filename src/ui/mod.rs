@@ -124,6 +124,10 @@ pub enum UiAction {
     RemoveFolder(crate::state::FolderId),
     RenameWorkspace(usize, String),
     NewWorkspace,
+    /// A private Space, in front.
+    NewPrivateWorkspace,
+    /// Close a private Space and all its tabs.
+    ClosePrivateSpace(usize),
     RemoveWorkspace(usize),
     /// Put every setting back to what a new install starts with, keeping
     /// tabs, history, logins and site data.

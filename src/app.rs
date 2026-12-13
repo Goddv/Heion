@@ -345,6 +345,36 @@ impl AppState {
         true
     }
 
+    /// Whether `webview` is the page of a tab in a private Space, whose
+    /// visits and icons Heion does not keep.
+    pub fn webview_is_private(&self, webview: &WebView) -> bool {
+        let browser = self.browser.borrow();
+        browser
+            .tab_for_webview(webview)
+            .is_some_and(|tab| browser.tab_is_private(tab.id))
+    }
+
+    /// Close a private Space and its tabs. With the last of them gone, the
+    /// private session's cookies and storage go too.
+    pub fn close_private_space(self: &Rc<Self>, index: usize) {
+        let closed = self.browser.borrow_mut().remove_private_workspace(index);
+        let Some(webviews) = closed else {
+            return;
+        };
+        drop(webviews);
+        if !self.browser.borrow().has_private_space() {
+            self.servo.site_data_manager().clear_private_data();
+        }
+        let next = {
+            let browser = self.browser.borrow();
+            browser.tab_for_workspace(browser.active_workspace)
+        };
+        if let Some(next) = next {
+            self.activate_tab(next);
+        }
+        self.window.request_redraw();
+    }
+
     /// Back to one page: the active tab's.
     pub fn end_split(&self) {
         let active = {
@@ -412,7 +442,9 @@ impl AppState {
     pub fn open_tab_request(self: &Rc<Self>, tab_id: TabId, request: UrlRequest) {
         let address = request.url.to_string();
         log::debug!("HEION open_tab tab={tab_id:?} url={address}");
+        let private = self.browser.borrow().tab_is_private(tab_id);
         let builder = WebViewBuilder::new(&self.servo, self.rendering_context.clone())
+            .private(private)
             .url_request(request)
             .user_content_manager(self.web_compatibility.clone())
             .hidpi_scale_factor(self.hidpi_scale_factor())
@@ -1030,9 +1062,11 @@ impl servo::WebViewDelegate for AppState {
             return;
         }
         let title = webview.page_title().unwrap_or_default();
-        self.library
-            .borrow_mut()
-            .record(url.as_str(), &title, now());
+        if !self.webview_is_private(&webview) {
+            self.library
+                .borrow_mut()
+                .record(url.as_str(), &title, now());
+        }
         let mut browser = self.browser.borrow_mut();
         if let Some(tab) = browser.tab_for_webview_mut(&webview)
             && tab.url != url.as_str()
@@ -1048,7 +1082,9 @@ impl servo::WebViewDelegate for AppState {
     fn notify_page_title_changed(&self, webview: WebView, title: Option<String>) {
         // The title always arrives after the URL, so the history entry is
         // already there waiting for it.
-        if let Some(title) = title.filter(|title| !title.is_empty()) {
+        if let Some(title) = title.filter(|title| !title.is_empty())
+            && !self.webview_is_private(&webview)
+        {
             let url = webview.url().map(|url| url.to_string()).unwrap_or_default();
             self.library.borrow_mut().record(&url, &title, now());
         }

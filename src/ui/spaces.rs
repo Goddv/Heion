@@ -237,6 +237,10 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
             actions.push(UiAction::NewWorkspace);
             ui.close();
         }
+        if menu_row(ui, palette, Icon::Lock, tr("space-new-private")).clicked() {
+            actions.push(UiAction::NewPrivateWorkspace);
+            ui.close();
+        }
     });
     if browser.workspaces.len() > 1 {
         if button(
@@ -280,6 +284,15 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
         );
         label_rect.max.x = count.left() - 6.0;
     }
+    // A private Space wears a lock before its name.
+    if space.private {
+        let lock = Rect::from_center_size(
+            pos2(label_rect.min.x + 7.0, label_rect.center().y),
+            vec2(13.0, 13.0),
+        );
+        icons::draw_icon(ui.painter(), lock, Icon::Lock, palette.accent);
+        label_rect.min.x += 19.0;
+    }
     crate::overlay_glass::row_label(
         ui,
         label_rect,
@@ -310,7 +323,14 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
             ui.close();
         }
         ui.separator();
-        if browser.can_remove_workspace(active) && ui.button(tr("sidebar-delete-space")).clicked() {
+        if space.private {
+            if browser.workspaces.len() > 1 && ui.button(tr("space-close-private")).clicked() {
+                actions.push(UiAction::ClosePrivateSpace(active));
+                ui.close();
+            }
+        } else if browser.can_remove_workspace(active)
+            && ui.button(tr("sidebar-delete-space")).clicked()
+        {
             actions.push(UiAction::RemoveWorkspace(active));
             ui.close();
         }

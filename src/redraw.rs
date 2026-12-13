@@ -935,8 +935,25 @@ impl RunningApp {
             }
         }
 
-        // Permission answers, kept so the site need not ask again.
+        // Permission answers, kept so the site need not ask again. Not a
+        // private Space's: it keeps nothing.
         for decided in state.controls.borrow_mut().take_decided() {
+            let private = {
+                let browser = state.browser.borrow();
+                browser
+                    .workspaces
+                    .iter()
+                    .filter(|space| space.private)
+                    .flat_map(|space| &space.tabs)
+                    .any(|tab| {
+                        tab.webview
+                            .as_ref()
+                            .is_some_and(|webview| webview.id() == decided.webview)
+                    })
+            };
+            if private {
+                continue;
+            }
             state.site_permissions.borrow_mut().remember(
                 &decided.origin,
                 decided.kind,
@@ -1447,6 +1464,12 @@ impl RunningApp {
         let browser = self.state.browser.borrow();
         self.favicons
             .retain(|id, _| browser.tab(*id).is_some_and(|tab| tab.webview.is_some()));
+        let private_tabs: std::collections::HashSet<_> = browser
+            .workspaces
+            .iter()
+            .filter(|space| space.private)
+            .flat_map(|space| space.tabs.iter().map(|tab| tab.id))
+            .collect();
         for tab in browser.workspaces.iter().flat_map(|space| &space.tabs) {
             let Some(webview) = &tab.webview else {
                 continue;
@@ -1489,7 +1512,10 @@ impl RunningApp {
             if let Some(url) = webview.url()
                 && let Some(icon) = favicons::LiveIcon::new(url.as_str(), texture.clone())
             {
-                self.saved_favicons.remember(url.as_str(), &image, texture);
+                // A private Space's icons stay in memory with its tabs.
+                if !private_tabs.contains(&tab.id) {
+                    self.saved_favicons.remember(url.as_str(), &image, texture);
+                }
                 self.favicons.insert(tab.id, icon);
             }
         }

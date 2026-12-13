@@ -154,7 +154,11 @@ then add a small regression fixture and run the affected
 
 ## 3. Advanced capabilities
 
-- [ ] **Private windows and process isolation.** Establish separate browser
+- [ ] **Private windows and process isolation.** Private Spaces are done:
+  separate in-memory cookies, cache and storage through Servo's private
+  threads, nothing written to history, session, icons, closed tabs or
+  permissions, and cleared when the last one closes. Left: separate
+  private sessions per Space, and process isolation. Establish separate browser
   contexts and validate sandbox support on both Mac targets. Verify that a
   private session cannot read the regular profile's cookies, permissions,
   or storage, and leaves no tabs, history, favicons, or recovery state on disk.
