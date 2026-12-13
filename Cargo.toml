@@ -76,6 +76,8 @@ servo = { version = "=0.9.0", default-features = false, features = [
     "baked-in-resources",
     "bundled_freetype",
     "default_web_features",
+    # The DevTools server, off until Settings turns it on (src/devtools.rs).
+    "devtools",
     "js_jit",
 ] }
 

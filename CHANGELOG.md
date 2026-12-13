@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Developer tools: Settings › Privacy & Passwords can start Servo's
+  DevTools server, on this computer only, so Firefox's `about:debugging`
+  can inspect Heion's pages. Heion asks before each connection. ⌘⌥I, or
+  Control-Shift-I on Windows and Linux, opens the switch.
 - (Windows) Mica and Acrylic are on by default from Windows 11 22H2, with
   no `HEION_MICA=1` needed: Frosted shows Mica and Liquid Glass shows
   Acrylic. `HEION_MICA=0` turns them off; earlier Windows keeps the solid

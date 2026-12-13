@@ -388,6 +388,10 @@ pub struct Settings {
     /// already claims Firefox 140, but keeps a `Servo/x.y` token and omits the
     /// `Gecko/20100101` one, and enough sites match on those to matter.
     pub user_agent_compat: bool,
+    /// Start Servo's DevTools server, on this computer only, so Firefox's
+    /// `about:debugging` can inspect Heion's pages. Read at launch.
+    #[serde(default)]
+    pub developer_tools: bool,
     /// Save files without asking where.
     pub downloads_auto: bool,
     /// Where downloads go, when somebody chose a folder other than the
@@ -584,6 +588,7 @@ impl Default for Settings {
             sidebar_shelf_height: 0.0,
             sidebar_widgets: crate::dashboard::Placed::defaults(),
             user_agent_compat: true,
+            developer_tools: false,
             downloads_auto: true,
             downloads_folder: None,
             content_border: true,

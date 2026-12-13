@@ -98,8 +98,10 @@ the site and username.
 - **Login capture and printing.** Save-on-submit needs a reliable engine
   integration. A browser print or PDF workflow still needs an evaluation of
   paginated rendering options.
-- **Developer tools.** Page console messages go to the log. Servo has a
-  devtools server, but Heion has no developer-facing connection or inspector.
+- **Developer tools.** Settings › Privacy & Passwords starts Servo's
+  DevTools server on `127.0.0.1:6080` (⌘⌥I, or Control-Shift-I, opens the
+  switch), and Firefox's `about:debugging` inspects pages through it, each
+  connection asked about first. Heion has no inspector of its own.
 - **Extensions and sync.** No extension integration or browser sync exists
   in Heion. Multiple persistent profiles also need a product and storage design.
 

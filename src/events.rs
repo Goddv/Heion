@@ -557,6 +557,20 @@ impl RunningApp {
             Key::Character(text) if text.chars().count() == 1 => text.chars().next(),
             _ => None,
         };
+        // ⌘⌥I as in Safari, Control-Shift-I as in Chrome and Firefox: the
+        // DevTools switch and where to connect. By the key's place rather
+        // than its character, which Option turns into another letter.
+        let devtools_modifiers = if cfg!(target_os = "macos") {
+            CMD_OR_CONTROL.union(keyboard_types::Modifiers::ALT)
+        } else {
+            CMD_OR_CONTROL_SHIFT
+        };
+        if modifiers == devtools_modifiers && key_event.event.code == keyboard_types::Code::KeyI {
+            self.apply_action(UiAction::OpenSettingsSection(
+                crate::state::SettingsSection::Privacy,
+            ));
+            return true;
+        }
         // ⌘1 to ⌘8 pick that tab of the Space, ⌘9 the last one.
         if modifiers == CMD_OR_CONTROL
             && let Some(n) = character.and_then(|c| c.to_digit(10))
@@ -1035,6 +1049,11 @@ impl ApplicationHandler<WakerEvent> for App {
         if settings.user_agent_compat {
             preferences.user_agent = COMPAT_USER_AGENT.to_owned();
         }
+        if settings.developer_tools {
+            preferences.devtools_server_enabled = true;
+            preferences.devtools_server_listen_address = crate::devtools::ADDRESS.to_owned();
+        }
+        let developer_tools = settings.developer_tools;
         let servo = ServoBuilder::default()
             .opts(opts)
             .preferences(preferences)
@@ -1089,6 +1108,8 @@ impl ApplicationHandler<WakerEvent> for App {
             content_origin: Cell::new((0.0, 0.0)),
             status_text: RefCell::new(None),
             toasts: RefCell::new(crate::notifications::Toasts::default()),
+            devtools: crate::devtools::Devtools::default(),
+            developer_tools,
             profiles: RefCell::new(crate::profiles::Shown::load()),
             last_window_title: RefCell::new(String::new()),
             page_fullscreen: Cell::new(None),
@@ -1098,6 +1119,9 @@ impl ApplicationHandler<WakerEvent> for App {
             location: macos_location::Location::new().map(Rc::new),
             window,
         });
+        state
+            .servo
+            .set_delegate(Rc::new(crate::devtools::Delegate(Rc::downgrade(&state))));
 
         // The (transparent) titlebar material must follow the app theme, or a
         // light app under a dark system keeps a dark band across the top.

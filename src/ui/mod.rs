@@ -129,6 +129,10 @@ pub enum UiAction {
     EraseEverything,
     /// Make this profile the one Heion opens on, and reopen Heion on it.
     SwitchProfile(String),
+    /// Let the DevTools client waiting to connect in, or turn it away.
+    AnswerDevtools(bool),
+    /// Quit and open Heion again, for a setting read only at launch.
+    Relaunch,
     /// Keep this list of profiles: one was added, renamed or removed.
     SaveProfiles(crate::profiles::Registry),
     /// Delete a removed profile's folders.
@@ -313,7 +317,21 @@ pub struct UiOutput {
     pub controls_open: bool,
 }
 
+/// Servo's DevTools server, as the chrome shows it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DevtoolsView {
+    /// This launch asked for the server.
+    pub launched: bool,
+    /// The port it listens on, once started.
+    pub port: Option<u16>,
+    /// It was asked for and could not start.
+    pub failed: bool,
+    /// A client is waiting to be let in.
+    pub asking: bool,
+}
+
 pub struct ChromeContext<'a> {
+    pub devtools: DevtoolsView,
     /// The profiles, the one in use and their photos, read by the app.
     pub profiles: &'a crate::profiles::Shown,
     /// The active page is fullscreen: it takes the whole window, chrome and
@@ -923,6 +941,9 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         &chrome.notifications,
         &mut actions,
     );
+    if chrome.devtools.asking {
+        devtools_prompt(root.ctx(), &chrome.palette, &mut actions);
+    }
     let controls_open = !chrome.controls.is_empty() || command::draw(root, chrome, &mut actions);
 
     let sidebar_bounds = sidebar_overlay.or_else(|| {

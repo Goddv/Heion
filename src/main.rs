@@ -39,6 +39,7 @@ mod browsing_data;
 mod compositor;
 mod controls;
 mod dashboard;
+mod devtools;
 #[cfg(target_os = "macos")]
 mod display_link;
 mod dot_grid;

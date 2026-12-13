@@ -1042,6 +1042,12 @@ impl RunningApp {
                     }
                 }
             },
+            UiAction::AnswerDevtools(allow) => state.devtools.answer(allow),
+            UiAction::Relaunch => {
+                reset::relaunch();
+                state.quit_requested.set(true);
+                state.window.request_redraw();
+            },
             UiAction::SaveProfiles(registry) => {
                 state.profiles.borrow_mut().replace(registry);
             },

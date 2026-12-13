@@ -87,6 +87,74 @@ pub(super) fn settings_privacy(
             actions.push(UiAction::SettingsChanged);
         }
     });
+    developer_tools_settings(ui, chrome, palette, actions);
+}
+
+/// Servo's DevTools server: a switch, read at launch, and where it stands.
+fn developer_tools_settings(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    settings_section(ui, palette, tr("settings-developer-tools"), |ui| {
+        if switch(
+            ui,
+            &mut chrome.settings.developer_tools,
+            tr("settings-developer-tools-allow"),
+            Some(tr("settings-developer-tools-detail")),
+            palette,
+        ) {
+            actions.push(UiAction::SettingsChanged);
+        }
+        let devtools = chrome.devtools;
+        let status = if chrome.settings.developer_tools != devtools.launched {
+            None
+        } else if let Some(port) = devtools.port {
+            Some(crate::l10n::message(
+                "settings-developer-tools-listening",
+                [("address", format!("localhost:{port}").into())],
+            ))
+        } else if devtools.failed {
+            Some(tr("settings-developer-tools-failed").to_owned())
+        } else {
+            None
+        };
+        if let Some(status) = status {
+            note(ui, palette, status);
+        }
+        if chrome.settings.developer_tools != devtools.launched {
+            note(ui, palette, tr("settings-developer-tools-restart-note"));
+            ui.add_space(6.0);
+            if ui.button(tr("settings-developer-tools-restart")).clicked() {
+                actions.push(UiAction::Relaunch);
+            }
+        }
+    });
+}
+
+/// A DevTools client asking to inspect Heion's pages: let it in or not.
+/// Drawn over whatever page is open, as the request can come at any time.
+pub(crate) fn devtools_prompt(ctx: &egui::Context, palette: &Palette, actions: &mut Vec<UiAction>) {
+    let modal = confirm_modal(Id::unique("heion_devtools_prompt"), palette).show(ctx, |ui| {
+        ui.set_max_width(380.0);
+        ui.heading(tr("devtools-prompt-title"));
+        ui.add_space(4.0);
+        note(ui, palette, tr("devtools-prompt-detail"));
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            if ui.button(tr("devtools-prompt-deny")).clicked() {
+                actions.push(UiAction::AnswerDevtools(false));
+            }
+            if ui.button(tr("devtools-prompt-allow")).clicked() {
+                actions.push(UiAction::AnswerDevtools(true));
+            }
+        });
+    });
+    // Escape or a click outside is a no.
+    if modal.should_close() {
+        actions.push(UiAction::AnswerDevtools(false));
+    }
 }
 
 /// The sites keeping cookies or storage, each with a way to remove it.

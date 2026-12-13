@@ -315,6 +315,12 @@ impl RunningApp {
             state.profiles.borrow_mut().refresh();
             let profiles = state.profiles.borrow();
             let mut chrome = ui::ChromeContext {
+                devtools: ui::DevtoolsView {
+                    launched: state.developer_tools,
+                    port: state.devtools.port.get(),
+                    failed: state.devtools.failed.get(),
+                    asking: state.devtools.request.borrow().is_some(),
+                },
                 profiles: &profiles,
                 page_fullscreen,
                 browser: &mut browser,

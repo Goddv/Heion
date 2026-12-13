@@ -88,6 +88,10 @@ pub struct AppState {
     pub status_text: RefCell<Option<String>>,
     /// Notifications raised by pages, waiting to be drawn over the content.
     pub toasts: RefCell<crate::notifications::Toasts>,
+    /// Servo's DevTools server, when Settings turned it on at launch.
+    pub devtools: crate::devtools::Devtools,
+    /// Whether this launch asked for the DevTools server.
+    pub developer_tools: bool,
     /// The profiles the chrome shows, with their photos decoded.
     pub profiles: RefCell<crate::profiles::Shown>,
     /// Last title pushed to the OS window, to avoid redundant sets.
