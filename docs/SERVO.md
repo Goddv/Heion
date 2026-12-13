@@ -13,13 +13,17 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The fork last [merged upstream](https://github.com/Goddv/servo/commit/6907683f4b6)
-on 12 December 2026, at upstream's
-[90ec579b006](https://github.com/servo/servo/commit/90ec579b006).
-[A follow-up](https://github.com/Goddv/servo/commit/4ba7ef9977b) adapts
-Heion's changes to it: the downloads check imports the anchor and area
-elements again, the data channel code reads the renamed `is_closed`, and the
-text-overflow ellipsis passes the orientation that vertical text added.
+The fork last [merged upstream](https://github.com/Goddv/servo/commit/57f6a8b9ae2)
+on 13 December 2026, at upstream's
+[753e577b4ca](https://github.com/servo/servo/commit/753e577b4ca), which takes
+Stylo 1660a7f. Upstream renamed the input flag the scroll padding checks to
+`IS_TEXTUAL_OR_PASSWORD_INPUT_ELEMENT`, and its `display: math` preference now
+sits beside Heion's `text-overflow` one. An
+[earlier follow-up](https://github.com/Goddv/servo/commit/4ba7ef9977b) adapts
+Heion's changes to the 12 December merge: the downloads check imports the
+anchor and area elements again, the data channel code reads the renamed
+`is_closed`, and the text-overflow ellipsis passes the orientation that
+vertical text added.
 Upstream dropped the HarfBuzz-backed `harfrust` feature and the
 `dom_cookiestore_enabled` preference with it, so Heion no longer asks for
 either.
