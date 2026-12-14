@@ -46,6 +46,41 @@ mkdir "$scratch" || die "Servo preparation is already running for $destination"
 scratch="$(cd -- "$scratch" && pwd -P)"
 heion_cleanup_on_exit "$scratch"
 
+# Merge fork main into upstream main without touching the checkout, printing
+# what `git merge-tree --write-tree --name-only` prints: the tree, then any
+# conflicted paths, then a blank line. It fails if anything conflicts.
+merge_servo_trees() {
+    local status=0
+    servo -c merge.conflictStyle=merge merge-tree --write-tree --name-only \
+        refs/heion/upstream refs/heion/fork 2>/dev/null || status=$?
+    # Git before 2.38, as on Ubuntu 22.04, has no --write-tree and answers
+    # with its usage (129), so merge in a throwaway worktree instead. Both
+    # use the ort strategy, so a clean merge gives the same tree.
+    [ "$status" = 129 ] || return "$status"
+    local work="$scratch/merge" conflicts tree
+    servo worktree add --quiet --detach "$work" refs/heion/upstream >&2
+    status=0
+    git -C "$work" -c merge.conflictStyle=merge -c user.name=Heion -c user.email=heion@invalid \
+        merge --quiet --no-commit --no-ff refs/heion/fork >&2 || status=$?
+    conflicts="$(git -C "$work" diff --name-only --diff-filter=U)"
+    if [ "$status" != 0 ] && [ -z "$conflicts" ]; then
+        die "could not merge Servo fork main with upstream main"
+    fi
+    # Label the conflict as merge-tree does, for the resolution patches.
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        sed -i.orig 's/^<<<<<<< HEAD$/<<<<<<< refs\/heion\/upstream/' "$work/$path"
+        rm -f "$work/$path.orig"
+    done <<<"$conflicts"
+    git -C "$work" add --all
+    tree="$(git -C "$work" write-tree)"
+    servo worktree remove --force "$work"
+    printf '%s\n' "$tree"
+    [ -z "$conflicts" ] || printf '%s\n' "$conflicts"
+    printf '\n'
+    [ -z "$conflicts" ]
+}
+
 fetch_revision() {
     local ref="refs/heion/$1" url="$2" revision="$3"
     if [ "$(servo rev-parse --verify -q "$ref" || true)" != "$revision" ]; then
@@ -88,7 +123,7 @@ else
     elif servo merge-base --is-ancestor "$base" "$fork_main"; then
         source_tree="$fork_main"
     else
-        if ! merge_result="$(servo -c merge.conflictStyle=merge merge-tree --write-tree --name-only refs/heion/upstream refs/heion/fork)"; then
+        if ! merge_result="$(merge_servo_trees)"; then
             conflicts="$(printf '%s\n' "$merge_result" | awk 'NR == 1 { next } /^$/ { exit } { print }')"
             if [ "$conflicts" != components/servo/lib.rs ]; then
                 printf '%s\n' "$merge_result" >&2

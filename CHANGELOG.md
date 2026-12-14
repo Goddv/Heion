@@ -16,6 +16,10 @@ release with its changes, which are included below.
   `t64` name, such as libflac8; another listed library brings its successor.
   The candidate check no longer uses `grep -q` under `pipefail`, which could
   report a package missing at random.
+- (Linux) `prepare-servo.sh` merges a fork that is behind upstream with
+  Ubuntu 22.04's Git 2.34 too, in a throwaway worktree, since
+  `git merge-tree --write-tree` needs Git 2.38. Before, the 22.04 build
+  failed whenever upstream gained a commit after the fork's last merge.
 - (macOS) The Quiet Mode summary's script and JSON helper are compiled only
   where the summary is, Apple Silicon (and tests), so the Intel build's lint
   no longer fails on them as unused.
