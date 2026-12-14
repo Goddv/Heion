@@ -2,6 +2,9 @@
 
 ## 0.2.6.6 — 14 December 2026
 
+- Built on the latest Servo, merged into Heion's fork at upstream
+  70d181a98ec, which waits for a touch to leave the slop distance before
+  sending `touchmove`.
 - (Linux) A Linux build takes the newest Servo upstream and Heion fork, as
   the macOS build does, rather than a pinned pair from before 0.2.6.5 that
   lacked the fork's webview rects, site user agents, private webviews and

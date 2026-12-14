@@ -13,11 +13,15 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The fork last [merged upstream](https://github.com/Goddv/servo/commit/536bece8629)
+The fork last [merged upstream](https://github.com/Goddv/servo/commit/f3ca1787678)
 on 14 December 2026, at upstream's
-[de9da00dea7](https://github.com/servo/servo/commit/de9da00dea7), which takes
-Stylo f8f9c17 and custom cursor images. The new Stylo reaches the rule tree's
-GC through its root, so the fork's container query passes call it there.
+[70d181a98ec](https://github.com/servo/servo/commit/70d181a98ec), which keeps
+a touch inside the slop distance from starting a `touchmove`. The merge
+before, [536bece8629](https://github.com/Goddv/servo/commit/536bece8629),
+took Stylo f8f9c17 and custom cursor images; the new Stylo reaches the rule
+tree's GC through its root, so the fork's container query passes call it
+there, and [ff68b55cf10](https://github.com/Goddv/servo/commit/ff68b55cf10)
+reads a container rule's query through Stylo's renamed accessor.
 An
 [earlier follow-up](https://github.com/Goddv/servo/commit/4ba7ef9977b) adapts
 Heion's changes to the 12 December merge: the downloads check imports the

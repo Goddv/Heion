@@ -111,8 +111,7 @@
       <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.6.6</url>
       <description>
         <p>Sites that draw their own mouse pointer now show it, with smooth
-        edges. On Linux, Heion is ready for Flathub, the Snap Store and
-        AppImageHub, and the AppImage runs on Ubuntu 22.04 and newer.</p>
+        edges, and the AppImage runs on Ubuntu 22.04 and newer.</p>
       </description>
     </release>
     <release version="0.2.6.5" date="2026-12-14">
