@@ -10,6 +10,9 @@ pub(super) struct TabRowStyle<'a> {
     pub(super) loading: bool,
     /// The tab is the one playing media, so it wears a speaker.
     pub(super) playing: bool,
+    /// The tab's page has been put to sleep to save memory, so it wears a
+    /// moon. It wakes, reloading, when chosen.
+    pub(super) asleep: bool,
     pub(super) pinnable: bool,
     pub(super) pinned: bool,
     pub(super) workspace: usize,
@@ -471,9 +474,16 @@ pub(super) fn tab_row(
     };
     let show_close =
         hovered || style.selected || style.always_show_close || close_response.has_focus();
-    // The speaker sits where the close button would, and steps left of it
-    // when the button shows.
-    let speaker = style.playing.then(|| {
+    // The speaker, or the moon of a sleeping tab, sits where the close
+    // button would, and steps left of it when the button shows.
+    let status = if style.playing {
+        Some((Icon::Speaker, ink))
+    } else if style.asleep {
+        Some((Icon::Moon, ink_muted.gamma_multiply(0.8)))
+    } else {
+        None
+    };
+    let speaker = status.is_some().then(|| {
         let x = if show_close {
             close_rect.left() - 9.0
         } else {
@@ -516,8 +526,8 @@ pub(super) fn tab_row(
         text_color,
     );
 
-    if let Some(speaker) = speaker {
-        icons::draw_icon(painter, speaker, Icon::Speaker, ink);
+    if let (Some(speaker), Some((icon, tint))) = (speaker, status) {
+        icons::draw_icon(painter, speaker, icon, tint);
     }
     if let Some((badge, (first, stacked))) = pane_badge {
         paint_split_badge(

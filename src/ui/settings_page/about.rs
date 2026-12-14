@@ -1,13 +1,8 @@
-//! Settings › About: the build, its engine and updates.
+//! Settings › About, the build and its engine, and Settings › Updates.
 
 use super::*;
 
-pub(super) fn settings_about(
-    ui: &mut Ui,
-    palette: &Palette,
-    updates: &crate::updates::Snapshot,
-    actions: &mut Vec<UiAction>,
-) {
+pub(super) fn settings_about(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
     settings_section(ui, palette, tr("settings-build-and-engine"), |ui| {
         let icon = application_icon(ui, palette.dark);
         ui.horizontal(|ui| {
@@ -44,25 +39,11 @@ pub(super) fn settings_about(
             toolkit.to_owned()
         };
         about_detail(ui, palette, tr("settings-ui-toolkit"), &toolkit);
-    });
-
-    settings_section(ui, palette, tr("updates-title"), |ui| {
-        note(ui, palette, updates.label());
-        ui.add_space(10.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(updates.can_check, egui::Button::new(tr("updates-check")))
-                .clicked()
-            {
-                actions.push(UiAction::CheckForUpdates);
-            }
-            if ui.button(tr("updates-release-notes")).clicked() {
-                actions.push(UiAction::OpenUpdates);
-            }
-        });
-        super::updates_page::update_buttons(ui, updates, actions);
-        if updates.enabled() {
-            update_preferences(ui, palette, updates, actions);
+        ui.add_space(8.0);
+        if ui.button(tr("settings-open-updates")).clicked() {
+            actions.push(UiAction::OpenSettingsSection(
+                crate::state::SettingsSection::Updates,
+            ));
         }
     });
 
@@ -84,6 +65,57 @@ pub(super) fn settings_about(
         }
         about_detail(ui, palette, "WebGPU", crate::gpu::webgpu_backend_name());
     });
+}
+
+/// Settings › Updates: where the updater stands, checking and installing,
+/// and how often and how quietly it does so.
+pub(super) fn settings_updates(
+    ui: &mut Ui,
+    palette: &Palette,
+    updates: &crate::updates::Snapshot,
+    actions: &mut Vec<UiAction>,
+) {
+    settings_section(ui, palette, tr("settings-updates-status"), |ui| {
+        about_detail(
+            ui,
+            palette,
+            tr("settings-updates-installed"),
+            &crate::updates::installed_version(),
+        );
+        if !updates.version.is_empty()
+            && matches!(
+                updates.status,
+                crate::updates::Status::Available
+                    | crate::updates::Status::Downloading
+                    | crate::updates::Status::Staging
+                    | crate::updates::Status::Ready
+                    | crate::updates::Status::Installing
+                    | crate::updates::Status::Installed
+            )
+        {
+            about_detail(ui, palette, tr("settings-updates-latest"), &updates.version);
+        }
+        ui.add_space(6.0);
+        note(ui, palette, updates.label());
+        ui.add_space(10.0);
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(updates.can_check, egui::Button::new(tr("updates-check")))
+                .clicked()
+            {
+                actions.push(UiAction::CheckForUpdates);
+            }
+            if ui.button(tr("updates-release-notes")).clicked() {
+                actions.push(UiAction::OpenUpdates);
+            }
+        });
+        super::updates_page::update_buttons(ui, updates, actions);
+    });
+    if updates.enabled() {
+        settings_section(ui, palette, tr("settings-updates-preferences"), |ui| {
+            update_preferences(ui, palette, updates, actions);
+        });
+    }
 }
 
 pub(super) fn update_preferences(

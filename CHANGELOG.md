@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Menus, cards, dialogs, notifications and tooltips are frosted glass: the
+  page blurs beneath them under a wash of the window's own colour, so a busy
+  page no longer shows sharp through a menu. Glass surfaces are stacked in the
+  order they are drawn, so a later one is never covered by an earlier one.
+- The page's site card closes on a click outside it again, and its Present as
+  choices are laid out in the card instead of a dropdown that would not open.
+- The zoom figure in the address bar opens across the whole bar: the badge,
+  bell, reader and address fade out and close up while it is open, and come
+  back as it shuts.
+- A sleeping tab wears a moon in the sidebar.
+- The sidebar's shortcuts and profile picture sit on a pill like the address
+  bar's, and the shortcut for the page in front is marked more strongly.
+- The sidebar revealed over a page washes its glass in light appearance as in
+  dark, so its text stays readable over any page.
+- Settings has an Updates section: the installed and latest versions, Check
+  for Updates, release notes, and how often and how quietly to update.
+
 - Private Spaces: New Private Space (`⇧⌘N`, File, the sidebar's + menu or
   the command bar) opens a Space with a lock whose pages keep their cookies,
   cache and web storage apart from every other Space's and in memory. It

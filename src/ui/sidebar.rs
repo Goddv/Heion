@@ -231,11 +231,33 @@ pub(super) fn sidebar_body(
         }))
         .show_separator_line(false)
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                if chrome.settings.show_sidebar_tools {
-                    draw_sidebar_tools(ui, chrome, actions);
+            if chrome.settings.show_sidebar_tools {
+                // On a pill of the address bar's material, so the shortcuts,
+                // and the one marking the page in front, read over any page
+                // the sidebar floats on.
+                let palette = chrome.palette;
+                let height = super::sidebar_tools::SIDEBAR_ICON + 8.0 + 10.0;
+                let (rect, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+                let radius = f32::from(palette.radius(Tier::Panel)).min(height * 0.5);
+                let surface = crate::overlay_glass::Surface::begin(ui);
+                if !surface.is_native() {
+                    ui.painter().rect_filled(rect, radius, palette.surface);
+                    ui.painter().rect_stroke(
+                        rect,
+                        radius,
+                        Stroke::new(1.0, palette.border),
+                        StrokeKind::Inside,
+                    );
                 }
-            });
+                let mut row = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(rect.shrink2(vec2(6.0, 0.0)))
+                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                );
+                draw_sidebar_tools(&mut row, chrome, actions);
+                surface.finish(ui, rect, crate::overlay_glass::Role::Field);
+            }
         });
 
     if chrome.settings.show_sidebar_widgets {
@@ -727,13 +749,21 @@ pub(super) fn draw_sidebar_peek(
     let ui = &mut overlay;
     ui.set_clip_rect(ctx.content_rect());
     let surface = crate::overlay_glass::Surface::begin(ui);
-    if surface.is_native() && chrome.palette.dark {
-        // AppKit can sample a nearly white page, even in dark appearance.
-        // A dark wash behind the ink keeps the white controls readable.
+    if surface.is_native() {
+        // The reveal floats over whatever the page is, and AppKit's glass
+        // lets its shapes and colours through: a white page under dark ink,
+        // or headings and pictures blurred behind the rows. A wash of the
+        // appearance's own ground behind the ink keeps the text readable
+        // over any page, light or dark.
+        let wash = if chrome.palette.dark {
+            Color32::from_black_alpha(120)
+        } else {
+            Color32::from_white_alpha(150)
+        };
         ui.painter().rect_filled(
             drawn.with_min_x(drawn.left() - 18.0),
             crate::overlay_glass::Role::Sidebar.radius(),
-            Color32::from_black_alpha(88),
+            wash,
         );
     } else if !surface.is_native() {
         ui.painter().rect_filled(

@@ -79,7 +79,9 @@ pub(super) fn draw_sidebar_tools(
             ui.painter().rect_filled(
                 rect,
                 palette.corner(Tier::Row),
-                palette.accent.gamma_multiply(0.16),
+                palette
+                    .accent
+                    .gamma_multiply(if palette.dark { 0.32 } else { 0.24 }),
             );
         }
         icons::paint_icon_button(

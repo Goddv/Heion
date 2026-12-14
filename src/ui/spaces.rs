@@ -1057,6 +1057,7 @@ pub(super) fn body(
             selected: chrome.browser.active_tab == Some(tab.id),
             loading: tab.loading,
             playing: chrome.tab_playing(tab),
+            asleep: tab.kind == TabKind::Web && tab.webview.is_none() && !tab.pinned,
             pinnable: tab.kind == TabKind::Web,
             pinned: tab.pinned,
             workspace: active,

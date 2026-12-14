@@ -520,11 +520,21 @@ mod macos {
         fn frost(self) -> Option<NSVisualEffectMaterial> {
             match self {
                 Self::Field | Self::Tab => Some(NSVisualEffectMaterial::Popover),
-                // Menus take AppKit's own menu material. Clear glass let a
-                // busy page behind a short menu compete with its items.
-                Self::Menu => Some(NSVisualEffectMaterial::Menu),
                 _ => None,
             }
+        }
+
+        /// Whether the surface floats over the page: a menu, a card, a
+        /// dialog, a notification or a tooltip. These are glass, which blurs
+        /// the page beneath, frosted with a wash of the window's own ground
+        /// under their ink. An effect view in the window does not blur the
+        /// page, so a busy page showed sharp through a menu and competed with
+        /// its items; plain clear glass let it through too.
+        fn floats(self) -> bool {
+            matches!(
+                self,
+                Self::Menu | Self::Panel | Self::Dialog | Self::Status | Self::Tooltip
+            )
         }
     }
 
@@ -765,6 +775,48 @@ mod macos {
                 };
                 layer.update(frame, bounds, zoom, mtm);
             }
+            // Stack each plane's surfaces in the order egui painted them. A
+            // layer is made when its slot changes role and was placed against
+            // the slot's old layer, so over time a field or a tab made later
+            // could end up above a menu painted after it, and cover it.
+            for (parent, content) in [(&self.underlays, true), (&self.surfaces, false)] {
+                let mut previous: Option<&NSView> = None;
+                for layer in self.layers[..index]
+                    .iter()
+                    .flatten()
+                    .filter(|layer| layer.material.role.is_content() == content)
+                {
+                    let subviews = parent.subviews();
+                    let order: Vec<*const NSView> = subviews
+                        .iter()
+                        .map(|view| &*view as *const NSView)
+                        .collect();
+                    let at = order
+                        .iter()
+                        .position(|&view| std::ptr::eq(view, &*layer.root));
+                    let wanted = previous.map_or(Some(0), |previous| {
+                        order
+                            .iter()
+                            .position(|&view| std::ptr::eq(view, previous))
+                            .map(|at| at + 1)
+                    });
+                    if at != wanted {
+                        match previous {
+                            Some(previous) => parent.addSubview_positioned_relativeTo(
+                                &layer.root,
+                                NSWindowOrderingMode::Above,
+                                Some(previous),
+                            ),
+                            None => parent.addSubview_positioned_relativeTo(
+                                &layer.root,
+                                NSWindowOrderingMode::Below,
+                                None,
+                            ),
+                        }
+                    }
+                    previous = Some(&layer.root);
+                }
+            }
             for layer in self.layers.iter().skip(index).flatten() {
                 if !layer.root.isHidden() {
                     layer.root.setHidden(true);
@@ -931,6 +983,8 @@ mod macos {
     pub(super) struct Capture {
         renderer: Arc<Mutex<Renderer>>,
         start: egui::layers::ShapeIdx,
+        /// Under the ink: the frost of a surface that floats over the page.
+        wash: egui::layers::ShapeIdx,
     }
 
     impl Capture {
@@ -959,6 +1013,7 @@ mod macos {
             Some(Self {
                 renderer,
                 start: ui.painter().add(Shape::Noop),
+                wash: ui.painter().add(Shape::Noop),
             })
         }
 
@@ -981,6 +1036,17 @@ mod macos {
             }
             let renderer = self.renderer.clone();
             let painter = ctx.layer_painter(painter.layer_id()).with_clip_rect(screen);
+            if role.floats() {
+                let wash = if ctx.theme() == egui::Theme::Dark {
+                    egui::Color32::from_rgba_unmultiplied(28, 28, 31, 168)
+                } else {
+                    egui::Color32::from_rgba_unmultiplied(250, 250, 252, 178)
+                };
+                painter.set(
+                    self.wash,
+                    Shape::rect_filled(rect, f32::from(role.radius()), wash),
+                );
+            }
             // The marker inherits the same layer and placement as the
             // overlay. The normal egui paint order then determines stacking.
             painter.set(

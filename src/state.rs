@@ -285,11 +285,12 @@ pub enum SettingsSection {
     Privacy,
     History,
     Downloads,
+    Updates,
     About,
 }
 
 impl SettingsSection {
-    pub const ALL: [SettingsSection; 8] = [
+    pub const ALL: [SettingsSection; 9] = [
         SettingsSection::General,
         SettingsSection::Appearance,
         SettingsSection::Sidebar,
@@ -297,6 +298,7 @@ impl SettingsSection {
         SettingsSection::Privacy,
         SettingsSection::History,
         SettingsSection::Downloads,
+        SettingsSection::Updates,
         SettingsSection::About,
     ];
 
@@ -309,6 +311,7 @@ impl SettingsSection {
             SettingsSection::Privacy => tr("settings-nav-privacy"),
             SettingsSection::History => tr("common-history"),
             SettingsSection::Downloads => tr("common-downloads"),
+            SettingsSection::Updates => tr("updates-title"),
             SettingsSection::About => tr("common-about"),
         }
     }

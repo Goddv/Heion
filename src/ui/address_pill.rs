@@ -119,18 +119,36 @@ pub(super) fn draw_address_pill(
             }
         }
     };
+    // The page's zoom, when it is not at actual size: a figure at the end
+    // of the pill that opens into − and + buttons, a field to type a level
+    // into, and a way back to actual size. Opening, it takes the whole pill:
+    // the badge, the bell, the reader and the address fade out and close up
+    // their room, and come back as it shuts.
+    let zoom_id = pill_id.with("zoom");
+    let zoom = ZoomPill::new(&inner, zoom_id, chrome.page_zoom, &palette);
+    let zoom_open = zoom.as_ref().map_or(0.0, |zoom| zoom.open_t);
+    let mut lead = inner.new_child(
+        egui::UiBuilder::new()
+            .max_rect(inner.available_rect_before_wrap())
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    if zoom_open > 0.0 {
+        lead.multiply_opacity(1.0 - zoom_open);
+        if zoom_open > 0.5 {
+            lead.disable();
+        }
+    }
     let badge = Rect::from_center_size(
-        pos2(inner.max_rect().min.x + 8.0, pill_rect.center().y),
+        pos2(lead.max_rect().min.x + 8.0, pill_rect.center().y),
         vec2(15.0, 15.0),
     );
-    icons::draw_icon(inner.painter(), badge, icon, tint);
+    icons::draw_icon(lead.painter(), badge, icon, tint);
     if !hint.is_empty() {
-        let response = inner.interact(badge.expand(5.0), pill_id.with("security"), Sense::click());
+        let response = lead.interact(badge.expand(5.0), pill_id.with("security"), Sense::click());
         if response.hovered() {
-            inner
-                .painter()
+            lead.painter()
                 .circle_filled(badge.center(), 12.0, palette.surface_hover);
-            icons::draw_icon(inner.painter(), badge, icon, tint);
+            icons::draw_icon(lead.painter(), badge, icon, tint);
         }
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, hint));
         let response = response
@@ -175,7 +193,7 @@ pub(super) fn draw_address_pill(
             }
         });
     }
-    inner.add_space(22.0);
+    lead.add_space(22.0);
 
     // ── The bell, beside the security badge, and only once a page has
     // actually raised something. A permanently dead bell is furniture.
@@ -187,7 +205,7 @@ pub(super) fn draw_address_pill(
     if chrome.notifications.count > 0 {
         let count = chrome.notifications.count;
         let response = icons::icon_button(
-            &mut inner,
+            &mut lead,
             if chrome.notifications.open {
                 Icon::BellRinging
             } else {
@@ -219,10 +237,9 @@ pub(super) fn draw_address_pill(
                 ),
                 vec2(13.0, 13.0),
             );
-            inner
-                .painter()
+            lead.painter()
                 .circle_filled(badge.center(), badge.width() / 2.0, palette.accent);
-            inner.painter().text(
+            lead.painter().text(
                 badge.center(),
                 Align2::CENTER_CENTER,
                 if count > 9 {
@@ -246,20 +263,20 @@ pub(super) fn draw_address_pill(
 
     // Quiet Mode: the article alone. Lit while the page is in it.
     if let Some(quiet) = chrome.quiet {
-        let response = icons::icon_button(&mut inner, Icon::BookOpen, 15.0, &palette, true);
+        let response = icons::icon_button(&mut lead, Icon::BookOpen, 15.0, &palette, true);
         let label = if quiet {
             tr("chrome-leave-quiet")
         } else {
             tr("chrome-enter-quiet")
         };
         if quiet {
-            inner.painter().rect_filled(
+            lead.painter().rect_filled(
                 response.rect.expand(2.0),
                 egui::CornerRadius::same(6),
                 palette.accent.gamma_multiply(0.18),
             );
             icons::draw_icon(
-                inner.painter(),
+                lead.painter(),
                 Rect::from_center_size(response.rect.center(), vec2(15.0, 15.0)),
                 Icon::BookOpen,
                 palette.accent,
@@ -278,11 +295,9 @@ pub(super) fn draw_address_pill(
         }
     }
 
-    // The page's zoom, when it is not at actual size: a figure at the end
-    // of the pill that opens into − and + buttons, a field to type a level
-    // into, and a way back to actual size.
-    let zoom_id = pill_id.with("zoom");
-    let zoom = ZoomPill::new(&inner, zoom_id, chrome.page_zoom, &palette);
+    let lead_width = lead.min_rect().width() + lead.spacing().item_spacing.x;
+    inner.add_space((lead_width * (1.0 - zoom_open)).round());
+
     let right_inset = zoom.as_ref().map_or(0.0, |zoom| {
         zoom.width(&inner) + inner.spacing().item_spacing.x
     });
@@ -302,6 +317,8 @@ pub(super) fn draw_address_pill(
     } else {
         site.as_deref().unwrap_or(address)
     };
+    let shown = inner.opacity();
+    inner.multiply_opacity(1.0 - zoom_open);
     let result = inner.add_sized(
         vec2(width, height - 4.0),
         egui::Button::new(RichText::new(label).size(13.0).color(palette.text))
@@ -316,6 +333,7 @@ pub(super) fn draw_address_pill(
     if result.on_hover_text(tooltip).clicked() {
         actions.push(UiAction::OpenCommand(CommandMode::CurrentTab));
     }
+    inner.set_opacity(shown);
     if let Some(zoom) = zoom {
         zoom.show(&mut inner, &palette, actions);
     }
@@ -852,37 +870,61 @@ fn site_compat_rows(
             .into(),
         )],
     );
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(tr("connection-present-as"))
-                .size(12.0)
-                .color(palette.text_muted),
-        );
-        let shown = identity.map_or(automatic.clone(), |identity| identity.label().to_owned());
-        egui::ComboBox::from_id_salt(("heion_site_identity", site))
-            .selected_text(RichText::new(shown).size(12.0))
-            .show_ui(ui, |ui| {
-                if ui
-                    .selectable_label(identity.is_none(), &automatic)
-                    .clicked()
-                {
-                    actions.push(UiAction::SetSiteIdentity(site.to_owned(), None));
-                }
-                for choice in Identity::ALL {
-                    if ui
-                        .selectable_label(identity == Some(choice), choice.label())
-                        .clicked()
-                        && identity != Some(choice)
-                    {
-                        actions.push(UiAction::SetSiteIdentity(site.to_owned(), Some(choice)));
-                    }
-                }
-            });
-    });
+    // The choices laid out in the card, not in a dropdown: a dropdown is a
+    // popup inside a popup, which egui takes for a submenu, so it neither
+    // opened nor let the card close on a click outside it.
     ui.label(
-        RichText::new(tr("connection-present-as-detail"))
-            .size(11.0)
+        RichText::new(tr("connection-present-as"))
+            .size(12.0)
             .color(palette.text_muted),
+    );
+    ui.add_space(2.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        let chip = |ui: &mut Ui, chosen: bool, label: &str| {
+            let text = RichText::new(label).size(12.0).color(if chosen {
+                palette.accent
+            } else {
+                palette.text
+            });
+            let button = egui::Button::new(text)
+                .corner_radius(egui::CornerRadius::same(8))
+                .fill(if chosen {
+                    palette.accent.gamma_multiply(0.16)
+                } else {
+                    palette.surface_hover.gamma_multiply(0.6)
+                })
+                .stroke(Stroke::new(
+                    1.0,
+                    if chosen {
+                        palette.accent.gamma_multiply(0.5)
+                    } else {
+                        Color32::TRANSPARENT
+                    },
+                ));
+            let response = ui.add(button);
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(egui::Role::RadioButton, true, chosen, label)
+            });
+            response.on_hover_cursor(CursorIcon::PointingHand).clicked() && !chosen
+        };
+        if chip(ui, identity.is_none(), &automatic) {
+            actions.push(UiAction::SetSiteIdentity(site.to_owned(), None));
+        }
+        for choice in Identity::ALL {
+            if chip(ui, identity == Some(choice), choice.label()) {
+                actions.push(UiAction::SetSiteIdentity(site.to_owned(), Some(choice)));
+            }
+        }
+    });
+    ui.add_space(4.0);
+    ui.add(
+        egui::Label::new(
+            RichText::new(tr("connection-present-as-detail"))
+                .size(11.0)
+                .color(palette.text_muted),
+        )
+        .wrap(),
     );
     ui.add_space(4.0);
     if ui.button(tr("connection-report-broken-site")).clicked() {

@@ -298,6 +298,7 @@ fn section_description(section: crate::state::SettingsSection) -> &'static str {
         SettingsSection::Privacy => "settings-privacy-description",
         SettingsSection::History => "history-description",
         SettingsSection::Downloads => "downloads-description",
+        SettingsSection::Updates => "settings-updates-description",
         SettingsSection::About => "settings-about-description",
     })
 }
@@ -344,6 +345,8 @@ fn icon_motion(
                 offset.y = (t * 4.5).sin().abs() * 3.2 * grow;
                 scale += (1.0 - (t * 4.5).sin().abs()) * 0.06 * grow;
             },
+            // Round, as a check for updates goes.
+            S::Updates => angle = t * 3.6,
             S::About => {
                 offset.y = -(t * 4.5).sin().abs() * 3.2 * grow;
                 angle = (t * 2.25).sin() * 0.15 * grow;
@@ -359,6 +362,7 @@ fn icon_motion(
         match section {
             S::General => angle += eased * TAU,
             S::History => angle -= eased * TAU,
+            S::Updates => angle += eased * TAU,
             S::Appearance => angle += spring * 0.6,
             S::Privacy => offset.x += (chosen * 40.0).sin() * 2.5 * (1.0 - chosen),
             S::Sidebar => offset.x += spring * 4.0,
@@ -527,7 +531,8 @@ fn draw_settings_cards(
         SettingsSection::Privacy => settings_privacy(ui, chrome, palette, actions),
         SettingsSection::History => settings_history(ui, chrome, palette, actions),
         SettingsSection::Downloads => settings_downloads(ui, chrome, palette, actions),
-        SettingsSection::About => settings_about(ui, palette, chrome.updates, actions),
+        SettingsSection::Updates => about::settings_updates(ui, palette, chrome.updates, actions),
+        SettingsSection::About => settings_about(ui, palette, actions),
     });
 }
 
@@ -547,6 +552,7 @@ fn settings_nav(
         SettingsSection::Privacy => Icon::Lock,
         SettingsSection::History => Icon::History,
         SettingsSection::Downloads => Icon::Download,
+        SettingsSection::Updates => Icon::Reload,
         SettingsSection::About => Icon::Info,
     };
     let font = FontId::proportional(13.5);
