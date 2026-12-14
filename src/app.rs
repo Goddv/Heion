@@ -61,6 +61,10 @@ pub struct AppState {
     pub dark_theme: Cell<bool>,
     /// Set when any tab's favicon changed; the UI reloads textures on redraw.
     pub favicons_dirty: RefCell<HashSet<servo::WebViewId>>,
+    /// Pages' own `cursor: url(…)` images, made into window cursors. Only the
+    /// event loop can make one, so a new image waits in `pending` until it
+    /// next runs; `made` keeps them until Servo says a page let them go.
+    pub custom_cursors: RefCell<CustomCursors>,
     /// ⌘Q was pressed; the event loop exits once the current event is done.
     pub quit_requested: Cell<bool>,
     /// Page-initiated UI (dialogs, pickers, context menus) awaiting an answer.
@@ -1254,8 +1258,47 @@ impl servo::WebViewDelegate for AppState {
     }
 
     fn notify_cursor_changed(&self, _webview: WebView, cursor: servo::Cursor) {
-        if let Some(winit_cursor) = winit_cursor(cursor) {
-            self.window.set_cursor(winit_cursor);
+        let cursor = match cursor {
+            servo::Cursor::Named(cursor) => {
+                self.custom_cursors.borrow_mut().pending = None;
+                named_cursor(cursor)
+            },
+            servo::Cursor::Image(image) => {
+                let mut cursors = self.custom_cursors.borrow_mut();
+                if let Some(made) = cursors.made.get(&image.id()).cloned() {
+                    cursors.pending = None;
+                    Some(made.into())
+                } else {
+                    let picture = image.image();
+                    let (x, y) = image.metadata().hotspot;
+                    match custom_cursor_source(
+                        picture.unmultiply_data(),
+                        (picture.width, picture.height),
+                        (x, y),
+                    ) {
+                        Some(source) => {
+                            cursors.pending = Some((image.id(), source));
+                            // Woken so the event loop makes it promptly.
+                            self.window.request_redraw();
+                            None
+                        },
+                        None => named_cursor(servo::NamedCursor::Default),
+                    }
+                }
+            },
+        };
+        if let Some(cursor) = cursor {
+            self.window.set_cursor(cursor);
+        }
+    }
+
+    fn notify_custom_cursors_removed(&self, _webview: WebView, cursors: &[servo::CursorId]) {
+        let mut custom = self.custom_cursors.borrow_mut();
+        for id in cursors {
+            custom.made.remove(id);
+            if custom.pending.as_ref().is_some_and(|(pending, _)| pending == id) {
+                custom.pending = None;
+            }
         }
     }
 
@@ -1535,15 +1578,54 @@ impl servo::WebViewDelegate for AppState {
     }
 }
 
-/// The window's cursor for a page's. A page's own `cursor: url(…)` image
-/// shows as the arrow for now: making one needs the event loop.
-fn winit_cursor(cursor: servo::Cursor) -> Option<winit::window::Cursor> {
+/// Pages' cursor images made into window cursors, and the one waiting to be.
+#[derive(Default)]
+pub struct CustomCursors {
+    pub pending: Option<(servo::CursorId, winit::window::CustomCursorSource)>,
+    pub made: HashMap<servo::CursorId, winit::window::CustomCursor>,
+}
+
+impl AppState {
+    /// Makes the cursor image a page asked for, now the event loop can.
+    pub fn make_pending_cursor(&self, event_loop: &winit::event_loop::ActiveEventLoop) {
+        let Some((id, source)) = self.custom_cursors.borrow_mut().pending.take() else {
+            return;
+        };
+        let cursor = event_loop.create_custom_cursor(source);
+        self.custom_cursors
+            .borrow_mut()
+            .made
+            .insert(id, cursor.clone());
+        self.window.set_cursor(cursor);
+    }
+}
+
+/// A page's cursor image as winit takes it: straight RGBA, with its hotspot.
+fn custom_cursor_source(
+    rgba: Vec<u8>,
+    (width, height): (u32, u32),
+    (x, y): (u32, u32),
+) -> Option<winit::window::CustomCursorSource> {
+    let clamp = |value: u32| value.min(u32::from(u16::MAX)) as u16;
+    match winit::window::CustomCursor::from_rgba(
+        rgba,
+        clamp(width),
+        clamp(height),
+        clamp(x),
+        clamp(y),
+    ) {
+        Ok(source) => Some(source),
+        Err(error) => {
+            log::warn!("could not use a page's cursor image: {error}");
+            None
+        },
+    }
+}
+
+/// The window's cursor for one of CSS's named cursors; `None` for `none`.
+fn named_cursor(cursor: servo::NamedCursor) -> Option<winit::window::Cursor> {
     use servo::NamedCursor as Cursor;
     use winit::window::CursorIcon;
-    let cursor = match cursor {
-        servo::Cursor::Named(cursor) => cursor,
-        servo::Cursor::Image(_) => Cursor::Default,
-    };
     let icon = match cursor {
         Cursor::Default => CursorIcon::Default,
         Cursor::Pointer => CursorIcon::Pointer,

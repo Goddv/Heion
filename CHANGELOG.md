@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A page's own `cursor: url(…)` image is the pointer over it, made once and
+  kept until the page lets it go.
+
 ## 0.2.6.5 — 14 December 2026
 
 - Built on the latest Servo, merged into Heion's fork on 14 December 2026,

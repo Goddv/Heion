@@ -1146,6 +1146,7 @@ impl ApplicationHandler<WakerEvent> for App {
             pending_keyboard_events: RefCell::new(HashMap::new()),
             dark_theme: Cell::new(resolved_dark),
             favicons_dirty: RefCell::default(),
+            custom_cursors: RefCell::default(),
             quit_requested: Cell::new(false),
             controls: RefCell::new(controls::Controls::default()),
             library: RefCell::new(library::Library::load()),
@@ -1310,6 +1311,7 @@ impl ApplicationHandler<WakerEvent> for App {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if let Self::Running(app) = self {
+            app.state.make_pending_cursor(event_loop);
             match app.pending_repaint_at {
                 Some(deadline) => {
                     event_loop
