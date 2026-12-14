@@ -5,10 +5,12 @@
 #
 # Media Source Extensions need GStreamer 1.26 or newer and Heion's patch to
 # its MSE library, and the distributions the Linux packages support, from
-# Ubuntu 24.04 on, ship 1.24. So the packages bring their own: GStreamer
+# Ubuntu 22.04 on, ship older ones. So the packages bring their own: GStreamer
 # 1.28.9 core, base, good and bad, built here with only the plugins Servo
 # plays media through, with the MSE patch applied, into a prefix that
-# package-linux.sh copies to lib/heion beside the binary.
+# package-linux.sh copies to lib/heion beside the binary. GStreamer 1.28 needs
+# Orc 0.4.34 or newer and Ubuntu 22.04 has 0.4.32, so Orc is built first, into
+# the same prefix, and the packages carry it as they already did the system's.
 #
 # The codecs that need a patent licence (gst-libav's FFmpeg decoders) are not
 # built. Heion looks for them in the system's own GStreamer plugin directory,
@@ -31,6 +33,8 @@ VERSION_GST=1.28.9
 PREFIX="${1:-${CARGO_TARGET_DIR:-$PWD/target}/gstreamer-linux}"
 PATCH="$PWD/patches/gstreamer/$VERSION_GST-media-source.patch"
 MODULES=(gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad)
+VERSION_ORC=0.4.44
+SHA256_ORC=4aeb97aea2b58224029dc2b23d7d064cfa990cb4fb8c4da440bcbe9c95bc5d2d
 declare -A SHA256=(
     [gstreamer]=6dbf744f583131a34845cc641e803843766a9ba80ce00378a9043fd6d8d5fb38
     [gst-plugins-base]=c1fda668b520e6aef763c0eb962c032c9fe52bce322e8b00c69b4e9e847bddc1
@@ -97,6 +101,7 @@ fingerprint="$(
     {
         sha256sum "$0" "$PATCH"
         for module in "${MODULES[@]}"; do printf '%s %s\n' "$module" "${SHA256[$module]}"; done
+        printf 'orc %s\n' "$SHA256_ORC"
         uname -m
         cc --version | head -1
         if [ -r /etc/os-release ]; then grep -E '^(ID|VERSION_ID)=' /etc/os-release; fi
@@ -130,6 +135,27 @@ export PATH="$PREFIX/bin:$PATH"
 
 DOWNLOADS="${HEION_GSTREAMER_DOWNLOADS:-${CARGO_TARGET_DIR:-$PWD/target}/gstreamer-downloads}"
 mkdir -p "$DOWNLOADS"
+
+archive="$DOWNLOADS/orc-$VERSION_ORC.tar.xz"
+if [ ! -f "$archive" ]; then
+    say "downloading Orc $VERSION_ORC"
+    curl -fLsS --retry 5 --retry-all-errors -o "$archive.part" \
+        "https://gstreamer.freedesktop.org/src/orc/orc-$VERSION_ORC.tar.xz"
+    mv "$archive.part" "$archive"
+fi
+printf '%s  %s\n' "$SHA256_ORC" "$archive" | sha256sum -c --quiet - ||
+    die "$archive does not match its checksum"
+tar -xJf "$archive" -C "$SCRATCH"
+say "building Orc $VERSION_ORC"
+"$MESON" setup "$SCRATCH/build-orc" "$SCRATCH/orc-$VERSION_ORC" \
+    --prefix="$PREFIX" --libdir=lib --buildtype=release -Db_ndebug=if-release \
+    -Dorc-test=disabled -Dbenchmarks=disabled -Dexamples=disabled \
+    -Dhotdoc=disabled -Dtests=disabled -Dtools=enabled >&2
+ninja -C "$SCRATCH/build-orc" >&2
+"$MESON" install -C "$SCRATCH/build-orc" --quiet >&2
+pkg-config --modversion orc-0.4 | grep -qx "$VERSION_ORC" ||
+    die "the prefix has no Orc $VERSION_ORC"
+
 for module in "${MODULES[@]}"; do
     archive="$DOWNLOADS/$module-$VERSION_GST.tar.xz"
     if [ ! -f "$archive" ]; then

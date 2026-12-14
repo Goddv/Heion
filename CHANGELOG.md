@@ -8,6 +8,9 @@ release with its changes, which are included below.
 - (Linux) The Ubuntu 22.04 build containers answer debconf themselves, as
   `sudo` drops `DEBIAN_FRONTEND`; `tzdata` had stopped every Linux job at its
   time zone question.
+- (Linux) The bundled GStreamer builds Orc 0.4.44 into its prefix first:
+  GStreamer 1.28 needs Orc 0.4.34 or newer and Ubuntu 22.04 has 0.4.32. The
+  packages carry that Orc, as they carried the system's before.
 - (macOS) The Quiet Mode summary builds with Xcode 26's Foundation Models
   API (`GenerationOptions(sampling:)`) as well as the macOS 27 SDK's
   `samplingMode:`, which broke the Apple Silicon build of 0.2.6.5.
