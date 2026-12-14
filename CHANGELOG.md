@@ -8,9 +8,9 @@
   order they are drawn, so a later one is never covered by an earlier one.
 - The page's site card closes on a click outside it again, and its Present as
   choices are laid out in the card instead of a dropdown that would not open.
-- The zoom figure in the address bar opens across the whole bar: the badge,
-  bell, reader and address fade out and close up while it is open, and come
-  back as it shuts.
+- When the zoom figure in the address bar opens, the badge, bell and reader
+  fade out and close up while the address stays in view, and they come back
+  as it shuts.
 - A sleeping tab wears a moon in the sidebar.
 - The sidebar's shortcuts and profile picture sit on a pill like the address
   bar's, and the shortcut for the page in front is marked more strongly.

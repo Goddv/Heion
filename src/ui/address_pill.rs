@@ -121,9 +121,10 @@ pub(super) fn draw_address_pill(
     };
     // The page's zoom, when it is not at actual size: a figure at the end
     // of the pill that opens into − and + buttons, a field to type a level
-    // into, and a way back to actual size. Opening, it takes the whole pill:
-    // the badge, the bell, the reader and the address fade out and close up
-    // their room, and come back as it shuts.
+    // into, and a way back to actual size. Opening, the badge, the bell and
+    // the reader fade out and close up their room, so the address slides
+    // over and stays readable beside the controls; they come back as it
+    // shuts.
     let zoom_id = pill_id.with("zoom");
     let zoom = ZoomPill::new(&inner, zoom_id, chrome.page_zoom, &palette);
     let zoom_open = zoom.as_ref().map_or(0.0, |zoom| zoom.open_t);
@@ -317,8 +318,6 @@ pub(super) fn draw_address_pill(
     } else {
         site.as_deref().unwrap_or(address)
     };
-    let shown = inner.opacity();
-    inner.multiply_opacity(1.0 - zoom_open);
     let result = inner.add_sized(
         vec2(width, height - 4.0),
         egui::Button::new(RichText::new(label).size(13.0).color(palette.text))
@@ -333,7 +332,6 @@ pub(super) fn draw_address_pill(
     if result.on_hover_text(tooltip).clicked() {
         actions.push(UiAction::OpenCommand(CommandMode::CurrentTab));
     }
-    inner.set_opacity(shown);
     if let Some(zoom) = zoom {
         zoom.show(&mut inner, &palette, actions);
     }
