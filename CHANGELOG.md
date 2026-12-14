@@ -11,6 +11,11 @@ release with its changes, which are included below.
 - (Linux) The bundled GStreamer builds Orc 0.4.44 into its prefix first:
   GStreamer 1.28 needs Orc 0.4.34 or newer and Ubuntu 22.04 has 0.4.32. The
   packages carry that Orc, as they carried the system's before.
+- (Linux) The packaging jobs on Ubuntu 24.04 install the libraries the 22.04
+  build lists, leaving out a package 24.04 has under neither its name nor its
+  `t64` name, such as libflac8; another listed library brings its successor.
+  The candidate check no longer uses `grep -q` under `pipefail`, which could
+  report a package missing at random.
 - (macOS) The Quiet Mode summary builds with Xcode 26's Foundation Models
   API (`GenerationOptions(sampling:)`) as well as the macOS 27 SDK's
   `samplingMode:`, which broke the Apple Silicon build of 0.2.6.5.
