@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.6.5 — 14 December 2026
 
+- Built on the latest Servo, merged into Heion's fork on 14 December 2026,
+  with upstream's Stylo of 1 December and its other fixes since 0.2.6.4.
+  Downloads, notifications, media, private webviews, Split View's webview
+  rects and site user agents now all live on the fork. A page's own
+  `cursor: url(…)` image still shows as the arrow.
 - Menus, cards, dialogs, notifications and tooltips are frosted glass: the
   page blurs beneath them under a wash of the window's own colour, so a busy
   page no longer shows sharp through a menu. Glass surfaces are stacked in the
@@ -18,14 +23,13 @@
   dark, so its text stays readable over any page.
 - Settings has an Updates section: the installed and latest versions, Check
   for Updates, release notes, and how often and how quietly to update.
-
 - Private Spaces: New Private Space (`⇧⌘N`, File, the sidebar's + menu or
   the command bar) opens a Space with a lock whose pages keep their cookies,
   cache and web storage apart from every other Space's and in memory. It
   leaves no history, saved session, site icons, closed tabs or permission
   answers, and closing the last private Space forgets its cookies and
   storage. Servo creates its pages private through a new
-  `WebViewBuilder::private`, which Heion carries as an engine patch.
+  `WebViewBuilder::private` on Heion's fork.
 - Share… in File and in a tab's menu offers the page's link to Mail,
   Messages, AirDrop, Notes and the other macOS sharing services. Elsewhere
   it copies the link.
@@ -43,7 +47,7 @@
   Open in Split View on a tab shows two web pages side by side. Click a pane
   to bring it forward; the one in front wears a ring in the accent and has
   the address bar. Servo paints both in one pass, through a new
-  `WebView::set_rect` that Heion carries as an engine patch.
+  `WebView::set_rect` on Heion's fork.
 - (macOS) Quiet Mode summarises the article at its top with Apple
   Intelligence, on this Mac. Settings › Privacy & Passwords turns it off.
 - Quiet Mode: ⇧⌘R (F9 on Windows and Linux), or the book in the address pill, shows the article on

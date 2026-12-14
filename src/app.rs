@@ -1535,9 +1535,15 @@ impl servo::WebViewDelegate for AppState {
     }
 }
 
+/// The window's cursor for a page's. A page's own `cursor: url(…)` image
+/// shows as the arrow for now: making one needs the event loop.
 fn winit_cursor(cursor: servo::Cursor) -> Option<winit::window::Cursor> {
-    use servo::Cursor;
+    use servo::NamedCursor as Cursor;
     use winit::window::CursorIcon;
+    let cursor = match cursor {
+        servo::Cursor::Named(cursor) => cursor,
+        servo::Cursor::Image(_) => Cursor::Default,
+    };
     let icon = match cursor {
         Cursor::Default => CursorIcon::Default,
         Cursor::Pointer => CursorIcon::Pointer,

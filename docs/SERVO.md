@@ -13,12 +13,12 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The fork last [merged upstream](https://github.com/Goddv/servo/commit/57f6a8b9ae2)
-on 13 December 2026, at upstream's
-[753e577b4ca](https://github.com/servo/servo/commit/753e577b4ca), which takes
-Stylo 1660a7f. Upstream renamed the input flag the scroll padding checks to
-`IS_TEXTUAL_OR_PASSWORD_INPUT_ELEMENT`, and its `display: math` preference now
-sits beside Heion's `text-overflow` one. An
+The fork last [merged upstream](https://github.com/Goddv/servo/commit/536bece8629)
+on 14 December 2026, at upstream's
+[de9da00dea7](https://github.com/servo/servo/commit/de9da00dea7), which takes
+Stylo f8f9c17 and custom cursor images. The new Stylo reaches the rule tree's
+GC through its root, so the fork's container query passes call it there.
+An
 [earlier follow-up](https://github.com/Goddv/servo/commit/4ba7ef9977b) adapts
 Heion's changes to the 12 December merge: the downloads check imports the
 anchor and area elements again, the data channel code reads the renamed
@@ -106,22 +106,18 @@ either.
   and [Unicode property names on DOM collections](https://github.com/servo/servo/pull/50348)
   come from upstream. The fork carried its own fix for the second until
   upstream's landed.
-
-## Patches not yet on the fork
-
-- [Webview rects](../patches/servo/0001-webview-set-rect.patch) adds
+- [Webview rects](https://github.com/Goddv/servo/commit/9031b162100) adds
   `WebView::set_rect`, which places a webview inside its rendering context
   rather than over all of it. Its frame starts at that rect's origin, so pinch
   zoom stays about the webview, and hit tests offset embedder points by it.
   Split View paints two pages of one context side by side with it.
-- [Site user agents](../patches/servo/0002-site-user-agents.patch) adds the
+- [Site user agents](https://github.com/Goddv/servo/commit/6f8a7ea6378) adds the
   `user_agent_site_overrides` preference: lines of a host, a tab and a user
   agent. A request takes the first named among its URL's host and its
   origin's; WebSocket handshakes go by their URL, and `navigator.userAgent`
   by the document's. Anything unnamed keeps `user_agent`. Heion's site panel
   writes it and sets it at run time.
-
-- [Private webviews](../patches/servo/0003-private-webviews.patch) adds
+- [Private webviews](https://github.com/Goddv/servo/commit/3cf7e131292) adds
   `WebViewBuilder::private`, carried to the constellation in
   `NewWebViewDetails`, so a top-level webview uses the private resource and
   storage threads Servo already keeps; a crashed page's replacement stays
