@@ -789,6 +789,7 @@ updates-ready = The update is ready to install when you quit.
 updates-installing = Installing the update…
 updates-manual = This build needs the installer from GitHub.
 updates-no-compatible = No compatible update was found.
+updates-store = Your software store keeps Heion up to date.
 updates-delta-required = This build has no compatible incremental update.
 updates-delta-recovery = Get the latest installer from Heion’s GitHub releases.
 updates-failed = The update could not be completed. You can try again from About.

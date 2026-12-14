@@ -24,8 +24,8 @@ confinement: strict
 apps:
   heion:
     command: usr/bin/heion
-    desktop: usr/share/applications/app.heion.Heion.desktop
-    common-id: app.heion.Heion
+    desktop: usr/share/applications/io.github.Goddv.Heion.desktop
+    common-id: io.github.Goddv.Heion
     # GTK's runtime libraries, GStreamer, fontconfig and the desktop plugs
     # (wayland, x11, opengl, desktop) come from the GNOME content snap.
     extensions: [gnome]

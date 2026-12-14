@@ -3,6 +3,11 @@
 ## Unreleased
 
 - Sites that draw their own mouse pointer now show it, with smooth edges.
+- On Linux, Heion is getting ready for Flathub, the Snap Store and
+  AppImageHub, and the AppImage now runs on Ubuntu 22.04 and newer. A copy
+  from a store is kept up to date by the store.
+- If you use the Flatpak from GitHub, Heion starts with fresh settings after
+  this update, because its Linux name changed.
 
 ## 0.2.6.5 — 14 December 2026
 

@@ -9,12 +9,12 @@
   <desktop-basename>.appdata.xml — so the AppImage build installs a second copy
   under that name. Same file, two conventions.
 
-  Validated in CI by check.yml, with appstreamcli in offline mode.
+  Validated in CI by linux.yml, with appstreamcli in offline mode.
 -->
 <component type="desktop-application">
-  <id>app.heion.Heion</id>
+  <id>io.github.Goddv.Heion</id>
   <name>Heion</name>
-  <summary>A sidebar-first browser built on the Servo engine</summary>
+  <summary>A calm browser with tabs down the side, built on Servo</summary>
   <developer id="io.github.goddv">
     <name>Goddv</name>
   </developer>
@@ -24,22 +24,30 @@
 
   <description>
     <p>
-      Heion is a browser chrome — sidebar, workspaces, tabs, settings — wrapped
-      around Servo, the independent web engine written in Rust. There is no
-      Chromium and no Gecko underneath.
+      Heion is a calm browser that keeps your tabs in a sidebar and groups them
+      into Spaces, one for each part of your life. It runs on Servo, an
+      independent web engine, rather than Chrome's or Firefox's.
     </p>
+    <ul>
+      <li>Spaces, pinned tabs and folders keep work, reading and errands apart</li>
+      <li>Private Spaces forget everything when you close them</li>
+      <li>Split View shows two pages side by side</li>
+      <li>Quiet Mode shows just the article, without clutter</li>
+      <li>Tabs you have not used in a while sleep to save memory</li>
+      <li>Light and dark looks that follow your desktop</li>
+    </ul>
     <p>
-      Tabs live in a column down the side rather than a row across the top, and
-      are grouped into workspaces. The chrome is drawn with egui, so it themes
-      itself rather than the platform's widget set.
-    </p>
-    <p>
-      Servo is not yet a complete web engine, so some sites will not work. This
-      is an experiment rather than a browser to depend on.
+      Servo is still growing, so some sites may not work yet. The site card in
+      the address bar can tell a site Heion is another browser, or report it
+      as broken.
     </p>
   </description>
 
-  <launchable type="desktop-id">app.heion.Heion.desktop</launchable>
+  <launchable type="desktop-id">io.github.Goddv.Heion.desktop</launchable>
+  <!-- Heion's id before it moved to one Flathub can verify. -->
+  <replaces>
+    <id>app.heion.Heion</id>
+  </replaces>
   <url type="homepage">https://github.com/Goddv/Heion</url>
   <url type="bugtracker">https://github.com/Goddv/Heion/issues</url>
   <url type="vcs-browser">https://github.com/Goddv/Heion</url>
@@ -94,21 +102,17 @@
     <content_attribute id="social-info">moderate</content_attribute>
   </content_rating>
 
+  <!--
+    The newest release first. Add each release here as it is tagged, in the
+    plain words of RELEASE_NOTES.md; a test checks the newest is listed.
+  -->
   <releases>
-    <release version="0.4.2" date="2026-08-22">
-      <url type="details">https://github.com/Goddv/Heion/blob/main/CHANGELOG.md</url>
+    <release version="0.2.6.5" date="2026-12-14">
+      <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.6.5</url>
       <description>
-        <p>Notifications reach the window, five embedder delegates that were
-        empty are implemented, and nine web platform features Servo ships off
-        are switched on — among them IntersectionObserver, without which
-        lazy-loaded images never loaded at all.</p>
-      </description>
-    </release>
-    <release version="0.4.1" date="2026-08-21">
-      <url type="details">https://github.com/Goddv/Heion/blob/main/CHANGELOG.md</url>
-      <description>
-        <p>Windows starts, the about page reports the real driver, and idle CPU
-        drops from nineteen per cent to nought point two.</p>
+        <p>Private Spaces that forget everything, Split View for two pages side
+        by side, tab previews, sharing, Quiet Mode for reading, and a way to
+        tell a site Heion is another browser. Built on the newest Servo.</p>
       </description>
     </release>
   </releases>

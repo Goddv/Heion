@@ -18,6 +18,8 @@
 //!   ever does that when asked.
 //! - A Flatpak bundle, a snap or the tarball cannot replace itself, so those
 //!   copies say a new version exists and point at the download.
+//! - A copy from Flathub or the Snap Store leaves updates to its store, and
+//!   never checks the feed.
 //!
 //! On Windows:
 //!
@@ -107,6 +109,19 @@ impl Install {
         }
     }
 
+    /// Whether a store installed this copy and keeps it up to date. A snap
+    /// installed from a file has a revision starting with `x`; the store's
+    /// are plain numbers. The Flatpak bundle on GitHub says it came from
+    /// there in `HEION_UPDATES`, which a Flathub build does not set.
+    fn from_store(&self) -> bool {
+        match self {
+            Self::Flatpak => std::env::var_os("HEION_UPDATES").is_none_or(|from| from != "github"),
+            Self::Snap => std::env::var("SNAP_REVISION")
+                .is_ok_and(|revision| !revision.is_empty() && !revision.starts_with('x')),
+            _ => false,
+        }
+    }
+
     /// The `format` this install takes from the feed.
     fn format(&self) -> &'static str {
         match self {
@@ -179,6 +194,11 @@ impl Install {
 
     fn installs_itself(&self) -> bool {
         matches!(self, Self::Msix { .. } | Self::Nsis)
+    }
+
+    /// Windows copies all come from GitHub.
+    fn from_store(&self) -> bool {
+        false
     }
 
     /// The MSIX is registered by Windows as Heion quits, with nothing to ask.
@@ -299,14 +319,25 @@ impl Updater {
         let key = decode_key()?;
         let install = Install::detect();
         log::info!("updates: installed as {}", install.format());
+        let from_store = install.from_store();
         let state = Arc::new(Mutex::new(State {
-            status: Status::Idle,
+            status: if from_store { Status::Store } else { Status::Idle },
             preferences: Preferences::load(),
             found: None,
             notice: String::new(),
             staged: None,
         }));
         let (requests, receiver) = mpsc::channel();
+        if from_store {
+            // The store updates this copy; nothing here checks or installs,
+            // so requests go nowhere.
+            log::info!("updates: left to the store");
+            return Some(Self {
+                state,
+                requests,
+                install,
+            });
+        }
         let worker = Worker {
             state: state.clone(),
             proxy,

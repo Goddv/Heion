@@ -23,6 +23,8 @@ pub(crate) enum Status {
     /// Installed in place; a restart starts the new version. Linux only:
     /// Sparkle installs as Heion quits.
     Installed,
+    /// Installed from Flathub or the Snap Store, which keep it up to date.
+    Store,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -98,7 +100,10 @@ fn available() -> bool {
 
 impl Snapshot {
     pub fn enabled(&self) -> bool {
-        !matches!(self.status, Status::Unavailable | Status::InstallRequired)
+        !matches!(
+            self.status,
+            Status::Unavailable | Status::InstallRequired | Status::Store
+        )
     }
 
     pub fn label(&self) -> &'static str {
@@ -117,6 +122,7 @@ impl Snapshot {
             Status::NoCompatible => "updates-no-compatible",
             Status::Failed => "updates-failed",
             Status::Installed => "updates-installed-restart",
+            Status::Store => "updates-store",
         })
     }
 }

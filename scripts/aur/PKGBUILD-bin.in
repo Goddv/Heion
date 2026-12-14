@@ -59,16 +59,16 @@ package() {
     local _root="$srcdir/heion-$pkgver-$CARCH-linux-gnu"
 
     install -Dm755 "$_root/bin/heion" "$pkgdir/usr/bin/heion"
-    install -Dm644 "$_root/share/applications/app.heion.Heion.desktop" \
-        "$pkgdir/usr/share/applications/app.heion.Heion.desktop"
+    install -Dm644 "$_root/share/applications/io.github.Goddv.Heion.desktop" \
+        "$pkgdir/usr/share/applications/io.github.Goddv.Heion.desktop"
     install -Dm644 "$_root/share/icons/hicolor/scalable/apps/heion.svg" \
         "$pkgdir/usr/share/icons/hicolor/scalable/apps/heion.svg"
     for _size in 128 256 512; do
         install -Dm644 "$_root/share/icons/hicolor/${_size}x${_size}/apps/heion.png" \
             "$pkgdir/usr/share/icons/hicolor/${_size}x${_size}/apps/heion.png"
     done
-    install -Dm644 "$_root/share/metainfo/app.heion.Heion.metainfo.xml" \
-        "$pkgdir/usr/share/metainfo/app.heion.Heion.metainfo.xml"
+    install -Dm644 "$_root/share/metainfo/io.github.Goddv.Heion.metainfo.xml" \
+        "$pkgdir/usr/share/metainfo/io.github.Goddv.Heion.metainfo.xml"
     install -Dm644 "$_root/share/man/man1/heion.1.gz" \
         "$pkgdir/usr/share/man/man1/heion.1.gz"
     install -Dm644 "$_root/share/licenses/heion/LICENSE" \

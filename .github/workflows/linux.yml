@@ -1,16 +1,18 @@
 name: Linux
 run-name: ${{ inputs.release-tag && format('Linux packages for {0}', inputs.release-tag) || format('Linux packages · {0}', github.ref_name) }}
 
-# One build of Heion per architecture, on Ubuntu 24.04, with the portable
-# tarball, and every package made from that one binary in two jobs per
-# architecture: the .deb and .rpm, and the Flatpak, snap and AppImage. Jobs
+# One build of Heion per architecture, on Ubuntu 22.04, with the portable
+# tarball, and every package made from that one binary in three jobs per
+# architecture: the .deb and .rpm, the Flatpak and snap, and the AppImage. Jobs
 # and artifacts are named architecture first, so each architecture's sit
 # together. Building Servo is the hours-long part, so it happens twice rather
 # than once per format.
 #
-# Ubuntu 24.04's glibc is the floor: the packages run on it, Debian 13, Fedora
-# 40 and anything newer. It is also the release core24 snaps are made from,
-# which is what lets the snap be packed on the host from the same binary.
+# Ubuntu 22.04's glibc is the binary's floor, the oldest Ubuntu LTS still
+# supported, which AppImageHub asks an AppImage to run on. The AppImage is
+# packaged on 22.04 too, since linuxdeploy copies the host's libraries into
+# it. The .deb, the Flatpak and the snap are packed on 24.04, the release
+# core24 snaps are made from; the binary runs there as on anything newer.
 on:
   workflow_call:
     inputs:
@@ -89,6 +91,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Validate the desktop file and store metadata
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends appstream desktop-file-utils
+          desktop-file-validate assets/linux/io.github.Goddv.Heion.desktop
+          appstreamcli validate --no-net assets/linux/io.github.Goddv.Heion.metainfo.xml
       - uses: ./.github/actions/setup-build
         with:
           key: servo-linux
@@ -146,10 +154,29 @@ jobs:
         include:
           - { runner: ubuntu-24.04,     arch: x86_64 }
           - { runner: ubuntu-24.04-arm, arch: aarch64 }
+    # Ubuntu 22.04 in a container, which outlasts the ubuntu-22.04 runner
+    # image. The host's largest unused folders are mounted so the disk step
+    # can clear them for Servo's target directory.
+    container:
+      image: ubuntu:22.04
+      options: >-
+        -v /usr/share/dotnet:/host/dotnet
+        -v /usr/local/lib/android:/host/android
+        -v /opt/ghc:/host/ghc
     env:
       DEBIAN_FRONTEND: noninteractive
 
     steps:
+      - name: Ready the Ubuntu 22.04 container
+        # The image has none of a runner's tools: sudo for the steps that use
+        # it, git for checkout and prepare-servo.sh, and rustup.
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends sudo git curl ca-certificates xz-utils zstd python3 python3-venv
+          git config --global --add safe.directory '*'
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -157,9 +184,8 @@ jobs:
       - name: Free some disk
         # A Servo target directory is tens of gigabytes.
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
-                      /usr/local/share/boost "${AGENT_TOOLSDIRECTORY:-}" || true
-          df -h /
+          find /host/dotnet /host/android /host/ghc -mindepth 1 -maxdepth 1 -exec rm -rf {} + || true
+          df -h "$GITHUB_WORKSPACE"
 
       - uses: ./.github/actions/setup-build
         with:
@@ -201,15 +227,14 @@ jobs:
             libegl-dev libgles-dev libgbm-dev libdrm-dev zlib1g-dev libbz2-dev
 
       # The GStreamer the packages carry (scripts/build-gstreamer-linux.sh):
-      # 1.28 for Media Source Extensions, which Ubuntu 24.04's 1.24 is too old
-      # for. A quarter of an hour to build, so it is kept between runs; the
+      # 1.28 for Media Source Extensions, which Ubuntu's own is too old for. A quarter of an hour to build, so it is kept between runs; the
       # script itself checks a restored prefix against its inputs.
       - name: Restore the bundled GStreamer
         if: ${{ inputs.media }}
         uses: actions/cache@v6
         with:
           path: target/gstreamer-linux
-          key: gstreamer-linux-${{ matrix.arch }}-${{ hashFiles('scripts/build-gstreamer-linux.sh', 'patches/gstreamer/**') }}
+          key: gstreamer-linux-ubuntu22.04-${{ matrix.arch }}-${{ hashFiles('scripts/build-gstreamer-linux.sh', 'patches/gstreamer/**') }}
 
       - name: Build the bundled GStreamer
         if: ${{ inputs.media }}
@@ -331,7 +356,7 @@ jobs:
           # shellcheck disable=SC2046
           sudo apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
             dpkg-dev fakeroot lintian file patchelf desktop-file-utils \
-            xvfb xdotool xauth $(cat target/portable/runtime-packages.txt)
+            xvfb xdotool xauth $(scripts/lib/runtime-packages.sh target/portable/runtime-packages.txt)
           missing="$(find target/portable -type f \( -name heion -o -name '*.so*' -o -name gst-plugin-scanner \) \
             -exec ldd {} + 2>/dev/null | grep 'not found' | sort -u || true)"
           [ -z "$missing" ] || { echo "::error::libraries missing on the host:"; echo "$missing"; exit 1; }
@@ -393,10 +418,10 @@ jobs:
             target/linux/*.rpm
           if-no-files-found: error
 
-  # The three self-contained formats: the AppImage and the snap on the host,
-  # the Flatpak in an Ubuntu container privileged enough for bubblewrap.
+  # The snap on the host and the Flatpak in an Ubuntu container privileged
+  # enough for bubblewrap.
   universal:
-    name: ${{ matrix.arch }} · Flatpak, snap and AppImage
+    name: ${{ matrix.arch }} · Flatpak and snap
     needs: build
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.runner }}
@@ -434,24 +459,10 @@ jobs:
           # shellcheck disable=SC2046
           sudo apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
             file patchelf zsync desktop-file-utils \
-            xvfb xdotool xauth $(cat target/portable/runtime-packages.txt)
+            xvfb xdotool xauth $(scripts/lib/runtime-packages.sh target/portable/runtime-packages.txt)
           missing="$(find target/portable -type f \( -name heion -o -name '*.so*' -o -name gst-plugin-scanner \) \
             -exec ldd {} + 2>/dev/null | grep 'not found' | sort -u || true)"
           [ -z "$missing" ] || { echo "::error::libraries missing on the host:"; echo "$missing"; exit 1; }
-
-      - name: AppImage
-        env:
-          HEION_APPIMAGE_UPDATES: ${{ (inputs.release-assets || inputs.release-tag != '') && '1' || '0' }}
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: |
-          ./scripts/package-linux.sh --profile "$PROFILE" --binary target/portable/heion \
-            --appimage --output target/linux
-
-      - name: Launch the AppImage
-        continue-on-error: true
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: ./scripts/smoke-linux-package.sh "$PWD"/target/linux/*.AppImage
 
       - name: Snap
         if: ${{ !cancelled() }}
@@ -484,7 +495,7 @@ jobs:
             export XDG_RUNTIME_DIR
             dbus-run-session -- ./scripts/smoke-linux-package.sh bash -ec "
               exec flatpak run --user --env=LIBGL_ALWAYS_SOFTWARE=1 \
-                --filesystem=\"\$HEION_SMOKE_DIR:ro\" app.heion.Heion \"\$@\"
+                --filesystem=\"\$HEION_SMOKE_DIR:ro\" io.github.Goddv.Heion \"\$@\"
             " bash || echo "::warning::the Flatpak did not launch under Xvfb"
           '
           sudo chown -R "$(id -u):$(id -g)" target
@@ -492,17 +503,91 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: heion-linux-${{ matrix.arch }}-flatpak-snap-appimage
+          name: heion-linux-${{ matrix.arch }}-flatpak-snap
           path: |
             target/linux/*.flatpak
             target/linux/*.snap
+          if-no-files-found: error
+
+  # The AppImage, on the oldest Ubuntu LTS still supported, so the libraries
+  # linuxdeploy copies in are ones every newer system can load.
+  appimage:
+    name: ${{ matrix.arch }} · AppImage
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04,     arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, arch: aarch64 }
+    container:
+      image: ubuntu:22.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      PROFILE: ${{ inputs.profile }}
+
+    steps:
+      - name: Ready the Ubuntu 22.04 container
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends sudo git ca-certificates curl
+          git config --global --add safe.directory '*'
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: heion-linux-${{ matrix.arch }}-elf
+          path: target/portable
+
+      # The artifact keeps no file modes.
+      - run: chmod +x target/portable/heion
+
+      - name: Install packaging tools and Heion's libraries
+        # The libraries the binary links, which linuxdeploy looks up here.
+        timeout-minutes: 20
+        run: |
+          sudo systemctl stop unattended-upgrades apt-daily.service apt-daily-upgrade.service || true
+          sudo apt-get -o DPkg::Lock::Timeout=300 update
+          # shellcheck disable=SC2046
+          sudo apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
+            file patchelf zsync desktop-file-utils \
+            xvfb xdotool xauth $(scripts/lib/runtime-packages.sh target/portable/runtime-packages.txt)
+          missing="$(find target/portable -type f \( -name heion -o -name '*.so*' -o -name gst-plugin-scanner \) \
+            -exec ldd {} + 2>/dev/null | grep 'not found' | sort -u || true)"
+          [ -z "$missing" ] || { echo "::error::libraries missing on the host:"; echo "$missing"; exit 1; }
+
+      - name: AppImage
+        env:
+          HEION_APPIMAGE_UPDATES: ${{ (inputs.release-assets || inputs.release-tag != '') && '1' || '0' }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          ./scripts/package-linux.sh --profile "$PROFILE" --binary target/portable/heion \
+            --appimage --output target/linux
+
+      - name: Launch the AppImage
+        continue-on-error: true
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: ./scripts/smoke-linux-package.sh "$PWD"/target/linux/*.AppImage
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: heion-linux-${{ matrix.arch }}-appimage
+          path: |
             target/linux/*.AppImage
             target/linux/*.zsync
           if-no-files-found: error
 
   attach:
     name: Attach to ${{ inputs.release-tag }}
-    needs: [build, native, universal]
+    needs: [build, native, universal, appimage]
     # Attaches whatever was built: one broken format does not hold back the rest.
     if: ${{ !cancelled() && inputs.release-tag != '' }}
     # macOS, for Sparkle's signing tool, which signs the Linux update feed with
@@ -517,7 +602,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          pattern: heion-linux-*-{tarball,deb-rpm,flatpak-snap-appimage}
+          pattern: heion-linux-*-{tarball,deb-rpm,flatpak-snap,appimage}
           path: release
           merge-multiple: true
 

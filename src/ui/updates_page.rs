@@ -400,6 +400,23 @@ mod tests {
         }
     }
 
+    /// Software centres list releases from the Linux metadata, so it names
+    /// the newest one too.
+    #[test]
+    fn linux_metadata_lists_the_newest_release() {
+        const METAINFO: &str =
+            include_str!("../../assets/linux/io.github.Goddv.Heion.metainfo.xml");
+        let newest = versions(HISTORY)
+            .into_iter()
+            .find(|version| *version != "Unreleased")
+            .expect("a released version");
+        let first = METAINFO
+            .split("<release version=\"")
+            .nth(1)
+            .and_then(|rest| rest.split('"').next());
+        assert_eq!(first, Some(newest), "list {newest} first in the metainfo releases");
+    }
+
     #[test]
     fn the_newest_release_has_plain_notes() {
         let newest = versions(HISTORY)

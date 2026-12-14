@@ -5,6 +5,23 @@
 - A page's own `cursor: url(…)` image is the pointer over it, made once and
   kept until the page lets it go. On macOS its pixels go to AppKit
   premultiplied, as its bitmap expects, so soft edges stay soft.
+- (Linux) The app ID is now `io.github.Goddv.Heion`, which Flathub can verify
+  through GitHub; the metadata says it replaces `app.heion.Heion`. The
+  Flatpak keeps its data under the ID, so the GitHub `.flatpak` starts with a
+  fresh profile.
+- (Linux) The store listing metadata describes Heion as it is now, lists
+  0.2.6.5 instead of two stale 0.4 releases, and is validated in the Linux
+  workflow; a test checks it names the newest release.
+- (Linux) A copy from Flathub or the Snap Store leaves updates to its store.
+  The `.flatpak` on GitHub says it came from there in `HEION_UPDATES`, and a
+  side-loaded snap has an `x` revision.
+- (Linux) The binary every package shares is built in an `ubuntu:22.04`
+  container, and the AppImage packaged in another, so both run on the oldest
+  supported Ubuntu LTS as AppImageHub asks. The 24.04 jobs map its library
+  packages to their `t64` names.
+- Publishing a release uploads its snaps to the Snap Store's stable channel,
+  once the `SNAPCRAFT_STORE_CREDENTIALS` secret is set. docs/STORES.md has
+  the steps for the Snap Store, AppImageHub and Flathub.
 - The Updates page and the update prompts read `RELEASE_NOTES.md`, plain
   notes for the people using Heion; the GitHub release keeps this full
   changelog. A release without plain notes shows its changelog entry.

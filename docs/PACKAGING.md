@@ -288,10 +288,13 @@ a warning.
 ./scripts/build-appimage.sh --features engine-downloads,media
 ```
 
-Built inside an `ubuntu:22.04` container, not on the runner. glibc is backwards
-compatible and not forwards, so the oldest base still worth supporting reaches
-furthest — and a container outlives the `ubuntu-22.04` runner label, whose
-deprecation starts in September 2026.
+Built and packaged inside `ubuntu:22.04` containers, not on the runner. glibc
+is backwards compatible and not forwards, so the oldest base still worth
+supporting reaches furthest, and AppImageHub asks for one that runs on the
+oldest supported Ubuntu LTS. A container outlives the `ubuntu-22.04` runner
+label, whose deprecation started in September 2026. The Linux binary every
+package shares is built in the same container, so the `.deb`, Flatpak and
+snap carry it too.
 
 The AppImage uses the host graphics and display libraries and the system CA certificate bundle. In media builds
 it also uses the host’s GStreamer 1.20+ and GLib as a unit, including the
@@ -317,7 +320,7 @@ build. The bundle records Flathub as the source for its GNOME 50 runtime.
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --user ./Heion-<version>-x86_64.flatpak
-flatpak run app.heion.Heion
+flatpak run io.github.Goddv.Heion
 ```
 
 Flatpak and AppImage reuse the same Linux executable and Cargo features. The

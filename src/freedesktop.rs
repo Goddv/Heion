@@ -28,7 +28,7 @@ use crate::WakerEvent;
 
 /// The application id: the Wayland app id, the X11 window class and the name
 /// of the desktop file, which is how the desktop finds Heion's icon and name.
-pub const APP_ID: &str = "app.heion.Heion";
+pub const APP_ID: &str = "io.github.Goddv.Heion";
 
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";

@@ -346,19 +346,19 @@ cp -a %{_sourcedir}/tree/. %{buildroot}/
 # package that is otherwise correct. There is deliberately no BuildRequires
 # for either: rpmbuild enforces those, and a validator that is only ever
 # advisory must not be able to stop the build.
-desktop-file-validate %{buildroot}%{_datadir}/applications/app.heion.Heion.desktop || :
+desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.Goddv.Heion.desktop || :
 appstream-util validate-relax --nonet \\
-    %{buildroot}%{_metainfodir}/app.heion.Heion.metainfo.xml || :
+    %{buildroot}%{_metainfodir}/io.github.Goddv.Heion.metainfo.xml || :
 
 %files
 %{_bindir}/heion
 $RPM_BUNDLE_FILES
-%{_datadir}/applications/app.heion.Heion.desktop
+%{_datadir}/applications/io.github.Goddv.Heion.desktop
 %{_datadir}/icons/hicolor/scalable/apps/heion.svg
 %{_datadir}/icons/hicolor/128x128/apps/heion.png
 %{_datadir}/icons/hicolor/256x256/apps/heion.png
 %{_datadir}/icons/hicolor/512x512/apps/heion.png
-%{_metainfodir}/app.heion.Heion.metainfo.xml
+%{_metainfodir}/io.github.Goddv.Heion.metainfo.xml
 %{_mandir}/man1/heion.1*
 %dir %{_datadir}/doc/heion
 %doc %{_datadir}/doc/heion/README.md

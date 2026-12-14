@@ -1,10 +1,13 @@
-id: app.heion.Heion
+id: io.github.Goddv.Heion
 runtime: org.gnome.Platform
 runtime-version: '50'
 sdk: org.gnome.Sdk
 separate-locales: false
 command: heion
 finish-args:
+  # The bundle attached to GitHub releases; Heion checks GitHub for updates
+  # only where this is set, and leaves a Flathub copy to Flathub.
+  - --env=HEION_UPDATES=github
   - --share=network
   - --share=ipc
   - --socket=wayland

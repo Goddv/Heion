@@ -25,7 +25,7 @@
 #   through its own scanner and registry (src/media.rs), so the host's
 #   libgstreamer must not be bundled beside it. The host's glib, gio and
 #   gobject stay the host's: the bundled GStreamer is built against Ubuntu
-#   24.04's, the oldest any supported distribution has.
+#   22.04's, the oldest any supported distribution has.
 set -euo pipefail
 
 # shellcheck source=scripts/lib/common.sh
@@ -131,8 +131,8 @@ heion_stage_tree "$APPDIR" "$BUILT"
 # replacing .desktop with .appdata.xml — a `.metainfo.xml` is invisible to it.
 # Both names are installed so the file is found by the AppImage tooling and by
 # anything following the current freedesktop convention.
-cp "$APPDIR/usr/share/metainfo/app.heion.Heion.metainfo.xml" \
-   "$APPDIR/usr/share/metainfo/app.heion.Heion.appdata.xml"
+cp "$APPDIR/usr/share/metainfo/io.github.Goddv.Heion.metainfo.xml" \
+   "$APPDIR/usr/share/metainfo/io.github.Goddv.Heion.appdata.xml"
 
 # Keep GStreamer and GLib on the same side of the bundle as the host plugins
 # and GStreamer scanner. linuxdeploy otherwise bundles their older core
@@ -168,7 +168,7 @@ done
 say "AppDir"
 "$LINUXDEPLOY" --appdir "$APPDIR" \
     --executable "$APPDIR/usr/bin/heion" \
-    --desktop-file "$APPDIR/usr/share/applications/app.heion.Heion.desktop" \
+    --desktop-file "$APPDIR/usr/share/applications/io.github.Goddv.Heion.desktop" \
     --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/heion.png" \
     --icon-filename heion "${EXCLUDES[@]}"
 

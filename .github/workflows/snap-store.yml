@@ -1,0 +1,70 @@
+name: Snap Store
+run-name: Snap Store · ${{ inputs.tag || github.event.release.tag_name }}
+
+# Publishing a release on GitHub sends its snaps to the Snap Store's stable
+# channel, so the store gets a version when people can download it here and
+# not while it is still a draft. Run it by hand to send an earlier release.
+#
+# Needs the SNAPCRAFT_STORE_CREDENTIALS secret, from
+#   snapcraft export-login --snaps=heion --acls=package_access,package_push,package_release -
+# Without it, the job says so and stops. See docs/STORES.md.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag, such as heion-v0.2.6.5
+        type: string
+        required: true
+      channel:
+        description: Snap Store channel to release to
+        type: choice
+        options: [stable, candidate, beta, edge]
+        default: stable
+
+permissions: {}
+
+concurrency:
+  group: snap-store-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Upload snaps
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      CHANNEL: ${{ inputs.channel || 'stable' }}
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+    steps:
+      - name: Check for store credentials
+        id: credentials
+        run: |
+          if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then
+            echo "::notice::No SNAPCRAFT_STORE_CREDENTIALS secret, so nothing goes to the Snap Store."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Download the release's snaps
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir snaps
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.snap' --dir snaps
+          ls -l snaps
+          compgen -G 'snaps/*.snap' > /dev/null || { echo "::error::$TAG has no snaps"; exit 1; }
+      - name: Install Snapcraft
+        if: steps.credentials.outputs.ready == 'true'
+        run: sudo snap install snapcraft --classic
+      - name: Upload and release
+        if: steps.credentials.outputs.ready == 'true'
+        run: |
+          for snap in snaps/*.snap; do
+            echo "Uploading ${snap##*/} to $CHANNEL"
+            snapcraft upload --release="$CHANNEL" "$snap"
+          done

@@ -289,7 +289,7 @@ HEION_MAINTAINER="Goddv <habitat.cristal@gmail.com>"
 # shellcheck disable=SC2034
 HEION_LICENSE="MPL-2.0"
 # shellcheck disable=SC2034
-HEION_APPID="app.heion.Heion"
+HEION_APPID="io.github.Goddv.Heion"
 # shellcheck disable=SC2034
 HEION_MACOS_BUNDLE_ID="app.heion.browser"
 # shellcheck disable=SC2034
@@ -335,8 +335,8 @@ heion_stage_tree() {
     if command -v strip >/dev/null 2>&1; then
         strip --strip-unneeded "$stage$prefix/bin/heion" 2>/dev/null || true
     fi
-    install -Dm644 assets/linux/app.heion.Heion.desktop \
-        "$stage$prefix/share/applications/app.heion.Heion.desktop"
+    install -Dm644 assets/linux/io.github.Goddv.Heion.desktop \
+        "$stage$prefix/share/applications/io.github.Goddv.Heion.desktop"
     # Scalable, so there is nothing to resize and no image tooling to depend on.
     install -Dm644 assets/icon/heion-icon-default.svg \
         "$stage$prefix/share/icons/hicolor/scalable/apps/heion.svg"
@@ -351,8 +351,8 @@ heion_stage_tree() {
         install -Dm644 "assets/icon/heion-$size.png" \
             "$stage$prefix/share/icons/hicolor/${size}x${size}/apps/heion.png"
     done
-    install -Dm644 assets/linux/app.heion.Heion.metainfo.xml \
-        "$stage$prefix/share/metainfo/app.heion.Heion.metainfo.xml"
+    install -Dm644 assets/linux/io.github.Goddv.Heion.metainfo.xml \
+        "$stage$prefix/share/metainfo/io.github.Goddv.Heion.metainfo.xml"
     install -Dm644 assets/linux/heion.1 "$stage$prefix/share/man/man1/heion.1"
     gzip -9n -f "$stage$prefix/share/man/man1/heion.1"
     install -Dm644 LICENSE "$stage$prefix/share/licenses/heion/LICENSE"

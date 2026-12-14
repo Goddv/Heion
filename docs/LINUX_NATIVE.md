@@ -13,7 +13,7 @@ X11 client otherwise. On Wayland it uses the compositor's fractional scaling,
 `text-input-v3` for input methods and the Wayland clipboard; Servo renders
 through EGL on the same surface.
 
-The window's application id is `app.heion.Heion` (the X11 class too), the
+The window's application id is `io.github.Goddv.Heion` (the X11 class too), the
 name of the desktop file in `assets/linux`. That is how a compositor finds
 Heion's name and icon for the dock, the window switcher and notifications.
 

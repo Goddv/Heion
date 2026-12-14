@@ -11,6 +11,12 @@ Tomorrow** schedules a reminder for the available release.
 
 ## Linux updates
 
+A copy installed from Flathub or the Snap Store is kept up to date by its
+store, and Heion never checks its own feed there. A snap counts as the
+store's when its revision is a plain number, and a Flatpak when its manifest
+leaves `HEION_UPDATES` unset; the `.flatpak` on GitHub sets it to `github`.
+See [STORES.md](STORES.md).
+
 Linux releases publish `heion-linux-feed.json` beside their packages. It lists
 the version, its plain release notes, and the name, size and SHA-256 of every Linux
 package. `heion-linux-feed.json.sig` is the feed's Ed25519 signature, made
