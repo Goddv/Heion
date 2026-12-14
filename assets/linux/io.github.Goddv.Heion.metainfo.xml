@@ -110,16 +110,10 @@
     <release version="0.2.6.6" date="2026-12-14">
       <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.6.6</url>
       <description>
-        <p>Sites that draw their own mouse pointer now show it, with smooth
-        edges, and the AppImage runs on Ubuntu 22.04 and newer.</p>
-      </description>
-    </release>
-    <release version="0.2.6.5" date="2026-12-14">
-      <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.6.5</url>
-      <description>
-        <p>Private Spaces that forget everything, Split View for two pages side
-        by side, tab previews, sharing, Quiet Mode for reading, and a way to
-        tell a site Heion is another browser. Built on the newest Servo.</p>
+        <p>Private Spaces, Split View, tab previews, a Quiet Mode reader,
+        site cards that let a site see Heion as another browser, and updates
+        in Settings. Sites that draw their own mouse pointer now show it, and
+        the AppImage runs on Ubuntu 22.04 and newer.</p>
       </description>
     </release>
   </releases>

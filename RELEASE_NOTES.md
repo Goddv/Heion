@@ -1,22 +1,15 @@
 # What's new in Heion
 
-## Unreleased
-
-- On Linux, Heion's listing reads the same in the Snap Store as in your
-  software centre.
-
 ## 0.2.6.6 — 14 December 2026
 
 - Sites that draw their own mouse pointer now show it, with smooth edges.
 - On Linux, the AppImage now runs on Ubuntu 22.04 and newer.
 - Pages with many pictures load faster: images further down wait until
   you scroll near them.
-- Built on the newest Servo engine.
 - If you use the Flatpak from GitHub, Heion starts with fresh settings after
   this update, because its Linux name changed.
-
-## 0.2.6.5 — 14 December 2026
-
+- On Linux, Heion's listing reads the same in the Snap Store as in your
+  software centre.
 - Private Spaces: press ⇧⌘N for a Space that forgets everything when you
   close it: no history, no cookies, no saved tabs.
 - Split View: put two pages side by side with ⌘\. Drag the divider to

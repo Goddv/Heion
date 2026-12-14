@@ -424,11 +424,18 @@ private final class ArticleSummarizing {
                     Write in the same language as the article.
                     """
             )
+            // The macOS 27 SDK renamed the sampling argument; release builds
+            // still use Xcode 26.
+            #if compiler(>=6.4)
+            let options = GenerationOptions(samplingMode: .greedy)
+            #else
+            let options = GenerationOptions(sampling: .greedy)
+            #endif
             do {
                 let points = try await session.respond(
                     to: article,
                     generating: ArticleSummary.self,
-                    options: GenerationOptions(samplingMode: .greedy)
+                    options: options
                 ).content.points
                     .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                     .filter { !$0.isEmpty }

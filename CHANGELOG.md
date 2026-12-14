@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.6.6 — 14 December 2026
 
+0.2.6.5 was tagged but its release build failed, so 0.2.6.6 is the first
+release with its changes, which are included below.
+
+- (macOS) The Quiet Mode summary builds with Xcode 26's Foundation Models
+  API (`GenerationOptions(sampling:)`) as well as the macOS 27 SDK's
+  `samplingMode:`, which broke the Apple Silicon build of 0.2.6.5.
 - (Linux) The snap takes its title, summary and description from the
   AppStream metadata (`adopt-info` with `parse-info`), so the Snap Store shows
   the same listing as Flathub and software centres, instead of the old
@@ -10,8 +16,6 @@
   fresh light and dark profile and saves the new tab page. The AppImage job
   runs it on x86_64 and uploads the `heion-linux-screenshots` artifact, for
   the AppStream screenshots and store listings.
-
-## 0.2.6.6 — 14 December 2026
 
 - Built on the latest Servo, merged into Heion's fork at upstream
   4c9f271b26f: images marked `loading="lazy"` load as they near the view, and
@@ -45,13 +49,10 @@
   notes for the people using Heion; the GitHub release keeps this full
   changelog. A release without plain notes shows its changelog entry.
 
-## 0.2.6.5 — 14 December 2026
-
 - Built on the latest Servo, merged into Heion's fork on 14 December 2026,
   with upstream's Stylo of 1 December and its other fixes since 0.2.6.4.
   Downloads, notifications, media, private webviews, Split View's webview
-  rects and site user agents now all live on the fork. A page's own
-  `cursor: url(…)` image still shows as the arrow.
+  rects and site user agents now all live on the fork.
 - Menus, cards, dialogs, notifications and tooltips are frosted glass: the
   page blurs beneath them under a wash of the window's own colour, so a busy
   page no longer shows sharp through a menu. Glass surfaces are stacked in the
