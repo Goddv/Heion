@@ -13,10 +13,12 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The fork last [merged upstream](https://github.com/Goddv/servo/commit/8d53faaf645)
+The fork last [merged upstream](https://github.com/Goddv/servo/commit/62c6461e235)
 on 14 December 2026, at upstream's
-[4c9f271b26f](https://github.com/servo/servo/commit/4c9f271b26f), which
-lazy-loads images marked `loading="lazy"`. The one before,
+[e44e52f3231](https://github.com/servo/servo/commit/e44e52f3231), a test
+fix. The merge before,
+[8d53faaf645](https://github.com/Goddv/servo/commit/8d53faaf645), took
+upstream's lazy loading for images marked `loading="lazy"`. The one before,
 [f3ca1787678](https://github.com/Goddv/servo/commit/f3ca1787678), took
 upstream's touch slop for `touchmove`. The merge
 before, [536bece8629](https://github.com/Goddv/servo/commit/536bece8629),
