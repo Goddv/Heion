@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- (Linux) The snap takes its title, summary and description from the
+  AppStream metadata (`adopt-info` with `parse-info`), so the Snap Store shows
+  the same listing as Flathub and software centres, instead of the old
+  "experiment" text in `snapcraft.yaml`.
+- (Linux) `scripts/linux-screenshots.sh` starts a package under Xvfb in a
+  fresh light and dark profile and saves the new tab page. The AppImage job
+  runs it on x86_64 and uploads the `heion-linux-screenshots` artifact, for
+  the AppStream screenshots and store listings.
+
 ## 0.2.6.6 — 14 December 2026
 
 - Built on the latest Servo, merged into Heion's fork at upstream

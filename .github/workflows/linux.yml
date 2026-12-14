@@ -550,7 +550,7 @@ jobs:
           sudo apt-get -o DPkg::Lock::Timeout=300 update
           # shellcheck disable=SC2046
           sudo apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
-            file patchelf zsync desktop-file-utils \
+            file patchelf zsync desktop-file-utils imagemagick \
             xvfb xdotool xauth $(scripts/lib/runtime-packages.sh target/portable/runtime-packages.txt)
           missing="$(find target/portable -type f \( -name heion -o -name '*.so*' -o -name gst-plugin-scanner \) \
             -exec ldd {} + 2>/dev/null | grep 'not found' | sort -u || true)"
@@ -569,6 +569,22 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: ./scripts/smoke-linux-package.sh "$PWD"/target/linux/*.AppImage
+
+      - name: Store screenshots
+        # The new tab page in light and dark, as Linux draws it, for the
+        # AppStream metadata and the store listings. Advisory, like the launch.
+        if: matrix.arch == 'x86_64'
+        continue-on-error: true
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: ./scripts/linux-screenshots.sh target/screenshots "$PWD"/target/linux/*.AppImage
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && matrix.arch == 'x86_64' }}
+        with:
+          name: heion-linux-screenshots
+          path: target/screenshots/*.png
+          if-no-files-found: warn
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}

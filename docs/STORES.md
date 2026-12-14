@@ -15,6 +15,13 @@ Updates says so and Heion never checks its own feed. The `.flatpak` and `.snap`
 attached to releases keep saying when a new version is out. See
 [UPDATES.md](UPDATES.md).
 
+The snap's listing text comes from the AppStream metadata, so one file
+describes Heion in every store. Store screenshots should show Heion on Linux:
+each Linux run uploads a `heion-linux-screenshots` artifact with the new tab
+page in light and dark, taken by `scripts/linux-screenshots.sh`. Add the ones
+you like to `assets/screenshots/` and to the metadata's `<screenshots>`, and
+upload them in the Snap Store's listing page.
+
 ## Snap Store
 
 The snap is built from `scripts/snap/snapcraft.yaml` on every release. The
