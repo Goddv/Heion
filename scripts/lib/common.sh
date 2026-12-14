@@ -71,9 +71,11 @@ heion_package_version() {
     printf '%s\n' "${version/+/.}"
 }
 
-# Use the same versioned changelog text in GitHub and the signed update feed.
-heion_release_notes() {
-    local version="$1" notes
+# One version's section of a notes file: CHANGELOG.md, the full log
+# developers read in the GitHub release, or RELEASE_NOTES.md, the plain notes
+# people read in Heion and in its update prompts.
+heion_notes_section() {
+    local version="$1" file="$2" notes
     notes="$(awk -v version="$version" '
         /^## / {
             if (found) exit
@@ -82,10 +84,20 @@ heion_release_notes() {
         }
         found { print }
         END { if (!found) exit 1 }
-    ' "$(heion_repo_root)/CHANGELOG.md")" ||
-        die "add a changelog section for $version before publishing"
-    grep -q '[^[:space:]]' <<<"$notes" || die "release notes for $version are empty"
+    ' "$(heion_repo_root)/$file")" ||
+        die "add a section for $version to $file before publishing"
+    grep -q '[^[:space:]]' <<<"$notes" || die "the $version section of $file is empty"
     printf '%s\n' "$notes"
+}
+
+# The full changelog, for the GitHub release.
+heion_release_notes() {
+    heion_notes_section "$1" CHANGELOG.md
+}
+
+# The plain notes, for the signed update feeds people see when updating.
+heion_user_notes() {
+    heion_notes_section "$1" RELEASE_NOTES.md
 }
 
 # Where cargo puts its output. Honours CARGO_TARGET_DIR, which CI sets on

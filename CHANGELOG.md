@@ -3,7 +3,11 @@
 ## Unreleased
 
 - A page's own `cursor: url(…)` image is the pointer over it, made once and
-  kept until the page lets it go.
+  kept until the page lets it go. On macOS its pixels go to AppKit
+  premultiplied, as its bitmap expects, so soft edges stay soft.
+- The Updates page and the update prompts read `RELEASE_NOTES.md`, plain
+  notes for the people using Heion; the GitHub release keeps this full
+  changelog. A release without plain notes shows its changelog entry.
 
 ## 0.2.6.5 — 14 December 2026
 

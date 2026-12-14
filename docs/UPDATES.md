@@ -12,7 +12,7 @@ Tomorrow** schedules a reminder for the available release.
 ## Linux updates
 
 Linux releases publish `heion-linux-feed.json` beside their packages. It lists
-the version, its release notes, and the name, size and SHA-256 of every Linux
+the version, its plain release notes, and the name, size and SHA-256 of every Linux
 package. `heion-linux-feed.json.sig` is the feed's Ed25519 signature, made
 with the same release key and Sparkle signing tool as the macOS feeds. Release
 builds carry the public key. A feed that does not verify is ignored, and a
@@ -98,7 +98,9 @@ DMG.
    secrets listed in [packaging](PACKAGING.md). Switching signing modes
    requires installing a new baseline from its DMG.
 3. Choose a version using the rules below and add a versioned entry in
-   [CHANGELOG.md](../CHANGELOG.md). Install the first updater-enabled release
+   [CHANGELOG.md](../CHANGELOG.md) and
+   [RELEASE_NOTES.md](../RELEASE_NOTES.md), whose plain notes the update
+   prompt shows. Install the first updater-enabled release
    from its DMG. macOS evaluates that first download under its usual
    [Gatekeeper policy](https://support.apple.com/en-us/102445). Later releases
    can patch from up to three prior Heion releases with the same signing mode.
@@ -130,7 +132,7 @@ resets `d`. A critical regression in the current stable release gets a new
 hotfix version, even if the correction is a revert. Published tags and
 installers are kept intact so installed copies can still serve as delta bases.
 
-Use the full public version in `CHANGELOG.md`, the GitHub release title and
+Use the full public version in `CHANGELOG.md`, `RELEASE_NOTES.md`, the GitHub release title and
 tag, and the signed feed. Put `a.b.c` in the Cargo manifests for a regular
 release and `a.b.c+d` for a hotfix, then refresh `Cargo.lock`. Sparkle orders
 the numeric bundle build as `(a + 1).b.(100 × c + d)`. The offset keeps Heion builds above the

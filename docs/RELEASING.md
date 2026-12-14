@@ -21,8 +21,17 @@ bar, Image Playground profile photos and wallpapers or Liquid Glass.
 ## Before tagging
 
 1. Bump the version in `Cargo.toml`, `heion-core/Cargo.toml` and `Cargo.lock`,
-   and give the `Unreleased` section of `CHANGELOG.md` its version and date.
-   Mark items that apply to one platform with "(macOS)" or "(Linux)".
+   and give the `Unreleased` sections of `CHANGELOG.md` and
+   `RELEASE_NOTES.md` their version and date.
+   - `CHANGELOG.md` is the full record for developers, and the GitHub
+     release's notes. Mark items that apply to one platform with "(macOS)"
+     or "(Linux)".
+   - `RELEASE_NOTES.md` is what people read in Heion's Updates page and its
+     update prompts. Write it for someone who uses a browser, not one who
+     builds it: what they can now do and where to find it, in plain words,
+     with no APIs, engine internals or environment variables. Lead with the
+     biggest changes and fold small fixes into a line or two. Keep it to
+     plain text: Sparkle shows it as text, so no bold or links.
 2. Walk [TESTING.md](TESTING.md) on a Mac.
 3. On a Linux desktop, build with `scripts/build-linux.sh` and check:
    - a few real pages open and scroll;

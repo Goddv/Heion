@@ -1272,7 +1272,9 @@ impl servo::WebViewDelegate for AppState {
                     let picture = image.image();
                     let (x, y) = image.metadata().hotspot;
                     match custom_cursor_source(
-                        picture.unmultiply_data(),
+                        cursor_pixels(picture.format, picture.data(), || {
+                            picture.unmultiply_data()
+                        }),
                         (picture.width, picture.height),
                         (x, y),
                     ) {
@@ -1600,7 +1602,30 @@ impl AppState {
     }
 }
 
-/// A page's cursor image as winit takes it: straight RGBA, with its hotspot.
+/// A page's cursor pixels, which Servo keeps premultiplied, as RGBA in the
+/// form winit's platform passes on. On macOS that copy goes straight into an
+/// AppKit bitmap, which is premultiplied too: straight alpha there turns every
+/// soft edge pixel solid and the image's outline jagged. Elsewhere winit
+/// takes straight alpha.
+fn cursor_pixels(
+    format: servo::PixelFormat,
+    premultiplied: &[u8],
+    unmultiplied: impl FnOnce() -> Vec<u8>,
+) -> Vec<u8> {
+    let mut pixels = if cfg!(target_os = "macos") {
+        premultiplied.to_vec()
+    } else {
+        unmultiplied()
+    };
+    if format == servo::PixelFormat::BGRA8 {
+        for [blue, _, red, _] in pixels.as_chunks_mut::<4>().0 {
+            std::mem::swap(blue, red);
+        }
+    }
+    pixels
+}
+
+/// A page's cursor image as winit takes it, with its hotspot.
 fn custom_cursor_source(
     rgba: Vec<u8>,
     (width, height): (u32, u32),

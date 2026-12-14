@@ -14,7 +14,20 @@ use crate::updates::Status;
 use super::frame::{builtin_card, builtin_page_rect, centre_builtin_column, paint_builtin_page};
 
 const GITHUB_RELEASES: &str = "https://github.com/Goddv/Heion/releases";
+/// Every release, from the full changelog developers read on GitHub.
 const HISTORY: &str = include_str!("../../CHANGELOG.md");
+/// The same releases told plainly, for the people using Heion. A release with
+/// no notes here shows its changelog entry instead.
+const NOTES: &str = include_str!("../../RELEASE_NOTES.md");
+
+/// A release's plain notes, if it has any.
+fn plain_notes(version: &str) -> Option<&'static str> {
+    NOTES.split("\n## ").skip(1).find_map(|release| {
+        let (heading, body) = release.split_once('\n')?;
+        let heading_version = heading.split(" — ").next()?.trim();
+        (heading_version == version).then_some(body)
+    })
+}
 
 pub(super) fn draw(
     root: &mut Ui,
@@ -164,7 +177,7 @@ pub(super) fn draw(
                     palette,
                     version,
                     date,
-                    body,
+                    plain_notes(version).unwrap_or(body),
                     version == installed,
                     index == 0,
                 );
@@ -366,4 +379,33 @@ fn rich_text(palette: &Palette, text: &str) -> LayoutJob {
         }
     }
     job
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HISTORY, NOTES, plain_notes};
+
+    fn versions(file: &str) -> Vec<&str> {
+        file.split("\n## ")
+            .skip(1)
+            .filter_map(|release| release.split([' ', '\n']).next())
+            .collect()
+    }
+
+    #[test]
+    fn plain_notes_name_only_changelog_releases() {
+        let changelog = versions(HISTORY);
+        for version in versions(NOTES) {
+            assert!(changelog.contains(&version), "{version} is not in CHANGELOG.md");
+        }
+    }
+
+    #[test]
+    fn the_newest_release_has_plain_notes() {
+        let newest = versions(HISTORY)
+            .into_iter()
+            .find(|version| *version != "Unreleased")
+            .expect("a released version");
+        assert!(plain_notes(newest).is_some(), "add {newest} to RELEASE_NOTES.md");
+    }
 }

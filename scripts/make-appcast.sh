@@ -21,8 +21,8 @@ archive="Heion-$version-$arch.dmg"
 feed="heion-appcast-$arch.xml"
 mkdir -p "$output"
 [ ! -e "$output/$feed" ] || die "appcast already exists in $output"
-# Embed the tagged changelog as signed plain text, including wrapped bullets.
-heion_release_notes "$version" > "$staged/${archive%.dmg}.txt"
+# Embed the release's plain notes as signed text, including wrapped bullets.
+heion_user_notes "$version" > "$staged/${archive%.dmg}.txt"
 
 # Avoid leaving the private seed in the signing tool's environment.
 signing_key="$SPARKLE_PRIVATE_ED_KEY"

@@ -26,7 +26,7 @@ mkdir -p "$output"
 feed="$output/heion-$platform-feed.json"
 notes="$(mktemp)"
 heion_cleanup_on_exit "$notes"
-heion_release_notes "$version" > "$notes"
+heion_user_notes "$version" > "$notes"
 python3 "$root/scripts/lib/update-feed.py" "$platform" "$packages" "$version" "$base" "$notes" > "$feed"
 
 signing_key="$SPARKLE_PRIVATE_ED_KEY"
