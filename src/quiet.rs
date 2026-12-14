@@ -292,6 +292,7 @@ fn text_script(limit: usize) -> String {
 /// Quiet Mode: `points` under `label`, or `pending` while they are being
 /// written, or nothing at all, taking the box away, when both are empty.
 /// Every string goes in as a JSON string literal.
+#[cfg(any(test, all(target_os = "macos", target_arch = "aarch64")))]
 fn summary_script(label: &str, points: &[String], pending: Option<&str>) -> String {
     let json = |value: &dyn erased::Json| value.json();
     format!(
@@ -338,6 +339,7 @@ fn summary_script(label: &str, points: &[String], pending: Option<&str>) -> Stri
 }
 
 /// Writing a value as a JavaScript literal, through `serde_json`.
+#[cfg(any(test, all(target_os = "macos", target_arch = "aarch64")))]
 mod erased {
     pub trait Json {
         fn json(&self) -> String;

@@ -16,6 +16,9 @@ release with its changes, which are included below.
   `t64` name, such as libflac8; another listed library brings its successor.
   The candidate check no longer uses `grep -q` under `pipefail`, which could
   report a package missing at random.
+- (macOS) The Quiet Mode summary's script and JSON helper are compiled only
+  where the summary is, Apple Silicon (and tests), so the Intel build's lint
+  no longer fails on them as unused.
 - (macOS) The Quiet Mode summary builds with Xcode 26's Foundation Models
   API (`GenerationOptions(sampling:)`) as well as the macOS 27 SDK's
   `samplingMode:`, which broke the Apple Silicon build of 0.2.6.5.
