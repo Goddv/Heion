@@ -165,6 +165,11 @@ jobs:
         # The image has none of a runner's tools: sudo for the steps that use
         # it, git for checkout and prepare-servo.sh, and rustup.
         run: |
+          # sudo drops DEBIAN_FRONTEND, so tell debconf itself never to ask:
+          # tzdata otherwise waits for a time zone until the step times out.
+          echo 'debconf debconf/frontend select Noninteractive' | debconf-set-selections
+          ln -fs /usr/share/zoneinfo/Etc/UTC /etc/localtime
+          echo Etc/UTC > /etc/timezone
           apt-get update
           apt-get install -y --no-install-recommends sudo git curl ca-certificates xz-utils zstd python3 python3-venv
           git config --global --add safe.directory '*'
@@ -526,6 +531,11 @@ jobs:
     steps:
       - name: Ready the Ubuntu 22.04 container
         run: |
+          # sudo drops DEBIAN_FRONTEND, so tell debconf itself never to ask:
+          # tzdata otherwise waits for a time zone until the step times out.
+          echo 'debconf debconf/frontend select Noninteractive' | debconf-set-selections
+          ln -fs /usr/share/zoneinfo/Etc/UTC /etc/localtime
+          echo Etc/UTC > /etc/timezone
           apt-get update
           apt-get install -y --no-install-recommends sudo git ca-certificates curl
           git config --global --add safe.directory '*'

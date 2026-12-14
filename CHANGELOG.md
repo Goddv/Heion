@@ -5,6 +5,9 @@
 0.2.6.5 was tagged but its release build failed, so 0.2.6.6 is the first
 release with its changes, which are included below.
 
+- (Linux) The Ubuntu 22.04 build containers answer debconf themselves, as
+  `sudo` drops `DEBIAN_FRONTEND`; `tzdata` had stopped every Linux job at its
+  time zone question.
 - (macOS) The Quiet Mode summary builds with Xcode 26's Foundation Models
   API (`GenerationOptions(sampling:)`) as well as the macOS 27 SDK's
   `samplingMode:`, which broke the Apple Silicon build of 0.2.6.5.
