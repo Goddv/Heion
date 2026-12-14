@@ -1,6 +1,6 @@
 # What's new in Heion
 
-## Unreleased
+## 0.2.6.6 — 14 December 2026
 
 - Sites that draw their own mouse pointer now show it, with smooth edges.
 - On Linux, Heion is getting ready for Flathub, the Snap Store and

@@ -20,8 +20,8 @@
 #                  Heion first (scripts/build-gstreamer-linux.sh)
 #   HEION_RUN=1    start Heion when the build finishes
 #   HEION_SERVO_UPSTREAM, HEION_SERVO_FORK
-#                  Servo revisions to build on. Default: the pair this branch
-#                  was checked against. Set both to "latest" for both mains.
+#                  Servo revisions to build on. Default: the newest of both
+#                  mains, as the macOS build takes.
 set -euo pipefail
 
 # ── Through curl: there is no checkout yet. Make one and hand over to it. ──
@@ -66,13 +66,11 @@ cd "$(heion_repo_root)"
 
 [ "$(uname -s)" = Linux ] || die "this builds Heion for Linux; run it on Linux"
 
-# The pair of Servo revisions this branch was checked against. prepare-
-# servo.sh otherwise takes the newest of both, which can move the engine API
-# under the frontend between one run and the next.
-: "${HEION_SERVO_UPSTREAM:=73ddfed28c42e47a67de7e116ea3dbda8cb508d4}"
-: "${HEION_SERVO_FORK:=a070edb5a332d5a6764c7ecbfbdc2e5c166733a9}"
-[ "$HEION_SERVO_UPSTREAM" = latest ] && unset HEION_SERVO_UPSTREAM
-[ "$HEION_SERVO_FORK" = latest ] && unset HEION_SERVO_FORK
+# The newest Servo upstream and Heion fork, as the macOS build takes, unless
+# HEION_SERVO_UPSTREAM and HEION_SERVO_FORK name a pair. A release passes the
+# pair its macOS build used, so every platform ships one engine.
+[ "${HEION_SERVO_UPSTREAM:-latest}" = latest ] && unset HEION_SERVO_UPSTREAM
+[ "${HEION_SERVO_FORK:-latest}" = latest ] && unset HEION_SERVO_FORK
 export HEION_SERVO_UPSTREAM HEION_SERVO_FORK
 
 checkout="$(heion_servo_checkout)"

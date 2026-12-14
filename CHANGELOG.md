@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.6.6 — 14 December 2026
 
+- (Linux) A Linux build takes the newest Servo upstream and Heion fork, as
+  the macOS build does, rather than a pinned pair from before 0.2.6.5 that
+  lacked the fork's webview rects, site user agents, private webviews and
+  named cursors. A release still passes its macOS pair, so every platform
+  ships one engine.
 - A page's own `cursor: url(…)` image is the pointer over it, made once and
   kept until the page lets it go. On macOS its pixels go to AppKit
   premultiplied, as its bitmap expects, so soft edges stay soft.
