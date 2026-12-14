@@ -32,8 +32,10 @@ release with its changes, which are included below.
   the AppStream screenshots and store listings.
 
 - Built on the latest Servo, merged into Heion's fork at upstream
-  4c9f271b26f: images marked `loading="lazy"` load as they near the view, and
-  a touch waits to leave the slop distance before sending `touchmove`.
+  9dc20c493ac: images marked `loading="lazy"` load as they near the view, a
+  touch waits to leave the slop distance before sending `touchmove`, the
+  document is the root of the accessibility tree, and `text-top` and
+  `text-bottom` align with their content's own bounds.
 - (Linux) A Linux build takes the newest Servo upstream and Heion fork, as
   the macOS build does, rather than a pinned pair from before 0.2.6.5 that
   lacked the fork's webview rects, site user agents, private webviews and
