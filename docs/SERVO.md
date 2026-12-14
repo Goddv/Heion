@@ -13,13 +13,18 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The fork last [merged upstream](https://github.com/Goddv/servo/commit/ddc7a7dfc60)
+The fork last [merged upstream](https://github.com/Goddv/servo/commit/3be045789de)
 on 14 December 2026, at upstream's
-[9dc20c493ac](https://github.com/servo/servo/commit/9dc20c493ac), which
-exposes the document as the root of the accessibility tree and aligns
-`text-top` and `text-bottom` baselines with their content. The merge before,
+[9d7087890bc](https://github.com/servo/servo/commit/9d7087890bc), which
+makes MathML anchors hyperlinks; `href` and `target` moved into upstream's
+`HTMLHyperlinkElementUtils` mixin, and the fork keeps `download` on `<a>` and
+`<area>`. The merge before,
+[ddc7a7dfc60](https://github.com/Goddv/servo/commit/ddc7a7dfc60), took
+upstream's 9dc20c493ac, which exposes the document as the root of the
+accessibility tree and aligns `text-top` and `text-bottom` baselines with
+their content. The one before that,
 [62c6461e235](https://github.com/Goddv/servo/commit/62c6461e235), took a
-test fix at upstream's e44e52f3231. The one before that,
+test fix at upstream's e44e52f3231. Earlier still,
 [8d53faaf645](https://github.com/Goddv/servo/commit/8d53faaf645), took
 upstream's lazy loading for images marked `loading="lazy"`. The one before,
 [f3ca1787678](https://github.com/Goddv/servo/commit/f3ca1787678), took

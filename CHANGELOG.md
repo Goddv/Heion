@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Built on the latest Servo, merged into Heion's fork at upstream
+  9d7087890bc: MathML `<a>`-style links, `FontFaceSet.load()` waiting for
+  matching faces, half-float WebGL 2 uploads and the start of
+  `RTCPeerConnection.createOffer()`. Upstream moved `href` and `target` into
+  the `HTMLHyperlinkElementUtils` mixin; the fork keeps `download` on `<a>`
+  and `<area>`.
+
 ## 0.2.6.6 — 14 December 2026
 
 0.2.6.5 was tagged but its release build failed, so 0.2.6.6 is the first
