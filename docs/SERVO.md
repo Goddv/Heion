@@ -13,13 +13,15 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The fork last [merged upstream](https://github.com/Goddv/servo/commit/3be045789de)
-on 14 December 2026, at upstream's
-[9d7087890bc](https://github.com/servo/servo/commit/9d7087890bc), which
-makes MathML anchors hyperlinks; `href` and `target` moved into upstream's
-`HTMLHyperlinkElementUtils` mixin, and the fork keeps `download` on `<a>` and
-`<area>`. The merge before,
-[ddc7a7dfc60](https://github.com/Goddv/servo/commit/ddc7a7dfc60), took
+The fork last [merged upstream](https://github.com/Goddv/servo/commit/1f8158324e1)
+on 17 December 2026, at upstream's
+[6949ca1036f](https://github.com/servo/servo/commit/6949ca1036f), with lazy
+iframes, Taffy 0.17 and a newer Stylo. The merge before,
+[3be045789de](https://github.com/Goddv/servo/commit/3be045789de), took
+upstream's 9d7087890bc, which makes MathML anchors hyperlinks; `href` and
+`target` moved into upstream's `HTMLHyperlinkElementUtils` mixin, and the
+fork keeps `download` on `<a>` and `<area>`. Before it,
+[ddc7a7dfc60](https://github.com/Goddv/servo/commit/ddc7a7dfc60) took
 upstream's 9dc20c493ac, which exposes the document as the root of the
 accessibility tree and aligns `text-top` and `text-bottom` baselines with
 their content. The one before that,
@@ -203,9 +205,9 @@ patches. Adapt patches that need changes against the current engine.
 
 ## Build the macOS streaming package
 
-Install the [GStreamer 1.28.9 SDK](PACKAGING.md#audio-and-video). The bundler
+Install the [GStreamer 1.28.10 SDK](PACKAGING.md#audio-and-video). The bundler
 downloads the matching source and builds the patched MSE library.
-The [native patch](../patches/gstreamer/1.28.9-media-source.patch) fixes a
+The [native patch](../patches/gstreamer/1.28.10-media-source.patch) fixes a
 deadlock during separate audio and video initialization and corrects the
 source-buffer update, abort, removal, and seek behavior needed for adaptive
 playback. It gives compressed video a 128 MiB per-buffer limit and retains

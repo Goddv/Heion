@@ -109,15 +109,28 @@ fn tls_config() -> Arc<rustls::ClientConfig> {
             let roots = rustls::RootCertStore {
                 roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
             };
-            // The process-wide crypto provider is installed at startup for the
-            // engine; this rides on it rather than choosing a second one.
             Arc::new(
-                rustls::ClientConfig::builder()
+                client_config_builder()
                     .with_root_certificates(roots)
                     .with_no_client_auth(),
             )
         })
         .clone()
+}
+
+/// A TLS client configuration builder with safe protocol versions.
+///
+/// The process-wide crypto provider is installed at startup for the engine;
+/// this rides on it rather than choosing a second one, and falls back to the
+/// same aws-lc-rs provider where nothing installed one (unit tests).
+pub fn client_config_builder() -> rustls::ConfigBuilder<rustls::ClientConfig, rustls::WantsVerifier>
+{
+    let provider = rustls::crypto::CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()));
+    rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("the aws-lc-rs provider supports the default TLS versions")
 }
 
 /// Whether an address is out on the internet, rather than on this machine or

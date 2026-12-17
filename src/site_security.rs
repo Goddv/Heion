@@ -176,7 +176,7 @@ fn handshake(host: &str, address: SocketAddr) -> Result<Details, String> {
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
-    let config = rustls::ClientConfig::builder()
+    let config = heion_core::net::client_config_builder()
         .with_root_certificates(roots)
         .with_no_client_auth();
     let name = rustls::pki_types::ServerName::try_from(host.to_owned())
