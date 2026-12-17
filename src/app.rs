@@ -1495,7 +1495,7 @@ impl servo::WebViewDelegate for AppState {
     /// only ever sends a saved password over https; and not when the vault
     /// already holds this exact login.
     fn notify_form_submitted(&self, webview: WebView, submission: servo::FormSubmission) {
-        use heion_core::form_login::{Field, credentials, keeps_logins_from};
+        use heion_core::form_login::{Field, credentials, keeps_logins_from, password_fields};
         if self.webview_is_private(&webview) {
             return;
         }
@@ -1514,6 +1514,8 @@ impl servo::WebViewDelegate for AppState {
             .iter()
             .map(|field| Field {
                 kind: field.kind.clone(),
+                name: field.name.clone(),
+                id: field.id.clone(),
                 autocomplete: field.autocomplete.clone(),
                 value: field.value.clone(),
             })
@@ -1538,6 +1540,7 @@ impl servo::WebViewDelegate for AppState {
             host,
             login.username,
             login.password,
+            password_fields(&fields),
             update,
         );
         self.window.request_redraw();

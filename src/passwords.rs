@@ -32,8 +32,8 @@ use std::process::Command;
 use serde::{Deserialize, Serialize};
 
 /// Run in a page a sign-in was sent from, once it has loaded and settled: the
-/// `autocomplete` attribute of each password field it shows, visible and
-/// enabled, in the page and its same-origin frames, as a JSON array.
+/// `autocomplete`, `name` and `id` attributes of each password field it shows,
+/// visible and enabled, in the page and its same-origin frames, as JSON.
 /// `heion_core::form_login::asks_again` reads it. It only reads the page.
 pub const SIGN_IN_FORM_SHOWN: &str = r#"(function () {
   var docs = [document];
@@ -46,22 +46,28 @@ pub const SIGN_IN_FORM_SHOWN: &str = r#"(function () {
       if (field.disabled || !field.getClientRects().length) return;
       var style = doc.defaultView.getComputedStyle(field);
       if (style.visibility === 'hidden' || style.display === 'none') return;
-      shown.push(field.getAttribute('autocomplete') || '');
+      shown.push({
+        autocomplete: (field.getAttribute('autocomplete') || '').toLowerCase(),
+        name: field.getAttribute('name') || '',
+        id: field.getAttribute('id') || ''
+      });
     });
   });
   return JSON.stringify(shown);
 })()"#;
 
-/// Whether the page's answer to [`SIGN_IN_FORM_SHOWN`] says it asks for the
-/// password again. `None` when the script failed or answered something else.
+/// Whether the page's answer to [`SIGN_IN_FORM_SHOWN`] says it shows again
+/// the sign-in form that sent the `sent` password fields. `None` when the
+/// script failed or answered something else.
 pub fn asks_again(
     answer: &Result<servo::JSValue, servo::JavaScriptEvaluationError>,
+    sent: &[heion_core::form_login::PasswordField],
 ) -> Option<bool> {
     let Ok(servo::JSValue::String(json)) = answer else {
         return None;
     };
-    let fields: Vec<String> = serde_json::from_str(json).ok()?;
-    Some(heion_core::form_login::asks_again(&fields))
+    let shown: Vec<heion_core::form_login::PasswordField> = serde_json::from_str(json).ok()?;
+    Some(heion_core::form_login::asks_again(sent, &shown))
 }
 
 /// One saved login. No password here — see the module docs.

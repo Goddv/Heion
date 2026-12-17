@@ -66,6 +66,9 @@ pub struct TypedLogin {
     submitted: Option<Instant>,
     /// When the tab finished loading after a form login was sent.
     loaded: Option<Instant>,
+    /// The password fields of the form that sent it, to recognise that form
+    /// if the page shows it again. Empty for the HTTP prompt.
+    sent: Vec<heion_core::form_login::PasswordField>,
     /// The page has been asked whether it shows its sign-in form again.
     checking: bool,
     /// The page moved on from its sign-in form: offer it once nothing else
@@ -94,9 +97,10 @@ const FORM_LOGIN_LIMIT: Duration = Duration::from_secs(15);
 pub enum FormLoginDue {
     /// Nothing yet: wake after this long.
     Wait(Duration),
-    /// Ask this tab whether it shows its sign-in form again, and hand the
-    /// answer to [`Controls::form_login_checked`].
-    Check(WebViewId),
+    /// Ask this tab whether it shows the sign-in form that sent these
+    /// password fields again, and hand the answer to
+    /// [`Controls::form_login_checked`].
+    Check(WebViewId, Vec<heion_core::form_login::PasswordField>),
 }
 
 /// A response Servo cannot render, offered to the user before a byte of it is
@@ -362,6 +366,7 @@ impl Controls {
         host: String,
         username: String,
         password: String,
+        sent: Vec<heion_core::form_login::PasswordField>,
         update: bool,
     ) {
         self.typed = Some(TypedLogin {
@@ -371,6 +376,7 @@ impl Controls {
             password,
             submitted: Some(Instant::now()),
             loaded: None,
+            sent,
             checking: false,
             passed: false,
             update,
@@ -412,7 +418,7 @@ impl Controls {
             return Some(FormLoginDue::Wait(limit - now));
         }
         typed.checking = true;
-        Some(FormLoginDue::Check(typed.webview))
+        Some(FormLoginDue::Check(typed.webview, typed.sent.clone()))
     }
 
     /// The page a form login was sent from answered whether it shows its
@@ -1072,6 +1078,7 @@ impl Controls {
                     password: auth.password.clone(),
                     submitted: None,
                     loaded: None,
+                    sent: Vec::new(),
                     checking: false,
                     passed: false,
                     update: false,

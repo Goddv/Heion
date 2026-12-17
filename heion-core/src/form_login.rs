@@ -12,9 +12,36 @@
 pub struct Field {
     /// The input's type, lowercase: `text`, `email`, `password` and so on.
     pub kind: String,
+    /// The `name` attribute.
+    pub name: String,
+    /// The `id` attribute.
+    pub id: String,
     /// The `autocomplete` attribute, lowercase.
     pub autocomplete: String,
     pub value: String,
+}
+
+/// A password field as the page after a sign-in shows it, or as the sign-in
+/// form sent it: enough to tell whether it is the same field.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(default)]
+pub struct PasswordField {
+    pub autocomplete: String,
+    pub name: String,
+    pub id: String,
+}
+
+/// The password fields of a sent form, to recognise the form if it comes back.
+pub fn password_fields(fields: &[Field]) -> Vec<PasswordField> {
+    fields
+        .iter()
+        .filter(|field| is_password(field))
+        .map(|field| PasswordField {
+            autocomplete: field.autocomplete.clone(),
+            name: field.name.clone(),
+            id: field.id.clone(),
+        })
+        .collect()
 }
 
 /// The login a form submits.
@@ -118,17 +145,32 @@ pub fn keeps_logins_from(scheme: &str, host: &str) -> bool {
 /// Whether the page shown after a sign-in was sent is asking for the password
 /// again, which is how a site says no.
 ///
-/// `password_fields` holds the `autocomplete` attribute of each password field
+/// `sent` holds the password fields of the form that was sent, `shown` those
 /// the page now shows, visible and enabled. A wrong password brings back the
 /// sign-in form, or leaves a `fetch()` sign-in's form on screen; a login that
-/// worked moves on to a page without one. A field marked `new-password` is
-/// asking for a new password rather than the one just sent, as on a page
-/// that sets one up after signing in, so it does not count.
-pub fn asks_again(password_fields: &[String]) -> bool {
-    password_fields.iter().any(|autocomplete| {
-        !autocomplete
+/// worked moves on.
+///
+/// A page that moved on may still show a password field of its own, such as a
+/// step that asks to confirm the password before a sensitive change, so only
+/// the field that was sent counts: one with the same `name` or `id`. When the
+/// sent field had neither, any password field counts, which may miss an offer
+/// but never offers a password the site refused. A field marked
+/// `new-password` asks for a new password, not the one just sent, so it never
+/// counts.
+pub fn asks_again(sent: &[PasswordField], shown: &[PasswordField]) -> bool {
+    let same = |a: &str, b: &str| !a.is_empty() && a == b;
+    let named = sent
+        .iter()
+        .any(|field| !field.name.is_empty() || !field.id.is_empty());
+    shown.iter().any(|field| {
+        let new = field
+            .autocomplete
             .split_whitespace()
-            .any(|token| token.eq_ignore_ascii_case("new-password"))
+            .any(|token| token.eq_ignore_ascii_case("new-password"));
+        !new && (!named
+            || sent
+                .iter()
+                .any(|sent| same(&sent.name, &field.name) || same(&sent.id, &field.id)))
     })
 }
 
@@ -139,6 +181,8 @@ mod tests {
     fn field(kind: &str, autocomplete: &str, value: &str) -> Field {
         Field {
             kind: kind.to_owned(),
+            name: String::new(),
+            id: String::new(),
             autocomplete: autocomplete.to_owned(),
             value: value.to_owned(),
         }
@@ -267,29 +311,62 @@ mod tests {
         );
     }
 
-    fn shown(fields: &[&str]) -> Vec<String> {
-        fields.iter().map(|field| (*field).to_owned()).collect()
+    fn password(autocomplete: &str, name: &str, id: &str) -> PasswordField {
+        PasswordField {
+            autocomplete: autocomplete.to_owned(),
+            name: name.to_owned(),
+            id: id.to_owned(),
+        }
     }
 
     #[test]
     fn a_page_without_a_password_field_took_the_login() {
-        assert!(!asks_again(&[]));
+        assert!(!asks_again(&[password("", "pass", "")], &[]));
     }
 
     #[test]
     fn the_sign_in_form_back_again_turned_it_down() {
-        assert!(asks_again(&shown(&[""])));
-        assert!(asks_again(&shown(&["current-password"])));
-        assert!(asks_again(&shown(&["section-login current-password"])));
+        let sent = [password("current-password", "pass", "pw")];
+        assert!(asks_again(&sent, &[password("", "pass", "")]));
+        assert!(asks_again(&sent, &[password("", "", "pw")]));
+        assert!(asks_again(
+            &sent,
+            &[password("current-password", "pass", "pw")]
+        ));
+    }
+
+    #[test]
+    fn another_password_field_is_not_the_sign_in_form() {
+        let sent = [password("current-password", "pass", "pw")];
+        assert!(!asks_again(
+            &sent,
+            &[password("current-password", "sudo_password", "")]
+        ));
+        assert!(!asks_again(&sent, &[password("", "", "")]));
+    }
+
+    #[test]
+    fn an_unnamed_sign_in_field_counts_any_password_field() {
+        let sent = [password("", "", "")];
+        assert!(asks_again(&sent, &[password("", "", "")]));
+        assert!(asks_again(&sent, &[password("", "confirm", "")]));
+        assert!(!asks_again(&sent, &[password("new-password", "", "")]));
     }
 
     #[test]
     fn a_new_password_field_is_not_the_sign_in_form() {
-        assert!(!asks_again(&shown(&["new-password"])));
-        assert!(!asks_again(&shown(&[
-            "New-Password",
-            "section-signup new-password"
-        ])));
-        assert!(asks_again(&shown(&["new-password", "current-password"])));
+        let sent = [password("", "pass", "")];
+        assert!(!asks_again(&sent, &[password("new-password", "pass", "")]));
+        assert!(!asks_again(
+            &sent,
+            &[password("section-signup New-Password", "pass", "")]
+        ));
+        assert!(asks_again(
+            &sent,
+            &[
+                password("new-password", "pass", ""),
+                password("current-password", "pass", "")
+            ]
+        ));
     }
 }

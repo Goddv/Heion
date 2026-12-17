@@ -980,7 +980,7 @@ impl RunningApp {
             Some(crate::controls::FormLoginDue::Wait(wait)) => {
                 self.egui_glow.egui_ctx.request_repaint_after(wait);
             },
-            Some(crate::controls::FormLoginDue::Check(id)) => match webview_of(id) {
+            Some(crate::controls::FormLoginDue::Check(id, sent)) => match webview_of(id) {
                 Some(webview) => {
                     let proxy = self.animation_waker.0.clone();
                     webview.evaluate_javascript(
@@ -988,7 +988,7 @@ impl RunningApp {
                         move |result| {
                             let _ = proxy.send_event(crate::WakerEvent::FormLoginChecked {
                                 webview: id,
-                                asks_again: crate::passwords::asks_again(&result),
+                                asks_again: crate::passwords::asks_again(&result, &sent),
                             });
                         },
                     );
