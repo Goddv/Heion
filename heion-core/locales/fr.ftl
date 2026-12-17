@@ -790,6 +790,8 @@ site-permission-allowed = Autorisé
 site-permission-blocked = Bloqué
 dialog-save-login = Enregistrer le mot de passe de { $username } pour { $host } ?
 dialog-save-login-where = Heion le conserve dans le trousseau du système et demande avant de l’envoyer.
+dialog-update-login = Mettre à jour le mot de passe enregistré de { $username } pour { $host } ?
+common-update = Mettre à jour
 
 settings-bookmarks = Signets
 settings-bookmarks-note = Les signets de Heion sont vos onglets épinglés, vos dossiers et vos favoris. Importez un fichier de signets d’un autre navigateur pour ajouter ses signets à des dossiers de l’Espace actif, ou exportez les vôtres dans un fichier que tout navigateur sait importer.

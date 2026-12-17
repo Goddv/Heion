@@ -13,6 +13,8 @@
 //! cannot be mistaken for Heion's own UI: labelled with the origin that raised
 //! them, and confined to the content card rather than floating over the chrome.
 
+use std::time::{Duration, Instant};
+
 use crate::l10n::text as tr;
 use egui::{
     Align2, Color32, CursorIcon, FontId, Id, Rect, Sense, Stroke, StrokeKind, TextEdit, Ui, pos2,
@@ -49,16 +51,28 @@ struct Auth {
     insecure: bool,
 }
 
-/// A username and password typed into the sign-in prompt for an https site.
-/// Held until the page they were sent for has loaded without asking again,
-/// which is the only sign Heion gets that the site accepted them; then offered
-/// for saving.
+/// A username and password typed into the sign-in prompt for an https site,
+/// or submitted through a page's own sign-in form. Held until the page they
+/// were sent for has loaded without asking again, which is the only sign Heion
+/// gets that the site accepted them; then offered for saving.
 pub struct TypedLogin {
     webview: WebViewId,
     pub host: String,
     pub username: String,
     pub password: String,
+    /// When a page's own form sent it. A page that signs in with `fetch()`
+    /// loads nothing afterwards, so a form login is offered after
+    /// [`FORM_LOGIN_GRACE`] even without a load. `None` for the HTTP prompt.
+    submitted: Option<Instant>,
+    /// The vault already holds this username for the host, with another
+    /// password: the offer is to update it.
+    pub update: bool,
 }
+
+/// How long a login sent by a page's own form waits for a page load before it
+/// is offered anyway: long enough for a sign-in that navigates to get there
+/// first, short enough to still read as the answer to pressing Sign in.
+const FORM_LOGIN_GRACE: Duration = Duration::from_secs(3);
 
 /// A response Servo cannot render, offered to the user before a byte of it is
 /// written anywhere.
@@ -288,7 +302,8 @@ impl Controls {
 
     /// A tab finished loading. A login typed for it, which the site has not
     /// asked for again, worked: offer to save it, unless `saved` says the
-    /// vault already holds that username for that host.
+    /// vault already holds that username for that host. A form login was
+    /// checked against the vault when it was sent.
     pub fn loaded(&mut self, webview: WebViewId, saved: impl FnOnce(&str, &str) -> bool) {
         if !self
             .typed
@@ -300,9 +315,45 @@ impl Controls {
         let Some(typed) = self.typed.take() else {
             return;
         };
-        if self.save.is_none() && !saved(&typed.host, &typed.username) {
+        let checked = typed.submitted.is_some();
+        if self.save.is_none() && (checked || !saved(&typed.host, &typed.username)) {
             self.save = Some(typed);
         }
+    }
+
+    /// A page's own sign-in form sent this login. `update` says the vault
+    /// holds the username with another password. Offered once the tab next
+    /// loads, or after [`FORM_LOGIN_GRACE`] for a page that loads nothing.
+    pub fn push_form_login(
+        &mut self,
+        webview: WebViewId,
+        host: String,
+        username: String,
+        password: String,
+        update: bool,
+    ) {
+        self.typed = Some(TypedLogin {
+            webview,
+            host,
+            username,
+            password,
+            submitted: Some(Instant::now()),
+            update,
+        });
+    }
+
+    /// Offer a form login whose grace has run out. Returns how long until the
+    /// one still waiting is due, for the caller to wake then.
+    pub fn offer_due_form_login(&mut self) -> Option<Duration> {
+        let submitted = self.typed.as_ref()?.submitted?;
+        let waited = submitted.elapsed();
+        if waited < FORM_LOGIN_GRACE {
+            return Some(FORM_LOGIN_GRACE - waited);
+        }
+        if self.save.is_none() {
+            self.save = self.typed.take();
+        }
+        None
     }
 
     /// Logins the user chose to save since this was last called.
@@ -934,6 +985,8 @@ impl Controls {
                     host: auth.host,
                     username: auth.username.clone(),
                     password: auth.password.clone(),
+                    submitted: None,
+                    update: false,
                 });
             }
             auth.request.authenticate(auth.username, auth.password);
@@ -945,6 +998,11 @@ impl Controls {
         let Some(save) = &self.save else {
             return;
         };
+        let confirm = tr(if save.update {
+            "common-update"
+        } else {
+            "common-save"
+        });
         let ctx = root.ctx().clone();
         let mut deny = ctx.input(|input| input.key_pressed(egui::Key::Escape));
         let mut allow = false;
@@ -952,7 +1010,11 @@ impl Controls {
         let width = 420.0_f32.min(content_rect.width() - 48.0);
         let rect = Rect::from_center_size(content_rect.center(), vec2(width, 124.0));
         let question = crate::l10n::message(
-            "dialog-save-login",
+            if save.update {
+                "dialog-update-login"
+            } else {
+                "dialog-save-login"
+            },
             [
                 ("username", save.username.as_str().into()),
                 ("host", save.host.as_str().into()),
@@ -991,7 +1053,7 @@ impl Controls {
                         .max_rect(row)
                         .layout(egui::Layout::right_to_left(egui::Align::Center)),
                 );
-                allow = button(&mut child, tr("common-save"), palette);
+                allow = button(&mut child, confirm, palette);
                 child.add_space(8.0);
                 deny |= button(&mut child, tr("dialog-not-now"), palette);
             },

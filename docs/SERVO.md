@@ -141,6 +141,13 @@ either.
   storage threads Servo already keeps; a crashed page's replacement stays
   in its session. `SiteDataManager::clear_private_data` clears the private
   cookie jar and private web storage without touching public data.
+- [Form submissions](https://github.com/Goddv/servo/commit/7e7bbafa1b2) adds
+  `WebViewDelegate::notify_form_submitted` with a `FormSubmission`: the
+  document URL, the resolved action and the form's enabled text-like and
+  password inputs (type, name, id, `autocomplete`, value). It is sent once a
+  user's submission validates and before the `submit` event fires, and when
+  script calls `form.submit()`, only for forms with a filled password field.
+  Its `Debug` leaves the values out. Heion offers to save the login.
 
 ## Stylo patches
 

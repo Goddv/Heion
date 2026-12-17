@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Heion offers to save the password when you sign in through a site's own
+  form, and to update it when it changed. The offer comes once the next page
+  loads, or after three seconds for sites that sign in without loading one.
+  It reads the form's `autocomplete` hints first, then its shape: the field
+  above the password, and the repeated new password in sign-up and
+  change-password forms. A form whose password it cannot pick for sure gets
+  no offer. Only for HTTPS sites (and plain HTTP on this machine), never in
+  a Private Space, and never when the vault already holds that exact login.
+  This builds on a new engine hook in Heion's Servo fork,
+  `WebViewDelegate::notify_form_submitted`, sent before a form's `submit`
+  event (so pages that cancel it and use `fetch()` are covered) and on
+  `form.submit()`, only for forms with a filled password field.
 - Built on the latest Servo, merged into Heion's fork at upstream
   6949ca1036f: iframes marked `loading="lazy"` load as they near the view,
   MathML `<a>`-style links, `FontFaceSet.load()` waiting for matching faces,

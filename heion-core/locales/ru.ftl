@@ -804,6 +804,8 @@ site-permission-allowed = Разрешено
 site-permission-blocked = Заблокировано
 dialog-save-login = Сохранить пароль { $username } для { $host }?
 dialog-save-login-where = Heion хранит его в системной связке ключей и спрашивает перед отправкой.
+dialog-update-login = Обновить сохранённый пароль { $username } для { $host }?
+common-update = Обновить
 
 settings-bookmarks = Закладки
 settings-bookmarks-note = Закладки Heion — это закреплённые вкладки, папки и избранное. Импортируйте файл закладок из другого браузера, чтобы добавить его закладки в папки активного пространства, или экспортируйте свои в файл, который может импортировать любой браузер.

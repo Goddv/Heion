@@ -60,7 +60,8 @@ clear action. The macOS login vault uses Keychain, and ⌘⇧L fills a saved log
 on an HTTPS page when invoked by the user, for a login saved for that very
 host (`www.` aside). The script runs in the top-level document. Secrets reach
 the macOS `security` tool on stdin, never in its arguments, and an export is
-written only where the system save dialog says. Save-on-submit and filling in
+written only where the system save dialog says. A login sent through a page's
+own form is offered for saving or updating. Filling on focus and in
 cross-origin frames are still gaps. On Windows, PowerShell reads the secret
 and its DPAPI blob from stdin, and each blob's file is named by a SHA-256 of
 the site and username.
@@ -136,8 +137,8 @@ the site and username.
   Servo's default single-process mode. Investigate a supported isolated
   browsing context and sandboxing on Apple Silicon and Intel before making
   privacy or isolation claims.
-- **Login capture and printing.** Save-on-submit needs a reliable engine
-  integration. A browser print or PDF workflow still needs an evaluation of
+- **Login capture and printing.** The Heion fork reports form submissions
+  with a filled password (`notify_form_submitted`). A browser print or PDF workflow still needs an evaluation of
   paginated rendering options.
 - **Developer tools.** Settings › Privacy & Passwords starts Servo's
   DevTools server on `127.0.0.1:6080` (⌘⌥I, or Control-Shift-I, opens the

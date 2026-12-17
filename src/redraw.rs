@@ -961,6 +961,12 @@ impl RunningApp {
             );
         }
 
+        // A login a page's own form sent, offered now if no page load has
+        // offered it already; otherwise wake when it is due.
+        if let Some(wait) = state.controls.borrow_mut().offer_due_form_login() {
+            self.egui_glow.egui_ctx.request_repaint_after(wait);
+        }
+
         // Logins the user chose to save from the prompt after signing in.
         for login in state.controls.borrow_mut().take_saving() {
             let outcome =

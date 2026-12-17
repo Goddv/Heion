@@ -383,6 +383,8 @@ site-permission-allowed = 許可
 site-permission-blocked = ブロック
 dialog-save-login = { $host } の { $username } のパスワードを保存しますか?
 dialog-save-login-where = Heion はシステムのキーチェーンに保存し、送信する前に確認します。
+dialog-update-login = { $host } の { $username } の保存済みパスワードを更新しますか?
+common-update = 更新
 
 settings-bookmarks = ブックマーク
 settings-bookmarks-note = Heion のブックマークは、ピン留めしたタブ、フォルダ、お気に入りです。ほかのブラウザのブックマークファイルを読み込むと、そのブックマークがアクティブなスペースのフォルダに追加されます。書き出したファイルは、どのブラウザでも読み込めます。

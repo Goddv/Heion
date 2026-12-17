@@ -2,12 +2,14 @@
 //!
 //! Two things worth knowing before reading further.
 //!
-//! **Heion cannot fill or capture web form logins.** Servo's embedder API has
-//! no hook for a submitted form and no way to write into a page's fields, so
-//! there is nothing to hang autofill on. What this is, then, is a vault: you
-//! put logins in, Heion keeps them, and it uses them for the one thing the
-//! engine *does* ask the embedder about — HTTP authentication. If Servo grows
-//! a credential API, this is where filling would attach.
+//! **What the engine tells Heion about logins.** Heion's Servo fork reports a
+//! page's form being submitted with a filled password field
+//! (`notify_form_submitted`), so Heion offers to save, or update, the login a
+//! page's own sign-in form sent; `heion_core::form_login` picks out which
+//! fields are the username and password. Filling goes the other way, on
+//! request (⌘⇧L), for the same host only. The engine also asks the embedder
+//! for HTTP authentication, where a saved login is offered after the user
+//! agrees.
 //!
 //! **Secrets go to the operating system, not into Heion's own files.** The
 //! keychain on macOS and the Secret Service on Linux are built for exactly this
@@ -136,6 +138,17 @@ impl Vault {
             // The exact spelling first, should both be saved.
             .max_by_key(|login| login.site == host)
             .cloned()
+    }
+
+    /// The password saved for exactly this site and username, if any, read
+    /// from the keychain now.
+    pub fn saved_password(&self, site: &str, username: &str) -> Option<String> {
+        let site = normalise(site);
+        let login = self
+            .logins
+            .iter()
+            .find(|login| login.site == site && login.username == username)?;
+        self.secret(login)
     }
 
     /// The secret behind a login, read at the moment it is wanted.

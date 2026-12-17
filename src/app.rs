@@ -1486,6 +1486,63 @@ impl servo::WebViewDelegate for AppState {
         self.window.request_redraw();
     }
 
+    /// A page's own sign-in form is being sent with a filled password: offer
+    /// to save the login, or to update a saved one, once the site has had the
+    /// chance to accept it (see [`crate::controls::Controls::push_form_login`]).
+    ///
+    /// Not for a private tab, which keeps nothing; not from a page on plain
+    /// http elsewhere, nor one sending the password to plain http, since Heion
+    /// only ever sends a saved password over https; and not when the vault
+    /// already holds this exact login.
+    fn notify_form_submitted(&self, webview: WebView, submission: servo::FormSubmission) {
+        use heion_core::form_login::{Field, credentials, keeps_logins_from};
+        if self.webview_is_private(&webview) {
+            return;
+        }
+        let page = &submission.document_url;
+        let Some(host) = page.host_str().map(str::to_owned) else {
+            return;
+        };
+        let sent_securely = submission.action_url.as_ref().is_none_or(|action| {
+            keeps_logins_from(action.scheme(), action.host_str().unwrap_or_default())
+        });
+        if !keeps_logins_from(page.scheme(), &host) || !sent_securely {
+            return;
+        }
+        let fields: Vec<Field> = submission
+            .fields
+            .iter()
+            .map(|field| Field {
+                kind: field.kind.clone(),
+                autocomplete: field.autocomplete.clone(),
+                value: field.value.clone(),
+            })
+            .collect();
+        let Some(login) = credentials(&fields) else {
+            return;
+        };
+        let update = {
+            let vault = self.vault.borrow();
+            if !vault.contains(&host, &login.username) {
+                false
+            } else if vault.saved_password(&host, &login.username).as_deref()
+                == Some(login.password.as_str())
+            {
+                return;
+            } else {
+                true
+            }
+        };
+        self.controls.borrow_mut().push_form_login(
+            webview.id(),
+            host,
+            login.username,
+            login.password,
+            update,
+        );
+        self.window.request_redraw();
+    }
+
     /// The page did not load. The engine shows a bare page of its own in its
     /// place; the tab shows the Heion page for what went wrong instead, over
     /// the webview it keeps, so going back still works and trying again loads
