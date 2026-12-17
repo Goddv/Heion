@@ -21,7 +21,9 @@
   Linux and Windows and what Heion does; new `SECURITY.md`,
   `CODE_OF_CONDUCT.md` and `THIRD_PARTY_NOTICES.md`; issue forms and a pull
   request template; and the contributing guide, parity inventory and Servo,
-  updates and releasing guides brought up to date with the code.
+  updates and releasing guides brought up to date with the code. The README
+  shows each platform's New Tab page, half dark and half light: Liquid Glass
+  on macOS, frosted glass on Linux, and Mica and Acrylic on Windows.
 - Built on the latest Servo, merged into Heion's fork at upstream
   6949ca1036f: iframes marked `loading="lazy"` load as they near the view,
   MathML `<a>`-style links, `FontFaceSet.load()` waiting for matching faces,

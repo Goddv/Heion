@@ -17,7 +17,16 @@
 [Roadmap](docs/TODO.md) ·
 [Discussions](https://github.com/Goddv/Heion/discussions)
 
-<img src="assets/screenshots/heion-newtab-dark.png" width="820" alt="Heion's New Tab page with the sidebar of Spaces on the left">
+<img src="assets/screenshots/heion-macos.png" width="820" alt="Heion on macOS with Liquid Glass: the New Tab page and the sidebar of Spaces, dark on the left half and light on the right">
+
+<sub><b>macOS</b> · Liquid Glass · dark and light</sub>
+
+<table>
+<tr>
+<td align="center"><img src="assets/screenshots/heion-linux.png" width="400" alt="Heion on Linux: the New Tab page and sidebar, dark on the left half and light on the right"><br><sub><b>Linux</b> · frosted glass</sub></td>
+<td align="center"><img src="assets/screenshots/heion-windows.png" width="400" alt="Heion on Windows with Mica and Acrylic: the New Tab page and sidebar, dark on the left half and light on the right"><br><sub><b>Windows</b> · Mica and Acrylic</sub></td>
+</tr>
+</table>
 
 </div>
 
