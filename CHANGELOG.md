@@ -16,6 +16,10 @@
   that links in release notes were clicked by the user. Heion also sets
   `SUAllowsPackageUpdates` to `NO`: it only ever ships apps.
 - (Linux) The Flatpak uses the GNOME 51 runtime.
+- (Windows) The MSIX installer runs the 64-bit PowerShell through
+  `Sysnative`, since the 32-bit one it got before has no working Appx
+  cmdlets, and a failed step now says why: in the details, in a message box
+  unless silent, and in `%TEMP%\Heion-install.log`.
 - egui 0.38.1, jiff 1.1.1 and rustls 0.23.49. rustls deprecated
   `ClientConfig::builder()`, so the wallpaper fetcher and the connection
   details popover share one builder that names the process's aws-lc-rs

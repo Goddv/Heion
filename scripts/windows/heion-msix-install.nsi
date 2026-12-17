@@ -56,6 +56,35 @@ VIAddVersionKey "LegalCopyright"  "Mozilla Public License 2.0"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_LANGUAGE "English"
 
+Var PowerShell
+
+Function .onInit
+  ; This installer is a 32-bit program, so a plain powershell.exe would be
+  ; the 32-bit one, where the Appx cmdlets do not work. Sysnative is the
+  ; native System32 as a 32-bit program sees it, on x64 and arm64 alike.
+  StrCpy $PowerShell "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+  IfFileExists $PowerShell +2
+    StrCpy $PowerShell "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+FunctionEnd
+
+; Run the PowerShell command in $R0. On failure, say $R1 and why, in the
+; details, in a message box unless silent, and in %TEMP%\Heion-install.log,
+; which is all a silent install leaves; then leave $0 non-zero.
+Function RunPowerShell
+  nsExec::ExecToStack `"$PowerShell" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$R0"`
+  Pop $0
+  Pop $1
+  StrCmp $1 "" +2
+    DetailPrint $1
+  StrCmp $0 "0" done
+    FileOpen $2 "$TEMP\Heion-install.log" a
+    FileSeek $2 0 END
+    FileWrite $2 "$R1 (error $0)$\r$\n$1$\r$\n"
+    FileClose $2
+    MessageBox MB_ICONSTOP|MB_OK "$R1 (error $0).$\r$\n$\r$\n$1" /SD IDOK
+  done:
+FunctionEnd
+
 Section "Heion"
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
@@ -63,25 +92,25 @@ Section "Heion"
   File "/oname=Heion.cer" "${CER}"
 
   DetailPrint "Trusting Heion's certificate on this computer"
-  nsExec::ExecToLog `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Import-Certificate -FilePath '$PLUGINSDIR\Heion.cer' -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null"`
-  Pop $0
-  StrCmp $0 "0" +3
-    MessageBox MB_ICONSTOP|MB_OK "Heion's certificate could not be trusted (error $0)." /SD IDOK
+  StrCpy $R0 "Import-Certificate -FilePath '$PLUGINSDIR\Heion.cer' -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null"
+  StrCpy $R1 "Heion's certificate could not be trusted"
+  Call RunPowerShell
+  StrCmp $0 "0" +2
     Abort
 
   DetailPrint "Installing Heion"
   ; -ForceUpdateFromAnyVersion, so running this over a newer or broken
   ; install puts this version back.
-  nsExec::ExecToLog `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Add-AppxPackage -Path '$PLUGINSDIR\Heion.msix' -ForceUpdateFromAnyVersion"`
-  Pop $0
-  StrCmp $0 "0" +3
-    MessageBox MB_ICONSTOP|MB_OK "Heion could not be installed (error $0). The details above say why." /SD IDOK
+  StrCpy $R0 "Add-AppxPackage -Path '$PLUGINSDIR\Heion.msix' -ForceUpdateFromAnyVersion"
+  StrCpy $R1 "Heion could not be installed"
+  Call RunPowerShell
+  StrCmp $0 "0" +2
     Abort
   DetailPrint "Heion is installed. It is in the Start menu."
 SectionEnd
 
 ; Through the Start menu's entry, which is how a packaged app is started.
 Function OpenHeion
-  nsExec::Exec `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command "$$p = Get-AppxPackage -Name app.heion.browser; if ($$p) { Start-Process explorer.exe ('shell:AppsFolder\' + $$p.PackageFamilyName + '!Heion') }"`
+  nsExec::Exec `"$PowerShell" -NoProfile -NonInteractive -WindowStyle Hidden -Command "$$p = Get-AppxPackage -Name app.heion.browser; if ($$p) { Start-Process explorer.exe ('shell:AppsFolder\' + $$p.PackageFamilyName + '!Heion') }"`
   Pop $0
 FunctionEnd
