@@ -436,8 +436,8 @@ impl Eraser {
     /// window rather than the backdrop, and that the chrome above the card was
     /// opaque toolbar furniture anyway. Neither holds: the effect view is
     /// installed on the frame view and autoresizes with it, so it covers the
-    /// top as readily as the bottom, and the widget shelf above the card is
-    /// frosted like the rest of the chrome.
+    /// top as readily as the bottom, and the chrome above the card is frosted
+    /// like the rest of it.
     ///
     /// `rect` is the card in physical pixels with a bottom-left origin, as a
     /// viewport is. `radius` is its corner radius in the same units.

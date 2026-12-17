@@ -23,7 +23,6 @@ pub(super) fn draw(
             (&mut settings.show_pinned_section, "sidebar-pinned-tabs"),
             (&mut settings.show_open_tabs, "sidebar-open-tabs"),
             (&mut settings.show_sidebar_tools, "layout-sidebar-tools"),
-            (&mut settings.show_sidebar_widgets, "layout-widget-shelf"),
         ] {
             changed |= crate::widgets::toggle(ui, visible, tr(label), palette);
         }

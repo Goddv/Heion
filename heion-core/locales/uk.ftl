@@ -28,7 +28,6 @@ common-forward = Уперед
 common-offline = Немає з’єднання
 common-close = Закрити
 common-cancel = Скасувати
-common-now-playing = Зараз відтворюється
 common-appearance = Вигляд
 common-general = Загальні
 common-about = Про Heion
@@ -307,9 +306,7 @@ chrome-show-in-folder = Показати в папці
 chrome-copy-download-link = Копіювати посилання для завантаження
 chrome-copy-file-name = Копіювати назву файлу
 chrome-remove-from-list = Вилучити зі списку
-chrome-add-a-widget = Додати віджет
 chrome-show-sidebar = Показати бічну панель
-chrome-widgets-click-to-open-drag-to-size = Натисніть, щоб відкрити панель віджетів, перетягніть, щоб змінити розмір, або клацніть правою кнопкою миші, щоб додати віджет.
 chrome-the-engine-cannot-render-this-page = Рушій не може відобразити цю сторінку
 chrome-the-certificate-does-not-match-this-site = Сертифікат не відповідає цьому сайту
 chrome-nothing-answered-at-this-address = За цією адресою немає відповіді
@@ -616,10 +613,6 @@ gesture-previous-workspace = Попередній простір
 
 ## Віджети дошки
 
-widgets-clock = Годинник
-widgets-player-controls = Керування відтворенням
-widgets-nothing-playing = Нічого не відтворюється
-
 ## Варіанти шпалер
 
 
@@ -679,11 +672,10 @@ layout-customize = Налаштувати компонування
 layout-sidebar-sections = Розділи бічної панелі
 layout-sidebar-tools = Інструменти бічної панелі
 layout-show-site-icons = Показувати піктограми сайтів у бічній панелі
-layout-widget-shelf = Панель віджетів
 layout-reset-sidebar = Відновити типові параметри бічної панелі
 
 setup-switch-between-layouts = Будь-коли перемикайтеся між режимами «Бічна панель» і «На всю сторінку».
-settings-reset-sidebar-widgets-and-new-tab = Відновлює розділи й ширину бічної панелі, віджети на панелі та дошку нової вкладки.
+settings-reset-sidebar-layout = Відновлює розділи й ширину бічної панелі.
 widgets-row-height =
     { $count ->
         [one] { $count } рядок
@@ -743,46 +735,25 @@ updates-desktop-notifications = Показувати сповіщення про
 
 # $day — день місяця. $zone — скорочення часового поясу, наприклад UTC.
 clock-date = { $weekday }, { $day } { $month }
-clock-date-short = { $weekday } { $day } { $month }
 clock-weekday-monday = понеділок
-clock-weekday-monday-short = пн
 clock-weekday-tuesday = вівторок
-clock-weekday-tuesday-short = вт
 clock-weekday-wednesday = середа
-clock-weekday-wednesday-short = ср
 clock-weekday-thursday = четвер
-clock-weekday-thursday-short = чт
 clock-weekday-friday = п’ятниця
-clock-weekday-friday-short = пт
 clock-weekday-saturday = субота
-clock-weekday-saturday-short = сб
 clock-weekday-sunday = неділя
-clock-weekday-sunday-short = нд
 clock-month-january = січня
-clock-month-january-short = січ.
 clock-month-february = лютого
-clock-month-february-short = лют.
 clock-month-march = березня
-clock-month-march-short = бер.
 clock-month-april = квітня
-clock-month-april-short = квіт.
 clock-month-may = травня
-clock-month-may-short = трав.
 clock-month-june = червня
-clock-month-june-short = черв.
 clock-month-july = липня
-clock-month-july-short = лип.
 clock-month-august = серпня
-clock-month-august-short = серп.
 clock-month-september = вересня
-clock-month-september-short = вер.
 clock-month-october = жовтня
-clock-month-october-short = жовт.
 clock-month-november = листопада
-clock-month-november-short = листоп.
 clock-month-december = грудня
-clock-month-december-short = груд.
-
 site-data-title = Сайти зі збереженими даними
 site-data-description = Файли cookie та сховище, які сайти тримають на цьому Mac. Видалення даних сайту виконає вихід із нього.
 site-data-description-computer = Файли cookie та сховище, які сайти тримають на цьому комп’ютері. Видалення даних сайту виконає вихід із нього.

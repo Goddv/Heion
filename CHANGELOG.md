@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The sidebar widget shelf is gone, with its clock, now-playing and player
+  widgets, its grip, its right-click menu and the Widget shelf switch in the
+  sidebar layout settings. `src/dashboard.rs` is removed with the
+  `AddWidget`/`RemoveWidget`/`SwapWidgets`/`PlaceWidget`/`ResizeWidget` and
+  `MediaAction` UI actions, the `show_sidebar_widgets`, `sidebar_widgets` and
+  `sidebar_shelf_height` settings (old profiles that hold them still load;
+  the keys are ignored), the play/pause morph icons and 27 strings in each
+  language. The media state shrinks to whether the last media session plays
+  (`media_playing`), which is all the tab's playing mark and tab sleeping
+  read. The New Tab clock's date line moves into `newtab.rs`. Reset layout's
+  description now says what it does: the sidebar's sections and width.
 - A login a site turns down is no longer offered for saving. Once the page
   after a sign-in has loaded and settled (or, for a sign-in sent with
   `fetch()`, after three seconds), Heion asks it whether it still shows a

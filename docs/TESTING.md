@@ -28,11 +28,11 @@ clear site data or terminate the app.
       the page, not the chrome.
 - [ ] Use ⌘L or Ctrl+L twice and type over the selection. Press Escape to
       restore the page address. Press Enter on an empty new-tab field.
-- [ ] Shrink the window to its minimum size with the sidebar shelf open.
-      Keep the address field clear of both button groups. Widen the window
-      again and check that the saved field width returns.
-- [ ] With the shelf open in a short window, the New Tab search pill stays
-      accessible in the page.
+- [ ] Shrink the window to its minimum size. Keep the address field clear of
+      both button groups. Widen the window again and check that the saved
+      field width returns.
+- [ ] In a short window, the New Tab search pill stays accessible in the
+      page.
 - [ ] Settings (⌘,): every section renders; toggles/sliders/segments respond.
       Changing one does not make the chrome or the page jolt.
 - [ ] Theme: Auto/Light/Dark switch cleanly, including the titlebar; accent
@@ -139,12 +139,12 @@ clear site data or terminate the app.
 
 ## Material
 - [ ] Solid and Frosted both apply to everything: the window, cards, menus,
-      dropdowns, tooltips, the widget shelf, hover cards. Nothing is left an
+      dropdowns, tooltips, hover cards. Nothing is left an
       opaque slab in a window made of glass.
 - [ ] A hover card (favourites, downloads) over a *web page* is frosted, not a
       flat wash — the page behind it is visibly softened. Over the new tab page
-      and over Settings too, and with the widget shelf open, when the card hangs
-      above the page rather than on it.
+      and over Settings too, and when the card hangs above the page rather
+      than on it.
 - [ ] Compare light and dark mode over both light and dark web pages. Chrome
       controls and text stay readable.
 - [ ] Content card corners: with outline, shadow and halo all off, no seam,
@@ -292,11 +292,9 @@ other screens still need failure reporting from the engine. See
 
 - [ ] Onboarding and Settings → Sidebar & Window offer Sidebar and Full Page.
 - [ ] Toggle Full Page and hover the left edge. The sidebar reveals with its
-      controls and optional shelf. Hovering the edge leaves the page size alone.
-- [ ] Open the sidebar shelf, add a widget, move it to a free row, resize it
-      vertically and remove it. Restart the app to check the saved positions.
-- [ ] Open a profile saved with the old layout. It uses Sidebar and stacks its
-      saved widgets in reading order.
+      controls. Hovering the edge leaves the page size alone.
+- [ ] Open a profile saved with the old layout or with sidebar widgets. It
+      uses Sidebar, shows no widget shelf, and keeps its other settings.
 
 ## Cards that open on hover
 - [ ] Favourites (the star) and downloads: the card opens on hover, stays open
@@ -472,7 +470,6 @@ holds permission. Any local file with a few buttons on it does.
 - [ ] On YouTube, click Pause and Play. Check that the video and the button
       icon switch state together after each click.
 - [ ] A local or progressive `.mp4` plays, with sound.
-- [ ] The player widgets on the shelf show what is playing and drive it.
 - [ ] The tab that is playing shows a speaker in its sidebar row (left of
       the close button when that shows) and on its pinned tile; it goes
       when playback pauses. VoiceOver reads the row as "…, playing".

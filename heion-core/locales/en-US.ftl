@@ -28,7 +28,6 @@ common-forward = Forward
 common-offline = No network
 common-close = Close
 common-cancel = Cancel
-common-now-playing = Now playing
 common-appearance = Appearance
 common-general = General
 common-about = About
@@ -320,9 +319,7 @@ chrome-show-in-folder = Show in folder
 chrome-copy-download-link = Copy download link
 chrome-copy-file-name = Copy file name
 chrome-remove-from-list = Remove from list
-chrome-add-a-widget = Add a widget
 chrome-show-sidebar = Show sidebar
-chrome-widgets-click-to-open-drag-to-size = Click to open the shelf, drag to resize, or right-click to add a widget.
 chrome-the-engine-cannot-render-this-page = The engine cannot render this page
 chrome-the-certificate-does-not-match-this-site = The certificate does not match this site
 chrome-nothing-answered-at-this-address = Nothing answered at this address
@@ -686,10 +683,6 @@ gesture-previous-workspace = Previous Space
 
 ## Dashboard widgets
 
-widgets-clock = Clock
-widgets-player-controls = Player controls
-widgets-nothing-playing = Nothing playing
-
 ## Wallpaper choices
 
 
@@ -749,11 +742,10 @@ layout-customize = Customise layout
 layout-sidebar-sections = Sidebar sections
 layout-sidebar-tools = Sidebar tools
 layout-show-site-icons = Show website icons in the sidebar
-layout-widget-shelf = Widget shelf
 layout-reset-sidebar = Restore sidebar defaults
 
 setup-switch-between-layouts = Switch between Sidebar and Full Page at any time.
-settings-reset-sidebar-widgets-and-new-tab = Restores sidebar sections, width, shelf widgets, and the New Tab board.
+settings-reset-sidebar-layout = Restores the sidebar sections and width.
 widgets-row-height =
     { $count ->
         [one] { $count } row
@@ -813,46 +805,25 @@ updates-desktop-notifications = Show desktop update notifications
 
 # $day is the day of the month. $zone is a time-zone abbreviation such as UTC.
 clock-date = { $weekday }, { $day } { $month }
-clock-date-short = { $weekday } { $day } { $month }
 clock-weekday-monday = Monday
-clock-weekday-monday-short = Mon
 clock-weekday-tuesday = Tuesday
-clock-weekday-tuesday-short = Tue
 clock-weekday-wednesday = Wednesday
-clock-weekday-wednesday-short = Wed
 clock-weekday-thursday = Thursday
-clock-weekday-thursday-short = Thu
 clock-weekday-friday = Friday
-clock-weekday-friday-short = Fri
 clock-weekday-saturday = Saturday
-clock-weekday-saturday-short = Sat
 clock-weekday-sunday = Sunday
-clock-weekday-sunday-short = Sun
 clock-month-january = January
-clock-month-january-short = Jan
 clock-month-february = February
-clock-month-february-short = Feb
 clock-month-march = March
-clock-month-march-short = Mar
 clock-month-april = April
-clock-month-april-short = Apr
 clock-month-may = May
-clock-month-may-short = May
 clock-month-june = June
-clock-month-june-short = Jun
 clock-month-july = July
-clock-month-july-short = Jul
 clock-month-august = August
-clock-month-august-short = Aug
 clock-month-september = September
-clock-month-september-short = Sep
 clock-month-october = October
-clock-month-october-short = Oct
 clock-month-november = November
-clock-month-november-short = Nov
 clock-month-december = December
-clock-month-december-short = Dec
-
 # Browsing data
 browsing-data-title = Browsing data
 browsing-data-description = Clear cookies or local and session storage saved by websites.

@@ -348,11 +348,11 @@ pub struct Backdrop {
     /// against, in points.
     ///
     /// Zero for the ordinary case, where only what is on the page frosts
-    /// against the page. The widget shelf is the exception: it slides out of
-    /// the top of the new tab page and sits just above it, and reading it as
-    /// part of that page rather than as part of the chrome is what makes it
-    /// look like it belongs there. The sampler clamps, so what it gets is the
-    /// page's edge carried outward.
+    /// against the page. A panel that hangs off the page, such as a card
+    /// dropped from a sidebar button, is the exception: reading it as part of
+    /// the page it was opened over rather than as part of the chrome is what
+    /// makes it look like it belongs there. The sampler clamps, so what it
+    /// gets is the page's edge carried outward.
     pub reach: f32,
     /// How far the picture itself has arrived, 0..=1.
     ///
@@ -480,7 +480,7 @@ pub enum SystemBackdrop {
 /// picks a class instead of picking numbers.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Surface {
-    /// Cards: settings sections, the shelf's widgets, the new tab page's.
+    /// Cards: settings sections, the new tab page's widgets.
     /// They sit *in* the chrome and are read against it.
     Card,
     /// Things that float over everything — menus, dropdowns, hover cards,
@@ -1148,7 +1148,7 @@ fn step(base: [u8; 3], by: [i16; 3]) -> Color32 {
 /// It is not a second [`Material`]. It is the arrangement a material is *built
 /// from* — [`Appearance::material`] does the building — plus the handful of
 /// chrome decisions that are not about what a surface is made of: where the
-/// seam falls, what a hidden sidebar leaves behind, where the shelf lives.
+/// seam falls and what a hidden sidebar leaves behind.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Appearance {
@@ -1608,7 +1608,7 @@ impl Palette {
             ..*self
         }
     }
-    /// The colour of a chrome pane — the sidebar, the shelf — as against a
+    /// The colour of a chrome pane, such as the sidebar, as against a
     /// card or a menu.
     ///
     /// 5a paints its sidebar `accent(0.14)`: the accent *itself* at low alpha
@@ -1862,7 +1862,7 @@ pub struct Palette {
     pub material: Material,
     /// The arrangement the material was built from, and the handful of chrome
     /// decisions that are not about what a surface is made of — where the seam
-    /// falls, what a hidden sidebar leaves behind, where the shelf lives.
+    /// falls and what a hidden sidebar leaves behind.
     ///
     /// Here rather than in `Settings` for the same reason the material is: the
     /// palette already reaches every drawing function in the application, and
@@ -2647,7 +2647,7 @@ mod tests {
     fn reach_lets_a_panel_off_the_page_frost_against_it() {
         let palette = palette_with_backdrop();
         let page = palette.backdrop.unwrap().rect;
-        // Wholly above the page, as a hover card is when the shelf is open.
+        // Wholly above the page, as a hover card can be.
         let card = Rect::from_min_max(pos2(300.0, 20.0), pos2(600.0, 80.0));
         assert!(
             palette.backdrop_under(card).is_none(),

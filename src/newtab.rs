@@ -1711,10 +1711,51 @@ fn clock(ui: &Ui, palette: &Palette, rect: Rect) {
     text(
         ui,
         band(rect, date_top, 24.0),
-        &crate::dashboard::calendar_date(&now, false),
+        &calendar_date(&now),
         13.0,
         palette.text_muted,
     );
+}
+
+/// "Monday, 1 January", in the language Heion is showing.
+fn calendar_date(date: &jiff::ZonedDateTime) -> String {
+    const WEEKDAYS: [&str; 7] = [
+        "clock-weekday-monday",
+        "clock-weekday-tuesday",
+        "clock-weekday-wednesday",
+        "clock-weekday-thursday",
+        "clock-weekday-friday",
+        "clock-weekday-saturday",
+        "clock-weekday-sunday",
+    ];
+    const MONTHS: [&str; 12] = [
+        "clock-month-january",
+        "clock-month-february",
+        "clock-month-march",
+        "clock-month-april",
+        "clock-month-may",
+        "clock-month-june",
+        "clock-month-july",
+        "clock-month-august",
+        "clock-month-september",
+        "clock-month-october",
+        "clock-month-november",
+        "clock-month-december",
+    ];
+    crate::l10n::message(
+        "clock-date",
+        [
+            (
+                "weekday",
+                crate::l10n::text(WEEKDAYS[date.weekday().to_monday_zero_offset() as usize]).into(),
+            ),
+            ("day", date.day().into()),
+            (
+                "month",
+                crate::l10n::text(MONTHS[(date.month() - 1) as usize]).into(),
+            ),
+        ],
+    )
 }
 
 fn local_clock(ui: &Ui) -> jiff::ZonedDateTime {

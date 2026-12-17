@@ -18,7 +18,6 @@ use url::Url;
 use winit::window::Window;
 
 use crate::controls::Controls;
-use crate::dashboard::Media;
 use crate::keyboard::CMD_OR_CONTROL;
 use crate::library::Library;
 use crate::passwords::Vault;
@@ -39,7 +38,6 @@ fn engine_theme(dark: bool) -> servo::Theme {
         servo::Theme::Light
     }
 }
-
 pub struct AppState {
     pub servo: Servo,
     pub web_compatibility: Rc<UserContentManager>,
@@ -71,10 +69,10 @@ pub struct AppState {
     pub controls: RefCell<Controls>,
     /// Favourites and history.
     pub library: RefCell<Library>,
-    /// What the page is playing, for the media widgets.
-    pub media: RefCell<Media>,
-    /// The view the media widgets are following, so it is never put to
-    /// sleep while it plays.
+    /// Whether the page that last reported a media session is playing it.
+    pub media_playing: Cell<bool>,
+    /// The view that last reported a media session, so its tab is marked as
+    /// playing and never put to sleep while it plays.
     pub media_webview: Cell<Option<servo::WebViewId>>,
     /// Saved logins. The passwords themselves live in the OS credential store.
     pub vault: RefCell<Vault>,
@@ -543,13 +541,12 @@ impl AppState {
         self.window.request_redraw();
     }
 
-    /// The view the media widgets follow is gone: closed, crashed or put to
-    /// sleep. Its title and play state go with it, or the widgets would
-    /// keep offering to pause a page that no longer exists.
+    /// The view playing media is gone: closed, crashed or put to sleep. Its
+    /// play state goes with it, or another page would keep its tab's mark.
     fn forget_media(&self, webview: servo::WebViewId) {
         if self.media_webview.get() == Some(webview) {
             self.media_webview.set(None);
-            *self.media.borrow_mut() = Default::default();
+            self.media_playing.set(false);
         }
     }
 
@@ -558,9 +555,8 @@ impl AppState {
     /// media, are left awake. Returns how many went to sleep.
     pub fn suspend_tabs(&self, tabs: &[TabId]) -> usize {
         let playing = self
-            .media
-            .borrow()
-            .playing
+            .media_playing
+            .get()
             .then(|| self.media_webview.get())
             .flatten();
         let released: Vec<WebView> = {
@@ -1600,22 +1596,11 @@ impl servo::WebViewDelegate for AppState {
     fn notify_media_session_event(&self, webview: WebView, event: servo::MediaSessionEvent) {
         self.media_webview.set(Some(webview.id()));
         use servo::{MediaSessionEvent, MediaSessionPlaybackState};
-        let mut media = self.media.borrow_mut();
-        match event {
-            MediaSessionEvent::SetMetadata(metadata) => {
-                media.title = metadata.title;
-                media.artist = metadata.artist;
-            },
-            MediaSessionEvent::PlaybackStateChange(state) => {
-                media.playing = matches!(state, MediaSessionPlaybackState::Playing);
-            },
-            MediaSessionEvent::SetPositionState(position) => {
-                media.duration = position.duration;
-                media.position = position.position;
-            },
+        if let MediaSessionEvent::PlaybackStateChange(state) = event {
+            self.media_playing
+                .set(matches!(state, MediaSessionPlaybackState::Playing));
+            self.window.request_redraw();
         }
-        drop(media);
-        self.window.request_redraw();
     }
 
     fn show_console_message(

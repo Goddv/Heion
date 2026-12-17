@@ -131,8 +131,8 @@ frosting against its own previous reflection.
 ### Reach
 
 A backdrop can be sampled a stated distance beyond its own rectangle
-(`Palette::reaching`). The sidebar shelf and cards anchored to sidebar buttons
-can sample the page from beside it. The sampler clamps these samples to the
+(`Palette::reaching`). Cards anchored to sidebar buttons can sample the page
+from beside it. The sampler clamps these samples to the
 page edge.
 
 Reach is a distance, not a licence: a menu at the far end of the window still

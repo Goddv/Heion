@@ -565,48 +565,6 @@ impl RunningApp {
                 };
                 state.window.request_redraw();
             },
-            UiAction::AddWidget(kind) => {
-                let mut widget = dashboard::Placed::new(kind);
-                if let Some(row) = dashboard::free_row(&self.settings.sidebar_widgets) {
-                    widget.row = row;
-                    self.settings.sidebar_widgets.push(widget);
-                    self.settings.sidebar_shelf_height =
-                        dashboard::open_height(&self.settings.sidebar_widgets);
-                    self.settings.save();
-                }
-                state.window.request_redraw();
-            },
-            UiAction::RemoveWidget(index) => {
-                if index < self.settings.sidebar_widgets.len() {
-                    self.settings.sidebar_widgets.remove(index);
-                    self.settings.save();
-                }
-                state.window.request_redraw();
-            },
-            UiAction::SwapWidgets(a, b) => {
-                if dashboard::swap_widgets(&mut self.settings.sidebar_widgets, a, b) {
-                    self.settings.save();
-                }
-                state.window.request_redraw();
-            },
-            UiAction::PlaceWidget { index, row } => {
-                if let Some(widget) = self.settings.sidebar_widgets.get_mut(index) {
-                    widget.row = row;
-                    self.settings.save();
-                }
-                state.window.request_redraw();
-            },
-            UiAction::ResizeWidget(index, size) => {
-                if dashboard::resize_widget(&mut self.settings.sidebar_widgets, index, size) {
-                    self.settings.save();
-                }
-                state.window.request_redraw();
-            },
-            UiAction::MediaAction(action) => {
-                if let Some(webview) = state.active_webview() {
-                    webview.notify_media_session_action_event(action);
-                }
-            },
             UiAction::OpenHistory => {
                 let tab_id = state.browser.borrow_mut().find_or_create_history_tab();
                 state.activate_tab(tab_id);
@@ -792,7 +750,6 @@ impl RunningApp {
             },
             UiAction::ResetLayout => {
                 let settings = &mut self.settings;
-                settings.sidebar_widgets = dashboard::Placed::defaults();
                 settings.reset_sidebar_sections();
                 settings.sidebar_width = ui::SIDEBAR_DEFAULT_WIDTH;
                 settings.save();

@@ -28,7 +28,6 @@ common-forward = Suivant
 common-offline = Pas de connexion
 common-close = Fermer
 common-cancel = Annuler
-common-now-playing = Lecture en cours
 common-appearance = Apparence
 common-general = Général
 common-about = À propos
@@ -307,9 +306,7 @@ chrome-show-in-folder = Afficher dans le dossier
 chrome-copy-download-link = Copier le lien de téléchargement
 chrome-copy-file-name = Copier le nom du fichier
 chrome-remove-from-list = Retirer de la liste
-chrome-add-a-widget = Ajouter un widget
 chrome-show-sidebar = Afficher la barre latérale
-chrome-widgets-click-to-open-drag-to-size = Cliquez pour ouvrir le volet des widgets, faites glisser pour le redimensionner ou faites un clic droit pour ajouter un widget.
 chrome-the-engine-cannot-render-this-page = Le moteur ne peut pas afficher cette page
 chrome-the-certificate-does-not-match-this-site = Le certificat ne correspond pas à ce site
 chrome-nothing-answered-at-this-address = Aucune réponse à cette adresse
@@ -604,10 +601,6 @@ gesture-previous-workspace = Espace précédent
 
 ## Widgets du tableau
 
-widgets-clock = Horloge
-widgets-player-controls = Commandes de lecture
-widgets-nothing-playing = Aucune lecture en cours
-
 ## Options de fond d’écran
 
 
@@ -667,11 +660,10 @@ layout-customize = Personnaliser la disposition
 layout-sidebar-sections = Sections de la barre latérale
 layout-sidebar-tools = Outils de la barre latérale
 layout-show-site-icons = Afficher les icônes des sites dans la barre latérale
-layout-widget-shelf = Volet des widgets
 layout-reset-sidebar = Rétablir la barre latérale par défaut
 
 setup-switch-between-layouts = Passez à tout moment du mode Barre latérale au mode Page entière et inversement.
-settings-reset-sidebar-widgets-and-new-tab = Rétablit les sections et la largeur de la barre latérale, les widgets du volet et le tableau du nouvel onglet.
+settings-reset-sidebar-layout = Rétablit les sections et la largeur de la barre latérale.
 widgets-row-height =
     { $count ->
         [one] { $count } ligne
@@ -729,46 +721,25 @@ updates-desktop-notifications = Afficher les notifications de mise à jour du bu
 
 # $day est le jour du mois. $zone est une abréviation de fuseau horaire telle que UTC.
 clock-date = { $weekday } { $day } { $month }
-clock-date-short = { $weekday } { $day } { $month }
 clock-weekday-monday = lundi
-clock-weekday-monday-short = lun.
 clock-weekday-tuesday = mardi
-clock-weekday-tuesday-short = mar.
 clock-weekday-wednesday = mercredi
-clock-weekday-wednesday-short = mer.
 clock-weekday-thursday = jeudi
-clock-weekday-thursday-short = jeu.
 clock-weekday-friday = vendredi
-clock-weekday-friday-short = ven.
 clock-weekday-saturday = samedi
-clock-weekday-saturday-short = sam.
 clock-weekday-sunday = dimanche
-clock-weekday-sunday-short = dim.
 clock-month-january = janvier
-clock-month-january-short = janv.
 clock-month-february = février
-clock-month-february-short = févr.
 clock-month-march = mars
-clock-month-march-short = mars
 clock-month-april = avril
-clock-month-april-short = avr.
 clock-month-may = mai
-clock-month-may-short = mai
 clock-month-june = juin
-clock-month-june-short = juin
 clock-month-july = juillet
-clock-month-july-short = juil.
 clock-month-august = août
-clock-month-august-short = août
 clock-month-september = septembre
-clock-month-september-short = sept.
 clock-month-october = octobre
-clock-month-october-short = oct.
 clock-month-november = novembre
-clock-month-november-short = nov.
 clock-month-december = décembre
-clock-month-december-short = déc.
-
 site-data-title = Sites avec des données stockées
 site-data-description = Cookies et stockage que les sites conservent sur ce Mac. Supprimer les données d'un site vous en déconnecte.
 site-data-description-computer = Cookies et stockage que les sites conservent sur cet ordinateur. Supprimer les données d'un site vous en déconnecte.

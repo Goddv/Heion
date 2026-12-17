@@ -3,7 +3,7 @@
 //! Every other icon in Heion is a Phosphor codepoint rendered as text, and
 //! that is right for them: they label a thing, and a label does not need to be
 //! able to move. These few report on state the reader is tracking — which
-//! layout they are in, whether something is playing — and for those a swap is
+//! how far a download or a step has got — and for those a swap is
 //! one frame with no continuity, which at seventeen points is frequently not
 //! noticed at all.
 //!
@@ -27,18 +27,7 @@ const BOX: f32 = 24.0;
 /// thing.
 const WEIGHT: f32 = 1.8;
 
-/// A closed run of straight lines — a silhouette.
-macro_rules! polygon {
-    ($start:expr, $($point:expr),+ $(,)?) => {
-        Path {
-            start: $start,
-            segs: &[$(Seg::Line($point)),+],
-            closed: true,
-        }
-    };
-}
-
-/// An open one — a stroke, which keeps its two ends.
+/// An open run of straight lines — a stroke, which keeps its two ends.
 macro_rules! polyline {
     ($start:expr, $($point:expr),+ $(,)?) => {
         Path {
@@ -48,57 +37,6 @@ macro_rules! polyline {
         }
     };
 }
-
-// ── Play ⇄ pause ──────────────────────────────────────────────────────────
-//
-// Two bars fold into a triangle. The play is drawn as two halves of one rather
-// than as a single triangle, so there are two parts on both sides and the fold
-// is between a bar and a half rather than between two bars and nothing.
-
-static PAUSE_LEFT: Path<'static> = polygon!(
-    pos2(7.0, 5.0),
-    pos2(10.5, 5.0),
-    pos2(10.5, 19.0),
-    pos2(7.0, 19.0),
-);
-
-static PAUSE_RIGHT: Path<'static> = polygon!(
-    pos2(13.5, 5.0),
-    pos2(17.0, 5.0),
-    pos2(17.0, 19.0),
-    pos2(13.5, 19.0),
-);
-
-static PLAY_LEFT: Path<'static> = polygon!(
-    pos2(7.0, 4.0),
-    pos2(13.0, 8.0),
-    pos2(13.0, 16.0),
-    pos2(7.0, 20.0),
-);
-
-static PLAY_RIGHT: Path<'static> = polygon!(pos2(13.0, 8.0), pos2(19.0, 12.0), pos2(13.0, 16.0));
-
-pub static PAUSE: [Part<'static>; 2] = [
-    Part {
-        path: PAUSE_LEFT,
-        filled: true,
-    },
-    Part {
-        path: PAUSE_RIGHT,
-        filled: true,
-    },
-];
-
-pub static PLAY: [Part<'static>; 2] = [
-    Part {
-        path: PLAY_LEFT,
-        filled: true,
-    },
-    Part {
-        path: PLAY_RIGHT,
-        filled: true,
-    },
-];
 
 // ── Downloading ⇄ done ────────────────────────────────────────────────────
 //

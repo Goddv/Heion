@@ -347,7 +347,6 @@ pub struct Settings {
     /// Missing from a file saved before there was one, which reads as zero.
     #[serde(default)]
     pub defaults_revision: u32,
-    pub show_sidebar_widgets: bool,
     /// Show tab counts next to workspace names.
     pub show_tab_counts: bool,
     /// Denser sidebar rows.
@@ -381,11 +380,6 @@ pub struct Settings {
     /// Show favourites as tiles rather than a list — shorter, and it copes
     /// with a lot of them.
     pub favourites_grid: bool,
-    /// Widgets in the sidebar shelf. Older versions shared this list with the top bar.
-    #[serde(alias = "navbar_widgets")]
-    pub sidebar_widgets: Vec<crate::dashboard::Placed>,
-    /// Height of the sidebar widget shelf, in points. Zero is shut.
-    pub sidebar_shelf_height: f32,
     /// Present as plain Firefox rather than as Servo. Servo's own user agent
     /// already claims Firefox 140, but keeps a `Servo/x.y` token and omits the
     /// `Gecko/20100101` one, and enough sites match on those to matter.
@@ -429,7 +423,7 @@ pub struct Settings {
     #[serde(rename = "translucency", skip_serializing)]
     pub legacy_translucency: Option<crate::theme::Translucency>,
     /// Opacity of the chrome's card surfaces — the address pill, tab rows,
-    /// settings sections, shelf widgets — 0.0..=1.0. Independent of
+    /// settings sections, New Tab widgets — 0.0..=1.0. Independent of
     /// the chrome's own opacity, and unlike it this one reaches zero: at zero the
     /// cards are gone and only their text and icons remain. Surfaces that
     /// float over a web page or a photograph ignore it, because a modal you
@@ -581,7 +575,6 @@ impl Default for Settings {
             show_sidebar_tools: true,
             sidebar_tools: SidebarTool::DEFAULT.to_vec(),
             defaults_revision: DEFAULTS_REVISION,
-            show_sidebar_widgets: true,
             show_tab_counts: true,
             compact_sidebar: false,
             layout: Layout::Sidebar,
@@ -591,8 +584,6 @@ impl Default for Settings {
             space_colour: 1,
             sidebar_width: crate::ui::SIDEBAR_DEFAULT_WIDTH,
             favourites_grid: false,
-            sidebar_shelf_height: 0.0,
-            sidebar_widgets: crate::dashboard::Placed::defaults(),
             user_agent_compat: true,
             developer_tools: false,
             quiet_summary: true,
@@ -629,7 +620,6 @@ impl Settings {
         self.show_pinned_section = true;
         self.show_open_tabs = true;
         self.show_sidebar_tools = true;
-        self.show_sidebar_widgets = true;
     }
 }
 
@@ -760,7 +750,6 @@ fn migrate(settings: &mut Settings) {
     }
     settings.defaults_revision = DEFAULTS_REVISION;
 
-    crate::dashboard::normalize_layout(&mut settings.sidebar_widgets);
     normalise_sidebar_tools(&mut settings.sidebar_tools);
     if let Some(widgets) = settings.legacy_new_tab_widgets.take() {
         settings.new_tab_widgets = crate::newtab_widgets::migrate_wide_cells(widgets);
@@ -1036,7 +1025,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_bar_profiles_use_sidebar_and_keep_widget_settings() {
+    fn legacy_bar_profiles_use_sidebar_and_drop_the_widget_shelf() {
         let mut settings: Settings = serde_json::from_str(r#"{
             "layout": "Bar",
             "sidebar_width": 280.0,
@@ -1049,9 +1038,6 @@ mod tests {
         migrate(&mut settings);
         assert_eq!(settings.layout, Layout::Sidebar);
         assert_eq!(settings.sidebar_width, 280.0);
-        assert_eq!(settings.sidebar_widgets.len(), 2);
-        assert_eq!(settings.sidebar_widgets[0].row, 1);
-        assert_eq!(settings.sidebar_widgets[1].row, 0);
         let written = serde_json::to_value(settings).unwrap();
         assert!(written.get("navbar_widgets").is_none());
         assert!(written["appearance"].get("shelf").is_none());

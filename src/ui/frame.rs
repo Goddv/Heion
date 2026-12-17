@@ -171,8 +171,8 @@ pub(crate) fn paint_content_backdrop(root: &Ui, outer: Rect, palette: &Palette, 
 /// whose fill is already rounded — masking there double-paints the corners.
 /// How far a floating panel may hang off the page and still frost against it.
 ///
-/// A hover card drops out of a toolbar button, and with the widget shelf open
-/// there can be a good stretch of chrome between the two — so the card sat
+/// A hover card drops out of a sidebar button, and there can be a good
+/// stretch of chrome between it and the page — so the card sat
 /// entirely above the page, found nothing to frost against, and came out flat
 /// while everything below it was glass. Generous on purpose: these panels
 /// belong to the page they are opened over, and the sampler clamps, so what a
@@ -311,8 +311,8 @@ pub fn finish_content_frame(
     // because the corner beneath it has been cut away and it is the same paint
     // on the same backdrop.
     //
-    // Above the card it is the widget shelf, which is frosted like the rest of
-    // the chrome rather than opaque — so there was never an opaque neighbour
+    // Above the card it is the rest of the chrome, which is frosted rather
+    // than opaque — so there was never an opaque neighbour
     // for an opaque mask to match, and the top masks read as dark notches
     // against it. This comment used to say the opposite, and that a hole in the
     // top of the window would show what is behind the window rather than the

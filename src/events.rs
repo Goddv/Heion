@@ -1150,7 +1150,7 @@ impl ApplicationHandler<WakerEvent> for App {
             quit_requested: Cell::new(false),
             controls: RefCell::new(controls::Controls::default()),
             library: RefCell::new(library::Library::load()),
-            media: RefCell::new(dashboard::Media::default()),
+            media_playing: Cell::new(false),
             media_webview: Cell::new(None),
             vault: RefCell::new(passwords::Vault::load()),
             site_permissions: RefCell::new(crate::site_permissions::SitePermissions::load()),

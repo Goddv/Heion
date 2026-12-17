@@ -20,7 +20,6 @@
   "show_tab_favicons": true,
   "show_open_tabs": true,
   "show_sidebar_tools": true,
-  "show_sidebar_widgets": true,
   "show_tab_counts": true,
   "compact_sidebar": false,
   "layout": "Sidebar",
@@ -30,18 +29,6 @@
   "saved": [],
   "sidebar_width": 248.0,
   "favourites_grid": false,
-  "sidebar_widgets": [
-    {
-      "kind": "Transport",
-      "size": {
-        "h": {
-          "Cells": 1
-        }
-      },
-      "row": 2
-    }
-  ],
-  "sidebar_shelf_height": 0.0,
   "user_agent_compat": false,
   "downloads_auto": true,
   "content_border": true,

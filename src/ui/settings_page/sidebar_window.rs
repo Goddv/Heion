@@ -163,7 +163,7 @@ pub(crate) fn settings_sidebar(
     page_frame_settings(ui, chrome, palette, actions);
     settings_section(ui, palette, tr("settings-arrangement"), |ui| {
         ui.label(
-            RichText::new(tr("settings-reset-sidebar-widgets-and-new-tab"))
+            RichText::new(tr("settings-reset-sidebar-layout"))
                 .size(11.5)
                 .color(palette.text_muted),
         );

@@ -246,15 +246,6 @@ pub enum UiAction {
     LoadSiteData,
     /// Remove one site's cookies and storage.
     ClearSite(String),
-    AddWidget(crate::dashboard::WidgetKind),
-    RemoveWidget(usize),
-    SwapWidgets(usize, usize),
-    PlaceWidget {
-        index: usize,
-        row: u8,
-    },
-    ResizeWidget(usize, crate::dashboard::Size),
-    MediaAction(servo::MediaSessionActionType),
     SavePassword,
     RemovePassword(String, String),
     /// Forget what an origin was allowed or blocked from, so it asks again.
@@ -382,9 +373,9 @@ pub struct ChromeContext<'a> {
     pub site_compat: &'a crate::site_compat::SiteCompat,
     /// The pages of tabs as they last looked, for their hover cards.
     pub tab_previews: &'a HashMap<TabId, egui::TextureId>,
-    /// What the page is playing.
-    pub media: &'a crate::dashboard::Media,
-    /// The view the media widgets follow.
+    /// Whether the view in `media_webview` is playing.
+    pub media_playing: bool,
+    /// The view that last reported a media session.
     pub media_webview: Option<servo::WebViewId>,
     pub settings: &'a mut Settings,
     pub palette: Palette,
@@ -427,9 +418,9 @@ pub struct ChromeContext<'a> {
 }
 
 impl ChromeContext<'_> {
-    /// The view playing media, if the media widgets say one is.
+    /// The view playing media, if one is.
     pub(crate) fn playing_webview(&self) -> Option<servo::WebViewId> {
-        self.media.playing.then_some(self.media_webview).flatten()
+        self.media_playing.then_some(self.media_webview).flatten()
     }
 
     /// Whether this tab is the one playing media.

@@ -1090,7 +1090,7 @@ pub(super) fn body(
         })
     };
 
-    // The address, Space controls and widget shelf stay anchored while the
+    // The address and Space controls stay anchored while the
     // incoming list slides in. Move its hit targets with its ink.
     let (shift, opacity) = workspace_motion(ui, &palette);
     let viewport = ui.available_rect_before_wrap();

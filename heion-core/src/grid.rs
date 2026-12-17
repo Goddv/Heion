@@ -1,11 +1,9 @@
 //! Cards on a grid: where one sits, what it collides with, and which cell the
 //! pointer is over.
 //!
-//! Two things in Heion arrange cards this way — the shelf a taller navigation
-//! bar uncovers, and the new tab page — and they want the same four answers,
-//! so the answers live here rather than twice. What they do *not* share is the
-//! shape of the grid: the shelf is a few fixed rows deep, the page is as deep
-//! as the window allows. That part stays with each caller.
+//! The New Tab page arranges its widgets this way. The shape of the grid, as
+//! deep as the window allows, stays with the page; these are the answers that
+//! do not depend on it.
 
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
 use serde::{Deserialize, Serialize};

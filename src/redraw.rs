@@ -411,7 +411,6 @@ impl RunningApp {
             let mut vault = state.vault.borrow_mut();
             let site_permissions = state.site_permissions.borrow();
             let site_compat = state.site_compat.borrow();
-            let media = state.media.borrow().clone();
             // Cloned rather than borrowed across the pass: `ui.rs` holds four
             // `RefMut`s already, and a fifth live borrow is one more way to
             // meet the panic in `AppState::sync`.
@@ -479,7 +478,7 @@ impl RunningApp {
                 site_permissions: &site_permissions,
                 site_compat: &site_compat,
                 tab_previews: &preview_ids,
-                media: &media,
+                media_playing: state.media_playing.get(),
                 media_webview: state.media_webview.get(),
                 settings,
                 palette,

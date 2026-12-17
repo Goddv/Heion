@@ -1,4 +1,4 @@
-//! The sidebar: its width, body, spine, peek and the shelf at its foot.
+//! The sidebar: its width, body, spine and peek.
 
 use super::*;
 
@@ -220,8 +220,7 @@ pub(super) fn sidebar_body(
         actions,
     );
 
-    // Bottom utility bar first, so the scroll area gets the rest; then the
-    // shelf above it, so the widgets sit between the tabs and the tools.
+    // Bottom utility bar first, so the scroll area gets the rest.
     Panel::bottom("heion_sidebar_bottom")
         .frame(Frame::NONE.inner_margin(Margin {
             left: 0,
@@ -259,10 +258,6 @@ pub(super) fn sidebar_body(
                 surface.finish(ui, rect, crate::overlay_glass::Role::Field);
             }
         });
-
-    if chrome.settings.show_sidebar_widgets {
-        draw_sidebar_shelf(ui, chrome, actions);
-    }
 
     // Navigation sits clear of the macOS window controls.
     {
@@ -809,103 +804,6 @@ pub(super) fn draw_sidebar_peek(
     chrome.palette = restore;
     surface.finish(ui, drawn, crate::overlay_glass::Role::Sidebar);
     Some(drawn.intersect(ctx.content_rect()))
-}
-
-pub(super) fn widget_action(change: crate::dashboard::Change) -> UiAction {
-    match change {
-        crate::dashboard::Change::Add(kind) => UiAction::AddWidget(kind),
-        crate::dashboard::Change::Remove(index) => UiAction::RemoveWidget(index),
-        crate::dashboard::Change::Swap { a, b } => UiAction::SwapWidgets(a, b),
-        crate::dashboard::Change::Place { index, row } => UiAction::PlaceWidget { index, row },
-        crate::dashboard::Change::Resize(index, size) => UiAction::ResizeWidget(index, size),
-        crate::dashboard::Change::Media(action) => UiAction::MediaAction(action),
-    }
-}
-
-/// How much room the sidebar's shelf grip takes when the shelf is shut.
-pub(super) const SIDEBAR_GRIP: f32 = 10.0;
-
-pub(super) fn draw_sidebar_shelf(
-    ui: &mut Ui,
-    chrome: &mut ChromeContext,
-    actions: &mut Vec<UiAction>,
-) {
-    let max = crate::dashboard::MAX_HEIGHT;
-    let open = chrome.settings.sidebar_shelf_height.clamp(0.0, max);
-    let uncovered = crate::dashboard::open_height(&chrome.settings.sidebar_widgets).min(max);
-
-    Panel::bottom("heion_sidebar_shelf")
-        .resizable(false)
-        .exact_size(SIDEBAR_GRIP + open)
-        .frame(Frame::NONE)
-        .show_separator_line(false)
-        .show(ui, |ui| {
-            let area = ui.max_rect();
-            // The grip is at the top edge here rather than the bottom: the
-            // shelf grows upward out of the foot of the sidebar, so that is
-            // the edge you pull.
-            let grip = Rect::from_min_max(area.min, pos2(area.max.x, area.min.y + SIDEBAR_GRIP));
-            let response = ui.interact(
-                grip,
-                Id::unique("heion_sidebar_shelf_grip"),
-                Sense::click_and_drag(),
-            );
-            let emphasis = glass::ease_out(ui.ctx().animate_bool_with_time(
-                Id::unique("heion_sidebar_shelf_grabber"),
-                response.hovered() || response.dragged(),
-                0.12,
-            ));
-            if response.hovered() || response.dragged() {
-                ui.ctx().set_cursor_icon(CursorIcon::ResizeVertical);
-            }
-            crate::dashboard::draw_grabber(ui.painter(), &chrome.palette, grip, emphasis);
-            response
-                .clone()
-                .on_hover_text(tr("chrome-widgets-click-to-open-drag-to-size"));
-
-            crate::overlay_glass::context_menu(&response, |ui| {
-                if let Some(kind) =
-                    crate::dashboard::widget_menu(ui, &chrome.settings.sidebar_widgets)
-                {
-                    actions.push(UiAction::AddWidget(kind));
-                }
-            });
-
-            let mut height = open;
-            if response.dragged() {
-                height = (height - response.drag_delta().y).clamp(0.0, max);
-                chrome.settings.sidebar_shelf_height = height;
-            }
-            if response.drag_stopped() {
-                for rest in [0.0, uncovered] {
-                    if (height - rest).abs() < 18.0 {
-                        height = rest;
-                        chrome.settings.sidebar_shelf_height = height;
-                    }
-                }
-                actions.push(UiAction::PersistSettings);
-            }
-            if response.clicked() {
-                height = if height > 1.0 { 0.0 } else { uncovered };
-                chrome.settings.sidebar_shelf_height = height;
-                actions.push(UiAction::PersistSettings);
-            }
-            if height <= 0.0 {
-                return;
-            }
-
-            let shelf = Rect::from_min_max(pos2(area.min.x, grip.max.y), area.max);
-            let palette = chrome.palette;
-            for change in crate::dashboard::draw(
-                ui,
-                &palette,
-                chrome.media,
-                &chrome.settings.sidebar_widgets,
-                shelf,
-            ) {
-                actions.push(widget_action(change));
-            }
-        });
 }
 
 /// How long the light takes to cross the foot of the address pill once.
