@@ -93,6 +93,73 @@ the window theme and accent in **Settings → Appearance**; the
 Heion is available in English, French, Japanese, Russian and Ukrainian.
 [Help translate it](docs/TRANSLATING.md).
 
+## See it in action
+
+Each clip is the same steps recorded twice, dark mode on the left half and
+light mode on the right.
+
+<details open>
+<summary><b>macOS</b> · Liquid Glass</summary>
+
+**Command bar** (⌘L): search, or type `>` for actions.
+
+<img src="assets/screenshots/heion-macos-command.gif" width="820" alt="Heion on macOS: the command bar opening, a search being typed, then the actions list filtered to Open Settings">
+
+**Spaces** (⌘⌥↓) and the **sidebar** (⌘S): switch Space, then hide and show the sidebar.
+
+<img src="assets/screenshots/heion-macos-spaces.gif" width="820" alt="Heion on macOS: switching to the next Space and back, then hiding and showing the sidebar">
+
+**Split View** (⌘\\): two pages side by side.
+
+<img src="assets/screenshots/heion-macos-split.gif" width="820" alt="Heion on macOS: a Wikipedia article and the Rust website opening side by side, then back to one page">
+
+**Quiet Mode** (⇧⌘R): just the article.
+
+<img src="assets/screenshots/heion-macos-quiet.gif" width="820" alt="Heion on macOS: a Wikipedia article turning into a clean reading view and back">
+
+</details>
+
+<details>
+<summary><b>Linux</b> · frosted glass</summary>
+
+**Command bar** (Ctrl+L): search, or type `>` for actions.
+
+<img src="assets/screenshots/heion-linux-command.gif" width="820" alt="Heion on Linux: the command bar opening, a search being typed, then the actions list filtered to Open Settings">
+
+**Spaces** (Ctrl+Alt+↓) and the **sidebar** (Ctrl+S): switch Space, then hide and show the sidebar.
+
+<img src="assets/screenshots/heion-linux-spaces.gif" width="820" alt="Heion on Linux: switching to the next Space and back, then hiding and showing the sidebar">
+
+**Split View** (Ctrl+\\): two pages side by side.
+
+<img src="assets/screenshots/heion-linux-split.gif" width="820" alt="Heion on Linux: a Wikipedia article and the Rust website opening side by side, then back to one page">
+
+**Quiet Mode** (F9): just the article.
+
+<img src="assets/screenshots/heion-linux-quiet.gif" width="820" alt="Heion on Linux: a Wikipedia article turning into a clean reading view and back">
+
+</details>
+
+<details>
+<summary><b>Windows</b> · Mica and Acrylic</summary>
+
+**Command bar** (Ctrl+L): search, or type `>` for actions.
+
+<img src="assets/screenshots/heion-windows-command.gif" width="820" alt="Heion on Windows: the command bar opening, a search being typed, then the actions list filtered to Open Settings">
+
+**Spaces** (Ctrl+Alt+↓) and the **sidebar** (Ctrl+S): switch Space, then hide and show the sidebar.
+
+<img src="assets/screenshots/heion-windows-spaces.gif" width="820" alt="Heion on Windows: switching to the next Space and back, then hiding and showing the sidebar">
+
+**Split View** (Ctrl+\\): two pages side by side.
+
+<img src="assets/screenshots/heion-windows-split.gif" width="820" alt="Heion on Windows: a Wikipedia article and the Rust website opening side by side, then back to one page">
+
+**Quiet Mode** (F9): just the article.
+
+<img src="assets/screenshots/heion-windows-quiet.gif" width="820" alt="Heion on Windows: a Wikipedia article turning into a clean reading view and back">
+
+</details>
 ## Build from source
 
 Heion compiles the Servo engine from source, so the first build takes about an
