@@ -1,8 +1,9 @@
+# shellcheck shell=bash
 # Include the verified-update bridge before signing the outer app.
 heion_bundle_updater() {
     local framework_source="$1" app="$2" feed="$3" public_key="$4" arch="$5"
-    local frameworks="$2/Contents/Frameworks" resources="$2/Contents/Resources"
-    local plist="$2/Contents/Info.plist" component
+    local frameworks="$app/Contents/Frameworks" resources="$app/Contents/Resources"
+    local plist="$app/Contents/Info.plist" component
     mkdir -p "$frameworks"
     ditto "$framework_source/Sparkle.framework" "$frameworks/Sparkle.framework"
     cp "$framework_source/Sparkle-LICENSE" "$resources/Sparkle-LICENSE"
@@ -18,6 +19,9 @@ heion_bundle_updater() {
     plutil -insert SUAutomaticallyUpdate -bool YES "$plist"
     plutil -insert SUEnableSystemProfiling -bool NO "$plist"
     plutil -insert SUEnableJavaScript -bool NO "$plist"
+    # Heion ships apps, never installer packages, so refuse a package update
+    # outright (Sparkle 2.11).
+    plutil -insert SUAllowsPackageUpdates -bool NO "$plist"
     plutil -insert SUVerifyUpdateBeforeExtraction -bool YES "$plist"
     plutil -insert SURequireSignedFeed -bool YES "$plist"
     plutil -insert SUSignedFeedFailureExpirationInterval -float 0 "$plist"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build only the patched MSE library against an existing GStreamer 1.28.9 SDK.
+# Build only the patched MSE library against an existing GStreamer 1.28.10 SDK.
 set -euo pipefail
 
 repo="$(cd "$(dirname -- "$0")/.." && pwd)"
@@ -10,8 +10,8 @@ sdk="${HEION_GSTREAMER_ROOT:-/Library/Frameworks/GStreamer.framework/Versions/1.
 export PATH="$sdk/bin:$PATH"
 export PKG_CONFIG_PATH="$sdk/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 
-if [ "$(pkg-config --modversion gstreamer-mse-1.0)" != 1.28.9 ]; then
-    echo "This MSE patch requires a GStreamer 1.28.9 SDK" >&2
+if [ "$(pkg-config --modversion gstreamer-mse-1.0)" != 1.28.10 ]; then
+    echo "This MSE patch requires a GStreamer 1.28.10 SDK" >&2
     exit 1
 fi
 
@@ -23,7 +23,7 @@ fingerprint=
 if [ "$source_dir" = --download ]; then
     fingerprint="$(
         {
-            shasum -a 256 "$repo/scripts/build-gstreamer-mse.sh" "$repo/patches/gstreamer/1.28.9-media-source.patch"
+            shasum -a 256 "$repo/scripts/build-gstreamer-mse.sh" "$repo/patches/gstreamer/1.28.10-media-source.patch"
             printf '%s\n' "$sdk" "$archs"
             clang --version
             pkg-config --cflags --libs gstreamer-app-1.0
@@ -40,9 +40,9 @@ trap 'rm -rf "$scratch"' EXIT
 relative="subprojects/gst-plugins-bad/gst-libs/gst/mse"
 mkdir -p "$scratch/$relative"
 if [ "$source_dir" = --download ]; then
-    package=gst-plugins-bad-1.28.9
+    package=gst-plugins-bad-1.28.10
     archive="$output/$package.tar.xz"
-    checksum=4a4e0b7bf84f868378c48f143a7ac3a98923b488a5b74f1a35ba46bc3c43f6b1
+    checksum=d1f977b31a955f2e4056bf76e4140aedb6514dd4ac6cf827677053b6778b37ae
     if [ ! -f "$archive" ]; then
         curl -fLsS --retry 4 -o "$scratch/$package.tar.xz" \
             "https://gstreamer.freedesktop.org/src/gst-plugins-bad/$package.tar.xz"
@@ -56,7 +56,7 @@ else
     cp "$source_dir/$relative/"*.{c,h} "$scratch/$relative/"
 fi
 cd "$scratch"
-git apply "$repo/patches/gstreamer/1.28.9-media-source.patch"
+git apply "$repo/patches/gstreamer/1.28.10-media-source.patch"
 cd "$relative"
 
 mkdir -p include/gst/mse

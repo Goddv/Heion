@@ -8,7 +8,7 @@ cd "$(heion_repo_root)"
 output="${1:?usage: build-sparkle.sh OUTPUT_DIRECTORY ARCH}"
 arch="${2:?missing architecture}"
 case "$arch" in arm64|x86_64) ;; *) die "unsupported architecture: $arch" ;; esac
-revision=ab7d71291238df6e0492143b120c9b696a35f603 # Sparkle 2.10.1
+revision=bef2743ccad93e1c04e70c44cd80252d90d2637f # Sparkle 2.11.0
 work="$(mktemp -d)"
 heion_cleanup_on_exit "$work"
 git init -q "$work/src"

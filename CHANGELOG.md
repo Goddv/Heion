@@ -3,11 +3,29 @@
 ## Unreleased
 
 - Built on the latest Servo, merged into Heion's fork at upstream
-  9d7087890bc: MathML `<a>`-style links, `FontFaceSet.load()` waiting for
-  matching faces, half-float WebGL 2 uploads and the start of
-  `RTCPeerConnection.createOffer()`. Upstream moved `href` and `target` into
-  the `HTMLHyperlinkElementUtils` mixin; the fork keeps `download` on `<a>`
-  and `<area>`.
+  6949ca1036f: iframes marked `loading="lazy"` load as they near the view,
+  MathML `<a>`-style links, `FontFaceSet.load()` waiting for matching faces,
+  half-float WebGL 2 uploads, Taffy 0.17, a newer Stylo, `clearTimeout`
+  cancelling a callback from the same batch, and the start of
+  `RTCPeerConnection.createOffer()` and `createAnswer()`. Upstream moved
+  `href` and `target` into the `HTMLHyperlinkElementUtils` mixin; the fork
+  keeps `download` on `<a>` and `<area>`.
+- GStreamer 1.28.10 on macOS and Linux, with the Media Source patch carried
+  over unchanged.
+- (macOS) Sparkle 2.11.0, which closes a sandbox-escape advisory and checks
+  that links in release notes were clicked by the user. Heion also sets
+  `SUAllowsPackageUpdates` to `NO`: it only ever ships apps.
+- (Linux) The Flatpak uses the GNOME 51 runtime.
+- egui 0.38.1, jiff 1.1.1 and rustls 0.23.49. rustls deprecated
+  `ClientConfig::builder()`, so the wallpaper fetcher and the connection
+  details popover share one builder that names the process's aws-lc-rs
+  provider.
+- ShellCheck 0.12.0 in CI, now over every tracked script rather than nine of
+  them. Its new SC2337 check found three more `grep -q` reads under
+  `pipefail`, the race that once made a package look missing; they read
+  from a string now.
+- `cargo fmt` over three files that had drifted, which had turned the Check
+  workflow red on `main`.
 
 ## 0.2.6.6 — 14 December 2026
 

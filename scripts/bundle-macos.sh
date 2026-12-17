@@ -365,7 +365,7 @@ fi
 # what CI does. This is unconditional, and a no-op when the link was already
 # right.
 BIN="$BIN_DIR/Heion"
-if otool -L "$BIN" | grep -q "@rpath/libz.1.dylib"; then
+if grep -q "@rpath/libz.1.dylib" <<<"$(otool -L "$BIN")"; then
     say "repointing zlib at the system copy"
     install_name_tool -change @rpath/libz.1.dylib /usr/lib/libz.1.dylib "$BIN"
 fi

@@ -77,7 +77,7 @@ env:
   CARGO_INCREMENTAL: "0"
   RUST_BACKTRACE: "1"
   # Keep the universal SDK in sync with the version of the MSE patch.
-  GSTREAMER_VERSION: 1.28.9
+  GSTREAMER_VERSION: 1.28.10
 
 jobs:
   servo:

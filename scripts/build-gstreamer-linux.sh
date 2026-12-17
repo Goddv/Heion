@@ -6,7 +6,7 @@
 # Media Source Extensions need GStreamer 1.26 or newer and Heion's patch to
 # its MSE library, and the distributions the Linux packages support, from
 # Ubuntu 22.04 on, ship older ones. So the packages bring their own: GStreamer
-# 1.28.9 core, base, good and bad, built here with only the plugins Servo
+# 1.28.10 core, base, good and bad, built here with only the plugins Servo
 # plays media through, with the MSE patch applied, into a prefix that
 # package-linux.sh copies to lib/heion beside the binary. GStreamer 1.28 needs
 # Orc 0.4.34 or newer and Ubuntu 22.04 has 0.4.32, so Orc is built first, into
@@ -29,17 +29,17 @@ cd "$(heion_repo_root)"
 
 [ "$(uname -s)" = Linux ] || die "this builds GStreamer for Linux; run it on Linux"
 
-VERSION_GST=1.28.9
+VERSION_GST=1.28.10
 PREFIX="${1:-${CARGO_TARGET_DIR:-$PWD/target}/gstreamer-linux}"
 PATCH="$PWD/patches/gstreamer/$VERSION_GST-media-source.patch"
 MODULES=(gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad)
 VERSION_ORC=0.4.44
 SHA256_ORC=4aeb97aea2b58224029dc2b23d7d064cfa990cb4fb8c4da440bcbe9c95bc5d2d
 declare -A SHA256=(
-    [gstreamer]=6dbf744f583131a34845cc641e803843766a9ba80ce00378a9043fd6d8d5fb38
-    [gst-plugins-base]=c1fda668b520e6aef763c0eb962c032c9fe52bce322e8b00c69b4e9e847bddc1
-    [gst-plugins-good]=e518cd97483706a252e95e60312a22d23dec6f5e7673af6f5bde719c3a9ca7f4
-    [gst-plugins-bad]=4a4e0b7bf84f868378c48f143a7ac3a98923b488a5b74f1a35ba46bc3c43f6b1
+    [gstreamer]=041320e1889a998af84084546dbc4028d977727c4b9e247e67b6716dc0e597f8
+    [gst-plugins-base]=b8794b37bf24ab961444a32e4584d80718ef46f6172b5894a1cff472703520ab
+    [gst-plugins-good]=1d5b4eadb355abebc73007431040802697331f50800b301369dcdbe1435ecd80
+    [gst-plugins-bad]=d1f977b31a955f2e4056bf76e4140aedb6514dd4ac6cf827677053b6778b37ae
 )
 
 # Everything not asked for stays off, so a library that happens to be on the
@@ -153,7 +153,7 @@ say "building Orc $VERSION_ORC"
     -Dhotdoc=disabled -Dtests=disabled -Dtools=enabled >&2
 ninja -C "$SCRATCH/build-orc" >&2
 "$MESON" install -C "$SCRATCH/build-orc" --quiet >&2
-pkg-config --modversion orc-0.4 | grep -qx "$VERSION_ORC" ||
+[ "$(pkg-config --modversion orc-0.4)" = "$VERSION_ORC" ] ||
     die "the prefix has no Orc $VERSION_ORC"
 
 for module in "${MODULES[@]}"; do
@@ -184,7 +184,7 @@ done
 
 # What a package carries: the libraries, the plugins and the scanner. Headers,
 # pkg-config files and tools stay in the prefix for building against.
-pkg-config --modversion gstreamer-mse-1.0 | grep -qx "$VERSION_GST" ||
+[ "$(pkg-config --modversion gstreamer-mse-1.0)" = "$VERSION_GST" ] ||
     die "the prefix has no GStreamer MSE $VERSION_GST"
 printf '%s\n' "$fingerprint" > "$PREFIX/.heion-inputs"
 note "GStreamer $VERSION_GST built in $PREFIX"

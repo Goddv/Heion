@@ -26,7 +26,7 @@ env:
   CARGO_TERM_COLOR: always
   # Pinned so that what passes on a laptop is what runs here. Match it locally
   # with `brew install shellcheck` at the same version.
-  SHELLCHECK_VERSION: "0.11.0"
+  SHELLCHECK_VERSION: "0.12.0"
 
 jobs:
   fmt:
@@ -151,11 +151,10 @@ jobs:
       - name: shellcheck
         # -x so the shared library in scripts/lib is followed rather than
         # reported as unreadable. Every script that sources it carries a
-        # `# shellcheck source=` directive for the same reason.
+        # `# shellcheck source=` directive for the same reason. Every tracked
+        # script, so a new one cannot slip past unchecked.
         run: |
-          shellcheck -x scripts/bundle-macos.sh scripts/make-icns.sh scripts/lib/common.sh \
-            scripts/build-sparkle.sh scripts/fetch-sparkle-tools.sh scripts/prepare-servo.sh scripts/build-gstreamer-mse.sh \
-            scripts/make-appcast.sh scripts/stage-appcast.sh
+          git ls-files -z '*.sh' | xargs -0 shellcheck -x
 
   workflows:
     name: Workflows

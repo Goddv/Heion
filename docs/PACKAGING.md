@@ -187,13 +187,13 @@ crate's fingerprint, so it costs a full rebuild of Servo.
 ### Audio and video
 
 The GitHub macOS release enables `media-source` for adaptive streaming.
-Install both the GStreamer 1.28.9 runtime and development packages to build
+Install both the GStreamer 1.28.10 runtime and development packages to build
 locally with the same SDK.
 
 ```bash
-BASE=https://gstreamer.freedesktop.org/data/pkg/osx/1.28.9
-curl -fL -o /tmp/gstreamer.pkg       "$BASE/gstreamer-1.0-1.28.9-universal.pkg"
-curl -fL -o /tmp/gstreamer-devel.pkg "$BASE/gstreamer-1.0-devel-1.28.9-universal.pkg"
+BASE=https://gstreamer.freedesktop.org/data/pkg/osx/1.28.10
+curl -fL -o /tmp/gstreamer.pkg       "$BASE/gstreamer-1.0-1.28.10-universal.pkg"
+curl -fL -o /tmp/gstreamer-devel.pkg "$BASE/gstreamer-1.0-devel-1.28.10-universal.pkg"
 sudo installer -pkg /tmp/gstreamer.pkg -target /
 sudo installer -pkg /tmp/gstreamer-devel.pkg -target /
 ```
@@ -237,7 +237,7 @@ icon, the AppStream metainfo, a gzipped man page, the licence and the readme.
 Linux packages play media through a GStreamer of their own, because Media
 Source Extensions need GStreamer 1.26 or newer with Heion's MSE patch, and
 Ubuntu 24.04 ships 1.24. `scripts/build-gstreamer-linux.sh` builds GStreamer
-1.28.9 core, base, good and bad from the release tarballs, with the patch and
+1.28.10 core, base, good and bad from the release tarballs, with the patch and
 only the plugins Servo plays through, into `target/gstreamer-linux`. Build
 Heion against it, then put its runtime beside the binary:
 
@@ -315,7 +315,7 @@ chmod +x Heion-<version>-x86_64.AppImage
 ### The Flatpak
 
 Download the `.flatpak` next to the AppImage in GitHub Releases or a preview
-build. The bundle records Flathub as the source for its GNOME 50 runtime.
+build. The bundle records Flathub as the source for its GNOME 51 runtime.
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
