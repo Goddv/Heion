@@ -127,11 +127,11 @@ mod tests {
         }
     }
 
-    fn login(username: &str, password: &str) -> Option<Credentials> {
-        Some(Credentials {
+    fn login(username: &str, password: &str) -> Credentials {
+        Credentials {
             username: username.to_owned(),
             password: password.to_owned(),
-        })
+        }
     }
 
     #[test]
@@ -140,7 +140,10 @@ mod tests {
             field("email", "", " ada@example.com "),
             field("password", "", "hunter2"),
         ];
-        assert_eq!(credentials(&fields), login("ada@example.com", "hunter2"));
+        assert_eq!(
+            credentials(&fields),
+            Some(login("ada@example.com", "hunter2"))
+        );
     }
 
     #[test]
@@ -151,7 +154,7 @@ mod tests {
             field("text", "", "ada"),
             field("password", "", "hunter2"),
         ];
-        assert_eq!(credentials(&fields), login("ada", "hunter2"));
+        assert_eq!(credentials(&fields), Some(login("ada", "hunter2")));
     }
 
     #[test]
@@ -161,7 +164,7 @@ mod tests {
             field("text", "", "remember me"),
             field("text", "section-login username", "ada"),
         ];
-        assert_eq!(credentials(&fields), login("ada", "hunter2"));
+        assert_eq!(credentials(&fields), Some(login("ada", "hunter2")));
     }
 
     #[test]
@@ -170,7 +173,10 @@ mod tests {
             field("password", "", "hunter2"),
             field("email", "", "ada@example.com"),
         ];
-        assert_eq!(credentials(&fields), login("ada@example.com", "hunter2"));
+        assert_eq!(
+            credentials(&fields),
+            Some(login("ada@example.com", "hunter2"))
+        );
     }
 
     #[test]
@@ -189,7 +195,7 @@ mod tests {
             field("password", "", "s3cret"),
             field("password", "", "s3cret"),
         ];
-        assert_eq!(credentials(&fields), login("ada", "s3cret"));
+        assert_eq!(credentials(&fields), Some(login("ada", "s3cret")));
     }
 
     #[test]
@@ -200,7 +206,7 @@ mod tests {
             field("password", "", "new"),
             field("password", "", "new"),
         ];
-        assert_eq!(credentials(&fields), login("ada", "new"));
+        assert_eq!(credentials(&fields), Some(login("ada", "new")));
     }
 
     #[test]
@@ -210,7 +216,7 @@ mod tests {
             field("password", "current-password", "old"),
             field("password", "new-password", "new"),
         ];
-        assert_eq!(credentials(&fields), login("ada", "new"));
+        assert_eq!(credentials(&fields), Some(login("ada", "new")));
     }
 
     #[test]
