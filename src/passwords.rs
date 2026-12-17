@@ -31,11 +31,21 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
-/// Run in a page a sign-in was sent from, once it has loaded and settled: the
-/// `autocomplete`, `name` and `id` attributes of each password field it shows,
-/// visible and enabled, in the page and its same-origin frames, as JSON.
-/// `heion_core::form_login::asks_again` reads it. It only reads the page.
+/// Run in a page a sign-in was sent from, once it has loaded and settled: each
+/// password field it shows, visible and enabled, in the page and its
+/// same-origin frames, with the form it is in (where it is sent, and its
+/// enabled text-like and password inputs, as the engine reports a sent form's),
+/// as JSON for [`heion_core::form_login::ShownPassword`]. It only reads.
 pub const SIGN_IN_FORM_SHOWN: &str = r#"(function () {
+  var kinds = ['text', 'email', 'tel', 'password', 'url', 'number', 'search'];
+  function input(field) {
+    return {
+      kind: (field.type || '').toLowerCase(),
+      autocomplete: (field.getAttribute('autocomplete') || '').toLowerCase(),
+      name: field.getAttribute('name') || '',
+      id: field.getAttribute('id') || ''
+    };
+  }
   var docs = [document];
   for (var i = 0; i < frames.length; i++) {
     try { if (frames[i].document) docs.push(frames[i].document); } catch (e) {}
@@ -46,27 +56,34 @@ pub const SIGN_IN_FORM_SHOWN: &str = r#"(function () {
       if (field.disabled || !field.getClientRects().length) return;
       var style = doc.defaultView.getComputedStyle(field);
       if (style.visibility === 'hidden' || style.display === 'none') return;
-      shown.push({
-        autocomplete: (field.getAttribute('autocomplete') || '').toLowerCase(),
-        name: field.getAttribute('name') || '',
-        id: field.getAttribute('id') || ''
-      });
+      var form = field.form;
+      var inputs = Array.prototype.filter.call(
+        form ? form.elements : doc.querySelectorAll('input'),
+        function (other) {
+          return other.tagName === 'INPUT' && !other.disabled
+            && (form || !other.form)
+            && kinds.indexOf((other.type || '').toLowerCase()) >= 0;
+        });
+      var entry = input(field);
+      entry.action = form ? form.action : doc.URL;
+      entry.inputs = inputs.map(input);
+      shown.push(entry);
     });
   });
   return JSON.stringify(shown);
 })()"#;
 
-/// Whether the page's answer to [`SIGN_IN_FORM_SHOWN`] says it shows again
-/// the sign-in form that sent the `sent` password fields. `None` when the
-/// script failed or answered something else.
+/// Whether the page's answer to [`SIGN_IN_FORM_SHOWN`] says it shows the
+/// `sent` sign-in form again. `None` when the script failed or answered
+/// something else.
 pub fn asks_again(
     answer: &Result<servo::JSValue, servo::JavaScriptEvaluationError>,
-    sent: &[heion_core::form_login::PasswordField],
+    sent: &heion_core::form_login::SentForm,
 ) -> Option<bool> {
     let Ok(servo::JSValue::String(json)) = answer else {
         return None;
     };
-    let shown: Vec<heion_core::form_login::PasswordField> = serde_json::from_str(json).ok()?;
+    let shown: Vec<heion_core::form_login::ShownPassword> = serde_json::from_str(json).ok()?;
     Some(heion_core::form_login::asks_again(sent, &shown))
 }
 

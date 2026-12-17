@@ -21,27 +21,79 @@ pub struct Field {
     pub value: String,
 }
 
-/// A password field as the page after a sign-in shows it, or as the sign-in
-/// form sent it: enough to tell whether it is the same field.
+/// A text-like or password input of a form: the inputs the engine reports
+/// with a sent form, and the ones the page script reports with a password
+/// field it shows. Enough to tell whether two forms are the same one.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
 #[serde(default)]
-pub struct PasswordField {
+pub struct Input {
+    /// The input's type, lowercase.
+    pub kind: String,
+    /// The `autocomplete` attribute, lowercase.
     pub autocomplete: String,
     pub name: String,
     pub id: String,
 }
 
-/// The password fields of a sent form, to recognise the form if it comes back.
-pub fn password_fields(fields: &[Field]) -> Vec<PasswordField> {
-    fields
-        .iter()
-        .filter(|field| is_password(field))
-        .map(|field| PasswordField {
-            autocomplete: field.autocomplete.clone(),
-            name: field.name.clone(),
-            id: field.id.clone(),
-        })
-        .collect()
+impl Input {
+    fn keyed(&self) -> bool {
+        !self.name.is_empty() || !self.id.is_empty()
+    }
+
+    /// The same input: the same `name`, or the same `id`.
+    fn same(&self, other: &Input) -> bool {
+        (!self.name.is_empty() && self.name == other.name)
+            || (!self.id.is_empty() && self.id == other.id)
+    }
+
+    fn new_password(&self) -> bool {
+        self.autocomplete
+            .split_whitespace()
+            .any(|token| token.eq_ignore_ascii_case("new-password"))
+    }
+}
+
+/// The sign-in form a login was sent from, kept to recognise it if the page
+/// after shows it again.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SentForm {
+    /// Where the form was sent.
+    pub action: String,
+    pub inputs: Vec<Input>,
+}
+
+impl SentForm {
+    pub fn new(action: &str, fields: &[Field]) -> Self {
+        SentForm {
+            action: action.to_owned(),
+            inputs: fields
+                .iter()
+                .map(|field| Input {
+                    kind: field.kind.clone(),
+                    autocomplete: field.autocomplete.clone(),
+                    name: field.name.clone(),
+                    id: field.id.clone(),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// A password field the page after a sign-in shows, visible and enabled, with
+/// the form it is in: where that form is sent, and its inputs.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(default)]
+pub struct ShownPassword {
+    #[serde(flatten)]
+    pub field: Input,
+    pub action: String,
+    pub inputs: Vec<Input>,
+}
+
+/// A form's address without its query or fragment, which a site may change
+/// from one showing of the same form to the next (`?error=1`).
+fn address(url: &str) -> &str {
+    url.split(['?', '#']).next().unwrap_or_default()
 }
 
 /// The login a form submits.
@@ -142,35 +194,44 @@ pub fn keeps_logins_from(scheme: &str, host: &str) -> bool {
                 || host == "::1"))
 }
 
-/// Whether the page shown after a sign-in was sent is asking for the password
-/// again, which is how a site says no.
-///
-/// `sent` holds the password fields of the form that was sent, `shown` those
-/// the page now shows, visible and enabled. A wrong password brings back the
-/// sign-in form, or leaves a `fetch()` sign-in's form on screen; a login that
-/// worked moves on.
+/// Whether the page shown after a sign-in was sent shows the sign-in form
+/// again, which is how a site says no: a wrong password brings the form back,
+/// or leaves a `fetch()` sign-in's form on screen, while a login that worked
+/// moves on.
 ///
 /// A page that moved on may still show a password field of its own, such as a
-/// step that asks to confirm the password before a sensitive change, so only
-/// the field that was sent counts: one with the same `name` or `id`. When the
-/// sent field had neither, any password field counts, which may miss an offer
-/// but never offers a password the site refused. A field marked
-/// `new-password` asks for a new password, not the one just sent, so it never
-/// counts.
-pub fn asks_again(sent: &[PasswordField], shown: &[PasswordField]) -> bool {
-    let same = |a: &str, b: &str| !a.is_empty() && a == b;
-    let named = sent
+/// step that asks to confirm the password before a sensitive change. So a
+/// shown field counts only if it is the field that was sent, by `name` or
+/// `id`, and is in the same form: one sent to the same address, or one that
+/// still has every named input that was sent. A confirm step posts somewhere
+/// else and drops the username, so it does not count, even when its field
+/// reuses the sign-in field's name.
+///
+/// When the sent password field had neither a name nor an id, any password
+/// field counts. That may miss an offer, but never offers a password the site
+/// refused. A field marked `new-password` asks for a new password, not the
+/// one just sent, so it never counts.
+pub fn asks_again(sent: &SentForm, shown: &[ShownPassword]) -> bool {
+    let passwords: Vec<&Input> = sent
+        .inputs
         .iter()
-        .any(|field| !field.name.is_empty() || !field.id.is_empty());
-    shown.iter().any(|field| {
-        let new = field
-            .autocomplete
-            .split_whitespace()
-            .any(|token| token.eq_ignore_ascii_case("new-password"));
-        !new && (!named
-            || sent
-                .iter()
-                .any(|sent| same(&sent.name, &field.name) || same(&sent.id, &field.id)))
+        .filter(|input| input.kind == "password")
+        .collect();
+    let named = passwords.iter().any(|input| input.keyed());
+    shown.iter().any(|shown| {
+        if shown.field.new_password() {
+            return false;
+        }
+        if named && !passwords.iter().any(|sent| sent.same(&shown.field)) {
+            return false;
+        }
+        let same_address = address(&shown.action) == address(&sent.action);
+        let same_inputs = sent
+            .inputs
+            .iter()
+            .filter(|input| input.keyed())
+            .all(|sent| shown.inputs.iter().any(|input| sent.same(input)));
+        same_address || same_inputs
     })
 }
 
@@ -311,62 +372,138 @@ mod tests {
         );
     }
 
-    fn password(autocomplete: &str, name: &str, id: &str) -> PasswordField {
-        PasswordField {
+    fn input(kind: &str, autocomplete: &str, name: &str, id: &str) -> Input {
+        Input {
+            kind: kind.to_owned(),
             autocomplete: autocomplete.to_owned(),
             name: name.to_owned(),
             id: id.to_owned(),
         }
     }
 
+    const SIGN_IN: &str = "https://example.com/session";
+
+    /// A sign-in form with a username and a password field, sent to `SIGN_IN`.
+    fn sign_in(password_name: &str, password_id: &str) -> SentForm {
+        SentForm {
+            action: SIGN_IN.to_owned(),
+            inputs: vec![
+                input("email", "username", "login", ""),
+                input("password", "current-password", password_name, password_id),
+            ],
+        }
+    }
+
+    /// A password field the page shows, in a form sent to `action` holding
+    /// `others` besides the field.
+    fn shown(field: Input, action: &str, others: &[Input]) -> ShownPassword {
+        let mut inputs = others.to_vec();
+        inputs.push(field.clone());
+        ShownPassword {
+            field,
+            action: action.to_owned(),
+            inputs,
+        }
+    }
+
+    fn password(autocomplete: &str, name: &str, id: &str) -> Input {
+        input("password", autocomplete, name, id)
+    }
+
+    fn login_box() -> Input {
+        input("email", "username", "login", "")
+    }
+
     #[test]
     fn a_page_without_a_password_field_took_the_login() {
-        assert!(!asks_again(&[password("", "pass", "")], &[]));
+        assert!(!asks_again(&sign_in("pass", ""), &[]));
     }
 
     #[test]
     fn the_sign_in_form_back_again_turned_it_down() {
-        let sent = [password("current-password", "pass", "pw")];
-        assert!(asks_again(&sent, &[password("", "pass", "")]));
-        assert!(asks_again(&sent, &[password("", "", "pw")]));
-        assert!(asks_again(
-            &sent,
-            &[password("current-password", "pass", "pw")]
-        ));
+        let sent = sign_in("pass", "pw");
+        let back = |field| shown(field, SIGN_IN, &[login_box()]);
+        assert!(asks_again(&sent, &[back(password("", "pass", ""))]));
+        assert!(asks_again(&sent, &[back(password("", "", "pw"))]));
+        // A query added to say what went wrong is still the same form.
+        let flagged = shown(
+            password("", "pass", ""),
+            "https://example.com/session?error=1",
+            &[],
+        );
+        assert!(asks_again(&sent, &[flagged]));
+        // So is the same form drawn on another page, with the username kept.
+        let elsewhere = shown(
+            password("", "pass", ""),
+            "https://example.com/login",
+            &[login_box()],
+        );
+        assert!(asks_again(&sent, &[elsewhere]));
     }
 
     #[test]
     fn another_password_field_is_not_the_sign_in_form() {
-        let sent = [password("current-password", "pass", "pw")];
-        assert!(!asks_again(
-            &sent,
-            &[password("current-password", "sudo_password", "")]
-        ));
-        assert!(!asks_again(&sent, &[password("", "", "")]));
+        let sent = sign_in("pass", "pw");
+        let other = shown(password("", "sudo_password", ""), SIGN_IN, &[login_box()]);
+        assert!(!asks_again(&sent, &[other]));
+    }
+
+    #[test]
+    fn a_confirm_step_reusing_the_field_name_is_not_the_sign_in_form() {
+        let sent = sign_in("password", "");
+        let confirm = shown(
+            password("current-password", "password", ""),
+            "https://example.com/sudo",
+            &[],
+        );
+        assert!(!asks_again(&sent, &[confirm]));
     }
 
     #[test]
     fn an_unnamed_sign_in_field_counts_any_password_field() {
-        let sent = [password("", "", "")];
-        assert!(asks_again(&sent, &[password("", "", "")]));
-        assert!(asks_again(&sent, &[password("", "confirm", "")]));
-        assert!(!asks_again(&sent, &[password("new-password", "", "")]));
+        let sent = SentForm {
+            action: SIGN_IN.to_owned(),
+            inputs: vec![input("text", "", "", ""), password("", "", "")],
+        };
+        assert!(asks_again(
+            &sent,
+            &[shown(password("", "", ""), "https://example.com/x", &[])]
+        ));
+        assert!(asks_again(
+            &sent,
+            &[shown(
+                password("", "confirm", ""),
+                "https://example.com/x",
+                &[]
+            )]
+        ));
+        assert!(!asks_again(
+            &sent,
+            &[shown(password("new-password", "", ""), SIGN_IN, &[])]
+        ));
     }
 
     #[test]
     fn a_new_password_field_is_not_the_sign_in_form() {
-        let sent = [password("", "pass", "")];
-        assert!(!asks_again(&sent, &[password("new-password", "pass", "")]));
-        assert!(!asks_again(
-            &sent,
-            &[password("section-signup New-Password", "pass", "")]
-        ));
+        let sent = sign_in("pass", "");
+        let new = |autocomplete| shown(password(autocomplete, "pass", ""), SIGN_IN, &[]);
+        assert!(!asks_again(&sent, &[new("new-password")]));
+        assert!(!asks_again(&sent, &[new("section-signup New-Password")]));
         assert!(asks_again(
             &sent,
-            &[
-                password("new-password", "pass", ""),
-                password("current-password", "pass", "")
-            ]
+            &[new("new-password"), new("current-password")]
         ));
+    }
+
+    #[test]
+    fn reads_what_the_page_script_reports() {
+        let json = r#"[{"kind":"password","autocomplete":"current-password","name":"pass","id":"",
+            "action":"https://example.com/session","inputs":[
+            {"kind":"email","autocomplete":"username","name":"login","id":""},
+            {"kind":"password","autocomplete":"current-password","name":"pass","id":""}]}]"#;
+        let shown: Vec<ShownPassword> = serde_json::from_str(json).unwrap();
+        assert_eq!(shown[0].field, password("current-password", "pass", ""));
+        assert_eq!(shown[0].inputs.len(), 2);
+        assert!(asks_again(&sign_in("pass", ""), &shown));
     }
 }

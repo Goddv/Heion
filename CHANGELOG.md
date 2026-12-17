@@ -8,10 +8,13 @@
   visible password field other than a `new-password` one. If it does, the
   password was wrong and there is no offer; a tab still loading is waited
   for up to 15 seconds. `heion_core::form_login::asks_again` makes the call,
-  with tests. Only the field that was sent counts, matched by its `name` or
-  `id` (the engine's `FormField` reports both), so a page that signs in and
-  then asks to confirm the password in a field of its own still gets the
-  offer; a sent field with neither attribute counts any password field.
+  with tests. Only the sign-in form that was sent counts: the same password
+  field, by `name` or `id` (the engine's `FormField` reports both), in a form
+  sent to the same address (query and fragment aside) or still holding every
+  named input that was sent. A page that signs in and then asks to confirm
+  the password still gets the offer, even when its field reuses the sign-in
+  field's name, since it posts elsewhere and drops the username. A sent
+  password field with neither attribute counts any password field.
 - Every package now carries the licence texts of what it ships: Phosphor
   Icons (MIT) and the LGPL-2.1 that covers GStreamer and FFmpeg join Heion's
   licence and the Noto Sans JP and Web Animations licences, together with

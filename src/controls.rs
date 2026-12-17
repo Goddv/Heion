@@ -66,9 +66,9 @@ pub struct TypedLogin {
     submitted: Option<Instant>,
     /// When the tab finished loading after a form login was sent.
     loaded: Option<Instant>,
-    /// The password fields of the form that sent it, to recognise that form
-    /// if the page shows it again. Empty for the HTTP prompt.
-    sent: Vec<heion_core::form_login::PasswordField>,
+    /// The form that sent it, to recognise if the page shows it again. Empty
+    /// for the HTTP prompt.
+    sent: heion_core::form_login::SentForm,
     /// The page has been asked whether it shows its sign-in form again.
     checking: bool,
     /// The page moved on from its sign-in form: offer it once nothing else
@@ -97,10 +97,9 @@ const FORM_LOGIN_LIMIT: Duration = Duration::from_secs(15);
 pub enum FormLoginDue {
     /// Nothing yet: wake after this long.
     Wait(Duration),
-    /// Ask this tab whether it shows the sign-in form that sent these
-    /// password fields again, and hand the answer to
-    /// [`Controls::form_login_checked`].
-    Check(WebViewId, Vec<heion_core::form_login::PasswordField>),
+    /// Ask this tab whether it shows this sign-in form again, and hand the
+    /// answer to [`Controls::form_login_checked`].
+    Check(WebViewId, heion_core::form_login::SentForm),
 }
 
 /// A response Servo cannot render, offered to the user before a byte of it is
@@ -366,7 +365,7 @@ impl Controls {
         host: String,
         username: String,
         password: String,
-        sent: Vec<heion_core::form_login::PasswordField>,
+        sent: heion_core::form_login::SentForm,
         update: bool,
     ) {
         self.typed = Some(TypedLogin {
@@ -1078,7 +1077,7 @@ impl Controls {
                     password: auth.password.clone(),
                     submitted: None,
                     loaded: None,
-                    sent: Vec::new(),
+                    sent: Default::default(),
                     checking: false,
                     passed: false,
                     update: false,
