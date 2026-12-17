@@ -194,7 +194,7 @@ code { color: var(--ink); }
 .scenes button:focus-visible, .zoom:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .stage {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(1rem, 2.5vw, 2rem);
   margin-top: clamp(1.5rem, 3vw, 2.25rem);
 }
@@ -228,6 +228,7 @@ code { color: var(--ink); }
 }
 .dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--accent); }
 [data-platform="win"] .dot { background: #7fc4ff; }
+[data-platform="linux"] .dot { background: #f2c14e; }
 .scene-note { margin-top: 1.2rem; text-align: center; font-size: 0.95rem; }
 
 .lightbox {
@@ -259,6 +260,7 @@ code { color: var(--ink); }
 
 @media (max-width: 64rem) {
   .download-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stage { grid-template-columns: 1fr; max-width: 48rem; margin-inline: auto; }
 }
 @media (max-width: 52rem) {
   .stage { grid-template-columns: 1fr; }

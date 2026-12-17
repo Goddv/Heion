@@ -44,7 +44,7 @@
         </ul>
       </div>
       <figure class="hero-preview">
-        <img src="site/mac-newtab.webp" alt="Heion on macOS in dark mode: the sidebar with the Home Space, and New Tab widgets over the blue Tidelight wallpaper." width="1600" height="1067" fetchpriority="high">
+        <img src="site/mac-newtab.webp" alt="Heion on macOS with Liquid Glass: the New Tab page and the sidebar of Spaces, dark on the left half and light on the right." width="1600" height="1066" fetchpriority="high">
       </figure>
     </section>
 
@@ -52,30 +52,37 @@
       <div class="shell">
         <p class="overline">Side by side</p>
         <h2 id="tour-title">One Heion, at home on every desktop</h2>
-        <p class="tour-intro">The same Spaces, New Tab and Settings, drawn with each system's own window controls and materials. Pick a scene to compare.</p>
+        <p class="tour-intro">The same Spaces, command bar and reading tools, drawn with each system's own window controls and materials: Liquid Glass on macOS, frosted glass on Linux, Mica and Acrylic on Windows. Every picture is half dark mode, half light. Pick a scene to compare.</p>
 
         <div class="scenes" role="tablist" aria-label="Scenes">
           <button role="tab" aria-selected="true" aria-controls="tour-stage" data-scene="newtab">New Tab</button>
-          <button role="tab" aria-selected="false" aria-controls="tour-stage" data-scene="web" tabindex="-1">Websites</button>
-          <button role="tab" aria-selected="false" aria-controls="tour-stage" data-scene="grid" tabindex="-1">Light</button>
-          <button role="tab" aria-selected="false" aria-controls="tour-stage" data-scene="settings" tabindex="-1">Settings</button>
+          <button role="tab" aria-selected="false" aria-controls="tour-stage" data-scene="command" tabindex="-1">Command bar</button>
+          <button role="tab" aria-selected="false" aria-controls="tour-stage" data-scene="spaces" tabindex="-1">Spaces</button>
+          <button role="tab" aria-selected="false" aria-controls="tour-stage" data-scene="split" tabindex="-1">Split View</button>
+          <button role="tab" aria-selected="false" aria-controls="tour-stage" data-scene="quiet" tabindex="-1">Quiet Mode</button>
         </div>
 
         <div class="stage" id="tour-stage" role="tabpanel" aria-live="polite">
           <figure class="device" data-platform="mac">
-            <button class="zoom" type="button" aria-label="Enlarge the macOS screenshot">
-              <img src="site/mac-newtab.webp" alt="" width="1600" height="1067" loading="lazy">
+            <button class="zoom" type="button" aria-label="Enlarge the macOS picture">
+              <img src="site/mac-newtab.webp" alt="" width="1600" height="1066" loading="lazy">
             </button>
             <figcaption><span class="dot"></span>macOS</figcaption>
           </figure>
+          <figure class="device" data-platform="linux">
+            <button class="zoom" type="button" aria-label="Enlarge the Linux picture">
+              <img src="site/linux-newtab.webp" alt="" width="1600" height="1066" loading="lazy">
+            </button>
+            <figcaption><span class="dot"></span>Linux</figcaption>
+          </figure>
           <figure class="device" data-platform="win">
-            <button class="zoom" type="button" aria-label="Enlarge the Windows screenshot">
-              <img src="site/win-newtab.webp" alt="" width="1600" height="1067" loading="lazy">
+            <button class="zoom" type="button" aria-label="Enlarge the Windows 11 picture">
+              <img src="site/win-newtab.webp" alt="" width="1600" height="1066" loading="lazy">
             </button>
             <figcaption><span class="dot"></span>Windows 11</figcaption>
           </figure>
         </div>
-        <p class="scene-note" id="scene-note">Widgets over the Tidelight wallpaper, with the sidebar beside them.</p>
+        <p class="scene-note" id="scene-note">New Tab on the dotted grid, with the sidebar of Spaces beside it.</p>
       </div>
     </section>
 

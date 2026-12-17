@@ -34,6 +34,10 @@
   A new "See it in action" section shows the command bar, Spaces and the
   sidebar, Split View and Quiet Mode as animated GIFs on each platform, also
   half dark and half light.
+- The website shows the same pictures: the hero is the new macOS New Tab, and
+  the tour compares macOS, Linux and Windows across New Tab, the command bar,
+  Spaces, Split View and Quiet Mode, as animated WebP with still frames for
+  reduced motion.
 - Built on the latest Servo, merged into Heion's fork at upstream
   6949ca1036f: iframes marked `loading="lazy"` load as they near the view,
   MathML `<a>`-style links, `FontFaceSet.load()` waiting for matching faces,

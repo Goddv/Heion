@@ -2,22 +2,33 @@
 // screenshot, and a lightbox to see either at full size.
 (() => {
   const notes = {
-    newtab: "Widgets over the Tidelight wallpaper, with the sidebar beside them.",
-    web: "A website with the sidebar docked, in the light theme.",
-    grid: "The light New Tab on the dotted grid.",
-    settings: "Settings, the same pages on every system.",
+    newtab: "New Tab on the dotted grid, with the sidebar of Spaces beside it.",
+    command: "The command bar: search as you type, or type > for actions.",
+    spaces: "Move to the next Space and back, then hide and show the sidebar.",
+    split: "Split View: two pages side by side, then back to one.",
+    quiet: "Quiet Mode: just the article, in a calm reading view.",
   };
-  const platforms = { mac: "macOS", win: "Windows 11" };
+  const platforms = { mac: "macOS", linux: "Linux", win: "Windows 11" };
+  // Everything but New Tab is an animation. With reduced motion asked for,
+  // show a still frame of it instead.
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const source = (platform, scene) =>
+    scene === "newtab" || !still.matches
+      ? `site/${platform}-${scene}.webp`
+      : `site/${platform}-${scene}-still.webp`;
   const tabs = [...document.querySelectorAll(".scenes [role=tab]")];
   const devices = [...document.querySelectorAll(".stage .device")];
   const note = document.getElementById("scene-note");
   const lightbox = document.getElementById("lightbox");
   const big = lightbox.querySelector("img");
 
-  // Warm the cache so switching never shows a blank frame.
+  // Warm the cache with the small stills, so switching never shows a blank
+  // frame. The animations load when their scene is picked.
   for (const scene of Object.keys(notes)) {
     for (const platform of Object.keys(platforms)) {
-      new Image().src = `site/${platform}-${scene}.webp`;
+      new Image().src = scene === "newtab"
+        ? `site/${platform}-${scene}.webp`
+        : `site/${platform}-${scene}-still.webp`;
     }
   }
 
@@ -33,7 +44,7 @@
       const platform = device.dataset.platform;
       device.classList.add("swapping");
       const next = new Image();
-      next.src = `site/${platform}-${scene}.webp`;
+      next.src = source(platform, scene);
       next.decode().catch(() => {}).finally(() => {
         img.src = next.src;
         img.alt = `Heion on ${platforms[platform]}: ${notes[scene]}`;
