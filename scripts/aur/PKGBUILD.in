@@ -152,4 +152,10 @@ package() {
         "$pkgdir/usr/share/licenses/$pkgname/NotoSansJP-OFL.txt"
     install -Dm644 assets/licenses/web-animations-APACHE-2.0.txt \
         "$pkgdir/usr/share/licenses/$pkgname/web-animations-APACHE-2.0.txt"
+    install -Dm644 assets/licenses/Phosphor-MIT.txt \
+        "$pkgdir/usr/share/licenses/$pkgname/Phosphor-MIT.txt"
+    install -Dm644 assets/licenses/LGPL-2.1.txt \
+        "$pkgdir/usr/share/licenses/$pkgname/LGPL-2.1.txt"
+    install -Dm644 THIRD_PARTY_NOTICES.md \
+        "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_NOTICES.md"
 }

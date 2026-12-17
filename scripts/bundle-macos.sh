@@ -213,6 +213,10 @@ say "icon"
 cp assets/icon/Heion.icns "$RES_DIR/Heion.icns"
 cp assets/licenses/NotoSansJP-OFL.txt "$RES_DIR/"
 cp assets/licenses/web-animations-APACHE-2.0.txt "$RES_DIR/"
+cp assets/licenses/Phosphor-MIT.txt "$RES_DIR/"
+# GStreamer and FFmpeg, bundled below, are LGPL-2.1-or-later.
+cp assets/licenses/LGPL-2.1.txt "$RES_DIR/"
+cp THIRD_PARTY_NOTICES.md "$RES_DIR/"
 
 if [ "$WITH_MEDIA" = 1 ]; then
     say "bundling GStreamer"

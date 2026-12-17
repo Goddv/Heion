@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Every package now carries the licence texts of what it ships: Phosphor
+  Icons (MIT) and the LGPL-2.1 that covers GStreamer and FFmpeg join Heion's
+  licence and the Noto Sans JP and Web Animations licences, together with
+  `THIRD_PARTY_NOTICES.md`. They are in `Contents/Resources` in the macOS
+  app, `/usr/share/licenses/heion/` in the Linux packages (the RPM lists them
+  as `%license`, and both AUR recipes install them), and beside `Heion.exe`
+  on Windows.
 - Heion offers to save the password when you sign in through a site's own
   form, and to update it when it changed. The offer comes once the next page
   loads, or after three seconds for sites that sign in without loading one.

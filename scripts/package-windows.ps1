@@ -230,6 +230,10 @@ Copy-Item $Exe (Join-Path $Stage 'Heion.exe')
 Copy-Item LICENSE   (Join-Path $Stage 'LICENSE.txt')
 Copy-Item assets/licenses/NotoSansJP-OFL.txt $Stage
 Copy-Item assets/licenses/web-animations-APACHE-2.0.txt $Stage
+Copy-Item assets/licenses/Phosphor-MIT.txt $Stage
+# GStreamer and FFmpeg, bundled below, are LGPL-2.1-or-later.
+Copy-Item assets/licenses/LGPL-2.1.txt $Stage
+Copy-Item THIRD_PARTY_NOTICES.md $Stage
 Copy-Item README.md (Join-Path $Stage 'README.md')
 
 # Anything the build already dropped beside the binary. Most of the engine

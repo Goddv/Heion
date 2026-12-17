@@ -360,6 +360,13 @@ heion_stage_tree() {
         "$stage$prefix/share/licenses/heion/NotoSansJP-OFL.txt"
     install -Dm644 assets/licenses/web-animations-APACHE-2.0.txt \
         "$stage$prefix/share/licenses/heion/web-animations-APACHE-2.0.txt"
+    install -Dm644 assets/licenses/Phosphor-MIT.txt \
+        "$stage$prefix/share/licenses/heion/Phosphor-MIT.txt"
+    # GStreamer, and FFmpeg where it is bundled, are LGPL-2.1-or-later.
+    install -Dm644 assets/licenses/LGPL-2.1.txt \
+        "$stage$prefix/share/licenses/heion/LGPL-2.1.txt"
+    install -Dm644 THIRD_PARTY_NOTICES.md \
+        "$stage$prefix/share/licenses/heion/THIRD_PARTY_NOTICES.md"
     # Debian looks for the licence at a different path, and a package without
     # one is a policy violation lintian reports at error level. Same file,
     # both places — the .rpm ignores the second and the .deb ignores the first.

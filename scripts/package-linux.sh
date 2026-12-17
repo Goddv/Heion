@@ -371,6 +371,9 @@ $RPM_BUNDLE_FILES
 %license %{_datadir}/licenses/heion/LICENSE
 %license %{_datadir}/licenses/heion/NotoSansJP-OFL.txt
 %license %{_datadir}/licenses/heion/web-animations-APACHE-2.0.txt
+%license %{_datadir}/licenses/heion/Phosphor-MIT.txt
+%license %{_datadir}/licenses/heion/LGPL-2.1.txt
+%license %{_datadir}/licenses/heion/THIRD_PARTY_NOTICES.md
 
 %changelog
 * $CHANGELOG_DATE $HEION_MAINTAINER - $VERSION-1

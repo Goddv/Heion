@@ -45,11 +45,11 @@ GStreamer from the release tarballs named, with checksums, in
 `scripts/build-gstreamer-linux.sh`, and applies one patch,
 [`patches/gstreamer/`](patches/gstreamer/), for Media Source Extensions.
 
-The licence texts are in [`assets/licenses/`](assets/licenses/) and
-[`assets/fonts/PHOSPHOR-LICENSE`](assets/fonts/PHOSPHOR-LICENSE). The packages
-include Heion's own licence and the Noto Sans JP and polyfill licences; adding
-the Phosphor, Sparkle, GStreamer and FFmpeg licence texts, and this file, to
-every package is on the [roadmap](docs/TODO.md#6-maintenance).
+The licence texts are in [`assets/licenses/`](assets/licenses/). Every
+package carries them, with Heion's own licence and this file: in the app's
+`Contents/Resources` folder on macOS (with Sparkle's licence beside them),
+in `/usr/share/licenses/heion/` on Linux, and beside `Heion.exe` on Windows.
+`LGPL-2.1.txt` is the licence of GStreamer and FFmpeg.
 
 ## Ideas and methods
 
