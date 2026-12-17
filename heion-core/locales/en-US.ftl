@@ -625,6 +625,7 @@ password-remove-error = Could not remove the password: { $error }
 password-read-file-error = Could not read { $path }: { $error }
 password-write-file-error = Could not write { $path }: { $error }
 password-keychain-save-error = Could not save the password to your keychain: { $error }
+password-save-failed = The password for { $username } at { $host } was not saved
 password-keychain-remove-error = Could not remove the password from your keychain: { $error }
 
 ## Appearance values

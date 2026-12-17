@@ -974,8 +974,24 @@ impl RunningApp {
                     .vault
                     .borrow_mut()
                     .set(&login.host, &login.username, &login.password);
+            // Said on screen as well as in the log: the prompt has gone, so
+            // without this a failed save looks like one that worked.
             if let Err(why) = outcome {
                 log::warn!("could not save the login for {}: {why}", login.host);
+                state.toasts.borrow_mut().raise(
+                    crate::l10n::message(
+                        "password-save-failed",
+                        [
+                            ("username", login.username.as_str().into()),
+                            ("host", login.host.as_str().into()),
+                        ],
+                    ),
+                    why,
+                    "heion-password-save".to_owned(),
+                    true,
+                    std::time::Instant::now(),
+                );
+                state.window.request_redraw();
             }
         }
 

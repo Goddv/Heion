@@ -543,6 +543,7 @@ password-remove-error = Impossible de supprimer le mot de passe : { $error }
 password-read-file-error = Impossible de lire { $path } : { $error }
 password-write-file-error = Impossible d’écrire dans { $path } : { $error }
 password-keychain-save-error = Impossible d’enregistrer le mot de passe dans votre trousseau : { $error }
+password-save-failed = Le mot de passe de { $username } pour { $host } n’a pas été enregistré
 password-keychain-remove-error = Impossible de supprimer le mot de passe de votre trousseau : { $error }
 
 ## Options d’apparence

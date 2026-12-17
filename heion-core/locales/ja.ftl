@@ -383,6 +383,7 @@ site-permission-allowed = 許可
 site-permission-blocked = ブロック
 dialog-save-login = { $host } の { $username } のパスワードを保存しますか?
 dialog-save-login-where = Heion はシステムのキーチェーンに保存し、送信する前に確認します。
+password-save-failed = { $host } の { $username } のパスワードは保存されませんでした
 dialog-update-login = { $host } の { $username } の保存済みパスワードを更新しますか?
 common-update = 更新
 

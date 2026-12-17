@@ -14,6 +14,9 @@
   `WebViewDelegate::notify_form_submitted`, sent before a form's `submit`
   event (so pages that cancel it and use `fetch()` are covered) and on
   `form.submit()`, only for forms with a filled password field.
+- A password that could not be saved to the keychain, from the save prompt
+  after an HTTP or form sign-in, is now reported in a notice that stays until
+  dismissed, with the keychain's reason. Before, only the log said so.
 - Built on the latest Servo, merged into Heion's fork at upstream
   6949ca1036f: iframes marked `loading="lazy"` load as they near the view,
   MathML `<a>`-style links, `FontFaceSet.load()` waiting for matching faces,

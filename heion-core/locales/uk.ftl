@@ -554,6 +554,7 @@ password-remove-error = Не вдалося вилучити пароль: { $er
 password-read-file-error = Не вдалося прочитати { $path }: { $error }
 password-write-file-error = Не вдалося записати дані у файл { $path }: { $error }
 password-keychain-save-error = Не вдалося зберегти пароль у в’язці ключів: { $error }
+password-save-failed = Пароль { $username } для { $host } не збережено
 password-keychain-remove-error = Не вдалося вилучити пароль із в’язки ключів: { $error }
 password-no-line-breaks = Сайт або ім’я користувача не можуть містити розрив рядка.
 
