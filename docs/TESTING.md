@@ -321,6 +321,12 @@ other screens still need failure reporting from the engine. See
       password or its hex: the command line is `security -i`.
 - [ ] ⌘⇧L fills a login saved for `example.com` on `example.com` and
       `www.example.com`, and refuses on `other.example.com`.
+- [ ] With two logins saved for an HTTPS sign-in page, clicking its username
+      or password field drops a list of both below it. Typing goes into the
+      field and closes the list; ↓/↑ highlight, Enter fills the highlighted
+      login, Escape, a click elsewhere or scrolling closes it. Picking fills
+      both fields of that form. A search box, a sign-up form's fields and
+      any `http://` page get no list.
 - [ ] Two tabs each raise a sign-in challenge, a download offer and a
       leave-page prompt. Each tab shows its own when selected, in the order
       raised, and answering one never cancels the other tab's. Navigate a tab

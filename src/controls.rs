@@ -149,6 +149,50 @@ pub struct Decided {
     pub decision: crate::site_permissions::Decision,
 }
 
+/// A focused text or password field on a page with saved logins.
+pub struct LoginField {
+    pub webview: WebViewId,
+    /// The engine's input method control for the field: it is withdrawn when
+    /// the field loses focus.
+    pub control: EmbedderControlId,
+    /// The field, in device pixels from the page's corner.
+    pub position: servo::DeviceIntRect,
+    pub host: String,
+    pub logins: Vec<crate::passwords::Login>,
+}
+
+/// What the page said the focused field is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignInField {
+    Username,
+    Password,
+}
+
+struct LoginOffer {
+    field: LoginField,
+    /// The row the arrow keys are on.
+    highlighted: Option<usize>,
+    /// The frame it opened on: the press that focused the field may still be
+    /// in egui's input, and must not count as a click outside.
+    settled: bool,
+}
+
+/// A saved login to fill into the field it was offered under.
+pub struct Fill {
+    pub webview: WebViewId,
+    pub host: String,
+    pub login: crate::passwords::Login,
+}
+
+/// A key the offer answers while the page keeps the keyboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OfferKey {
+    Down,
+    Up,
+    Enter,
+    Escape,
+}
+
 pub struct PageCoordinates {
     pub bounds: Rect,
     pub points_per_device_pixel: f32,
@@ -198,6 +242,19 @@ pub struct Controls {
     /// Downloads the user allowed, for `main.rs` to start.
     #[cfg(feature = "engine-downloads")]
     accepted: Vec<Accepted>,
+    /// The page's focused text field, while it has focus and may be one a
+    /// saved login goes into.
+    login_field: Option<LoginField>,
+    /// That field, waiting for `redraw.rs` to ask the page what it is.
+    login_field_due: bool,
+    /// Saved logins offered under the field, once the page said it is for
+    /// signing in.
+    login_offer: Option<LoginOffer>,
+    /// Where the offer was drawn on the last frame: the chrome's, not the
+    /// page's, for the pointer.
+    login_offer_rect: Option<Rect>,
+    /// Logins the user picked from the offer, for `redraw.rs` to fill.
+    filling: Vec<Fill>,
     /// The control drawn on the previous frame. A popup must survive its own
     /// opening click: the press that asked for a context menu can still be in
     /// egui's input when the menu first appears, and would dismiss it as a
@@ -245,6 +302,20 @@ impl Controls {
     /// lost to this one, so it goes too. `beforeunload` and a typed login are
     /// about the page arriving, so `navigated` keeps those.
     pub fn forget(&mut self, webview: WebViewId, navigated: bool) {
+        if self
+            .login_field
+            .as_ref()
+            .is_some_and(|field| field.webview == webview)
+        {
+            self.login_field = None;
+        }
+        if self
+            .login_offer
+            .as_ref()
+            .is_some_and(|offer| offer.field.webview == webview)
+        {
+            self.dismiss_login_offer();
+        }
         self.pending
             .retain(|control| control.id().webview_id != webview);
         self.permissions
@@ -270,6 +341,118 @@ impl Controls {
         self.unload.retain(|unload| unload.webview != webview);
         #[cfg(feature = "engine-downloads")]
         self.offer.retain(|offer| offer.webview != webview);
+    }
+
+    /// A text-like field got focus on a page with logins saved for its host.
+    /// Nothing is shown until the page says the field is for signing in.
+    pub fn focus_login_field(&mut self, field: LoginField) {
+        log::debug!("field {:?} focused on {}", field.control, field.host);
+        self.login_offer = None;
+        self.login_field = Some(field);
+        self.login_field_due = true;
+    }
+
+    /// The field to ask the page about, once.
+    pub fn take_login_field_check(&mut self) -> Option<(WebViewId, EmbedderControlId)> {
+        if !std::mem::take(&mut self.login_field_due) {
+            return None;
+        }
+        self.login_field
+            .as_ref()
+            .map(|field| (field.webview, field.control))
+    }
+
+    /// The page answered: offer the logins under the field if it is a
+    /// sign-in field and still has focus.
+    pub fn login_field_checked(&mut self, control: EmbedderControlId, kind: Option<SignInField>) {
+        log::debug!("focused field {control:?} is {kind:?}");
+        if kind.is_none()
+            || self
+                .login_field
+                .as_ref()
+                .is_none_or(|field| field.control != control)
+        {
+            return;
+        }
+        if let Some(field) = self.login_field.take() {
+            self.login_offer = Some(LoginOffer {
+                field,
+                highlighted: None,
+                settled: false,
+            });
+        }
+    }
+
+    /// Put the offer away: the page scrolled, or the user typed past it.
+    pub fn dismiss_login_offer(&mut self) {
+        self.login_offer = None;
+        self.login_offer_rect = None;
+    }
+
+    /// Whether the offer is up over the tab on screen.
+    pub fn login_offer_shown(&self) -> bool {
+        self.login_offer
+            .as_ref()
+            .is_some_and(|offer| self.shows(offer.field.webview))
+    }
+
+    /// The offer's rectangle on the last frame, which the chrome takes the
+    /// pointer over.
+    pub fn login_offer_rect(&self) -> Option<Rect> {
+        self.login_offer_rect.filter(|_| self.login_offer_shown())
+    }
+
+    /// The arrow keys move through the offer, Enter picks the highlighted
+    /// login and Escape puts it away. Returns whether the key was the
+    /// offer's; every other key, and Enter with nothing highlighted, stays
+    /// the page's.
+    pub fn login_offer_key(&mut self, key: OfferKey) -> bool {
+        if !self.login_offer_shown() {
+            return false;
+        }
+        let Some(offer) = self.login_offer.as_mut() else {
+            return false;
+        };
+        let count = offer.field.logins.len();
+        match key {
+            OfferKey::Down => {
+                offer.highlighted = Some(offer.highlighted.map_or(0, |row| (row + 1) % count));
+            },
+            OfferKey::Up => {
+                offer.highlighted = Some(
+                    offer
+                        .highlighted
+                        .map_or(count - 1, |row| (row + count - 1) % count),
+                );
+            },
+            OfferKey::Enter => {
+                let Some(row) = offer.highlighted else {
+                    return false;
+                };
+                self.pick_login(row);
+            },
+            OfferKey::Escape => self.dismiss_login_offer(),
+        }
+        true
+    }
+
+    fn pick_login(&mut self, row: usize) {
+        let Some(offer) = self.login_offer.take() else {
+            return;
+        };
+        self.login_offer_rect = None;
+        if let Some(login) = offer.field.logins.get(row) {
+            self.filling.push(Fill {
+                webview: offer.field.webview,
+                host: offer.field.host.clone(),
+                login: login.clone(),
+            });
+        }
+    }
+
+    /// Logins picked from the offer, to fill.
+    pub fn take_filling(&mut self) -> Vec<Fill> {
+        std::mem::take(&mut self.filling)
     }
 
     pub fn push(&mut self, control: EmbedderControl) {
@@ -460,6 +643,22 @@ impl Controls {
     /// withdrawing means.
     pub fn hide(&mut self, id: EmbedderControlId) {
         self.pending.retain(|control| control.id() != id);
+        // The field lost focus: a click elsewhere in the page, Tab, or the
+        // page itself moving focus.
+        if self
+            .login_field
+            .as_ref()
+            .is_some_and(|field| field.control == id)
+        {
+            self.login_field = None;
+        }
+        if self
+            .login_offer
+            .as_ref()
+            .is_some_and(|offer| offer.field.control == id)
+        {
+            self.dismiss_login_offer();
+        }
         #[cfg(servo_tooltip)]
         if self
             .tooltip
@@ -518,6 +717,93 @@ impl Controls {
             .max(page.bounds.min);
         painter.rect_filled(Rect::from_min_size(min, size), 5.0, palette.surface);
         painter.galley(min + inset, text, palette.text);
+    }
+
+    /// The saved logins for the site, in a list under the focused field. It
+    /// takes nothing from the page: typing goes on into the field, and only
+    /// the arrows, Enter on a highlighted row and Escape are the list's.
+    fn draw_login_offer(&mut self, root: &Ui, palette: &Palette, page: &PageCoordinates) {
+        let Some(offer) = self.login_offer.as_mut() else {
+            return;
+        };
+        const ROW: f32 = 40.0;
+        let ctx = root.ctx().clone();
+        let anchor = page.to_window(offer.field.position, page.points_per_device_pixel);
+        let logins = &offer.field.logins;
+        let width = anchor
+            .width()
+            .clamp(220.0, 320.0)
+            .min(page.bounds.width() - 24.0);
+        // The title, and the spacing egui puts between it and the rows.
+        const TITLE: f32 = 22.0 + 8.0;
+        let height = (logins.len() as f32 * ROW + TITLE + PANEL_PADDING * 2.0)
+            .min((page.bounds.height() * 0.5).min(300.0));
+        let rect = crate::ui::anchored_popup(anchor, vec2(width, height), page.bounds, false);
+        let highlighted = offer.highlighted;
+        let mut picked = None;
+        panel(&ctx, "heion_login_offer", palette, None, rect, |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            let (title, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
+            ui.painter().text(
+                pos2(title.min.x + 6.0, title.center().y - 3.0),
+                Align2::LEFT_CENTER,
+                crate::l10n::message(
+                    "password-offer-title",
+                    [("host", offer.field.host.as_str().into())],
+                ),
+                FontId::proportional(11.5),
+                palette.text_muted,
+            );
+            crate::overlay_glass::scroll_body(ui, ui.available_rect_before_wrap(), |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for (row, login) in logins.iter().enumerate() {
+                    let (rect, response) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                    let ink = crate::widgets::button_ink(
+                        ui,
+                        &response,
+                        rect,
+                        palette,
+                        highlighted == Some(row),
+                    );
+                    response.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::Role::ListBoxOption,
+                            true,
+                            highlighted == Some(row),
+                            &login.username,
+                        )
+                    });
+                    let text = rect.shrink2(vec2(8.0, 4.0));
+                    crate::overlay_glass::row_label(
+                        ui,
+                        Rect::from_min_max(text.min, pos2(text.max.x, text.center().y)),
+                        &login.username,
+                        FontId::proportional(13.0),
+                        ink,
+                    );
+                    ui.painter().text(
+                        pos2(text.min.x, text.center().y + 8.0),
+                        Align2::LEFT_CENTER,
+                        "••••••••",
+                        FontId::proportional(11.0),
+                        palette.text_muted,
+                    );
+                    if response.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                        picked = Some(row);
+                    }
+                }
+            });
+        });
+        let outside = offer.settled && clicked_outside(&ctx, rect);
+        offer.settled = true;
+        self.login_offer_rect = Some(rect);
+        if let Some(row) = picked {
+            self.pick_login(row);
+        } else if outside {
+            self.dismiss_login_offer();
+        }
     }
 
     /// Offer a download. Nothing is accepted and nothing is written until the
@@ -1209,10 +1495,16 @@ impl Controls {
             return;
         }
         let Some(index) = self.top_pending() else {
+            if self.login_offer_shown() {
+                self.draw_login_offer(root, palette, &page);
+                return;
+            }
+            self.login_offer_rect = None;
             #[cfg(servo_tooltip)]
             self.draw_tooltip(root, palette, &page);
             return;
         };
+        self.login_offer_rect = None;
 
         let settled = self.drawn == Some(self.pending[index].id());
         self.drawn = Some(self.pending[index].id());

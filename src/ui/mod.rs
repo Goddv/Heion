@@ -334,6 +334,9 @@ pub struct UiOutput {
     /// True while a page-initiated dialog or menu is up; the chrome owns the
     /// pointer over the content area for as long as it is.
     pub controls_open: bool,
+    /// The saved-login list under a sign-in field, which takes the pointer
+    /// over the page without taking the keyboard from it.
+    pub login_offer: Option<Rect>,
 }
 
 /// Servo's DevTools server, as the chrome shows it.
@@ -587,6 +590,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             sidebar_overlay: None,
             sidebar_bounds: None,
             controls_open: false,
+            login_offer: None,
         };
     }
 
@@ -608,6 +612,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             sidebar_overlay: None,
             sidebar_bounds: None,
             controls_open: false,
+            login_offer: None,
         };
     }
 
@@ -986,6 +991,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         sidebar_overlay,
         sidebar_bounds,
         controls_open,
+        login_offer: chrome.controls.login_offer_rect(),
     }
 }
 

@@ -28,9 +28,6 @@ regression fixture and run the affected
 
 ## 2. Logins and passwords
 
-- [ ] **Fill a saved login when a sign-in field gets focus.** Today filling
-  is on request (⌘⇧L) only. Needs an engine hook for focus on a password or
-  username field, and a chooser when the host has more than one login.
 - [ ] **Fill and save in cross-origin frames.** Filling runs in the
   top-level document only.
 - [ ] **Verify by hand:** a form login on a site that navigates, one that

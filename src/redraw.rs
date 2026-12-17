@@ -1001,6 +1001,35 @@ impl RunningApp {
             None => {},
         }
 
+        // A focused field on a page with saved logins: ask the page whether
+        // it is for signing in before offering anything under it.
+        let login_field = state.controls.borrow_mut().take_login_field_check();
+        if let Some((id, control)) = login_field {
+            match webview_of(id) {
+                Some(webview) => {
+                    let proxy = self.animation_waker.0.clone();
+                    webview.evaluate_javascript(
+                        crate::passwords::focused_sign_in_field_script(),
+                        move |result| {
+                            let _ = proxy.send_event(crate::WakerEvent::LoginFieldChecked {
+                                control,
+                                field: crate::passwords::sign_in_field(&result),
+                            });
+                        },
+                    );
+                },
+                None => state
+                    .controls
+                    .borrow_mut()
+                    .login_field_checked(control, None),
+            }
+        }
+        // Logins picked from the list under a sign-in field.
+        let filling = state.controls.borrow_mut().take_filling();
+        for fill in filling {
+            state.fill_picked_login(fill);
+        }
+
         // Logins the user chose to save from the prompt after signing in.
         for login in state.controls.borrow_mut().take_saving() {
             let outcome =
@@ -1042,6 +1071,7 @@ impl RunningApp {
             };
             self.page_rect_points = output.page_rect;
             self.sidebar_overlay = output.sidebar_overlay;
+            self.login_offer_rect = output.login_offer;
             self.sidebar_bounds = output.sidebar_bounds;
             self.controls_open = output.controls_open;
             self.settings_open = output.settings_open;

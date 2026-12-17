@@ -8,8 +8,10 @@
 //! page's own sign-in form sent; `heion_core::form_login` picks out which
 //! fields are the username and password, and the page that follows is asked
 //! whether it shows the sign-in form again ([`SIGN_IN_FORM_SHOWN`]), which
-//! means the site turned the login down and there is nothing to offer. Filling goes the other way, on
-//! request (⌘⇧L), for the same host only. The engine also asks the embedder
+//! means the site turned the login down and there is nothing to offer. Filling goes the other way, for
+//! the same host only: on request (⌘⇧L), or from the list `controls.rs`
+//! shows under a sign-in field once [`focused_sign_in_field_script`] says
+//! the focused field is one. The engine also asks the embedder
 //! for HTTP authentication, where a saved login is offered after the user
 //! agrees.
 //!
@@ -30,6 +32,107 @@ use crate::l10n::text as tr;
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
+
+/// The parts the two scripts below share: which inputs count, and finding a
+/// form's username field, the last text-like input before its first
+/// password field.
+const SIGN_IN_HELPERS: &str = r#"
+  var texts = ['text', 'email', 'tel'];
+  function usable(el) {
+    return el && el.tagName === 'INPUT' && !el.disabled && !el.readOnly &&
+      el.getClientRects().length > 0;
+  }
+  function kind(el) { return (el.getAttribute('type') || 'text').toLowerCase(); }
+  function autocomplete(el) { return (el.getAttribute('autocomplete') || '').toLowerCase(); }
+  function signInPassword(el) {
+    return usable(el) && kind(el) === 'password' &&
+      autocomplete(el).indexOf('new-password') === -1;
+  }
+  function inputs(scope) { return Array.prototype.slice.call(scope.querySelectorAll('input')); }
+  function firstPassword(scope, after) {
+    return inputs(scope).filter(function (el) {
+      return signInPassword(el) &&
+        (!after || (after.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+    })[0] || null;
+  }
+  function usernameFor(password) {
+    var before = inputs(password.form || document).filter(function (el) {
+      return usable(el) && texts.indexOf(kind(el)) !== -1 &&
+        (el.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    return before[before.length - 1] || null;
+  }
+"#;
+
+/// Run in a page whose text field just got focus: `"password"` for a sign-in
+/// form's password field, `"username"` for its username field (or one marked
+/// `autocomplete=username`, as a sign-in that asks for the password on a
+/// second page does), and `""` for anything else, a new password included.
+/// Only the top-level document is looked at: focus in a frame is the frame
+/// element there, and is not offered. It only reads.
+pub fn focused_sign_in_field_script() -> String {
+    format!(
+        r#"(function () {{{SIGN_IN_HELPERS}
+  var el = document.activeElement;
+  if (!usable(el)) return '';
+  if (kind(el) === 'password') return signInPassword(el) ? 'password' : '';
+  if (texts.indexOf(kind(el)) === -1) return '';
+  if (/(^|\s)username(\s|$)/.test(autocomplete(el))) return 'username';
+  var password = firstPassword(el.form || document, el);
+  return password && usernameFor(password) === el ? 'username' : '';
+}})()"#
+    )
+}
+
+/// What [`focused_sign_in_field_script`] answered.
+pub fn sign_in_field(
+    answer: &Result<servo::JSValue, servo::JavaScriptEvaluationError>,
+) -> Option<crate::controls::SignInField> {
+    match answer {
+        Ok(servo::JSValue::String(kind)) if kind == "username" => {
+            Some(crate::controls::SignInField::Username)
+        },
+        Ok(servo::JSValue::String(kind)) if kind == "password" => {
+            Some(crate::controls::SignInField::Password)
+        },
+        _ => None,
+    }
+}
+
+/// Fill a login into a sign-in form, given the username and password as JSON
+/// string literals, so a quote or a newline in either is data, not script.
+///
+/// With `from_focus`, the form is the one the focused field is in, which is
+/// the field the login was offered under; a username field with no password
+/// after it (a sign-in that asks for the password on its next page) gets the
+/// username alone. Otherwise it is the first sign-in form on the page.
+pub fn fill_script(username: &str, password: &str, from_focus: bool) -> String {
+    format!(
+        r#"(function () {{{SIGN_IN_HELPERS}
+  var focused = {from_focus} ? document.activeElement : null;
+  var u = null, p = null;
+  if (focused && usable(focused)) {{
+    if (kind(focused) === 'password') {{ p = focused; }}
+    else {{ u = focused; p = firstPassword(focused.form || document, focused); }}
+  }} else {{
+    p = firstPassword(document, null);
+  }}
+  if (!u && p) u = usernameFor(p);
+  if (!u && !p) return 'no sign-in field';
+  function set(el, value) {{
+    if (!el) return;
+    var proto = Object.getPrototypeOf(el);
+    var d = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (d && d.set) {{ d.set.call(el, value); }} else {{ el.value = value; }}
+    el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+    el.dispatchEvent(new Event('change', {{ bubbles: true }}));
+  }}
+  set(u, {username});
+  set(p, {password});
+  return u && p ? 'filled' : (p ? 'password only' : 'username only');
+}})()"#
+    )
+}
 
 /// Run in a page a sign-in was sent from, once it has loaded and settled: each
 /// password field it shows, visible and enabled, in the page and its
@@ -187,15 +290,28 @@ impl Vault {
     /// A login for `example.com` is not filled into `user.example.com`,
     /// which may be a host anyone can publish on.
     pub fn for_fill(&self, host: &str) -> Option<Login> {
+        self.all_for_fill(host).into_iter().next()
+    }
+
+    /// Every login that may be filled on `host`, by the rule of
+    /// [`Vault::for_fill`]: those saved under the host's exact spelling first,
+    /// then by username.
+    pub fn all_for_fill(&self, host: &str) -> Vec<Login> {
         let host = normalise(host);
         let bare = |site: &str| site.strip_prefix("www.").unwrap_or(site).to_owned();
         let wanted = bare(&host);
-        self.logins
+        let mut logins: Vec<Login> = self
+            .logins
             .iter()
             .filter(|login| bare(&login.site) == wanted)
-            // The exact spelling first, should both be saved.
-            .max_by_key(|login| login.site == host)
             .cloned()
+            .collect();
+        logins.sort_by(|a, b| {
+            (a.site != host)
+                .cmp(&(b.site != host))
+                .then_with(|| a.username.to_lowercase().cmp(&b.username.to_lowercase()))
+        });
+        logins
     }
 
     /// The password saved for exactly this site and username, if any, read
@@ -807,6 +923,34 @@ mod tests {
         assert_eq!(normalise("Bücher.example"), "xn--bcher-kva.example");
         assert_eq!(normalise("example.com."), "example.com");
         assert_eq!(normalise(""), "");
+    }
+
+    /// Every login for the host is offered, its exact spelling first and
+    /// then by name; never one for another host.
+    #[test]
+    fn filling_offers_every_login_for_the_host() {
+        let login = |site: &str, username: &str| Login {
+            site: site.to_owned(),
+            username: username.to_owned(),
+        };
+        let vault = Vault {
+            logins: vec![
+                login("example.com", "zoe"),
+                login("example.com", "Adam"),
+                login("www.example.com", "web"),
+                login("sub.example.com", "sub"),
+            ],
+        };
+        let names = |host| -> Vec<String> {
+            vault
+                .all_for_fill(host)
+                .into_iter()
+                .map(|login| login.username)
+                .collect()
+        };
+        assert_eq!(names("www.example.com"), ["web", "Adam", "zoe"]);
+        assert_eq!(names("example.com"), ["Adam", "zoe", "web"]);
+        assert!(names("other.example.com").is_empty());
     }
 
     /// Filling has no prompt naming the login, so it never reaches across

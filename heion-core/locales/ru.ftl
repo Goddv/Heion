@@ -527,6 +527,7 @@ password-fill-https-only = Сохранённые данные для входа
 password-fill-no-login = Для сайта { $host } нет сохранённых данных для входа.
 password-fill-secret-unavailable = Хранилище данных для входа не смогло получить этот пароль.
 password-fill-success = Подставлены сохранённые данные для входа на сайт { $host }.
+password-offer-title = Сохранённые данные для { $host }
 password-saved = Данные для входа на сайт { $site } сохранены.
 password-exported =
     { $count ->

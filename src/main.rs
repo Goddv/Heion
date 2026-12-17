@@ -291,6 +291,9 @@ struct RunningApp {
     /// than reach the page. Zero while the page is fullscreen.
     window_drag_band: f32,
     sidebar_overlay: Option<egui::Rect>,
+    /// The saved-login list under a sign-in field, over the page: the
+    /// chrome's, for the pointer.
+    login_offer_rect: Option<egui::Rect>,
     sidebar_bounds: Option<egui::Rect>,
     /// The surface the page was painted on last frame, which is what the
     /// blurred copy every glass surface frosts against is a copy of. Not the
@@ -494,6 +497,11 @@ enum WakerEvent {
     FormLoginChecked {
         webview: servo::WebViewId,
         asks_again: Option<bool>,
+    },
+    /// The page said what its focused field is, for the saved-login list.
+    LoginFieldChecked {
+        control: servo::EmbedderControlId,
+        field: Option<controls::SignInField>,
     },
     /// A find-in-page search has come back from the page.
     FindResult {

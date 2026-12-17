@@ -519,6 +519,7 @@ password-fill-https-only = Les identifiants enregistrés ne peuvent être saisis
 password-fill-no-login = Aucun identifiant enregistré pour { $host }.
 password-fill-secret-unavailable = Le gestionnaire d’identifiants n’a pas pu récupérer ce mot de passe.
 password-fill-success = Les champs ont été remplis avec les identifiants de { $host }.
+password-offer-title = Identifiants enregistrés pour { $host }
 password-saved = Les identifiants de { $site } ont été enregistrés.
 password-exported =
     { $count ->

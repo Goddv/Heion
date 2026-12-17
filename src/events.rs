@@ -312,6 +312,42 @@ impl RunningApp {
                     state.window.request_redraw();
                 }
             },
+            // The saved-login list under a sign-in field answers the arrows,
+            // Enter on a highlighted row and Escape; the field keeps every
+            // other key, and typing puts the list away.
+            WindowEvent::KeyboardInput {
+                event: key_event, ..
+            } if keyboard_to_page && state.controls.borrow().login_offer_shown() => {
+                if key_event.state == ElementState::Pressed {
+                    use winit::keyboard::{Key, NamedKey};
+                    let key = match &key_event.logical_key {
+                        Key::Named(NamedKey::ArrowDown) => Some(crate::controls::OfferKey::Down),
+                        Key::Named(NamedKey::ArrowUp) => Some(crate::controls::OfferKey::Up),
+                        Key::Named(NamedKey::Enter) => Some(crate::controls::OfferKey::Enter),
+                        Key::Named(NamedKey::Escape) => Some(crate::controls::OfferKey::Escape),
+                        _ => None,
+                    };
+                    let taken =
+                        key.is_some_and(|key| state.controls.borrow_mut().login_offer_key(key));
+                    state.window.request_redraw();
+                    if taken {
+                        return;
+                    }
+                    if key.is_none() && key_event.text.is_some() {
+                        state.controls.borrow_mut().dismiss_login_offer();
+                    }
+                } else if matches!(
+                    &key_event.logical_key,
+                    winit::keyboard::Key::Named(
+                        winit::keyboard::NamedKey::ArrowDown
+                            | winit::keyboard::NamedKey::ArrowUp
+                            | winit::keyboard::NamedKey::Escape
+                    )
+                ) {
+                    // The press was the list's, so the release is too.
+                    return;
+                }
+            },
             WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(..) if keyboard_to_page => {},
             // A pinch over the page is the page's; egui would only take it as
             // a zoom of its own.
@@ -444,6 +480,12 @@ impl RunningApp {
             WindowEvent::MouseWheel { delta, .. }
                 if over_content && let Some(position) = self.cursor =>
             {
+                // The page moves under the saved-login list, which stays where
+                // the field was; put it away, as other browsers do.
+                if state.controls.borrow().login_offer_shown() {
+                    state.controls.borrow_mut().dismiss_login_offer();
+                    state.window.request_redraw();
+                }
                 if let Some(webview) = state.active_webview() {
                     let (delta_x, delta_y) = match delta {
                         MouseScrollDelta::LineDelta(dx, dy) => {
@@ -487,6 +529,9 @@ impl RunningApp {
             && !egui::Popup::is_any_open(&self.egui_glow.egui_ctx)
             && !self
                 .sidebar_overlay
+                .is_some_and(|rect| rect.contains(point))
+            && !self
+                .login_offer_rect
                 .is_some_and(|rect| rect.contains(point))
             && (self.settings.layout.is_sidebar()
                 || !ui::sidebar_trigger_contains(
@@ -1244,6 +1289,7 @@ impl ApplicationHandler<WakerEvent> for App {
             content_rect_points: egui::Rect::ZERO,
             window_drag_band: 0.0,
             sidebar_overlay: None,
+            login_offer_rect: None,
             sidebar_bounds: None,
             page_rect_points: egui::Rect::ZERO,
             controls_open: false,
@@ -1344,6 +1390,13 @@ impl ApplicationHandler<WakerEvent> for App {
             },
             WakerEvent::QuietAnswered { webview, outcome } => {
                 app.resolve_quiet(webview, outcome);
+            },
+            WakerEvent::LoginFieldChecked { control, field } => {
+                app.state
+                    .controls
+                    .borrow_mut()
+                    .login_field_checked(control, field);
+                app.state.window.request_redraw();
             },
             WakerEvent::FormLoginChecked {
                 webview,

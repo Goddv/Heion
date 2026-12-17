@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Saved logins are offered when a sign-in field gets focus. Servo already
+  tells the embedder about a focused text field (the input method control,
+  with its type and rectangle), so no engine change is needed: on an HTTPS
+  page with logins saved for its very host (`Vault::all_for_fill`, the
+  ⌘⇧L rule), Heion asks the page whether the focused field is a sign-in
+  form's username or password field (`focused_sign_in_field_script`: not a
+  `new-password` field, and a username only if it is the last text-like
+  input before the form's first password field, or marked
+  `autocomplete=username`). If it is, a list of the logins drops below the
+  field. It takes the pointer but not the keyboard: typing goes on into the
+  field and closes the list, ↓ and ↑ move through it, Enter fills the
+  highlighted login and Escape closes it; so does scrolling, a click
+  elsewhere or the field losing focus. A pick fills the form the focused
+  field is in, or the username alone on a sign-in that asks for the password
+  on its next page. ⌘⇧L shares the new fill script (`fill_script`), which
+  now skips hidden and `new-password` fields. Frames are still left out.
 - The sidebar widget shelf is gone, with its clock, now-playing and player
   widgets, its grip, its right-click menu and the Widget shelf switch in the
   sidebar layout settings. `src/dashboard.rs` is removed with the

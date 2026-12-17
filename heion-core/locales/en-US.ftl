@@ -581,6 +581,7 @@ password-fill-https-only = Saved logins can only be filled on HTTPS pages.
 password-fill-no-login = No saved login for { $host }.
 password-fill-secret-unavailable = The credential store could not retrieve that password.
 password-fill-success = Filled the saved login for { $host }.
+password-offer-title = Saved logins for { $host }
 password-saved = Saved the login for { $site }.
 password-exported =
     { $count ->

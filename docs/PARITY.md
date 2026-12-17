@@ -58,11 +58,12 @@ to check and send. Nothing is sent by itself.
 Cookies and site storage can be cleared through Settings. History has its own
 clear action. The macOS login vault uses Keychain, and ⌘⇧L fills a saved login
 on an HTTPS page when invoked by the user, for a login saved for that very
-host (`www.` aside). The script runs in the top-level document. Secrets reach
+host (`www.` aside). The same logins are offered in a list under a sign-in
+field when it gets focus. The scripts run in the top-level document. Secrets reach
 the macOS `security` tool on stdin, never in its arguments, and an export is
 written only where the system save dialog says. A login sent through a page's
-own form is offered for saving or updating. Filling on focus and in
-cross-origin frames are still gaps. On Windows, PowerShell reads the secret
+own form is offered for saving or updating. Filling in cross-origin frames
+is still a gap. On Windows, PowerShell reads the secret
 and its DPAPI blob from stdin, and each blob's file is named by a SHA-256 of
 the site and username.
 

@@ -239,29 +239,10 @@ impl AppState {
 
         let username = serde_json::to_string(&login.username).map_err(|e| e.to_string())?;
         let password = serde_json::to_string(&password).map_err(|e| e.to_string())?;
-        // Fill the password field first and take the username from the same
-        // form, so a page with several forms fills the one that actually asks
-        // for a password rather than the newsletter box at the bottom.
-        let script = format!(
-            r#"(function () {{
-  var p = document.querySelector('input[type=password]:not([disabled])');
-  if (!p) return 'no password field';
-  var form = p.form || document;
-  var u = form.querySelector(
-    'input[autocomplete=username], input[type=email], input[name*=user i], input[id*=user i], input[name*=email i], input[id*=email i], input[type=text]');
-  function set(el, value) {{
-    if (!el) return;
-    var proto = Object.getPrototypeOf(el);
-    var d = Object.getOwnPropertyDescriptor(proto, 'value');
-    if (d && d.set) {{ d.set.call(el, value); }} else {{ el.value = value; }}
-    el.dispatchEvent(new Event('input', {{ bubbles: true }}));
-    el.dispatchEvent(new Event('change', {{ bubbles: true }}));
-  }}
-  set(u, {username});
-  set(p, {password});
-  return u ? 'filled' : 'password only';
-}})()"#
-        );
+        // The first sign-in form's password field, and the username from the
+        // same form, so a page with several forms fills the one that actually
+        // asks for a password rather than the newsletter box at the bottom.
+        let script = crate::passwords::fill_script(&username, &password, false);
         let host_for_log = host.clone();
         self.evaluate_javascript(script, move |result| match result {
             Ok(value) => log::info!("filled the saved login for {host_for_log}: {value:?}"),
@@ -756,6 +737,85 @@ impl AppState {
     /// Ask the OS for an input method, positioned over the element that wants
     /// it so the candidate window follows the caret. Follows what servoshell,
     /// Servo's own winit embedder, does.
+    /// The webview with this id, in any tab of any Space.
+    pub fn webview_by_id(&self, id: servo::WebViewId) -> Option<WebView> {
+        self.browser
+            .borrow()
+            .workspaces
+            .iter()
+            .flat_map(|workspace| workspace.tabs.iter())
+            .filter_map(|tab| tab.webview.clone())
+            .find(|webview| webview.id() == id)
+    }
+
+    /// A login picked from the list under a sign-in field: fill it into
+    /// that field's form, if the tab still shows the same host.
+    pub fn fill_picked_login(&self, fill: crate::controls::Fill) {
+        let Some(webview) = self.webview_by_id(fill.webview) else {
+            return;
+        };
+        if fillable_host(&webview).as_deref() != Some(fill.host.as_str()) {
+            return;
+        }
+        let Some(password) = self.vault.borrow().secret(&fill.login) else {
+            self.toasts.borrow_mut().raise(
+                crate::l10n::text("password-fill-secret-unavailable").to_owned(),
+                String::new(),
+                "heion-password-fill".to_owned(),
+                false,
+                std::time::Instant::now(),
+            );
+            self.window.request_redraw();
+            return;
+        };
+        let (Ok(username), Ok(password)) = (
+            serde_json::to_string(&fill.login.username),
+            serde_json::to_string(&password),
+        ) else {
+            return;
+        };
+        let host = fill.host;
+        webview.evaluate_javascript(
+            crate::passwords::fill_script(&username, &password, true),
+            move |result| match result {
+                Ok(value) => log::info!("filled a saved login for {host}: {value:?}"),
+                Err(error) => log::warn!("could not fill the login for {host}: {error:?}"),
+            },
+        );
+    }
+
+    /// A text-like field got focus: if the page is one a saved login may be
+    /// filled into, note the field, for the page to be asked whether it is
+    /// for signing in.
+    fn consider_login_offer(&self, webview: &WebView, control: &servo::InputMethodControl) {
+        use servo::InputMethodType;
+        if !matches!(
+            control.input_method_type(),
+            InputMethodType::Password
+                | InputMethodType::Text
+                | InputMethodType::Email
+                | InputMethodType::Tel
+        ) {
+            return;
+        }
+        let Some(host) = fillable_host(webview) else {
+            return;
+        };
+        let logins = self.vault.borrow().all_for_fill(&host);
+        if logins.is_empty() {
+            return;
+        }
+        self.controls
+            .borrow_mut()
+            .focus_login_field(crate::controls::LoginField {
+                webview: webview.id(),
+                control: control.id(),
+                position: control.position(),
+                host,
+                logins,
+            });
+    }
+
     fn show_input_method(&self, control: servo::InputMethodControl) {
         use winit::dpi::{LogicalPosition, LogicalSize};
 
@@ -1332,7 +1392,10 @@ impl servo::WebViewDelegate for AppState {
             servo::EmbedderControl::FilePicker(picker) => self.run_file_picker(picker),
             // Nothing to draw for an input method: it asks the OS for one, and
             // the composition comes back as winit `Ime` events.
-            servo::EmbedderControl::InputMethod(control) => self.show_input_method(control),
+            servo::EmbedderControl::InputMethod(control) => {
+                self.consider_login_offer(&_webview, &control);
+                self.show_input_method(control);
+            },
             #[cfg(servo_tooltip)]
             servo::EmbedderControl::Tooltip(tooltip) => {
                 self.controls
@@ -1752,4 +1815,13 @@ fn available_screen_size(window: &winit::window::Window) -> Option<servo::Device
         (visible.size.width * scale).round() as i32,
         (visible.size.height * scale).round() as i32,
     ))
+}
+
+/// The host a saved login may be filled into on this page: its own, and only
+/// over HTTPS, as for the authentication prompt and ⌘⇧L.
+fn fillable_host(webview: &WebView) -> Option<String> {
+    let url = webview.url()?;
+    (url.scheme() == "https")
+        .then(|| url.host_str().map(str::to_owned))
+        .flatten()
 }

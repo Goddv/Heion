@@ -527,6 +527,7 @@ password-fill-https-only = Збережені облікові дані можн
 password-fill-no-login = Для сайту { $host } немає збережених облікових даних.
 password-fill-secret-unavailable = Сховище облікових даних не змогло отримати цей пароль.
 password-fill-success = Підставлено збережені облікові дані для сайту { $host }.
+password-offer-title = Збережені облікові дані для { $host }
 password-saved = Облікові дані для сайту { $site } збережено.
 password-exported =
     { $count ->
