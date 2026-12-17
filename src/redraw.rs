@@ -961,10 +961,45 @@ impl RunningApp {
             );
         }
 
-        // A login a page's own form sent, offered now if no page load has
-        // offered it already; otherwise wake when it is due.
-        if let Some(wait) = state.controls.borrow_mut().offer_due_form_login() {
-            self.egui_glow.egui_ctx.request_repaint_after(wait);
+        // A login a page's own form sent: once its page has had its say, ask
+        // whether it shows the sign-in form again, and offer it if not.
+        let webview_of = |id: servo::WebViewId| {
+            state
+                .browser
+                .borrow()
+                .workspaces
+                .iter()
+                .flat_map(|space| &space.tabs)
+                .find_map(|tab| tab.webview.clone().filter(|webview| webview.id() == id))
+        };
+        let due = state.controls.borrow_mut().offer_due_form_login(|id| {
+            webview_of(id)
+                .is_some_and(|webview| webview.load_status() != servo::LoadStatus::Complete)
+        });
+        match due {
+            Some(crate::controls::FormLoginDue::Wait(wait)) => {
+                self.egui_glow.egui_ctx.request_repaint_after(wait);
+            },
+            Some(crate::controls::FormLoginDue::Check(id)) => match webview_of(id) {
+                Some(webview) => {
+                    let proxy = self.animation_waker.0.clone();
+                    webview.evaluate_javascript(
+                        crate::passwords::SIGN_IN_FORM_SHOWN,
+                        move |result| {
+                            let _ = proxy.send_event(crate::WakerEvent::FormLoginChecked {
+                                webview: id,
+                                asks_again: crate::passwords::asks_again(&result),
+                            });
+                        },
+                    );
+                },
+                // The tab closed while the login waited.
+                None => state
+                    .controls
+                    .borrow_mut()
+                    .form_login_checked(id, Some(true)),
+            },
+            None => {},
         }
 
         // Logins the user chose to save from the prompt after signing in.

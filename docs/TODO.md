@@ -31,9 +31,6 @@ regression fixture and run the affected
 - [ ] **Fill a saved login when a sign-in field gets focus.** Today filling
   is on request (⌘⇧L) only. Needs an engine hook for focus on a password or
   username field, and a chooser when the host has more than one login.
-- [ ] **Tell a turned-down form login from an accepted one.** A page that
-  loads to say the password was wrong still gets the save offer. Skip the
-  offer when the next page shows the same sign-in form again.
 - [ ] **Fill and save in cross-origin frames.** Filling runs in the
   top-level document only.
 - [ ] **Verify by hand:** a form login on a site that navigates, one that

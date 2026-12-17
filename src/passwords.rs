@@ -6,7 +6,9 @@
 //! page's form being submitted with a filled password field
 //! (`notify_form_submitted`), so Heion offers to save, or update, the login a
 //! page's own sign-in form sent; `heion_core::form_login` picks out which
-//! fields are the username and password. Filling goes the other way, on
+//! fields are the username and password, and the page that follows is asked
+//! whether it shows the sign-in form again ([`SIGN_IN_FORM_SHOWN`]), which
+//! means the site turned the login down and there is nothing to offer. Filling goes the other way, on
 //! request (⌘⇧L), for the same host only. The engine also asks the embedder
 //! for HTTP authentication, where a saved login is offered after the user
 //! agrees.
@@ -28,6 +30,39 @@ use crate::l10n::text as tr;
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
+
+/// Run in a page a sign-in was sent from, once it has loaded and settled: the
+/// `autocomplete` attribute of each password field it shows, visible and
+/// enabled, in the page and its same-origin frames, as a JSON array.
+/// `heion_core::form_login::asks_again` reads it. It only reads the page.
+pub const SIGN_IN_FORM_SHOWN: &str = r#"(function () {
+  var docs = [document];
+  for (var i = 0; i < frames.length; i++) {
+    try { if (frames[i].document) docs.push(frames[i].document); } catch (e) {}
+  }
+  var shown = [];
+  docs.forEach(function (doc) {
+    doc.querySelectorAll('input[type=password]').forEach(function (field) {
+      if (field.disabled || !field.getClientRects().length) return;
+      var style = doc.defaultView.getComputedStyle(field);
+      if (style.visibility === 'hidden' || style.display === 'none') return;
+      shown.push(field.getAttribute('autocomplete') || '');
+    });
+  });
+  return JSON.stringify(shown);
+})()"#;
+
+/// Whether the page's answer to [`SIGN_IN_FORM_SHOWN`] says it asks for the
+/// password again. `None` when the script failed or answered something else.
+pub fn asks_again(
+    answer: &Result<servo::JSValue, servo::JavaScriptEvaluationError>,
+) -> Option<bool> {
+    let Ok(servo::JSValue::String(json)) = answer else {
+        return None;
+    };
+    let fields: Vec<String> = serde_json::from_str(json).ok()?;
+    Some(heion_core::form_login::asks_again(&fields))
+}
 
 /// One saved login. No password here — see the module docs.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

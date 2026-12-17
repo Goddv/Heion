@@ -64,6 +64,13 @@ pub struct TypedLogin {
     /// loads nothing afterwards, so a form login is offered after
     /// [`FORM_LOGIN_GRACE`] even without a load. `None` for the HTTP prompt.
     submitted: Option<Instant>,
+    /// When the tab finished loading after a form login was sent.
+    loaded: Option<Instant>,
+    /// The page has been asked whether it shows its sign-in form again.
+    checking: bool,
+    /// The page moved on from its sign-in form: offer it once nothing else
+    /// is being offered.
+    passed: bool,
     /// The vault already holds this username for the host, with another
     /// password: the offer is to update it.
     pub update: bool,
@@ -73,6 +80,24 @@ pub struct TypedLogin {
 /// is offered anyway: long enough for a sign-in that navigates to get there
 /// first, short enough to still read as the answer to pressing Sign in.
 const FORM_LOGIN_GRACE: Duration = Duration::from_secs(3);
+
+/// How long after its page loads a form login waits before the page is asked
+/// whether it shows the sign-in form again: time for a page that draws its
+/// form with script, or says "wrong password" with script, to have done so.
+const FORM_LOGIN_SETTLE: Duration = Duration::from_millis(600);
+
+/// The longest a form login waits for a tab that is still loading. A page that
+/// never finishes loading is checked as it stands.
+const FORM_LOGIN_LIMIT: Duration = Duration::from_secs(15);
+
+/// What a form login waiting to be offered needs next.
+pub enum FormLoginDue {
+    /// Nothing yet: wake after this long.
+    Wait(Duration),
+    /// Ask this tab whether it shows its sign-in form again, and hand the
+    /// answer to [`Controls::form_login_checked`].
+    Check(WebViewId),
+}
 
 /// A response Servo cannot render, offered to the user before a byte of it is
 /// written anywhere.
@@ -312,11 +337,18 @@ impl Controls {
         {
             return;
         }
+        // A form login is offered only once its page is seen to have moved
+        // on from the sign-in form; see `offer_due_form_login`.
+        if let Some(typed) = self.typed.as_mut()
+            && typed.submitted.is_some()
+        {
+            typed.loaded.get_or_insert_with(Instant::now);
+            return;
+        }
         let Some(typed) = self.typed.take() else {
             return;
         };
-        let checked = typed.submitted.is_some();
-        if self.save.is_none() && (checked || !saved(&typed.host, &typed.username)) {
+        if self.save.is_none() && !saved(&typed.host, &typed.username) {
             self.save = Some(typed);
         }
     }
@@ -338,22 +370,75 @@ impl Controls {
             username,
             password,
             submitted: Some(Instant::now()),
+            loaded: None,
+            checking: false,
+            passed: false,
             update,
         });
     }
 
-    /// Offer a form login whose grace has run out. Returns how long until the
-    /// one still waiting is due, for the caller to wake then.
-    pub fn offer_due_form_login(&mut self) -> Option<Duration> {
-        let submitted = self.typed.as_ref()?.submitted?;
-        let waited = submitted.elapsed();
-        if waited < FORM_LOGIN_GRACE {
-            return Some(FORM_LOGIN_GRACE - waited);
+    /// What the form login waiting to be offered needs now, if there is one.
+    ///
+    /// It waits for its tab to finish loading and settle, or, for a sign-in
+    /// that loads nothing, for [`FORM_LOGIN_GRACE`]. A tab still loading then
+    /// is waited for up to [`FORM_LOGIN_LIMIT`]. After that the page is asked
+    /// whether it shows its sign-in form again: a site that turned the login
+    /// down does, and is not offered to save it. `loading` says whether a tab
+    /// is loading.
+    pub fn offer_due_form_login(
+        &mut self,
+        loading: impl FnOnce(WebViewId) -> bool,
+    ) -> Option<FormLoginDue> {
+        let typed = self.typed.as_mut()?;
+        let submitted = typed.submitted?;
+        if typed.passed {
+            if self.save.is_none() {
+                self.save = self.typed.take();
+            }
+            return None;
         }
+        if typed.checking {
+            return None;
+        }
+        let now = Instant::now();
+        let ready = typed.loaded.map_or(submitted + FORM_LOGIN_GRACE, |loaded| {
+            loaded + FORM_LOGIN_SETTLE
+        });
+        if now < ready {
+            return Some(FormLoginDue::Wait(ready - now));
+        }
+        let limit = submitted + FORM_LOGIN_LIMIT;
+        if typed.loaded.is_none() && now < limit && loading(typed.webview) {
+            return Some(FormLoginDue::Wait(limit - now));
+        }
+        typed.checking = true;
+        Some(FormLoginDue::Check(typed.webview))
+    }
+
+    /// The page a form login was sent from answered whether it shows its
+    /// sign-in form again. `None` when it could not say, which offers the
+    /// login as before there was a check.
+    pub fn form_login_checked(&mut self, webview: WebViewId, asks_again: Option<bool>) {
+        let Some(typed) = self
+            .typed
+            .as_mut()
+            .filter(|typed| typed.webview == webview && typed.checking)
+        else {
+            return;
+        };
+        if asks_again == Some(true) {
+            log::info!(
+                "the sign-in form came back for {}: not offering to save",
+                typed.host
+            );
+            self.typed = None;
+            return;
+        }
+        typed.checking = false;
+        typed.passed = true;
         if self.save.is_none() {
             self.save = self.typed.take();
         }
-        None
     }
 
     /// Logins the user chose to save since this was last called.
@@ -986,6 +1071,9 @@ impl Controls {
                     username: auth.username.clone(),
                     password: auth.password.clone(),
                     submitted: None,
+                    loaded: None,
+                    checking: false,
+                    passed: false,
                     update: false,
                 });
             }

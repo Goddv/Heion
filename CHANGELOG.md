@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A login a site turns down is no longer offered for saving. Once the page
+  after a sign-in has loaded and settled (or, for a sign-in sent with
+  `fetch()`, after three seconds), Heion asks it whether it still shows a
+  visible password field other than a `new-password` one. If it does, the
+  password was wrong and there is no offer; a tab still loading is waited
+  for up to 15 seconds. `heion_core::form_login::asks_again` makes the call,
+  with tests.
 - Every package now carries the licence texts of what it ships: Phosphor
   Icons (MIT) and the LGPL-2.1 that covers GStreamer and FFmpeg join Heion's
   licence and the Noto Sans JP and Web Animations licences, together with

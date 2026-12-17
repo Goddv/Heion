@@ -1345,6 +1345,16 @@ impl ApplicationHandler<WakerEvent> for App {
             WakerEvent::QuietAnswered { webview, outcome } => {
                 app.resolve_quiet(webview, outcome);
             },
+            WakerEvent::FormLoginChecked {
+                webview,
+                asks_again,
+            } => {
+                app.state
+                    .controls
+                    .borrow_mut()
+                    .form_login_checked(webview, asks_again);
+                app.state.window.request_redraw();
+            },
             #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
             WakerEvent::QuietText { webview, text } => app.summarize_quiet(webview, text),
             #[cfg(all(target_os = "macos", target_arch = "aarch64"))]

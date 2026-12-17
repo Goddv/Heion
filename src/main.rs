@@ -490,6 +490,12 @@ enum WakerEvent {
         webview: servo::WebViewId,
         outcome: quiet::Outcome,
     },
+    /// A page a form login was sent from said whether it shows its sign-in
+    /// form again. `None` when the script could not answer.
+    FormLoginChecked {
+        webview: servo::WebViewId,
+        asks_again: Option<bool>,
+    },
     /// A find-in-page search has come back from the page.
     FindResult {
         ticket: u64,

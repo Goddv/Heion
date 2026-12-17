@@ -115,6 +115,23 @@ pub fn keeps_logins_from(scheme: &str, host: &str) -> bool {
                 || host == "::1"))
 }
 
+/// Whether the page shown after a sign-in was sent is asking for the password
+/// again, which is how a site says no.
+///
+/// `password_fields` holds the `autocomplete` attribute of each password field
+/// the page now shows, visible and enabled. A wrong password brings back the
+/// sign-in form, or leaves a `fetch()` sign-in's form on screen; a login that
+/// worked moves on to a page without one. A field marked `new-password` is
+/// asking for a new password rather than the one just sent, as on a page
+/// that sets one up after signing in, so it does not count.
+pub fn asks_again(password_fields: &[String]) -> bool {
+    password_fields.iter().any(|autocomplete| {
+        !autocomplete
+            .split_whitespace()
+            .any(|token| token.eq_ignore_ascii_case("new-password"))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,5 +265,31 @@ mod tests {
             credentials(&[field("text", "", "ada"), field("password", "", "")]),
             None
         );
+    }
+
+    fn shown(fields: &[&str]) -> Vec<String> {
+        fields.iter().map(|field| (*field).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_page_without_a_password_field_took_the_login() {
+        assert!(!asks_again(&[]));
+    }
+
+    #[test]
+    fn the_sign_in_form_back_again_turned_it_down() {
+        assert!(asks_again(&shown(&[""])));
+        assert!(asks_again(&shown(&["current-password"])));
+        assert!(asks_again(&shown(&["section-login current-password"])));
+    }
+
+    #[test]
+    fn a_new_password_field_is_not_the_sign_in_form() {
+        assert!(!asks_again(&shown(&["new-password"])));
+        assert!(!asks_again(&shown(&[
+            "New-Password",
+            "section-signup new-password"
+        ])));
+        assert!(asks_again(&shown(&["new-password", "current-password"])));
     }
 }
