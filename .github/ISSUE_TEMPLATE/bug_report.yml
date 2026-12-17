@@ -1,0 +1,75 @@
+name: Bug report
+description: Something in Heion does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! If a web page draws wrongly, it is often the Servo
+        engine rather than Heion. That is still worth reporting here when you
+        are not sure.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open https://example.com
+        2. Click …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Heion version
+      description: Settings → About shows it.
+      placeholder: 0.2.6.6
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux (x86_64)
+        - Linux (aarch64)
+        - Windows
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system version
+      placeholder: macOS 26.2, Ubuntu 26.04 (GNOME, Wayland), Windows 11 24H2 …
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install Heion?
+      options:
+        - Disk image (.dmg)
+        - AppImage
+        - .deb
+        - .rpm
+        - Flatpak
+        - Snap
+        - AUR
+        - MSIX
+        - Windows installer (.exe)
+        - Zip or tarball
+        - Built from source
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots, your theme and sidebar layout for interface problems, or log output.

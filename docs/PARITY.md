@@ -68,9 +68,9 @@ the site and username.
 
 ## Media and downloads
 
-- **Adaptive playback.** The 0.1.2.2 source includes the opt-in `media-source`
-  feature, which the macOS packaging workflow selects when building with
-  media. The [changelog](../CHANGELOG.md) records HD YouTube playback.
+- **Adaptive playback.** The opt-in `media-source` feature is selected by the
+  macOS and Linux release builds; Windows builds go without it while Servo
+  pins GStreamer 1.22 there. The [changelog](../CHANGELOG.md) records HD YouTube playback.
   [SERVO.md](SERVO.md#build-the-macos-streaming-package) documents window-based
   fragmented MP4 and WebM support, codec detection, and the current limits
   around workers, `ManagedMediaSource`, `changeType` and AV1. DRM/Encrypted
@@ -88,16 +88,16 @@ the site and username.
 
 | Gap | Starting point |
 | --- | --- |
-| Fullscreen | Servo reports `notify_fullscreen_state_changed` and provides `exit_fullscreen`. Heion has yet to drive native window and chrome state from them. |
-| Web content accessibility | Servo exposes accessibility tree updates, activation, and action forwarding. Heion currently initializes AccessKit for its own chrome. |
-| OS links and dropped files | The [macOS bundle](../scripts/bundle-macos.sh) declares HTTP(S) and HTML document types. [Startup](../src/main.rs) reads a CLI URL. The event loop has no path for macOS open events or `DroppedFile`. |
+| Fullscreen | A page's fullscreen request takes the window into native fullscreen and hides the chrome; Escape, switching or closing the tab, and leaving fullscreen put it back. Waiting on a check by hand from a button, a video and an iframe. |
+| Web content accessibility | While an assistive technology is listening, the active tab's page builds Servo's AccessKit tree, grafted into Heion's own, and actions on page nodes go to the engine. Waiting on a check with VoiceOver. |
+| OS links and dropped files | On macOS, Heion takes the `GURL` and `odoc` Apple Events from launch on, so links and HTML files open in new tabs whether Heion is running or not, and a file dropped on the window opens. On Linux and Windows, links and files arrive on the command line. |
 | Site prompts | [The delegate](../src/app.rs) names the requesting view's top-level host, and the fork reports the requesting frame's origin for permissions. Every kind of prompt queues per tab, so one tab's never cancels another's, and a sign-in prompt goes when its tab starts loading another page. A page's own dialogs still go only on navigation, not when a frame that raised one is removed. |
 | Site data controls | [Browsing data](../src/browsing_data.rs) can clear cookies or local/session storage globally or for one site. [Site permissions](../src/site_permissions.rs) keep each origin's answer for notifications, location, camera and microphone, answer later requests from it, and can be forgotten in Privacy settings or the connection popover; a page already open keeps its answer until it reloads. Per-site cache clearing remains work. |
-| Connection status and HTTP authentication | The address badge derives its lock from the URL scheme. Connection state needs engine reporting. The HTTPS authentication prompt offers a saved login. Without one it asks for a username and password, and offers to save them once the HTTPS page loads without asking again. |
+| Connection status and HTTP authentication | The address badge derives its lock from the URL scheme. Connection state needs engine reporting. The HTTPS authentication prompt offers a saved login. Without one it asks for a username and password, and offers to save them once the HTTPS page loads without asking again. A login sent through a page's own form is offered for saving or updating as well. |
 | Protocol handlers | Servo calls `request_protocol_handler` when a page offers to handle a scheme such as `mailto:`. Heion needs registration and management UI. |
 | Native notifications | Heion queues in-window notifications. OS delivery, activation back to a tab, and notification images are unimplemented. |
 | Geolocation | On macOS, Heion answers the API from Core Location through [`GeolocationDelegate`][geolocation], after the page's permission prompt and macOS's own consent. Linux and Windows have no provider yet. |
-| Crash recovery | `notify_crashed` replaces the tab with `heion://crashed`. Its retry target currently reduces the original URL to a host. |
+| Crash recovery | `notify_crashed` replaces the tab with `heion://crashed`, whose retry loads the original URL in full. ⌘⇧T reopens the last 25 closed tabs where they were. |
 | Everyday desktop actions | Reopen closed tab and bookmark import/export are in; the macOS menu bar is in; a trackpad pinch magnifies the page about the pointer, and the address pill shows any zoom with a click back to actual size. Multiple windows need app work. |
 | Display work area | The screen geometry callback currently reports the whole display as both its size and its available area. |
 
@@ -131,12 +131,10 @@ the site and username.
   Service Workers, MathML, and WebXR. Immersive sessions, physical gamepad
   events, and Web Bluetooth require platform integration. Credential
   Management calls in Servo currently reject with `NotSupportedError`.
-- **Private browsing and process isolation.** Servo uses separate internal
-  private resource and storage threads, but the recorded `WebViewBuilder`
-  exposes no top-level private mode. Heion uses one persistent profile and
-  Servo's default single-process mode. Investigate a supported isolated
-  browsing context and sandboxing on Apple Silicon and Intel before making
-  privacy or isolation claims.
+- **Process isolation.** Private Spaces use Servo's private network and
+  storage threads (see above), but every page still runs in Servo's default
+  single process, without a sandbox. Investigate isolated browsing contexts
+  and sandboxing on every platform before making isolation claims.
 - **Login capture and printing.** The Heion fork reports form submissions
   with a filled password (`notify_form_submitted`). A browser print or PDF workflow still needs an evaluation of
   paginated rendering options.
@@ -145,14 +143,13 @@ the site and username.
   switch), and Firefox's `about:debugging` inspects pages through it, each
   connection asked about first. Heion has no inspector of its own.
 - **Extensions and sync.** No extension integration or browser sync exists
-  in Heion. Multiple persistent profiles also need a product and storage design.
+  in Heion. Profiles exist: each keeps its own settings, Spaces, history,
+  cookies, storage and logins, and switching profile reopens Heion on it.
 
 ## Platform validation
 
-The supported release targets are Apple Silicon and Intel macOS, with Linux
-packages built beside them. Windows has a build, package and launch workflow
-that is not yet part of a release. See
+Each release is built for macOS (Apple Silicon and Intel), Linux (x86_64 and
+aarch64) and Windows (x64) from the same commit. Windows on ARM64 is not built yet; [Packaging](PACKAGING.md#arm64) says why. See
 [Packaging](PACKAGING.md) and [Testing](TESTING.md#packaging).
 
-[delegate]: https://github.com/servo/servo/blob/26c7868903247e686fa38d3f4aa970c7078f732c/components/servo/webview_delegate.rs
 [geolocation]: https://github.com/servo/servo/blob/26c7868903247e686fa38d3f4aa970c7078f732c/components/servo/geolocation_delegate.rs

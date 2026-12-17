@@ -1,5 +1,10 @@
 # Updates
 
+Heion keeps itself up to date on every platform. How it does that depends on
+the system and on how you installed it.
+
+## macOS updates
+
 Open **Settings → About → Check for Updates** to check and install. **Release
 Notes** opens `heion://updates`, which shows the installed version, update
 status, the size and notes of an available patch, and the bundled changelog.

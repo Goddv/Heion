@@ -1,7 +1,7 @@
 # Smoke checklist
 
 After an engine bump or a chrome change, walk this list. For a packaged build,
-record the Heion version or commit, architecture, macOS version, features, and
+record the Heion version or commit, the OS and architecture, features, and
 the Servo revisions from the release. Use a disposable profile for tests that
 clear site data or terminate the app.
 [TODO.md](TODO.md) tracks automated coverage and pending features.

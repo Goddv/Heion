@@ -547,7 +547,7 @@ update assets pass verification. Without it the result stays a draft.
 
 ### Cutting a release
 
-1. Refresh the [Servo pin and patches](SERVO.md#reproduce-the-pinned-local-build)
+1. Refresh the [Servo pin and patches](SERVO.md#build-from-a-recorded-revision)
    against the current upstream main branch.
 2. Follow the [release version rules](UPDATES.md#release-versions) to bump the
    application and core versions, refresh `Cargo.lock`, and add a

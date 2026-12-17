@@ -17,6 +17,11 @@
 - A password that could not be saved to the keychain, from the save prompt
   after an HTTP or form sign-in, is now reported in a notice that stays until
   dismissed, with the keychain's reason. Before, only the log said so.
+- Documentation for every platform: the README covers installing on macOS,
+  Linux and Windows and what Heion does; new `SECURITY.md`,
+  `CODE_OF_CONDUCT.md` and `THIRD_PARTY_NOTICES.md`; issue forms and a pull
+  request template; and the contributing guide, parity inventory and Servo,
+  updates and releasing guides brought up to date with the code.
 - Built on the latest Servo, merged into Heion's fork at upstream
   6949ca1036f: iframes marked `loading="lazy"` load as they near the view,
   MathML `<a>`-style links, `FontFaceSet.load()` waiting for matching faces,

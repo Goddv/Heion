@@ -120,6 +120,11 @@ Done in code, waiting on a manual check in packaged Heion:
 
 ## 6. Maintenance
 
+- **Licence files in every package.** The packages carry Heion's licence and
+  the Noto Sans JP and Web Animations licences, but not the Phosphor (MIT),
+  Sparkle (MIT), GStreamer or FFmpeg (LGPL-2.1) texts. Copy those and
+  `THIRD_PARTY_NOTICES.md` into the macOS bundle, the Linux staging tree
+  (and the RPM's `%license` list) and the Windows stage.
 - **Dependencies held back.** Windows GStreamer stays at 1.22.8 while Servo
   pins it; LLVM 23 on Windows once it has an x64 installer; zbus 6 (a major
   API change); glow 0.18 once `egui_glow` moves to it.

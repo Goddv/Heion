@@ -3,7 +3,7 @@
 Heion's engine changes live as commits on
 [Goddv/servo main](https://github.com/Goddv/servo/tree/main), which tracks
 [Servo upstream main](https://github.com/servo/servo/tree/main) by merging it
-in. The macOS build refreshes both: it uses the fork when it already contains
+in. Every platform's build refreshes both: it uses the fork when it already contains
 upstream, and merges the two when upstream has moved on. Any
 `patches/servo/*.patch` file is applied on top, for a change not yet moved to
 the fork. The build can
@@ -16,32 +16,10 @@ Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 The fork last [merged upstream](https://github.com/Goddv/servo/commit/1f8158324e1)
 on 17 December 2026, at upstream's
 [6949ca1036f](https://github.com/servo/servo/commit/6949ca1036f), with lazy
-iframes, Taffy 0.17 and a newer Stylo. The merge before,
-[3be045789de](https://github.com/Goddv/servo/commit/3be045789de), took
-upstream's 9d7087890bc, which makes MathML anchors hyperlinks; `href` and
-`target` moved into upstream's `HTMLHyperlinkElementUtils` mixin, and the
-fork keeps `download` on `<a>` and `<area>`. Before it,
-[ddc7a7dfc60](https://github.com/Goddv/servo/commit/ddc7a7dfc60) took
-upstream's 9dc20c493ac, which exposes the document as the root of the
-accessibility tree and aligns `text-top` and `text-bottom` baselines with
-their content. The one before that,
-[62c6461e235](https://github.com/Goddv/servo/commit/62c6461e235), took a
-test fix at upstream's e44e52f3231. Earlier still,
-[8d53faaf645](https://github.com/Goddv/servo/commit/8d53faaf645), took
-upstream's lazy loading for images marked `loading="lazy"`. The one before,
-[f3ca1787678](https://github.com/Goddv/servo/commit/f3ca1787678), took
-upstream's touch slop for `touchmove`. The merge
-before, [536bece8629](https://github.com/Goddv/servo/commit/536bece8629),
-took Stylo f8f9c17 and custom cursor images; the new Stylo reaches the rule
-tree's GC through its root, so the fork's container query passes call it
-there, and [ff68b55cf10](https://github.com/Goddv/servo/commit/ff68b55cf10)
-reads a container rule's query through Stylo's renamed accessor.
-An
-[earlier follow-up](https://github.com/Goddv/servo/commit/4ba7ef9977b) adapts
-Heion's changes to the 12 December merge: the downloads check imports the
-anchor and area elements again, the data channel code reads the renamed
-`is_closed`, and the text-overflow ellipsis passes the orientation that
-vertical text added.
+iframes, Taffy 0.17 and a newer Stylo. Earlier merges are in the
+[fork's history](https://github.com/Goddv/servo/commits/main), and
+[CHANGELOG.md](../CHANGELOG.md) says what each Heion release brought.
+
 Upstream dropped the HarfBuzz-backed `harfrust` feature and the
 `dom_cookiestore_enabled` preference with it, so Heion no longer asks for
 either.

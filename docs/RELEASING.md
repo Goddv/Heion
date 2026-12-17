@@ -1,7 +1,7 @@
 # Releasing Heion
 
-Heion is developed on macOS and released for macOS and Linux together, with
-Windows packages built beside them. Every release carries every feature on
+Heion is developed on macOS and released for macOS, Linux and Windows
+together, from one tag. Every release carries every feature on
 every platform, except features gated to one platform, such as the macOS menu
 bar, Image Playground profile photos and wallpapers or Liquid Glass.
 

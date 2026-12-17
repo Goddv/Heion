@@ -121,7 +121,7 @@ Three things supply one:
 | --- | --- | --- |
 | The web page | The framebuffer, right after the engine blits | `src/backdrop.rs` |
 | The new tab page | The framebuffer, right after its backdrop is painted | `src/newtab.rs` |
-| Settings | The framebuffer, after its base and nav column | `src/ui.rs` |
+| Settings | The framebuffer, after its base and nav column | `src/ui/settings_page.rs` |
 
 The moment matters more than the place. Shapes within a layer are drawn in the
 order they were added, so a copy taken straight after the page's background —

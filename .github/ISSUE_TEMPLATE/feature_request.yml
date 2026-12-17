@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest something Heion should do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the [roadmap](https://github.com/Goddv/Heion/blob/main/docs/TODO.md)
+        first. It may already be planned.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe the situation or the problem, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Heion help?
+  - type: textarea
+    id: elsewhere
+    attributes:
+      label: How do other browsers handle it?
+      description: Safari, Firefox, Arc, Zen … Links and screenshots help.

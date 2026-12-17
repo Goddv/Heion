@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/Goddv/Heion/discussions
+    about: Ask a question or share an idea in Discussions.
+  - name: Security problem
+    url: https://github.com/Goddv/Heion/security/advisories/new
+    about: Report a vulnerability privately. Please do not open a public issue.
+  - name: A page renders wrongly in Servo too
+    url: https://github.com/servo/servo/issues
+    about: If servoshell shows the same problem, it is an engine bug and belongs to Servo.

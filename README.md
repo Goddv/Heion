@@ -1,204 +1,150 @@
 <div align="center">
 
-<img src="assets/icon/heion-1024.png" width="128" alt="Heion">
+<img src="assets/icon/heion-1024.png" width="128" alt="Heion icon">
 
 # Heion
 
 **A calm, workspace-oriented browser built on the [Servo][servo] engine.**
 
-[![Download for macOS](https://img.shields.io/badge/Download_for_macOS-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Goddv/Heion/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/Goddv/Heion?label=release)](https://github.com/Goddv/Heion/releases/latest)
+[![Check](https://github.com/Goddv/Heion/actions/workflows/check.yml/badge.svg)](https://github.com/Goddv/Heion/actions/workflows/check.yml)
+[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue)](LICENSE)
+[![Engine: Servo](https://img.shields.io/badge/engine-Servo-informational)](https://servo.org)
 
-[![Release](https://img.shields.io/github/v/release/Goddv/Heion?label=release)](https://github.com/Goddv/Heion/releases)
-[![License](https://img.shields.io/badge/license-MPL--2.0-blue)](LICENSE)
-[![Engine](https://img.shields.io/badge/engine-Servo-informational)](https://servo.org)
-![Rust](https://img.shields.io/badge/rust-1.100-orange)
+[Website](https://goddv.github.io/Heion/) ·
+[Download](https://github.com/Goddv/Heion/releases/latest) ·
+[What's new](RELEASE_NOTES.md) ·
+[Roadmap](docs/TODO.md) ·
+[Discussions](https://github.com/Goddv/Heion/discussions)
 
-[Website](https://goddv.github.io/Heion/) · [macOS downloads](https://github.com/Goddv/Heion/releases/latest) · [Preview builds](https://github.com/Goddv/Heion/actions/workflows/release.yml)
-· [Changelog](CHANGELOG.md)
+<img src="assets/screenshots/heion-newtab-dark.png" width="820" alt="Heion's New Tab page with the sidebar of Spaces on the left">
 
 </div>
 
----
+Heion (平穏, *heion*) means a steady, untroubled calm. It is a desktop browser
+for macOS, Linux and Windows that keeps your tabs in **Spaces**, stays out of
+the way while you read, and is built on [Servo][servo], an independent web
+engine written in Rust.
 
-Heion (平穏) means a steady, untroubled state of peace. It is a macOS browser
-built on Servo, an independent web engine written in Rust.
+> [!NOTE]
+> Servo is still growing. Most sites work, but some render oddly or refuse to
+> play video, and extensions and sync are not available yet. See
+> [what works today](docs/PARITY.md).
 
-## Get Heion
+## Install
 
-Heion requires macOS 15 or later. Download the disk image for Apple Silicon or
-Intel from the [latest release](https://github.com/Goddv/Heion/releases/latest).
-Drag Heion into Applications before opening it. Installs of 0.2.0 or later
-update from **Settings → About → Check for Updates**. Signed incremental
-updates keep your profile and saved logins. Copies installed before 0.2.0 can
-no longer update themselves: download 0.2.0 or later once to keep receiving
-updates.
-See [Installation and updates](docs/UPDATES.md).
+Download the right file from the
+[latest release](https://github.com/Goddv/Heion/releases/latest).
 
-## Browse with Spaces
+| System | Download | Notes |
+| --- | --- | --- |
+| **macOS 15 or later** | `Heion-…-arm64.dmg` (Apple Silicon) or `Heion-…-x86_64.dmg` (Intel) | Drag Heion into Applications. Updates arrive through **Settings → About**. |
+| **Ubuntu, Debian** | `heion_…_amd64.deb` or `heion_…_arm64.deb` | Updates install from inside Heion. |
+| **Fedora** | `heion-….x86_64.rpm` or `heion-….aarch64.rpm` | Updates install from inside Heion. |
+| **Any Linux** | `Heion-….AppImage` (Ubuntu 22.04 or newer), `.flatpak`, `.snap` or a tarball | An AppImage updates itself; the others tell you when a new version is out. |
+| **Arch Linux** | Not on the AUR yet | `./scripts/package-linux.sh --pkgbuild` makes PKGBUILDs for `heion-bin` and `heion` to build with `makepkg`. |
+| **Windows 10 (1809) or later** | `Heion-…-windows-x64-install.exe` (recommended), or the classic `-setup.exe` | The install.exe trusts Heion's certificate once, then installs the MSIX, which updates itself. The builds are not code-signed by a public authority yet, so Windows warns on first run. |
 
-- **Spaces and folders.** Give each project its own tabs. Pin pages you keep
-  coming back to, drag tabs between Spaces, or swipe the sidebar to switch.
-  Heion restores the tabs, folders, and selection in each Space when it starts.
-  Right-click a Space's name to give it its own colour.
-- **Command bar.** Press ⌘L to search or edit the address. Press ⌘T for a new
-  tab. Type `>` to find browser actions.
-- **Sidebar.** Press ⌘S to dock or hide it. In Full Page mode, reveal it by
-  moving the pointer to the left edge. **Settings → Sidebar & Window** controls its
-  sections, tools, and widget shelf.
-- **Favourites and History.** Star a page to save it just below the sidebar
-  address field. Search History by title or address. Restored tabs, favourites,
-  and history reuse locally cached website icons.
-- **Pull to refresh.** At the top of a web page, pull down with two fingers
-  and release when the indicator fills. Change the gesture in
-  **Settings → General → Trackpad**.
-- **Browsing data.** **Settings → Privacy & Passwords → Browsing data** clears cookies,
-  session cookies, or cookies and website storage. Use History to clear visits.
+Copies installed before 0.2.0 cannot update themselves: download a current
+release once. More in [Installation and updates](docs/UPDATES.md).
 
-## Make New Tab yours
+## What it does
 
-The search capsule expands into the command bar. Pick a search engine on its
-left, or use the sliders in the upper right to open **Customize New Tab**.
+**Spaces for everything.** Give each project its own Space, with its own tabs,
+folders and colour. Pin the pages you keep coming back to, drag tabs between
+Spaces, or swipe the sidebar to switch. Heion reopens everything as you left it.
 
-- Grid dots light up around the pointer and leave a short fading trail.
-  Frosted and Liquid Glass use the macOS window backdrop. Aurora, Tidelight,
-  and Afterglow are animated wallpapers. Motion follows Reduce Motion and
-  the **Animate wallpapers** setting.
-- Choose a PNG, JPEG, or WebP image, or create a wallpaper with Apple’s
-  Image Playground on a supported Apple Silicon Mac.
-- Open **Edit widgets** to add the clock, recent pages, pinned tabs, checklist,
-  and Space counts. Hover over any card to move, resize, or remove it. Resize
-  from the corner or open the grip for exact sizes, including a two-column
-  pill. Heion saves the layout, and the whole dashboard can be hidden.
-- Choose **Speak** or **Write** at the bottom of New Tab to describe a widget.
-  Apple Intelligence builds a preview on your Mac so you can choose a size
-  before adding it. A world clock shows each city's time zone. A photo widget
-  can fetch pictures from Wikimedia Commons and rotate them on each New Tab.
-  Widget generation requires macOS 26 or later on an Apple Silicon Mac with
-  Apple Intelligence enabled.
+**A quiet way to browse.**
 
-**Settings → Appearance** controls the window theme and accent.
-**Settings → Sidebar & Window** controls the sidebar material and page frame.
-AppKit Liquid Glass is available on macOS 26 and later. See the
-[material guide](docs/THEMING.md).
+- **Command bar** (⌘L): search, go to an address, or type `>` for actions.
+- **Split View** (⌘\\): two pages side by side, or one above the other.
+- **Quiet Mode** (⇧⌘R): just the article, without the clutter. On a Mac with
+  Apple Intelligence, a short summary sits on top.
+- **Private Spaces** (⇧⌘N): a Space that forgets its history, cookies and tabs
+  when you close it.
+- **Tab previews**: rest the pointer on a tab to see it.
+- **Full Page mode**: hide the sidebar and reveal it from the window's edge.
 
-## Building
+**A New Tab page that is yours.** Pick a search engine, a wallpaper (animated,
+your own picture, or one made with Image Playground), and arrange widgets: a
+clock, recent pages, pinned tabs, a checklist, a world clock or rotating
+photos. On a Mac with Apple Intelligence you can describe a new widget in your
+own words.
 
-Heion builds the Servo engine from source, so the first build is long
-(roughly an hour) and needs a lot of disk. Subsequent builds are incremental.
+**Passwords and privacy.** Heion offers to save the password when you sign in,
+keeps it in your system's keychain, and fills it when you ask (⌘⇧L). Site
+permissions are remembered per site and easy to take back, and you can clear
+one site's data without touching the others.
 
-```bash
-git clone https://github.com/Goddv/Heion
-cd Heion
-# Prepare the sibling Servo checkout as described in docs/SERVO.md.
-cargo build --profile dev-fast
-./target/dev-fast/heion
-```
+**It looks at home.** Frosted glass, Liquid Glass on macOS 26, Mica and
+Acrylic on Windows, and your desktop's own buttons and dialogs on Linux. Pick
+the window theme and accent in **Settings → Appearance**; the
+[theming guide](docs/THEMING.md) explains the materials.
 
-The toolchain is pinned in `rust-toolchain.toml` for local builds and CI.
-`rustup` will install it automatically; if it complains about unavailable
-components, install it explicitly:
+Heion is available in English, French, Japanese, Russian and Ukrainian.
+[Help translate it](docs/TRANSLATING.md).
 
-```bash
-rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt
-```
+## Build from source
 
-### Build with file downloads
+Heion compiles the Servo engine from source, so the first build takes about an
+hour and needs plenty of disk space. After that, changes to Heion itself
+rebuild in seconds.
 
-Heion's patched Servo engine includes support for file downloads. Prepare
-the engine as described in [docs/SERVO.md](docs/SERVO.md), then enable the
-download prompt when building:
+1. Install Rust with [rustup](https://rustup.rs). The toolchain is pinned in
+   [`rust-toolchain.toml`](rust-toolchain.toml) and installs itself.
+2. Prepare the Servo checkout beside this one, as described in
+   [Living with the Servo engine](docs/SERVO.md).
+3. Build and run:
 
-```bash
-cargo build --profile dev-fast --features engine-downloads
-```
+   ```bash
+   git clone https://github.com/Goddv/Heion
+   cd Heion
+   cargo build --profile dev-fast --features engine-downloads
+   ./target/dev-fast/heion
+   ```
 
-See [docs/SERVO.md](docs/SERVO.md) for the Servo update workflow and patch status.
+On Ubuntu or Fedora, [`scripts/build-linux.sh`](scripts/build-linux.sh)
+installs the dependencies, prepares Servo and builds in one go; see
+[Heion on Linux](docs/LINUX_NATIVE.md). To make installable packages for any
+platform, see [Packaging and distribution](docs/PACKAGING.md).
 
-### Packaging
+## Documentation
 
-```bash
-./scripts/bundle-macos.sh --dmg --features engine-downloads,media-source
-```
+| For | Read |
+| --- | --- |
+| Everyone | [What's new](RELEASE_NOTES.md) · [Installation and updates](docs/UPDATES.md) · [What works today](docs/PARITY.md) · [Roadmap](docs/TODO.md) |
+| Contributors | [Contributing](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Testing checklist](docs/TESTING.md) · [Translating](docs/TRANSLATING.md) · [Theming](docs/THEMING.md) |
+| Engine and platforms | [Servo and the fork](docs/SERVO.md) · [Linux](docs/LINUX_NATIVE.md) · [Windows materials](docs/WINDOWS-MATERIALS.md) |
+| Maintainers | [Packaging](docs/PACKAGING.md) · [Releasing](docs/RELEASING.md) · [Linux stores](docs/STORES.md) · [Full changelog](CHANGELOG.md) |
 
-GitHub Actions builds Apple Silicon and Intel disk images from `main`.
-Tagged releases also include the source archive, resolved Servo revisions,
-Cargo lockfile, and checksums.
-See [Packaging and distribution](docs/PACKAGING.md).
+## Get involved
 
-## Layout
+- **Found a bug?** [Open an issue](https://github.com/Goddv/Heion/issues/new/choose).
+  If a page draws wrongly, it may be the engine; the issue form helps you tell.
+- **Have a question or an idea?** Start a
+  [discussion](https://github.com/Goddv/Heion/discussions).
+- **Want to help?** Read [CONTRIBUTING.md](CONTRIBUTING.md). Heion is looking
+  for a [Linux maintainer](https://github.com/Goddv/Heion/discussions/16), a
+  [Windows maintainer](https://github.com/Goddv/Heion/discussions/17),
+  [translators](https://github.com/Goddv/Heion/discussions/18), and help with
+  [testing, design, docs and packaging](https://github.com/Goddv/Heion/discussions/19).
+- **Found a security problem?** Please report it privately, as described in
+  [SECURITY.md](SECURITY.md).
 
-| Path | What lives there |
-|------|------------------|
-| `src/main.rs` | winit shell, the frame pipeline, input routing, shortcuts |
-| `src/app.rs` | engine glue — owns Servo, implements `WebViewDelegate` |
-| `src/state.rs` | Spaces, tabs, folders, and session restore |
-| `src/ui/` | the whole chrome, drawn with egui; emits `UiAction`s |
-| `heion-core/src/theme.rs` | palettes, accents, and the material every surface is built from |
-| `heion-core/src/glass.rs` | the one place a surface is drawn |
-| `src/backdrop.rs` | the blurred copy surfaces frost against, and the corner cut |
-| `src/newtab.rs`, `src/newtab_wallpaper.rs` | New Tab dashboard, grid animation, and wallpapers |
-| `src/newtab_custom.rs`, `src/widget_photo.rs` | Generated widget layouts, content, and photo rotation |
-| `heion-core/src/newtab_widgets.rs` | Saved dashboard layouts and resize presets |
-| `src/pull_refresh.rs` | Scroll-position checks and pull-to-refresh feedback |
-| `src/favicons.rs`, `src/browsing_data.rs` | Local website icons and site-data controls |
-| `src/widgets.rs` | toggles, sliders, segmented controls |
-| `src/icons.rs`, `src/phosphor.rs` | [Phosphor][phosphor] icon rendering |
-| `src/downloads.rs` | download manager |
-| `src/vibrancy.rs` | macOS `NSVisualEffectView` backdrop |
-| `patches/servo/` | the pinned Heion Servo fork revision and merge fallbacks |
-
-There is a longer tour in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
-including how the chrome and the engine share a graphics context.
-
-## Platform support
-
-Heion is released for macOS on Apple Silicon and Intel, and for Linux on
-x86_64 and aarch64 as `.deb`, `.rpm`, AppImage, snap and Flatpak packages. Both
-platforms get every feature in each release, except those tied to macOS:
-Image Playground and widget generation require Apple Intelligence support and
-availability. Windows release builds are paused. See
-[docs/RELEASING.md](docs/RELEASING.md) for how releases are made.
-
-Some sites may render incorrectly or fail to play streaming video because
-Servo is still implementing parts of the web platform. Extensions and sync
-are currently unavailable. For an app issue, include your macOS version,
-theme, and sidebar layout in the report. [Issue tracker](https://github.com/Goddv/Heion/issues)
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) to get started, the
-[roadmap](docs/TODO.md) for planned work, and the [engine and app gaps](docs/PARITY.md)
-for the specific features still missing.
-
-We're looking for help in [Discussions](https://github.com/Goddv/Heion/discussions):
-
-- [Linux maintainer](https://github.com/Goddv/Heion/discussions/16)
-- [Windows maintainer](https://github.com/Goddv/Heion/discussions/17)
-- [Translators](https://github.com/Goddv/Heion/discussions/18)
-- [Testing, design, docs and packaging](https://github.com/Goddv/Heion/discussions/19)
-
-Engine contributions go to [Servo][servo], which does not accept AI-generated
-contributions.
-
-### Help translate Heion
-
-The interface uses Fluent catalogues. Copy the English catalogue, translate as
-much as you can, and open a pull request — incomplete catalogues fall back to
-English, so a few corrected messages are useful too. The
-[translation guide](docs/TRANSLATING.md) covers language tags, placeholders,
-local previewing, checks, and the pull-request checklist.
-Say which language you're taking on in the
-[translators discussion](https://github.com/Goddv/Heion/discussions/18).
+Everyone taking part is asked to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Credits
 
-- [Servo][servo] — the engine, MPL-2.0.
-- [Phosphor Icons][phosphor] — the icon set, MIT. Vendored in `assets/fonts/`.
-- [Zen Browser][zen] — design inspiration for the sidebar and tab workflow.
+- [Servo][servo], the engine, and the people who build it.
+- [Phosphor Icons][phosphor] for the interface icons.
+- [Zen Browser][zen] and Arc for the ideas behind the sidebar and Spaces.
+- Everything else Heion is built from is listed in
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 
-[MPL-2.0](LICENSE), the same licence as Servo.
+Heion is free software under the [Mozilla Public License 2.0](LICENSE), the
+same licence as Servo. Bundled third-party components keep their own licences.
 
 [servo]: https://servo.org
 [zen]: https://zen-browser.app

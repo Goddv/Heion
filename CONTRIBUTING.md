@@ -1,81 +1,105 @@
-# Contributing
+# Contributing to Heion
 
-Thanks for looking. Heion is small and there is a lot of low-hanging fruit.
+Thanks for looking! Heion is a small project, and there is plenty to do that
+does not need deep knowledge of browsers: translations, testing on your
+system, packaging, docs and small interface fixes all help.
 
-Questions and ideas go in [Discussions](https://github.com/Goddv/Heion/discussions). These threads are
-open calls for help:
+Please follow the [code of conduct](CODE_OF_CONDUCT.md). Report security
+problems privately, as described in [SECURITY.md](SECURITY.md).
 
-- [Looking for a Linux maintainer](https://github.com/Goddv/Heion/discussions/16)
-- [Looking for a Windows maintainer](https://github.com/Goddv/Heion/discussions/17)
-- [Translators wanted](https://github.com/Goddv/Heion/discussions/18)
-- [Testing, design, docs and packaging](https://github.com/Goddv/Heion/discussions/19)
+## Ways to help
+
+- **Translate the interface.** Partial translations are welcome, because
+  missing messages fall back to English. Start with the
+  [translation guide](docs/TRANSLATING.md) and say which language you are taking
+  on in the [translators discussion](https://github.com/Goddv/Heion/discussions/18).
+  Translation pull requests need no Rust changes.
+- **Test on your system** and report what breaks, especially on Linux desktops
+  and Windows. The [smoke checklist](docs/TESTING.md) lists what to try.
+- **Pick an item from the [roadmap](docs/TODO.md).** Issues labelled
+  [good first issue](https://github.com/Goddv/Heion/labels/good%20first%20issue)
+  are a gentle start.
+- **Help maintain a platform.** Heion is looking for a
+  [Linux maintainer](https://github.com/Goddv/Heion/discussions/16) and a
+  [Windows maintainer](https://github.com/Goddv/Heion/discussions/17), and for
+  help with [testing, design, docs and packaging](https://github.com/Goddv/Heion/discussions/19).
+
+Questions and ideas go in [Discussions](https://github.com/Goddv/Heion/discussions).
 
 ## Getting set up
 
-At the start of a development cycle, check the latest Servo main revision and
-refresh the pin as described in [docs/SERVO.md](docs/SERVO.md).
+1. Install Rust with [rustup](https://rustup.rs). The pinned toolchain in
+   `rust-toolchain.toml` installs itself on the first build.
+2. Prepare the Servo checkout as described in [docs/SERVO.md](docs/SERVO.md).
+   On Ubuntu or Fedora, `./scripts/build-linux.sh` does this and installs the
+   system packages too.
+3. Build and run:
 
-```bash
-cargo build --profile dev-fast && ./target/dev-fast/heion
-```
+   ```bash
+   cargo build --profile dev-fast --features engine-downloads
+   ./target/dev-fast/heion
+   ```
 
 The first build compiles the Servo engine and takes about an hour. After that,
-chrome-only changes rebuild in seconds. Read
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first — the GL-context sharing is
-the one genuinely surprising thing in the codebase.
+changes to the interface rebuild in seconds.
 
-## Translate the interface
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before a larger change.
+The way the interface and the engine share one graphics context is the one
+genuinely surprising thing in the codebase.
 
-[The translation guide](docs/TRANSLATING.md) explains how to edit a catalogue,
-preview it in a built copy of Heion, and open a pull request. Partial
-translations work because missing messages fall back to English. Translation
-pull requests do not need to include Rust changes. Say which language you're working on in
-the [translators discussion](https://github.com/Goddv/Heion/discussions/18) so two people don't translate the
-same catalogue.
+## Before you open a pull request
 
-## Ground rules
+Run what CI runs. It takes under a minute, because `heion-core` holds the
+engine-independent half of the browser and does not need Servo:
 
-- **`cargo fmt` and `cargo clippy` clean.** CI enforces both — `cargo fmt
-  --all --check` and `cargo clippy -p heion-core --all-targets -- -D warnings`
-  run on every pull request, along with `cargo test -p heion-core` and
-  `cargo deny`. The whole of that takes under a minute, because `heion-core`
-  holds the engine-independent half of the browser and does not need Servo.
-  The half that *does* need it is linted and tested in the release build.
-  Locally, `cargo clippy` over everything is a few seconds once the engine has
-  been built once.
-- **The packaging scripts and workflows are linted too.** `shellcheck -x`
-  checks the active scripts and `actionlint` checks the active workflows on
-  every pull request.
-- **No new dependencies without a reason in the PR description.** The engine is
-  already enormous; the chrome should stay small.
-- **`ui.rs` never touches the engine.** If you find yourself reaching for it
-  there, add a `UiAction` instead. (It does write to `Settings` and
-  `BrowserState` in place — see the note in
-  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the rule that holds is the one
-  about the engine.)
-- **Take colours from the `Palette`.** No literal colours outside `theme.rs`.
-- **Put pure logic in `heion-core`.** Anything that is arithmetic, colour,
-  bytes or files rather than engine or window belongs there, and gets a unit
-  test on every pull request instead of a line on a manual checklist.
-- **Walk [docs/TESTING.md](docs/TESTING.md)** before opening a PR, and say in
-  the PR which parts you exercised.
+```bash
+cargo fmt --all --check
+cargo clippy -p heion-core --all-targets --locked -- -D warnings
+cargo test -p heion-core
+```
 
-## Good first issues
+With the engine built, also lint the whole browser:
 
-[docs/TODO.md](docs/TODO.md) is the working queue and the better place to pick
-from. The easiest starts on it:
+```bash
+cargo clippy --all-targets -- -D warnings
+```
 
-- **Translate one part of the interface.** A partial Fluent catalogue is a
-  valid contribution, and untranslated messages remain in English.
-- A new widget for the shelf: `dashboard.rs` takes any grid-placed widget.
+CI also runs `cargo deny` for advisories and licences, `shellcheck -x` on the
+scripts and `actionlint` on the workflows. Then walk the parts of
+[docs/TESTING.md](docs/TESTING.md) your change touches, and say in the pull
+request which ones you tried and on which system. The pull request template
+has a short checklist.
+
+## How the code is organised
+
+- **The interface in `src/ui/` never touches the engine.** If it needs the
+  engine to do something, it returns a `UiAction` instead. (It does update
+  settings and browser state in place; see "State and events" in
+  [ARCHITECTURE.md](docs/ARCHITECTURE.md).)
+- **Colours come from the `Palette`.** No literal colours outside
+  `heion-core/src/theme.rs`.
+- **Pure logic goes in `heion-core`.** Anything that is arithmetic, colour,
+  text, bytes or files rather than engine or window belongs there, with a unit
+  test that runs on every pull request.
+- **Every user-facing string is translatable.** Add it to
+  `heion-core/locales/en-US.ftl` and, if you can, the other catalogues.
+- **New dependencies need a reason** in the pull request description. The
+  engine is already large; the rest should stay small.
+- **Write the changelog.** Add a line to `CHANGELOG.md` under "Unreleased" for
+  anything users or packagers will notice.
 
 ## Engine bugs
 
-If a *page* renders wrong, that is almost always Servo, not Heion. Reproduce it
-in `servoshell` from a Servo checkout, and if it still happens, report it to
-[servo/servo](https://github.com/servo/servo/issues). Note that Servo does not
-accept AI-generated contributions.
+If a *page* renders wrongly, it is usually the Servo engine rather than
+Heion. Try the page in `servoshell` from a Servo checkout. If it goes wrong
+there too, report it to [servo/servo](https://github.com/servo/servo/issues).
+Servo does not accept AI-generated contributions.
+
+Changes Heion needs from the engine are carried on
+[Heion's Servo fork](https://github.com/Goddv/servo) and listed in
+[docs/SERVO.md](docs/SERVO.md).
 
 ## Licence
 
-By contributing you agree your work is licensed under MPL-2.0.
+By contributing, you agree that your work is licensed under the
+[Mozilla Public License 2.0](LICENSE), like the rest of Heion.

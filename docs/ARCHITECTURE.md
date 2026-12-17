@@ -199,12 +199,12 @@ same page is still active.
 
 ## State and events
 
-**Nothing in `ui.rs` touches the engine.** No `servo::` call, no filesystem, no
+**Nothing in `src/ui/` touches the engine.** No `servo::` call, no filesystem, no
 threads, no network, no clock. That rule is real and it is kept, and it is the
 one to keep keeping: if you find yourself reaching for the engine there, add a
 `UiAction` instead.
 
-It used to say `ui.rs` was *pure* — that it drew from state and returned a list
+It used to say the interface code was *pure* — that it drew from state and returned a list
 of actions. That half was never quite true. `ChromeContext` hands it `&mut
 BrowserState`, `&mut Settings`, `&mut Library`, `&mut Vault` and `&mut
 Controls`, and it writes through all of them: some two dozen assignments
