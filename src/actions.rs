@@ -828,16 +828,7 @@ impl RunningApp {
                 state.toasts.borrow_mut().clear();
                 state.window.request_redraw();
             },
-            UiAction::FillSavedLogin => {
-                // The status line is where the eye already is, and it is
-                // already ephemeral — the right place to say what happened
-                // without stealing focus from the form being filled.
-                let notice = match state.fill_saved_login() {
-                    Ok(message) | Err(message) => message,
-                };
-                *state.status_text.borrow_mut() = Some(notice);
-                state.window.request_redraw();
-            },
+            UiAction::FillSavedLogin => state.fill_saved_login(),
             UiAction::FindInPage => {
                 self.open_find();
                 state.window.request_redraw();

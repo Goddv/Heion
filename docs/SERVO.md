@@ -126,6 +126,14 @@ either.
   user's submission validates and before the `submit` event fires, and when
   script calls `form.submit()`, only for forms with a filled password field.
   Its `Debug` leaves the values out. Heion offers to save the login.
+- [Frames for the embedder](https://github.com/Goddv/servo/commit/af5211681c8)
+  adds `WebView::frames`, which lists the fully active documents a webview
+  shows (top-level first, each with its parent and URL), and
+  `WebView::evaluate_javascript_in_frame`, which runs script in one of them
+  with that document's origin and refuses one no longer shown.
+  `EmbedderControlId::document` names a control's document. Evaluation
+  callbacks run after the evaluator is released, so one can start another.
+  Heion fills, offers and checks logins in the frame that holds the form.
 
 ## Stylo patches
 

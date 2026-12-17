@@ -1373,7 +1373,10 @@ impl ApplicationHandler<WakerEvent> for App {
             return;
         };
         match event {
-            WakerEvent::Engine => app.state.servo.spin_event_loop(),
+            WakerEvent::Engine => {
+                app.state.servo.spin_event_loop();
+                app.check_login_field();
+            },
             #[cfg(all(unix, not(target_os = "macos")))]
             WakerEvent::Desktop(event) => {
                 if freedesktop::handle(event) {

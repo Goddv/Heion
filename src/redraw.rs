@@ -140,6 +140,74 @@ fn split_divider(
 }
 
 impl RunningApp {
+    /// A focused field was noted: ask the engine which document holds it,
+    /// then that document whether it is a sign-in field, before offering
+    /// anything under it. Run after each engine turn and each frame, so it
+    /// does not wait on a redraw.
+    pub(super) fn check_login_field(&self) {
+        let state = self.state.clone();
+        let webview_of = |id: servo::WebViewId| {
+            state
+                .browser
+                .borrow()
+                .workspaces
+                .iter()
+                .flat_map(|space| &space.tabs)
+                .find_map(|tab| tab.webview.clone().filter(|webview| webview.id() == id))
+        };
+        let login_field = state.controls.borrow_mut().take_login_field_check();
+        if let Some((id, control)) = login_field {
+            match webview_of(id) {
+                // First which document holds the field, the page's or a
+                // frame's: the logins on offer are those saved for that
+                // document's own host.
+                Some(webview) => {
+                    let proxy = self.animation_waker.0.clone();
+                    let state = std::rc::Rc::downgrade(&state);
+                    let page = webview.clone();
+                    webview.frames(move |frames| {
+                        let Some(state) = state.upgrade() else {
+                            return;
+                        };
+                        let document = control.document();
+                        let located = frames
+                            .iter()
+                            .find(|frame| frame.id == document)
+                            .and_then(|frame| crate::app::fill_host(&frame.url))
+                            .is_some_and(|host| {
+                                let logins = state.vault.borrow().all_for_fill(&host);
+                                state
+                                    .controls
+                                    .borrow_mut()
+                                    .locate_login_field(control, document, host, logins)
+                            });
+                        if !located {
+                            state
+                                .controls
+                                .borrow_mut()
+                                .login_field_checked(control, None);
+                            return;
+                        }
+                        page.evaluate_javascript_in_frame(
+                            document,
+                            crate::passwords::focused_sign_in_field_script(),
+                            move |result| {
+                                let _ = proxy.send_event(crate::WakerEvent::LoginFieldChecked {
+                                    control,
+                                    field: crate::passwords::sign_in_field(&result),
+                                });
+                            },
+                        );
+                    });
+                },
+                None => state
+                    .controls
+                    .borrow_mut()
+                    .login_field_checked(control, None),
+            }
+        }
+    }
+
     pub(super) fn redraw(&mut self) {
         let state = self.state.clone();
         let window_size = state.window.inner_size();
@@ -979,18 +1047,55 @@ impl RunningApp {
             Some(crate::controls::FormLoginDue::Wait(wait)) => {
                 self.egui_glow.egui_ctx.request_repaint_after(wait);
             },
-            Some(crate::controls::FormLoginDue::Check(id, sent)) => match webview_of(id) {
+            Some(crate::controls::FormLoginDue::Check(id, host, sent)) => match webview_of(id) {
+                // Every document showing the host the login was sent from
+                // is asked, so a sign-in form in a frame is found where it
+                // is, and one the page moved away from is not.
                 Some(webview) => {
                     let proxy = self.animation_waker.0.clone();
-                    webview.evaluate_javascript(
-                        crate::passwords::SIGN_IN_FORM_SHOWN,
-                        move |result| {
+                    let page = webview.clone();
+                    webview.frames(move |frames| {
+                        let documents: Vec<servo::PipelineId> = frames
+                            .iter()
+                            .filter(|frame| {
+                                frame
+                                    .url
+                                    .host_str()
+                                    .is_some_and(|shown| crate::passwords::same_site(shown, &host))
+                            })
+                            .map(|frame| frame.id)
+                            .collect();
+                        let answers = std::rc::Rc::new(std::cell::RefCell::new(
+                            crate::passwords::FormShownAnswers::new(documents.len()),
+                        ));
+                        if documents.is_empty() {
                             let _ = proxy.send_event(crate::WakerEvent::FormLoginChecked {
                                 webview: id,
-                                asks_again: crate::passwords::asks_again(&result, &sent),
+                                asks_again: Some(false),
                             });
-                        },
-                    );
+                        }
+                        for document in documents {
+                            let answers = answers.clone();
+                            let proxy = proxy.clone();
+                            let sent = sent.clone();
+                            page.evaluate_javascript_in_frame(
+                                document,
+                                crate::passwords::SIGN_IN_FORM_SHOWN,
+                                move |result| {
+                                    let done = answers
+                                        .borrow_mut()
+                                        .add(crate::passwords::asks_again(&result, &sent));
+                                    if let Some(asks_again) = done {
+                                        let _ =
+                                            proxy.send_event(crate::WakerEvent::FormLoginChecked {
+                                                webview: id,
+                                                asks_again,
+                                            });
+                                    }
+                                },
+                            );
+                        }
+                    });
                 },
                 // The tab closed while the login waited.
                 None => state
@@ -1001,29 +1106,7 @@ impl RunningApp {
             None => {},
         }
 
-        // A focused field on a page with saved logins: ask the page whether
-        // it is for signing in before offering anything under it.
-        let login_field = state.controls.borrow_mut().take_login_field_check();
-        if let Some((id, control)) = login_field {
-            match webview_of(id) {
-                Some(webview) => {
-                    let proxy = self.animation_waker.0.clone();
-                    webview.evaluate_javascript(
-                        crate::passwords::focused_sign_in_field_script(),
-                        move |result| {
-                            let _ = proxy.send_event(crate::WakerEvent::LoginFieldChecked {
-                                control,
-                                field: crate::passwords::sign_in_field(&result),
-                            });
-                        },
-                    );
-                },
-                None => state
-                    .controls
-                    .borrow_mut()
-                    .login_field_checked(control, None),
-            }
-        }
+        self.check_login_field();
         // Logins picked from the list under a sign-in field.
         let filling = state.controls.borrow_mut().take_filling();
         for fill in filling {

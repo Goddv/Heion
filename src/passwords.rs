@@ -190,6 +190,51 @@ pub fn asks_again(
     Some(heion_core::form_login::asks_again(sent, &shown))
 }
 
+/// Whether two hosts are the same site for logins: the same host, `www.`
+/// aside, as [`Vault::all_for_fill`] matches them.
+pub fn same_site(a: &str, b: &str) -> bool {
+    let bare = |host: &str| {
+        let host = host.to_ascii_lowercase();
+        host.strip_prefix("www.").map(str::to_owned).unwrap_or(host)
+    };
+    bare(a) == bare(b)
+}
+
+/// The answers of the documents asked [`SIGN_IN_FORM_SHOWN`] after a login
+/// was sent from one of them, gathered into one: the form is asked for
+/// again if any document shows it, and the check failed only if no
+/// document could answer.
+pub struct FormShownAnswers {
+    waiting: usize,
+    answers: Vec<Option<bool>>,
+}
+
+impl FormShownAnswers {
+    pub fn new(documents: usize) -> Self {
+        Self {
+            waiting: documents,
+            answers: Vec::new(),
+        }
+    }
+
+    /// Note one document's answer. Once every document has answered, the
+    /// verdict, as [`asks_again`] gives one: `Some` of it when it is in.
+    pub fn add(&mut self, answer: Option<bool>) -> Option<Option<bool>> {
+        self.answers.push(answer);
+        self.waiting = self.waiting.checked_sub(1)?;
+        if self.waiting > 0 {
+            return None;
+        }
+        Some(if self.answers.contains(&Some(true)) {
+            Some(true)
+        } else if self.answers.contains(&Some(false)) {
+            Some(false)
+        } else {
+            None
+        })
+    }
+}
+
 /// One saved login. No password here — see the module docs.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Login {
@@ -927,6 +972,32 @@ mod tests {
 
     /// Every login for the host is offered, its exact spelling first and
     /// then by name; never one for another host.
+    #[test]
+    fn same_site_ignores_www_and_case() {
+        assert!(same_site("www.Example.com", "example.com"));
+        assert!(same_site("example.com", "example.com"));
+        assert!(!same_site("login.example.com", "example.com"));
+        assert!(!same_site("example.com.evil.test", "example.com"));
+    }
+
+    #[test]
+    fn form_shown_answers_gather_every_document() {
+        // Any document showing the form again turns the login down.
+        let mut answers = FormShownAnswers::new(3);
+        assert_eq!(answers.add(Some(false)), None);
+        assert_eq!(answers.add(None), None);
+        assert_eq!(answers.add(Some(true)), Some(Some(true)));
+        // None showing it: the login went through.
+        let mut answers = FormShownAnswers::new(2);
+        assert_eq!(answers.add(None), None);
+        assert_eq!(answers.add(Some(false)), Some(Some(false)));
+        // No document could say.
+        let mut answers = FormShownAnswers::new(1);
+        assert_eq!(answers.add(None), Some(None));
+        // An answer past the last one says nothing more.
+        assert_eq!(answers.add(Some(true)), None);
+    }
+
     #[test]
     fn filling_offers_every_login_for_the_host() {
         let login = |site: &str, username: &str| Login {

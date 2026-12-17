@@ -180,78 +180,111 @@ impl AppState {
         Scale::new(self.window.scale_factor() as f32)
     }
 
-    /// Run a script in the active tab and hand the result to `then`.
-    ///
-    /// The engine resolves this against the top-level document only, so
-    /// same-origin frames are reachable through `frames[]` and cross-origin
-    /// ones are not at all.
-    ///
-    /// Everything that calls this is answering a deliberate action by the
-    /// person at the keyboard. Nothing here runs script on a page's own
-    /// initiative, and nothing builds a script out of page-supplied text.
-    pub fn evaluate_javascript<T: ToString>(
-        &self,
-        script: T,
-        then: impl FnOnce(Result<servo::JSValue, servo::JavaScriptEvaluationError>) + 'static,
-    ) {
-        let Some(webview) = self.active_webview() else {
-            return;
-        };
-        webview.evaluate_javascript(script, then);
-    }
-
-    /// Fill the saved login for this page into whatever form it has.
-    ///
-    /// Servo has no hook for a submitted form, so Heion cannot offer to *save*
-    /// a login — but it has always been able to fill one, and PARITY.md said
-    /// otherwise for as long as it has existed. This is that correction made
-    /// good: the vault already holds the credential, and `evaluate_javascript`
-    /// is how it reaches the page.
+    /// Fill the saved login for this page into whatever form it has (⌘⇧L).
     ///
     /// Deliberately narrow. It runs only when asked, only for a host with a
     /// login saved for that very host (`www.` aside; see
     /// [`crate::passwords::Vault::for_fill`]), and the values reach the page as JSON literals
     /// rather than spliced into source — a password containing a quote or a
     /// newline is data, not syntax.
-    pub fn fill_saved_login(&self) -> Result<String, String> {
-        let host = self
-            .browser
-            .borrow()
-            .active_tab()
-            .and_then(|tab| url::Url::parse(&tab.url).ok())
-            .and_then(|url| {
-                // Same rule as the authentication prompt: a password is for
-                // the secure version of a site or for nothing.
-                (url.scheme() == "https")
-                    .then(|| url.host_str().map(str::to_owned))
-                    .flatten()
-            })
-            .ok_or_else(|| crate::l10n::text("password-fill-https-only").to_owned())?;
+    ///
+    /// The page may hold its sign-in form in a frame, such as a payment or
+    /// single-sign-on frame from another site. Each document the tab shows is
+    /// tried in turn, the top-level one first, with the login saved for that
+    /// document's own host, until one has a sign-in field. What happened goes
+    /// in the status line once the engine has answered.
+    pub fn fill_saved_login(self: &Rc<Self>) {
+        let Some(webview) = self.active_webview() else {
+            return;
+        };
+        let state = Rc::downgrade(self);
+        let page = webview.clone();
+        webview.frames(move |frames| {
+            let Some(state) = state.upgrade() else {
+                return;
+            };
+            let top_host = frames.first().and_then(|frame| fill_host(&frame.url));
+            let documents: std::collections::VecDeque<(servo::PipelineId, String)> = frames
+                .iter()
+                .filter_map(|frame| Some((frame.id, fill_host(&frame.url)?)))
+                .filter(|(_, host)| state.vault.borrow().for_fill(host).is_some())
+                .collect();
+            if documents.is_empty() {
+                let notice = match top_host {
+                    Some(host) => crate::l10n::message(
+                        "password-fill-no-login",
+                        [("host", host.as_str().into())],
+                    ),
+                    None => crate::l10n::text("password-fill-https-only").to_owned(),
+                };
+                state.say_fill_outcome(notice);
+                return;
+            }
+            state.fill_in_documents(page, documents);
+        });
+    }
 
-        let vault = self.vault.borrow();
-        let login = vault.for_fill(&host).ok_or_else(|| {
-            crate::l10n::message("password-fill-no-login", [("host", host.as_str().into())])
-        })?;
-        let password = vault
-            .secret(&login)
-            .ok_or_else(|| crate::l10n::text("password-fill-secret-unavailable").to_owned())?;
-        drop(vault);
-
-        let username = serde_json::to_string(&login.username).map_err(|e| e.to_string())?;
-        let password = serde_json::to_string(&password).map_err(|e| e.to_string())?;
+    /// Fill the first of `documents` that has a sign-in field, trying the
+    /// next whenever one answers that it has none.
+    fn fill_in_documents(
+        self: &Rc<Self>,
+        webview: WebView,
+        mut documents: std::collections::VecDeque<(servo::PipelineId, String)>,
+    ) {
+        let Some((frame, host)) = documents.pop_front() else {
+            return;
+        };
+        let secret = {
+            let vault = self.vault.borrow();
+            vault
+                .for_fill(&host)
+                .and_then(|login| Some((vault.secret(&login)?, login)))
+        };
+        let Some((password, login)) = secret else {
+            self.say_fill_outcome(crate::l10n::text("password-fill-secret-unavailable").to_owned());
+            return;
+        };
+        let (Ok(username), Ok(password)) = (
+            serde_json::to_string(&login.username),
+            serde_json::to_string(&password),
+        ) else {
+            return;
+        };
         // The first sign-in form's password field, and the username from the
         // same form, so a page with several forms fills the one that actually
         // asks for a password rather than the newsletter box at the bottom.
         let script = crate::passwords::fill_script(&username, &password, false);
-        let host_for_log = host.clone();
-        self.evaluate_javascript(script, move |result| match result {
-            Ok(value) => log::info!("filled the saved login for {host_for_log}: {value:?}"),
-            Err(error) => log::warn!("could not fill the login for {host_for_log}: {error:?}"),
+        let state = Rc::downgrade(self);
+        let page = webview.clone();
+        webview.evaluate_javascript_in_frame(frame, script, move |result| {
+            let Some(state) = state.upgrade() else {
+                return;
+            };
+            match &result {
+                Ok(value) => log::info!("filled the saved login for {host}: {value:?}"),
+                Err(error) => log::warn!("could not fill the login for {host}: {error:?}"),
+            }
+            let none_here = matches!(
+                &result,
+                Ok(servo::JSValue::String(answer)) if answer == "no sign-in field"
+            );
+            if none_here && !documents.is_empty() {
+                state.fill_in_documents(page, documents);
+                return;
+            }
+            state.say_fill_outcome(crate::l10n::message(
+                "password-fill-success",
+                [("host", host.into())],
+            ));
         });
-        Ok(crate::l10n::message(
-            "password-fill-success",
-            [("host", host.into())],
-        ))
+    }
+
+    /// Say in the status line what ⌘⇧L did. The status line is where the
+    /// eye already is, and it is already ephemeral: the right place to say
+    /// what happened without stealing focus from the form being filled.
+    fn say_fill_outcome(&self, notice: String) {
+        *self.status_text.borrow_mut() = Some(notice);
+        self.window.request_redraw();
     }
 
     /// The webview showing in the active tab: none while a page saying its
@@ -749,14 +782,13 @@ impl AppState {
     }
 
     /// A login picked from the list under a sign-in field: fill it into
-    /// that field's form, if the tab still shows the same host.
+    /// that field's form. The engine runs the script only if the field's
+    /// document is still the one shown there, so a frame or page that has
+    /// moved on meanwhile gets nothing.
     pub fn fill_picked_login(&self, fill: crate::controls::Fill) {
         let Some(webview) = self.webview_by_id(fill.webview) else {
             return;
         };
-        if fillable_host(&webview).as_deref() != Some(fill.host.as_str()) {
-            return;
-        }
         let Some(password) = self.vault.borrow().secret(&fill.login) else {
             self.toasts.borrow_mut().raise(
                 crate::l10n::text("password-fill-secret-unavailable").to_owned(),
@@ -775,7 +807,8 @@ impl AppState {
             return;
         };
         let host = fill.host;
-        webview.evaluate_javascript(
+        webview.evaluate_javascript_in_frame(
+            fill.frame,
             crate::passwords::fill_script(&username, &password, true),
             move |result| match result {
                 Ok(value) => log::info!("filled a saved login for {host}: {value:?}"),
@@ -784,9 +817,10 @@ impl AppState {
         );
     }
 
-    /// A text-like field got focus: if the page is one a saved login may be
-    /// filled into, note the field, for the page to be asked whether it is
-    /// for signing in.
+    /// A text-like field got focus: note it, for the engine to be asked
+    /// which document it is in (the page's or a frame's) and, if logins are
+    /// saved for that document's host, for the document to be asked whether
+    /// the field is for signing in.
     fn consider_login_offer(&self, webview: &WebView, control: &servo::InputMethodControl) {
         use servo::InputMethodType;
         if !matches!(
@@ -798,11 +832,7 @@ impl AppState {
         ) {
             return;
         }
-        let Some(host) = fillable_host(webview) else {
-            return;
-        };
-        let logins = self.vault.borrow().all_for_fill(&host);
-        if logins.is_empty() {
+        if self.vault.borrow().is_empty() {
             return;
         }
         self.controls
@@ -811,8 +841,9 @@ impl AppState {
                 webview: webview.id(),
                 control: control.id(),
                 position: control.position(),
-                host,
-                logins,
+                frame: None,
+                host: String::new(),
+                logins: Vec::new(),
             });
     }
 
@@ -1817,10 +1848,10 @@ fn available_screen_size(window: &winit::window::Window) -> Option<servo::Device
     ))
 }
 
-/// The host a saved login may be filled into on this page: its own, and only
-/// over HTTPS, as for the authentication prompt and ⌘⇧L.
-fn fillable_host(webview: &WebView) -> Option<String> {
-    let url = webview.url()?;
+/// The host a saved login may be filled into in a document at `url`: its
+/// own, and only over HTTPS, as for the authentication prompt. For a frame
+/// this is the frame's host, not the page's.
+pub fn fill_host(url: &url::Url) -> Option<String> {
     (url.scheme() == "https")
         .then(|| url.host_str().map(str::to_owned))
         .flatten()

@@ -99,7 +99,8 @@ pub enum FormLoginDue {
     Wait(Duration),
     /// Ask this tab whether it shows this sign-in form again, and hand the
     /// answer to [`Controls::form_login_checked`].
-    Check(WebViewId, heion_core::form_login::SentForm),
+    /// The host is the one the login was sent from, which may be a frame's.
+    Check(WebViewId, String, heion_core::form_login::SentForm),
 }
 
 /// A response Servo cannot render, offered to the user before a byte of it is
@@ -157,6 +158,10 @@ pub struct LoginField {
     pub control: EmbedderControlId,
     /// The field, in device pixels from the page's corner.
     pub position: servo::DeviceIntRect,
+    /// The document the field is in, the top-level one or a frame's, and
+    /// its host and saved logins: unknown until the engine has said which
+    /// document that is.
+    pub frame: Option<servo::PipelineId>,
     pub host: String,
     pub logins: Vec<crate::passwords::Login>,
 }
@@ -180,6 +185,8 @@ struct LoginOffer {
 /// A saved login to fill into the field it was offered under.
 pub struct Fill {
     pub webview: WebViewId,
+    /// The document the field was in.
+    pub frame: servo::PipelineId,
     pub host: String,
     pub login: crate::passwords::Login,
 }
@@ -346,7 +353,7 @@ impl Controls {
     /// A text-like field got focus on a page with logins saved for its host.
     /// Nothing is shown until the page says the field is for signing in.
     pub fn focus_login_field(&mut self, field: LoginField) {
-        log::debug!("field {:?} focused on {}", field.control, field.host);
+        log::debug!("field {:?} focused", field.control);
         self.login_offer = None;
         self.login_field = Some(field);
         self.login_field_due = true;
@@ -360,6 +367,34 @@ impl Controls {
         self.login_field
             .as_ref()
             .map(|field| (field.webview, field.control))
+    }
+
+    /// The engine said which document the focused field is in: note it,
+    /// with its host and the logins saved for it, before that document is
+    /// asked about the field. `false` when the field has gone, or nothing is
+    /// saved for the host.
+    pub fn locate_login_field(
+        &mut self,
+        control: EmbedderControlId,
+        frame: servo::PipelineId,
+        host: String,
+        logins: Vec<crate::passwords::Login>,
+    ) -> bool {
+        let Some(field) = self
+            .login_field
+            .as_mut()
+            .filter(|field| field.control == control)
+        else {
+            return false;
+        };
+        if logins.is_empty() {
+            self.login_field = None;
+            return false;
+        }
+        field.frame = Some(frame);
+        field.host = host;
+        field.logins = logins;
+        true
     }
 
     /// The page answered: offer the logins under the field if it is a
@@ -441,9 +476,10 @@ impl Controls {
             return;
         };
         self.login_offer_rect = None;
-        if let Some(login) = offer.field.logins.get(row) {
+        if let (Some(login), Some(frame)) = (offer.field.logins.get(row), offer.field.frame) {
             self.filling.push(Fill {
                 webview: offer.field.webview,
+                frame,
                 host: offer.field.host.clone(),
                 login: login.clone(),
             });
@@ -600,7 +636,11 @@ impl Controls {
             return Some(FormLoginDue::Wait(limit - now));
         }
         typed.checking = true;
-        Some(FormLoginDue::Check(typed.webview, typed.sent.clone()))
+        Some(FormLoginDue::Check(
+            typed.webview,
+            typed.host.clone(),
+            typed.sent.clone(),
+        ))
     }
 
     /// The page a form login was sent from answered whether it shows its

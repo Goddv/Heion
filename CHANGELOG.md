@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Logins are filled, offered and saved in frames, cross-origin ones
+  included. The Servo fork gains `WebView::frames` and
+  `WebView::evaluate_javascript_in_frame`, and `EmbedderControlId::document`.
+  A focused field's document is looked up among the tab's frames, and the
+  logins on offer are those saved for that document's own HTTPS host, not
+  the page's; the sign-in check and the fill run in that document. ⌘⇧L tries
+  each document with a login saved for its host, top-level first, until one
+  has a sign-in field, and says what happened in the status line once the
+  engine answers. After a sign-in, every document of the site it was sent
+  from is asked whether it shows the form again (`FormShownAnswers`), so a
+  password a framed form turns down is no longer offered for saving. The
+  field check also starts after each engine turn rather than only on the
+  next frame, which a covered window may not draw. In the fork, evaluation
+  callbacks now run after the evaluator is released, so a callback that
+  evaluates again no longer panics.
 - Saved logins are offered when a sign-in field gets focus. Servo already
   tells the embedder about a focused text field (the input method control,
   with its type and rectangle), so no engine change is needed: on an HTTPS

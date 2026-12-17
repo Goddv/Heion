@@ -327,6 +327,11 @@ other screens still need failure reporting from the engine. See
       login, Escape, a click elsewhere or scrolling closes it. Picking fills
       both fields of that form. A search box, a sign-up form's fields and
       any `http://` page get no list.
+- [ ] On a page that frames another site's HTTPS sign-in form, focusing
+      its field lists the logins saved for the framed site, and ⌘⇧L fills
+      them there. Signing in inside the frame offers to save for the framed
+      site; a wrong password, which brings the frame's form back, offers
+      nothing.
 - [ ] Two tabs each raise a sign-in challenge, a download offer and a
       leave-page prompt. Each tab shows its own when selected, in the order
       raised, and answering one never cancels the other tab's. Navigate a tab

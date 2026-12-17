@@ -28,8 +28,6 @@ regression fixture and run the affected
 
 ## 2. Logins and passwords
 
-- [ ] **Fill and save in cross-origin frames.** Filling runs in the
-  top-level document only.
 - [ ] **Verify by hand:** a form login on a site that navigates, one that
   signs in with `fetch()`, a changed password (Update), a Private Space (no
   offer), rejected HTTP-auth credentials, cancellation, and Keychain,
