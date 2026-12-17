@@ -1272,9 +1272,7 @@ impl servo::WebViewDelegate for AppState {
                     let picture = image.image();
                     let (x, y) = image.metadata().hotspot;
                     match custom_cursor_source(
-                        cursor_pixels(picture.format, picture.data(), || {
-                            picture.unmultiply_data()
-                        }),
+                        cursor_pixels(picture.format, picture.data(), || picture.unmultiply_data()),
                         (picture.width, picture.height),
                         (x, y),
                     ) {
@@ -1298,7 +1296,11 @@ impl servo::WebViewDelegate for AppState {
         let mut custom = self.custom_cursors.borrow_mut();
         for id in cursors {
             custom.made.remove(id);
-            if custom.pending.as_ref().is_some_and(|(pending, _)| pending == id) {
+            if custom
+                .pending
+                .as_ref()
+                .is_some_and(|(pending, _)| pending == id)
+            {
                 custom.pending = None;
             }
         }

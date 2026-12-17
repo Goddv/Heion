@@ -321,7 +321,11 @@ impl Updater {
         log::info!("updates: installed as {}", install.format());
         let from_store = install.from_store();
         let state = Arc::new(Mutex::new(State {
-            status: if from_store { Status::Store } else { Status::Idle },
+            status: if from_store {
+                Status::Store
+            } else {
+                Status::Idle
+            },
             preferences: Preferences::load(),
             found: None,
             notice: String::new(),

@@ -396,7 +396,10 @@ mod tests {
     fn plain_notes_name_only_changelog_releases() {
         let changelog = versions(HISTORY);
         for version in versions(NOTES) {
-            assert!(changelog.contains(&version), "{version} is not in CHANGELOG.md");
+            assert!(
+                changelog.contains(&version),
+                "{version} is not in CHANGELOG.md"
+            );
         }
     }
 
@@ -414,7 +417,11 @@ mod tests {
             .split("<release version=\"")
             .nth(1)
             .and_then(|rest| rest.split('"').next());
-        assert_eq!(first, Some(newest), "list {newest} first in the metainfo releases");
+        assert_eq!(
+            first,
+            Some(newest),
+            "list {newest} first in the metainfo releases"
+        );
     }
 
     #[test]
@@ -423,6 +430,9 @@ mod tests {
             .into_iter()
             .find(|version| *version != "Unreleased")
             .expect("a released version");
-        assert!(plain_notes(newest).is_some(), "add {newest} to RELEASE_NOTES.md");
+        assert!(
+            plain_notes(newest).is_some(),
+            "add {newest} to RELEASE_NOTES.md"
+        );
     }
 }
