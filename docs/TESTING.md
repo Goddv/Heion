@@ -40,6 +40,11 @@ clear site data or terminate the app.
 
 ## Servo integration
 
+- [ ] Open a page that shows `screen.availWidth` × `screen.availHeight` next
+      to `screen.width` × `screen.height`. The available height is smaller
+      by the menu bar and Dock on macOS, the taskbar on Windows and the top
+      bar or panels on X11 (run with `WAYLAND_DISPLAY` unset to check X11
+      under a Wayland desktop); on Wayland the two match.
 - [ ] Follow a redirect to a page. The address bar shows the final URL.
 - [ ] With `engine-downloads` enabled, save a redirected attachment and check
       its filename and contents. Return to the original tab and follow

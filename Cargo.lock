@@ -3582,6 +3582,7 @@ dependencies = [
  "webpki-roots",
  "winit",
  "winresource",
+ "x11rb",
  "zbus",
 ]
 

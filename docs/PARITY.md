@@ -102,7 +102,7 @@ the site and username.
 | Geolocation | On macOS, Heion answers the API from Core Location through [`GeolocationDelegate`][geolocation], after the page's permission prompt and macOS's own consent. Linux and Windows have no provider yet. |
 | Crash recovery | `notify_crashed` replaces the tab with `heion://crashed`, whose retry loads the original URL in full. ⌘⇧T reopens the last 25 closed tabs where they were. |
 | Everyday desktop actions | Reopen closed tab and bookmark import/export are in; the macOS menu bar is in; a trackpad pinch magnifies the page about the pointer, and the address pill shows any zoom with a click back to actual size. Multiple windows need app work. |
-| Display work area | The screen geometry callback currently reports the whole display as both its size and its available area. |
+| Display work area | `screen.availWidth` and `screen.availHeight` leave out the menu bar and Dock on macOS, the taskbar on Windows, and the panels the window manager reserves on X11 ([work area](../src/work_area.rs)). Wayland tells clients nothing about panels, so there the whole screen stands in, as in Firefox and Chromium. |
 
 ## Engine integration
 

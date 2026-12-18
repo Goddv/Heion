@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `screen.availWidth` and `screen.availHeight` leave out the taskbar on
+  Windows and the panels on X11, as they already left out the menu bar and
+  Dock on macOS. A new `work_area` module answers for each platform:
+  AppKit's visible frame; the monitor's work rectangle from
+  `GetMonitorInfoW`; and on X11 the current desktop's `_NET_WORKAREA`, read
+  on a connection of Heion's own (x11rb, already in the build through
+  winit) and clipped to the window's monitor. Wayland has no protocol for
+  it, so the whole screen still stands in there.
 - The Servo fork merges upstream `ffb86a05c7d`, which made line layout
   flow-relative; the fork's `text-overflow: ellipsis` reads the renamed line
   metrics. `mach2` moves to 0.8.1 and Servo gains `servo-pixels`.

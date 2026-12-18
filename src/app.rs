@@ -1087,13 +1087,11 @@ impl servo::WebViewDelegate for AppState {
 
         let outer = self.window.outer_size();
         let position = self.window.outer_position().unwrap_or_default();
-        // What is left of the screen once the menu bar and the Dock are
-        // taken out, which is what `screen.availWidth` and
-        // `screen.availHeight` promise. Elsewhere the whole screen stands in.
-        #[cfg(target_os = "macos")]
-        let available_size = available_screen_size(&self.window).unwrap_or(size);
-        #[cfg(not(target_os = "macos"))]
-        let available_size = size;
+        // What is left of the screen once the menu bar, the Dock, taskbars
+        // and panels are taken out, which is what `screen.availWidth` and
+        // `screen.availHeight` promise.
+        let available_size =
+            crate::work_area::available_size(&self.window, &monitor).unwrap_or(size);
         Some(servo::ScreenGeometry {
             size,
             available_size,
@@ -1833,19 +1831,6 @@ fn named_cursor(cursor: servo::NamedCursor) -> Option<winit::window::Cursor> {
         Cursor::None => return None,
     };
     Some(icon.into())
-}
-
-/// The part of the window's screen that windows can use, in device pixels:
-/// AppKit's visible frame, which leaves out the menu bar and the Dock.
-#[cfg(target_os = "macos")]
-fn available_screen_size(window: &winit::window::Window) -> Option<servo::DeviceIntSize> {
-    let screen = crate::vibrancy::content_view(window)?.window()?.screen()?;
-    let visible = screen.visibleFrame();
-    let scale = screen.backingScaleFactor();
-    Some(servo::DeviceIntSize::new(
-        (visible.size.width * scale).round() as i32,
-        (visible.size.height * scale).round() as i32,
-    ))
 }
 
 /// The host a saved login may be filled into in a document at `url`: its

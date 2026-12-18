@@ -120,6 +120,7 @@ mod vibrancy;
 mod widgets;
 #[cfg(target_os = "windows")]
 mod windows_backdrop;
+mod work_area;
 
 use actions::*;
 use redraw::*;

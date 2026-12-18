@@ -53,9 +53,6 @@ regression fixture and run the affected
 - [ ] **Connection indicator from the verified connection** rather than the
   URL scheme, in the address badge and the certificate panel. Needs the
   engine to report the connection it used.
-- [ ] **Display work area.** The screen geometry callback reports the whole
-  display as its available area; report the area without the menu bar and
-  Dock or taskbar.
 - [ ] **Downloads: pause and resume across restarts**, and dragging a
   finished file out on Linux and Windows. Test servers with and without
   byte ranges, a failed write, cancellation and duplicate names.
@@ -108,7 +105,8 @@ Done in code, waiting on a manual check in packaged Heion:
   Gatekeeper with a notarized build once Developer ID is available.
 - Linux and Windows: launch, navigation, downloads, input and
   accessibility from the packages; the Xvfb smoke test against the current
-  window title; the AUR packages.
+  window title; the AUR packages; `screen.availHeight` leaving out the
+  taskbar on Windows and the panels on X11.
 
 ## 6. Maintenance
 

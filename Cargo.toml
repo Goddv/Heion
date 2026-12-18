@@ -135,6 +135,9 @@ zbus = { version = "5.19", default-features = false, features = ["async-io", "bl
 wayland-client = "0.31"
 wayland-backend = { version = "0.3", features = ["client_system"] }
 libc = "0.2"
+# The work area under X11 (`_NET_WORKAREA`), on a connection of Heion's own.
+# Already in the build through winit's X11 backend.
+x11rb = { version = "0.13", default-features = false }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 # The Linux and Windows updater: checking the release feed's Ed25519 signature
