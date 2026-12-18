@@ -1,5 +1,31 @@
 # What's new in Heion
 
+## 0.2.7 — 18 December 2026
+
+- Heion offers to save your password when you sign in on a site, and to
+  update it when you change it. If the site turns the password down, there
+  is no offer.
+- Click into a sign-in field and your saved logins for that site drop down
+  below it. Pick one to fill the form. This works in sign-in boxes that a
+  page shows from another site, too.
+- If a password can't be saved to the keychain, a notice tells you why.
+- Sites such as webmail can offer to open links like `mailto:`. Heion asks
+  first, and Settings › Privacy lists every site you allowed or blocked
+  under "Links opened by sites".
+- Links meant for another app, such as `mailto:` and `tel:`, now ask
+  whether to open that app instead of showing "Can't reach this site".
+- Sites now know how much of the screen is free: they leave room for the
+  Windows taskbar and the Linux panels, as they already did for the Mac's
+  menu bar and Dock.
+- The sidebar's widget shelf, with its clock and media player, is gone.
+- Every download now includes the licences of everything Heion ships.
+- Built on the newest Servo engine: picture frames further down a page load
+  as you scroll near them, web fonts load more reliably, and much more.
+- On macOS, the updater has a security fix.
+- On Linux, the Flatpak uses the GNOME 51 runtime.
+- On Windows, the installer works on more systems, and if it fails it says
+  why.
+
 ## 0.2.6.6 — 14 December 2026
 
 - Sites that draw their own mouse pointer now show it, with smooth edges.

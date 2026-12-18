@@ -3,7 +3,7 @@ members = ["heion-core"]
 
 [package]
 name = "heion"
-version = "0.2.6+6"
+version = "0.2.7"
 edition = "2024"
 rust-version = "1.100"
 license = "MPL-2.0"

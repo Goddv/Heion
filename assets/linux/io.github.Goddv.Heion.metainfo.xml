@@ -107,6 +107,15 @@
     plain words of RELEASE_NOTES.md; a test checks the newest is listed.
   -->
   <releases>
+    <release version="0.2.7" date="2026-12-18">
+      <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.7</url>
+      <description>
+        <p>Heion saves and fills passwords for sites' own sign-in forms,
+        lets sites open links like mailto:, offers links meant for another
+        app to that app, and tells sites how much of the screen is free.
+        Built on the newest Servo engine.</p>
+      </description>
+    </release>
     <release version="0.2.6.6" date="2026-12-14">
       <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.6.6</url>
       <description>

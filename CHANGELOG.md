@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.7 — 18 December 2026
 
+- The Servo fork merges upstream `abba74cdb62`: `vello_cpu` 0.4 for 2D
+  canvas, MathML defaulting to `writing-mode: horizontal-tb`, no dynamic
+  imports in worklets and service workers, and the last-baseline adjustment
+  limited to block containers, which dropped the writing mode from
+  `BoxFragment::baselines` and was the only conflict.
 - On Wayland, a page that read `screen` while it loaded got a 0 × 0
   screen, because the window is on no monitor until its surface first
   enters one and Wayland has no primary monitor. `screen_geometry` now
@@ -20,8 +25,9 @@
   `ShellExecuteW` on Windows. `explorer.exe`, which it used at first and
   which the Edge fallback for a page that will not load still used, takes
   a link with a query, such as `mailto:…?subject=…`, for a folder and opens
-  Documents; both now go through ShellExecute, found in a Windows 11 VM. Where macOS knows no app for the scheme, the
-  status line says so instead of asking.
+  Documents; both now go through ShellExecute, found in a Windows 11 VM.
+  Where macOS knows no app for the scheme, the status line says so instead
+  of asking.
 - Sites can offer to open links of a scheme with
   `navigator.registerProtocolHandler`, such as a webmail site for `mailto:`.
   Servo already checked the scheme and the handler address and called
