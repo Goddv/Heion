@@ -103,6 +103,7 @@ mod window_shadow;
 // and Linux asks its desktop through `freedesktop`.
 mod actions;
 mod events;
+mod external_links;
 #[cfg(target_os = "windows")]
 mod platform;
 mod process_memory;

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- A link the engine cannot load and no site handles, such as `mailto:`,
+  `tel:` or an app's own scheme, no longer ends on "Can't reach this site".
+  `request_navigation` stops it and asks whether the system's app for it
+  may have it, naming the app on macOS (`URLForApplicationToOpenURL`), the
+  page and the link; one question per tab at a time, nothing remembered.
+  Open hands it over through `NSWorkspace` on macOS, the desktop portal's
+  `OpenURI` on Linux (with `xdg-open` where no portal answers), and
+  `explorer.exe` on Windows. Where macOS knows no app for the scheme, the
+  status line says so instead of asking.
 - Sites can offer to open links of a scheme with
   `navigator.registerProtocolHandler`, such as a webmail site for `mailto:`.
   Servo already checked the scheme and the handler address and called

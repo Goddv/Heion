@@ -414,6 +414,11 @@ other screens still need failure reporting from the engine. See
       is listed under "Links opened by sites"; forget it and the page asks
       again. Block it, and its links no longer go to `/h`. A private Space
       is never asked.
+- [ ] A `mailto:` link no site handles asks "Open this mailto link in
+      Mail?" (another app's name, or "another app", elsewhere), naming the
+      page and showing the link. Cancel leaves the page as it was; Open
+      starts a message in the mail app. A link of a scheme no app opens
+      says so in the status line instead.
 
 A page is needed that raises them; `new Notification(...)` from the console is
 not enough, because a notification only counts as user-initiated once the page

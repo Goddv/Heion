@@ -152,6 +152,17 @@ struct HandlerOffer {
     top: Option<String>,
 }
 
+/// A link a page followed that the engine cannot load, waiting for the
+/// person to say whether the system's app for it may have it.
+struct ExternalOpen {
+    webview: WebViewId,
+    url: url::Url,
+    /// The host of the page that followed it.
+    host: String,
+    /// The app the system opens it with, where the platform says.
+    app: Option<String>,
+}
+
 /// An answer to a handler offer, to keep.
 pub struct HandlerDecided {
     pub scheme: String,
@@ -265,6 +276,8 @@ pub struct Controls {
     handler_offers: Vec<HandlerOffer>,
     /// Answers to those, for `redraw.rs` to store.
     handler_decided: Vec<HandlerDecided>,
+    /// Links for another app, at most one per tab.
+    external: Vec<ExternalOpen>,
     /// Downloads waiting to be allowed, oldest first.
     #[cfg(feature = "engine-downloads")]
     offer: Vec<Offer>,
@@ -350,6 +363,7 @@ impl Controls {
         self.permissions
             .retain(|permission| permission.webview != webview);
         self.handler_offers.retain(|offer| offer.webview != webview);
+        self.external.retain(|external| external.webview != webview);
         self.auth.retain(|auth| auth.webview != webview);
         if navigated {
             return;
@@ -958,6 +972,113 @@ impl Controls {
         });
     }
 
+    /// Ask before a link goes to another app. A tab asks one at a time: a
+    /// page that follows another such link while the question is up has it
+    /// dropped, so a page cannot pile them up.
+    pub fn push_external(
+        &mut self,
+        webview: WebViewId,
+        url: url::Url,
+        host: String,
+        app: Option<String>,
+    ) {
+        if self
+            .external
+            .iter()
+            .any(|external| external.webview == webview)
+        {
+            return;
+        }
+        self.external.push(ExternalOpen {
+            webview,
+            url,
+            host,
+            app,
+        });
+    }
+
+    /// The question before a link goes to another app.
+    fn draw_external(&mut self, root: &mut Ui, palette: &Palette, content_rect: Rect) {
+        let Some(index) = self.first_shown(&self.external, |external| external.webview) else {
+            return;
+        };
+        let pending = &self.external[index];
+        let ctx = root.ctx().clone();
+        let mut cancel = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+        let mut open = false;
+        let scheme = pending.url.scheme().to_owned();
+        let title = match &pending.app {
+            Some(app) => crate::l10n::message(
+                "dialog-open-elsewhere-in",
+                [("scheme", scheme.into()), ("app", app.clone().into())],
+            ),
+            None => crate::l10n::message("dialog-open-elsewhere", [("scheme", scheme.into())]),
+        };
+        let asked = crate::l10n::message(
+            "dialog-open-elsewhere-asked",
+            [("host", pending.host.clone().into())],
+        );
+        let link = crate::external_links::shown(&pending.url);
+        let rect = Rect::from_center_size(
+            content_rect.center(),
+            vec2(460.0_f32.min(content_rect.width() - 48.0), 168.0),
+        );
+        panel(
+            &ctx,
+            "heion_open_elsewhere",
+            palette,
+            Some(content_rect),
+            rect,
+            |ui| {
+                let top = ui.max_rect().min;
+                ui.painter().text(
+                    top,
+                    Align2::LEFT_TOP,
+                    title,
+                    FontId::proportional(14.0),
+                    palette.text,
+                );
+                ui.painter().text(
+                    top + vec2(0.0, 26.0),
+                    Align2::LEFT_TOP,
+                    asked,
+                    FontId::proportional(12.5),
+                    palette.text_muted,
+                );
+                // The link itself, clipped to the panel, so what is handed
+                // over is what was read.
+                let line =
+                    Rect::from_min_size(top + vec2(0.0, 46.0), vec2(ui.max_rect().width(), 18.0));
+                ui.painter().with_clip_rect(line).text(
+                    line.min,
+                    Align2::LEFT_TOP,
+                    link,
+                    FontId::monospace(12.0),
+                    palette.text_muted,
+                );
+                let row = Rect::from_min_max(
+                    pos2(ui.max_rect().min.x, ui.max_rect().max.y - 28.0),
+                    ui.max_rect().max,
+                );
+                let mut child = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(row)
+                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                );
+                open = button(&mut child, tr("common-open"), palette);
+                child.add_space(8.0);
+                cancel |= button(&mut child, tr("common-cancel"), palette);
+            },
+        );
+        if !(open || cancel) {
+            return;
+        }
+        let pending = self.external.remove(index);
+        if open {
+            crate::external_links::open(&pending.url);
+        }
+    }
+
     /// A site offering to open links of a scheme.
     fn draw_handler_offer(&mut self, root: &mut Ui, palette: &Palette, content_rect: Rect) {
         let Some(index) = self.first_shown(&self.handler_offers, |offer| offer.webview) else {
@@ -1244,6 +1365,10 @@ impl Controls {
                 .handler_offers
                 .iter()
                 .any(|offer| self.shows(offer.webview))
+            && !self
+                .external
+                .iter()
+                .any(|external| self.shows(external.webview))
     }
 
     /// The newest control the tab on screen raised.
@@ -1700,6 +1825,14 @@ impl Controls {
             .any(|offer| self.shows(offer.webview))
         {
             self.draw_handler_offer(root, palette, content_rect);
+            return;
+        }
+        if self
+            .external
+            .iter()
+            .any(|external| self.shows(external.webview))
+        {
+            self.draw_external(root, palette, content_rect);
             return;
         }
         if self.unload.iter().any(|unload| self.shows(unload.webview)) {

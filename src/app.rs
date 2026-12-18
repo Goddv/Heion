@@ -1279,16 +1279,37 @@ impl servo::WebViewDelegate for AppState {
     }
 
     /// A link whose scheme a site handles opens on that site, in the same
-    /// tab. Everything else goes ahead.
+    /// tab. One the engine cannot load, such as `mailto:`, is offered to the
+    /// system's app for it. Everything else goes ahead.
     fn request_navigation(&self, webview: WebView, request: servo::NavigationRequest) {
         let destination = self.protocol_handlers.borrow().destination(&request.url);
-        match destination {
-            Some(destination) => {
-                request.deny();
-                webview.load(destination);
-            },
-            None => request.allow(),
+        if let Some(destination) = destination {
+            request.deny();
+            webview.load(destination);
+            return;
         }
+        if crate::external_links::engine_loads(&request.url) {
+            return request.allow();
+        }
+        let url = request.url.clone();
+        request.deny();
+        let app = crate::external_links::default_app(&url);
+        if app == Some(None) {
+            *self.status_text.borrow_mut() = Some(crate::l10n::message(
+                "dialog-open-elsewhere-no-app",
+                [("scheme", url.scheme().to_owned().into())],
+            ));
+            self.window.request_redraw();
+            return;
+        }
+        let host = webview
+            .url()
+            .and_then(|url| url.host_str().map(str::to_owned))
+            .unwrap_or_else(|| crate::l10n::text("dialog-this-page").to_owned());
+        self.controls
+            .borrow_mut()
+            .push_external(webview.id(), url, host, app.flatten());
+        self.window.request_redraw();
     }
 
     /// A page asked for a capability that needs the user's say-so.

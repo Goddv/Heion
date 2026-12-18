@@ -58,9 +58,6 @@ regression fixture and run the affected
   byte ranges, a failed write, cancellation and duplicate names.
 - [ ] **Native notifications.** Deliver through the OS, reopen the right
   tab on activation, and show notification images.
-- [ ] **Links no site handles.** A `mailto:` or `tel:` link with no
-  protocol handler ends on "Can't reach this site"; hand it to the system's
-  default app instead, after asking.
 - [ ] **Location on Linux and Windows.** macOS answers from Core Location;
   the others have no provider.
 - [ ] **Per-site HTTP cache clearing**, and taking back a forgotten
@@ -106,7 +103,9 @@ Done in code, waiting on a manual check in packaged Heion:
 - Linux and Windows: launch, navigation, downloads, input and
   accessibility from the packages; the Xvfb smoke test against the current
   window title; the AUR packages; `screen.availHeight` leaving out the
-  taskbar on Windows and the panels on X11.
+  taskbar on Windows and the panels on X11; a `mailto:` link opening the
+  mail app through the desktop portal on Linux and through ShellExecute on
+  Windows.
 
 ## 6. Maintenance
 

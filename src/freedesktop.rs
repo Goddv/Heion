@@ -565,6 +565,37 @@ pub fn reveal(path: &std::path::Path) {
         });
 }
 
+/// Open a link with the desktop's app for it. Through the portal, which
+/// works inside Flatpak and Snap and may let the person pick the app;
+/// `xdg-open` where no portal answers.
+pub fn open_uri(uri: String) {
+    let _ = std::thread::Builder::new()
+        .name("heion-open-uri".into())
+        .spawn(move || {
+            let opened = (|| -> zbus::Result<()> {
+                let connection = Connection::session()?;
+                let portal = Proxy::new(
+                    &connection,
+                    PORTAL,
+                    PORTAL_PATH,
+                    "org.freedesktop.portal.OpenURI",
+                )?;
+                let parent = PARENT
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner())
+                    .clone();
+                let options: HashMap<&str, Value<'_>> = HashMap::new();
+                let _: zbus::zvariant::OwnedObjectPath =
+                    portal.call("OpenURI", &(parent.as_str(), uri.as_str(), options))?;
+                Ok(())
+            })();
+            if let Err(error) = opened {
+                log::info!("the desktop portal did not open a link: {error}");
+                let _ = std::process::Command::new("xdg-open").arg(&uri).spawn();
+            }
+        });
+}
+
 /// Raise a desktop notification, for a page that notified while Heion was
 /// not the window in front.
 pub fn notify(title: &str, body: &str) {
