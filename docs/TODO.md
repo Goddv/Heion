@@ -100,11 +100,16 @@ Done in code, waiting on a manual check in packaged Heion:
 - Site data removal leaving unrelated sessions signed in.
 - A fresh install and a Sparkle upgrade on both Mac architectures, and
   Gatekeeper with a notarized build once Developer ID is available.
-- Linux and Windows: launch, navigation, downloads, input and
-  accessibility from the packages; the AUR packages; `screen.availHeight` leaving out the
-  taskbar on Windows and the panels on X11; a `mailto:` link opening the
-  mail app through the desktop portal on Linux and through ShellExecute on
-  Windows.
+- Linux and Windows: downloads, input and accessibility from the
+  packages; the AUR packages; a `mailto:` link opening the mail app from a
+  Windows build with ShellExecute, which replaced `explorer.exe` after the
+  check below; a page reading `screen` as it loads on Wayland, with the
+  first-monitor fallback. Checked on 18 December 2026 in an Ubuntu 26.10
+  arm64 VM (X11 and Wayland) and a Windows 11 VM: launch and navigation,
+  `screen.availHeight` leaving out the taskbar and the X11 panels, sites
+  registering link handlers, and a `mailto:` link opening the mail app
+  through the portal on Linux. Going back once showed a blank page until
+  a reload, on X11, and did not happen again.
 
 ## 6. Maintenance
 
