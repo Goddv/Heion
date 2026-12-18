@@ -354,7 +354,17 @@ fn results<'a>(
             title: query,
             detail: tr("command-open-or-search"),
             icon: Icon::Search,
-            action: open_url(normalize_url(query, chrome.settings.search_engine)),
+            // A link of a scheme a site handles opens on that site; any
+            // other address the bar does not know is a search.
+            action: open_url(
+                url::Url::parse(query)
+                    .ok()
+                    .and_then(|url| chrome.protocol_handlers.destination(&url))
+                    .map_or_else(
+                        || normalize_url(query, chrome.settings.search_engine),
+                        String::from,
+                    ),
+            ),
         });
         let mut addresses = std::collections::HashSet::new();
         for space in &chrome.browser.workspaces {

@@ -478,6 +478,7 @@ impl RunningApp {
             let mut library = state.library.borrow_mut();
             let mut vault = state.vault.borrow_mut();
             let site_permissions = state.site_permissions.borrow();
+            let protocol_handlers = state.protocol_handlers.borrow();
             let site_compat = state.site_compat.borrow();
             // Cloned rather than borrowed across the pass: `ui.rs` holds four
             // `RefMut`s already, and a fifth live borrow is one more way to
@@ -544,6 +545,7 @@ impl RunningApp {
                 library: &mut library,
                 vault: &mut vault,
                 site_permissions: &site_permissions,
+                protocol_handlers: &protocol_handlers,
                 site_compat: &site_compat,
                 tab_previews: &preview_ids,
                 media_playing: state.media_playing.get(),
@@ -1000,6 +1002,16 @@ impl RunningApp {
                 let tab_id = state.browser.borrow_mut().find_or_create_downloads_tab();
                 state.activate_tab(tab_id);
             }
+        }
+
+        // Answers to sites offering to open links. A private Space's tabs
+        // are never asked, so every answer here is kept.
+        for decided in state.controls.borrow_mut().take_handler_decided() {
+            state.protocol_handlers.borrow_mut().remember(
+                &decided.scheme,
+                &decided.template,
+                decided.decision,
+            );
         }
 
         // Permission answers, kept so the site need not ask again. Not a

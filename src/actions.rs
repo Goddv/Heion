@@ -242,6 +242,13 @@ impl RunningApp {
                 let Ok(url) = Url::parse(&address) else {
                     return;
                 };
+                // A link of a scheme a site handles, typed or pasted, opens
+                // on that site, as a link in a page does.
+                let url = state
+                    .protocol_handlers
+                    .borrow()
+                    .destination(&url)
+                    .unwrap_or(url);
                 // Internal Heion URLs never go to the engine. All
                 // four of them: every one is shown in the address bar, so
                 // every one has to be something you can type back into it.
@@ -427,6 +434,13 @@ impl RunningApp {
                 if let Some(url) = report.and_then(|report| Url::parse(&report).ok()) {
                     state.open_new_tab(url);
                 }
+            },
+            UiAction::ForgetProtocolHandler(scheme, template) => {
+                state
+                    .protocol_handlers
+                    .borrow_mut()
+                    .forget(&scheme, &template);
+                state.window.request_redraw();
             },
             UiAction::ForgetPermission(origin, kind) => {
                 state.site_permissions.borrow_mut().forget(&origin, kind);

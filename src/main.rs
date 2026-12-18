@@ -106,6 +106,7 @@ mod events;
 #[cfg(target_os = "windows")]
 mod platform;
 mod process_memory;
+mod protocol_handlers;
 mod redraw;
 mod settings;
 mod shot;

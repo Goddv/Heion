@@ -78,6 +78,8 @@ pub struct AppState {
     pub vault: RefCell<Vault>,
     /// What each site was allowed or blocked from.
     pub site_permissions: RefCell<crate::site_permissions::SitePermissions>,
+    /// Sites that open links of a scheme, such as `mailto:`.
+    pub protocol_handlers: RefCell<crate::protocol_handlers::ProtocolHandlers>,
     /// What each site is told this browser is, where the reader chose.
     pub site_compat: RefCell<crate::site_compat::SiteCompat>,
     /// The input method interface Servo currently wants shown, if any. Only a
@@ -1226,6 +1228,67 @@ impl servo::WebViewDelegate for AppState {
             .borrow_mut()
             .push_unload(webview.id(), unload_request);
         self.window.request_redraw();
+    }
+
+    /// A page offering to open links of a scheme, or taking that back.
+    /// Servo has already checked the scheme and that the handler address is
+    /// on the page's own origin.
+    fn request_protocol_handler(
+        &self,
+        webview: WebView,
+        registration: servo::protocol_handler::ProtocolHandlerRegistration,
+        request: servo::AllowOrDenyRequest,
+    ) {
+        let scheme = registration.scheme;
+        let template = registration.url.to_string();
+        if registration.register_or_unregister == servo::RegisterOrUnregister::Unregister {
+            self.protocol_handlers
+                .borrow_mut()
+                .unregister(&scheme, &template);
+            return request.allow();
+        }
+        // A handler outlives the page and the Space; a private Space keeps
+        // nothing.
+        if self.webview_is_private(&webview) {
+            return request.deny();
+        }
+        // Answered already: a site is not asked twice.
+        match self.protocol_handlers.borrow().decision(&scheme, &template) {
+            Some(crate::protocol_handlers::Decision::Allow) => return request.allow(),
+            Some(crate::protocol_handlers::Decision::Block) => return request.deny(),
+            None => {},
+        }
+        let this_page = || crate::l10n::text("dialog-this-page").to_owned();
+        let host = registration
+            .url
+            .host_str()
+            .map_or_else(this_page, str::to_owned);
+        let top = webview
+            .url()
+            .and_then(|url| url.host_str().map(str::to_owned))
+            .unwrap_or_else(this_page);
+        self.controls.borrow_mut().push_handler_offer(
+            webview.id(),
+            request,
+            scheme,
+            template,
+            host,
+            top,
+        );
+        self.window.request_redraw();
+    }
+
+    /// A link whose scheme a site handles opens on that site, in the same
+    /// tab. Everything else goes ahead.
+    fn request_navigation(&self, webview: WebView, request: servo::NavigationRequest) {
+        let destination = self.protocol_handlers.borrow().destination(&request.url);
+        match destination {
+            Some(destination) => {
+                request.deny();
+                webview.load(destination);
+            },
+            None => request.allow(),
+        }
     }
 
     /// A page asked for a capability that needs the user's say-so.

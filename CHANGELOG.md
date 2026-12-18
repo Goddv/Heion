@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Sites can offer to open links of a scheme with
+  `navigator.registerProtocolHandler`, such as a webmail site for `mailto:`.
+  Servo already checked the scheme and the handler address and called
+  `request_protocol_handler`, which Heion ignored. Now the offer raises a
+  prompt like a permission's, and the answer is kept in
+  `protocol-handlers.json`: one allowed handler per scheme, the newest, and
+  blocked offers so a site is not asked again. `request_navigation` turns a
+  link of a handled scheme into a load of the handler page, with the link
+  percent-encoded in place of `%s`; the command bar does the same for a
+  typed address. A page's `unregisterProtocolHandler` takes back an allowed
+  handler but not a block, private Spaces are turned down, and Settings ›
+  Privacy lists every answer under "Links opened by sites" with a way to
+  forget it. Strings are in all five languages.
 - `screen.availWidth` and `screen.availHeight` leave out the taskbar on
   Windows and the panels on X11, as they already left out the menu bar and
   Dock on macOS. A new `work_area` module answers for each platform:

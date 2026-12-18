@@ -406,6 +406,15 @@ other screens still need failure reporting from the engine. See
 
 ## Notifications and permissions
 
+- [ ] A page on `localhost` that calls
+      `navigator.registerProtocolHandler('web+test', '/h?u=%s')` raises a
+      prompt naming its host and the scheme. Allow it: a `web+test:` link,
+      and the same address typed into the address bar, open `/h` with the
+      link in `u`. Reload: no second prompt. In Settings › Privacy the site
+      is listed under "Links opened by sites"; forget it and the page asks
+      again. Block it, and its links no longer go to `/h`. A private Space
+      is never asked.
+
 A page is needed that raises them; `new Notification(...)` from the console is
 not enough, because a notification only counts as user-initiated once the page
 holds permission. Any local file with a few buttons on it does.

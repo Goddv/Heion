@@ -141,6 +141,24 @@ struct Permission {
     top: Option<String>,
 }
 
+/// A site offering to open links of a scheme, from a page in `webview`.
+struct HandlerOffer {
+    webview: WebViewId,
+    request: AllowOrDenyRequest,
+    scheme: String,
+    template: String,
+    host: String,
+    /// The tab's page, when a frame on it made the offer.
+    top: Option<String>,
+}
+
+/// An answer to a handler offer, to keep.
+pub struct HandlerDecided {
+    pub scheme: String,
+    pub template: String,
+    pub decision: crate::site_permissions::Decision,
+}
+
 /// An answer to a permission prompt, to keep for the origin that asked.
 pub struct Decided {
     /// The page that asked, so a private Space's answers can be left out.
@@ -243,6 +261,10 @@ pub struct Controls {
     permissions: Vec<Permission>,
     /// Answers to remember, for `main.rs` to store.
     decided: Vec<Decided>,
+    /// Sites offering to open links, oldest first, one shown at a time.
+    handler_offers: Vec<HandlerOffer>,
+    /// Answers to those, for `redraw.rs` to store.
+    handler_decided: Vec<HandlerDecided>,
     /// Downloads waiting to be allowed, oldest first.
     #[cfg(feature = "engine-downloads")]
     offer: Vec<Offer>,
@@ -327,6 +349,7 @@ impl Controls {
             .retain(|control| control.id().webview_id != webview);
         self.permissions
             .retain(|permission| permission.webview != webview);
+        self.handler_offers.retain(|offer| offer.webview != webview);
         self.auth.retain(|auth| auth.webview != webview);
         if navigated {
             return;
@@ -674,6 +697,11 @@ impl Controls {
         std::mem::take(&mut self.saving)
     }
 
+    /// Handler answers to remember, since last asked.
+    pub fn take_handler_decided(&mut self) -> Vec<HandlerDecided> {
+        std::mem::take(&mut self.handler_decided)
+    }
+
     /// Permission answers to remember, since last asked.
     pub fn take_decided(&mut self) -> Vec<Decided> {
         std::mem::take(&mut self.decided)
@@ -901,6 +929,138 @@ impl Controls {
         });
     }
 
+    /// Queue a site's offer to open `scheme` links at `template`, made by
+    /// `host` in a tab showing `top`.
+    pub fn push_handler_offer(
+        &mut self,
+        webview: WebViewId,
+        request: AllowOrDenyRequest,
+        scheme: String,
+        template: String,
+        host: String,
+        top: String,
+    ) {
+        // The same offer again while the first is up: the page is told no
+        // this time, and the prompt it is waiting on answers the first.
+        if self.handler_offers.iter().any(|offer| {
+            offer.webview == webview && offer.scheme == scheme && offer.template == template
+        }) {
+            return request.deny();
+        }
+        let top = (top != host).then_some(top);
+        self.handler_offers.push(HandlerOffer {
+            webview,
+            request,
+            scheme,
+            template,
+            host,
+            top,
+        });
+    }
+
+    /// A site offering to open links of a scheme.
+    fn draw_handler_offer(&mut self, root: &mut Ui, palette: &Palette, content_rect: Rect) {
+        let Some(index) = self.first_shown(&self.handler_offers, |offer| offer.webview) else {
+            return;
+        };
+        let pending = &self.handler_offers[index];
+        let ctx = root.ctx().clone();
+        // Escape turns the site down this once; only a button is remembered.
+        let escaped = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+        let mut deny = false;
+        let mut allow = false;
+        let host = pending.host.clone();
+        let scheme = pending.scheme.clone();
+        let frame_on = pending.top.clone();
+        let rect = Rect::from_center_size(
+            content_rect.center(),
+            vec2(
+                440.0_f32.min(content_rect.width() - 48.0),
+                if frame_on.is_some() { 188.0 } else { 168.0 },
+            ),
+        );
+        panel(
+            &ctx,
+            "heion_handler_offer",
+            palette,
+            Some(content_rect),
+            rect,
+            |ui| {
+                let top = ui.max_rect().min;
+                ui.painter().text(
+                    top,
+                    Align2::LEFT_TOP,
+                    crate::l10n::message(
+                        "dialog-handler-offer",
+                        [("host", host.into()), ("scheme", scheme.clone().into())],
+                    ),
+                    FontId::proportional(14.0),
+                    palette.text,
+                );
+                let mut line = top + vec2(0.0, 26.0);
+                if let Some(page) = frame_on {
+                    ui.painter().text(
+                        line,
+                        Align2::LEFT_TOP,
+                        crate::l10n::message("dialog-asked-by-a-frame-on", [("host", page.into())]),
+                        FontId::proportional(12.5),
+                        palette.text_muted,
+                    );
+                    line.y += 20.0;
+                }
+                for text in [
+                    crate::l10n::message(
+                        "dialog-handler-offer-detail",
+                        [("scheme", scheme.into())],
+                    ),
+                    tr("dialog-you-can-change-your-mind-later-in").to_owned(),
+                ] {
+                    ui.painter().text(
+                        line,
+                        Align2::LEFT_TOP,
+                        text,
+                        FontId::proportional(12.5),
+                        palette.text_muted,
+                    );
+                    line.y += 20.0;
+                }
+                let row = Rect::from_min_max(
+                    pos2(ui.max_rect().min.x, ui.max_rect().max.y - 28.0),
+                    ui.max_rect().max,
+                );
+                let mut child = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(row)
+                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                );
+                allow = button(&mut child, tr("dialog-allow"), palette);
+                child.add_space(8.0);
+                deny |= button(&mut child, tr("dialog-block"), palette);
+            },
+        );
+        if !(allow || deny || escaped) {
+            return;
+        }
+        let pending = self.handler_offers.remove(index);
+        if allow || deny {
+            use crate::site_permissions::Decision;
+            self.handler_decided.push(HandlerDecided {
+                scheme: pending.scheme,
+                template: pending.template,
+                decision: if allow {
+                    Decision::Allow
+                } else {
+                    Decision::Block
+                },
+            });
+        }
+        if allow {
+            pending.request.allow();
+        } else {
+            pending.request.deny();
+        }
+    }
+
     /// The `beforeunload` confirmation: leave, or stay.
     fn draw_unload(&mut self, root: &mut Ui, palette: &Palette, content_rect: Rect) {
         let Some(index) = self.first_shown(&self.unload, |unload| unload.webview) else {
@@ -1080,6 +1240,10 @@ impl Controls {
                 .permissions
                 .iter()
                 .any(|permission| self.shows(permission.webview))
+            && !self
+                .handler_offers
+                .iter()
+                .any(|offer| self.shows(offer.webview))
     }
 
     /// The newest control the tab on screen raised.
@@ -1528,6 +1692,14 @@ impl Controls {
             .any(|permission| self.shows(permission.webview))
         {
             self.draw_permission(root, palette, content_rect);
+            return;
+        }
+        if self
+            .handler_offers
+            .iter()
+            .any(|offer| self.shows(offer.webview))
+        {
+            self.draw_handler_offer(root, palette, content_rect);
             return;
         }
         if self.unload.iter().any(|unload| self.shows(unload.webview)) {

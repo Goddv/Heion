@@ -250,6 +250,9 @@ pub enum UiAction {
     RemovePassword(String, String),
     /// Forget what an origin was allowed or blocked from, so it asks again.
     ForgetPermission(String, crate::site_permissions::Kind),
+    /// Forget a site's offer to open links of a scheme: the scheme and the
+    /// handler address.
+    ForgetProtocolHandler(String, String),
     /// Tell a site this browser is something else, or `None` to follow
     /// Settings; the page loads again.
     SetSiteIdentity(String, Option<crate::site_compat::Identity>),
@@ -373,6 +376,8 @@ pub struct ChromeContext<'a> {
     pub vault: &'a mut crate::passwords::Vault,
     /// What each site was allowed or blocked from.
     pub site_permissions: &'a crate::site_permissions::SitePermissions,
+    /// Sites that open links of a scheme, and those turned down.
+    pub protocol_handlers: &'a crate::protocol_handlers::ProtocolHandlers,
     pub site_compat: &'a crate::site_compat::SiteCompat,
     /// The pages of tabs as they last looked, for their hover cards.
     pub tab_previews: &'a HashMap<TabId, egui::TextureId>,

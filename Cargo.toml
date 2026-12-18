@@ -117,6 +117,8 @@ serde_json = "1.0"
 sha2 = "0.11"
 tempfile = { version = "3", optional = true }
 url = "2.5"
+# A link in a protocol handler's address. Already in the build through `url`.
+percent-encoding = "2.3"
 # Root certificates for the wallpaper fetcher. Heion already links rustls (it
 # installs the process crypto provider for the engine); this is the trust
 # anchors it needs to verify a host on its own.

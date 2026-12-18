@@ -58,9 +58,9 @@ regression fixture and run the affected
   byte ranges, a failed write, cancellation and duplicate names.
 - [ ] **Native notifications.** Deliver through the OS, reopen the right
   tab on activation, and show notification images.
-- [ ] **Protocol handlers.** Ask before registering a page's handler for a
-  scheme such as `mailto:`, check the scheme, and list handlers in
-  Settings with a way to remove them.
+- [ ] **Links no site handles.** A `mailto:` or `tel:` link with no
+  protocol handler ends on "Can't reach this site"; hand it to the system's
+  default app instead, after asking.
 - [ ] **Location on Linux and Windows.** macOS answers from Core Location;
   the others have no provider.
 - [ ] **Per-site HTTP cache clearing**, and taking back a forgotten
