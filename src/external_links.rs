@@ -38,24 +38,93 @@ pub fn default_app(_url: &Url) -> Option<Option<String>> {
 
 /// Open `url` with the system's app for it.
 pub fn open(url: &Url) {
+    open_address(url.as_str());
+}
+
+/// Open an address with the system's app for its scheme.
+pub fn open_address(address: &str) {
     #[cfg(target_os = "macos")]
     {
         use objc2_app_kit::NSWorkspace;
         use objc2_foundation::{NSString, NSURL};
-        if let Some(url) = NSURL::URLWithString(&NSString::from_str(url.as_str())) {
+        if let Some(url) = NSURL::URLWithString(&NSString::from_str(address)) {
             NSWorkspace::sharedWorkspace().openURL(&url);
         }
     }
     #[cfg(target_os = "windows")]
-    {
-        // `explorer.exe` hands the link to ShellExecute as one argument, with
-        // no shell to re-read it; see `trouble::other_browser`.
-        let _ = std::process::Command::new("explorer")
-            .arg(url.as_str())
-            .spawn();
-    }
+    windows::shell_execute(address.to_owned());
     #[cfg(all(unix, not(target_os = "macos")))]
-    crate::freedesktop::open_uri(url.as_str().to_owned());
+    crate::freedesktop::open_uri(address.to_owned());
+}
+
+/// ShellExecute, which is what opens a link with its app on Windows.
+///
+/// Not `explorer.exe <link>`: Explorer takes a link with a query, such as
+/// `mailto:ann@example.com?subject=Hi`, for a folder it cannot find and
+/// opens Documents instead. Nor `cmd /C start`, which re-reads the link as
+/// shell syntax. ShellExecute gets the link as one string and no shell.
+#[cfg(target_os = "windows")]
+mod windows {
+    use std::ffi::c_void;
+    use std::ptr::null;
+
+    const COINIT_APARTMENTTHREADED: u32 = 0x2;
+    const COINIT_DISABLE_OLE1DDE: u32 = 0x4;
+    const SW_SHOWNORMAL: i32 = 1;
+
+    #[link(name = "ole32")]
+    unsafe extern "system" {
+        fn CoInitializeEx(reserved: *const c_void, flags: u32) -> i32;
+        fn CoUninitialize();
+    }
+
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn ShellExecuteW(
+            window: isize,
+            verb: *const u16,
+            file: *const u16,
+            parameters: *const u16,
+            directory: *const u16,
+            show: i32,
+        ) -> isize;
+    }
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(Some(0)).collect()
+    }
+
+    /// On a thread of its own: the app may take a moment to answer, and
+    /// ShellExecute wants COM set up on the thread that calls it.
+    pub(super) fn shell_execute(address: String) {
+        let _ = std::thread::Builder::new()
+            .name("heion-open-link".into())
+            .spawn(move || {
+                let (verb, file) = (wide("open"), wide(&address));
+                // SAFETY: both strings are NUL-terminated UTF-16 that live
+                // until the call returns, and COM is set up on this thread
+                // for the call and taken down after it when it was ours.
+                unsafe {
+                    let com =
+                        CoInitializeEx(null(), COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+                    let result = ShellExecuteW(
+                        0,
+                        verb.as_ptr(),
+                        file.as_ptr(),
+                        null(),
+                        null(),
+                        SW_SHOWNORMAL,
+                    );
+                    // Above 32 is success; the rest are error codes.
+                    if result <= 32 {
+                        log::warn!("Windows could not open a link with its app: {result}");
+                    }
+                    if com >= 0 {
+                        CoUninitialize();
+                    }
+                }
+            });
+    }
 }
 
 /// The link as the prompt shows it: whole, unless it is long.

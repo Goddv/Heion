@@ -13,7 +13,10 @@
   page and the link; one question per tab at a time, nothing remembered.
   Open hands it over through `NSWorkspace` on macOS, the desktop portal's
   `OpenURI` on Linux (with `xdg-open` where no portal answers), and
-  `explorer.exe` on Windows. Where macOS knows no app for the scheme, the
+  `ShellExecuteW` on Windows. `explorer.exe`, which it used at first and
+  which the Edge fallback for a page that will not load still used, takes
+  a link with a query, such as `mailto:…?subject=…`, for a folder and opens
+  Documents; both now go through ShellExecute, found in a Windows 11 VM. Where macOS knows no app for the scheme, the
   status line says so instead of asking.
 - Sites can offer to open links of a scheme with
   `navigator.registerProtocolHandler`, such as a webmail site for `mailto:`.

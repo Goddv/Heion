@@ -697,19 +697,11 @@ fn other_browser() -> Elsewhere {
     #[cfg(target_os = "windows")]
     {
         ("Edge", |url: &str| {
-            // Not `cmd /C start`. `start` is a cmd builtin, which is the
-            // temptation — but cmd re-parses its own command line, so a host
-            // carrying `&`, `|`, `>` or `%VAR%` stops being text and becomes
-            // syntax. The host comes out of an address, and an address can be
-            // typed or arrive on the command line, so that is a command
-            // injection with a very short fuse.
-            //
-            // `explorer.exe` performs the same ShellExecute on a URI and takes
-            // it as one argv entry with no shell in the way — the pattern
-            // `downloads::open_file` already uses for a path.
-            let _ = std::process::Command::new("explorer")
-                .arg(format!("microsoft-edge:{url}"))
-                .spawn();
+            // Through ShellExecute with no shell in the way: `cmd /C start`
+            // would re-read an address carrying `&`, `|` or `%VAR%` as
+            // syntax, and `explorer.exe` mistakes an address with a query
+            // for a folder; see `external_links`.
+            crate::external_links::open_address(&format!("microsoft-edge:{url}"));
         })
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
