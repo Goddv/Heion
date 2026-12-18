@@ -2,11 +2,14 @@
 
 ## 0.2.7 — 18 December 2026
 
-- The Servo fork merges upstream `abba74cdb62`: `vello_cpu` 0.4 for 2D
+- The Servo fork merges upstream `396ddcf8bf3`: `vello_cpu` 0.4 for 2D
   canvas, MathML defaulting to `writing-mode: horizontal-tb`, no dynamic
-  imports in worklets and service workers, and the last-baseline adjustment
-  limited to block containers, which dropped the writing mode from
-  `BoxFragment::baselines` and was the only conflict.
+  imports in worklets and service workers, trusted types in
+  `ServiceWorkerContainer.register`, and fewer pixel copies for flipped WebGL
+  uploads. Upstream dropped the writing mode from `BoxFragment::baselines`,
+  and turned the media element's play-or-pause choice into a `match`; the
+  fork's rule that a blocked element still asked to play keeps its player
+  going sits on its pause arm.
 - On Wayland, a page that read `screen` while it loaded got a 0 × 0
   screen, because the window is on no monitor until its surface first
   enters one and Wayland has no primary monitor. `screen_geometry` now
