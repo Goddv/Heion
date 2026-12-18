@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Linux screenshot script and the package smoke test find Heion's
+  window by "Heion" or "<page> — Heion". They looked for "Heion" alone,
+  which the window is called only until a page names itself, so the
+  screenshot script found nothing.
 - A link the engine cannot load and no site handles, such as `mailto:`,
   `tel:` or an app's own scheme, no longer ends on "Can't reach this site".
   `request_navigation` stops it and asks whether the system's app for it

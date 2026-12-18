@@ -32,9 +32,10 @@ timeout --kill-after=5s 90s xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX
     app_pid=$!
     trap '\''kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true'\'' EXIT
     for attempt in {1..60}; do
-        # The window is titled "Heion" whatever the page is, so this waits
-        # for the window and then for the browser to stay up past loading.
-        if xdotool search --onlyvisible --name "^Heion$" >/dev/null; then
+        # The window is titled "Heion" until a page names itself, then
+        # "<page> — Heion", so this waits for either and then for the
+        # browser to stay up past loading.
+        if xdotool search --onlyvisible --name "(^| — )Heion$" >/dev/null; then
             sleep 10
             kill -0 "$app_pid"
             echo "Packaged Heion opened its window and kept running"

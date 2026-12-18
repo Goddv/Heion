@@ -36,7 +36,7 @@ for theme in Light Dark; do
         app_pid=$!
         trap '\''kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true'\'' EXIT
         for attempt in {1..60}; do
-            if window="$(xdotool search --onlyvisible --name "^Heion$" | head -n 1)" && [ -n "$window" ]; then
+            if window="$(xdotool search --onlyvisible --name "(^| — )Heion$" | head -n 1)" && [ -n "$window" ]; then
                 # Long enough for the new tab page to load and settle.
                 sleep 12
                 kill -0 "$app_pid"
