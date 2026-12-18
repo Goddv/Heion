@@ -13,10 +13,11 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The fork last [merged upstream](https://github.com/Goddv/servo/commit/1f8158324e1)
-on 17 December 2026, at upstream's
-[6949ca1036f](https://github.com/servo/servo/commit/6949ca1036f), with lazy
-iframes, Taffy 0.17 and a newer Stylo. Earlier merges are in the
+The fork last [merged upstream](https://github.com/Goddv/servo/commit/d6444dd0be6)
+on 18 December 2026, at upstream's
+[ffb86a05c7d](https://github.com/servo/servo/commit/ffb86a05c7d), with
+flow-relative line layout, which the text-overflow ellipsis was adapted to.
+Earlier merges are in the
 [fork's history](https://github.com/Goddv/servo/commits/main), and
 [CHANGELOG.md](../CHANGELOG.md) says what each Heion release brought.
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Servo fork merges upstream `ffb86a05c7d`, which made line layout
+  flow-relative; the fork's `text-overflow: ellipsis` reads the renamed line
+  metrics. `mach2` moves to 0.8.1 and Servo gains `servo-pixels`.
 - Logins are filled, offered and saved in frames, cross-origin ones
   included. The Servo fork gains `WebView::frames` and
   `WebView::evaluate_javascript_in_frame`, and `EmbedderControlId::document`.
