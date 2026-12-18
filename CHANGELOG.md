@@ -10,6 +10,9 @@
   on a connection of Heion's own (x11rb, already in the build through
   winit) and clipped to the window's monitor. Wayland has no protocol for
   it, so the whole screen still stands in there.
+- The Servo fork merges upstream `8489354cc2d`; the fork's `document.all`
+  field sits beside the class-name cache, which now hashes with
+  `FxBuildHasher`.
 - The Servo fork merges upstream `ffb86a05c7d`, which made line layout
   flow-relative; the fork's `text-overflow: ellipsis` reads the renamed line
   metrics. `mach2` moves to 0.8.1 and Servo gains `servo-pixels`.
