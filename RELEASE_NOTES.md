@@ -9,10 +9,10 @@
   below it. Pick one to fill the form. This works in sign-in boxes that a
   page shows from another site, too.
 - If a password can't be saved to the keychain, a notice tells you why.
-- Sites such as webmail can offer to open links like `mailto:`. Heion asks
+- Sites such as webmail can offer to open links like mailto:. Heion asks
   first, and Settings › Privacy lists every site you allowed or blocked
   under "Links opened by sites".
-- Links meant for another app, such as `mailto:` and `tel:`, now ask
+- Links meant for another app, such as mailto: and tel:, now ask
   whether to open that app instead of showing "Can't reach this site".
 - Sites now know how much of the screen is free: they leave room for the
   Windows taskbar and the Linux panels, as they already did for the Mac's
