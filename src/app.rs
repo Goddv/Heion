@@ -1080,10 +1080,15 @@ impl servo::WebViewDelegate for AppState {
     /// among them — decide they are on a tiny device and serve their mobile
     /// layout into a desktop window.
     fn screen_geometry(&self, _webview: WebView) -> Option<servo::ScreenGeometry> {
+        // On Wayland a window is on no monitor until its surface first
+        // enters one, and there is no primary monitor at all, so a page that
+        // reads `screen` as it loads would get 0 × 0. Any monitor is a better
+        // answer than none, and the right one replaces it a moment later.
         let monitor = self
             .window
             .current_monitor()
-            .or_else(|| self.window.primary_monitor())?;
+            .or_else(|| self.window.primary_monitor())
+            .or_else(|| self.window.available_monitors().next())?;
         let monitor_size = monitor.size();
         let size = servo::DeviceIntSize::new(monitor_size.width as i32, monitor_size.height as i32);
 

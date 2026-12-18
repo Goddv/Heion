@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- On Wayland, a page that read `screen` while it loaded got a 0 × 0
+  screen, because the window is on no monitor until its surface first
+  enters one and Wayland has no primary monitor. `screen_geometry` now
+  falls back to the first monitor there. Found in an Ubuntu 26.10 VM.
 - The Linux screenshot script and the package smoke test find Heion's
   window by "Heion" or "<page> — Heion". They looked for "Heion" alone,
   which the window is called only until a page names itself, so the
