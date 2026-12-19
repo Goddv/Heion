@@ -223,6 +223,8 @@ chrome-hide-sidebar-s = サイドバーを隠す（⌘S）
 chrome-show-sidebar = サイドバーを表示
 chrome-reload-r = 再読み込み（⌘R）
 chrome-clear-all-history = すべての履歴を消去
+# The button on a page’s notification in the desktop’s notification list.
+notification-show-tab = タブを表示
 chrome-search-history = 履歴を検索
 chrome-nothing-here-yet = まだ項目がありません。
 chrome-no-pages-match-that-search = 検索に一致するページはありません。

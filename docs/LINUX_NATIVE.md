@@ -49,7 +49,7 @@ Plasma's on KDE, and the same code works inside Flatpak.
 | Window buttons | `org.gnome.desktop.wm.preferences button-layout` |
 | Open and choose files | the FileChooser portal; zenity or kdialog without one |
 | Revealing a download | `org.freedesktop.FileManager1.ShowItems`, else its folder |
-| Notifications | `org.freedesktop.Notifications`, while Heion is in the background |
+| Notifications | `org.freedesktop.Notifications`, while Heion is in the background; clicking one shows its tab |
 | Saved logins | the Secret Service through `secret-tool`: GNOME Keyring or KWallet |
 
 Portal calls that wait on the user run on threads of their own and come

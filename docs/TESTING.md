@@ -53,7 +53,8 @@ clear site data or terminate the app.
 - [ ] Follow a same-origin link with a `download` attribute and check the
       suggested filename.
 - [ ] Allow notifications from a test page. A notification with only a title
-      and body appears in the window and in the notification tray.
+      and body appears in the window and in the notification tray. Clicking
+      it shows the tab that raised it.
 - [ ] On a long page, pull down at the top, hold until the indicator fills,
       then release. The page reloads once. Release immediately in a second
       attempt after reaching the distance threshold. Repeat partway down the
@@ -419,6 +420,13 @@ other screens still need failure reporting from the engine. See
       page and showing the link. Cancel leaves the page as it was; Open
       starts a message in the mail app. A link of a scheme no app opens
       says so in the status line instead.
+
+- [ ] With the test page notifying on a timer, switch to another app. The
+      notification appears in Notification Centre, the desktop's
+      notifications or as a Windows toast, with the page's icon. A second
+      notification with the same tag replaces the first. Clicking it brings
+      Heion forward on that page's tab, from another tab or Space. On
+      macOS the first one asks whether Heion may notify.
 
 A page is needed that raises them; `new Notification(...)` from the console is
 not enough, because a notification only counts as user-initiated once the page

@@ -834,6 +834,7 @@ impl RunningApp {
                 state.toasts.borrow_mut().dismiss(id);
                 state.window.request_redraw();
             },
+            UiAction::ShowNotifiedTab(tab) => state.show_notified_tab(tab),
             UiAction::ToggleNotifications => {
                 state.toasts.borrow_mut().toggle();
                 state.window.request_redraw();

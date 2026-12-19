@@ -163,6 +163,15 @@ base64 = "0.22"
 # two declarations, so leaving it off here would switch Servo's defaults back
 # on for this target alone.
 servo = { version = "=0.9.0", default-features = false, features = ["no-wgl"] }
+# Page notifications as Windows toasts. Already in the build, through the
+# engine's dependencies.
+windows = { version = "0.62", features = [
+    "Data_Xml_Dom",
+    "Foundation",
+    "UI_Notifications",
+    "Win32_Storage_Packaging_Appx",
+    "Win32_System_Registry",
+] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libloading = "0.9"
@@ -210,6 +219,7 @@ objc2-foundation = { version = "0.3.1", default-features = false, features = [
     "NSBundle",
     "NSData",
     "NSDictionary",
+    "NSError",
     "NSGeometry",
     "NSKeyValueObserving",
     "NSNotification",
@@ -218,6 +228,21 @@ objc2-foundation = { version = "0.3.1", default-features = false, features = [
     "NSURL",
     "NSUserDefaults",
     "NSValue",
+] }
+# Page notifications in Notification Centre. Already in the build, through
+# the engine, at an older version.
+objc2-user-notifications = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "bitflags",
+    "block2",
+    "UNNotification",
+    "UNNotificationAttachment",
+    "UNNotificationContent",
+    "UNNotificationRequest",
+    "UNNotificationResponse",
+    "UNNotificationSound",
+    "UNNotificationTrigger",
+    "UNUserNotificationCenter",
 ] }
 objc2-core-location = { version = "0.3.2", default-features = false, features = ["std", "CLError", "CLLocation", "CLLocationManager", "CLLocationManagerDelegate"] }
 objc2-io-surface = { version = "0.3.2", default-features = false, features = ["std", "objc2", "objc2-foundation"] }

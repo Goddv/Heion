@@ -596,42 +596,169 @@ pub fn open_uri(uri: String) {
         });
 }
 
+/// The connection page notifications are sent on and their clicks come
+/// back on: notification servers send `ActionInvoked` to the connection that
+/// raised the notification. `None` when there is no session bus.
+static NOTIFY_CONNECTION: OnceLock<Option<Connection>> = OnceLock::new();
+
+/// What the desktop's notification server knows about Heion's notifications.
+#[derive(Default)]
+struct Raised {
+    /// The server's id for each tab and tag, so a page reusing a tag replaces
+    /// its notification rather than adding another.
+    by_key: HashMap<String, u32>,
+    /// The tab behind each of the server's ids.
+    tabs: HashMap<u32, crate::state::TabId>,
+}
+
+static RAISED: Mutex<Option<Raised>> = Mutex::new(None);
+
+fn with_raised<T>(f: impl FnOnce(&mut Raised) -> T) -> T {
+    let mut raised = RAISED.lock().unwrap_or_else(|poison| poison.into_inner());
+    f(raised.get_or_insert_with(Raised::default))
+}
+
+fn notifications_proxy(connection: &Connection) -> zbus::Result<Proxy<'_>> {
+    Proxy::new(
+        connection,
+        "org.freedesktop.Notifications",
+        "/org/freedesktop/Notifications",
+        "org.freedesktop.Notifications",
+    )
+}
+
+/// The session bus connection for notifications, opened the first time with
+/// a thread that listens for clicks on it.
+fn notify_connection() -> Option<&'static Connection> {
+    NOTIFY_CONNECTION
+        .get_or_init(|| {
+            let connection = Connection::session()
+                .inspect_err(|error| log::info!("no session bus for notifications: {error}"))
+                .ok()?;
+            let listening = connection.clone();
+            let spawned = std::thread::Builder::new()
+                .name("heion-notify-clicks".into())
+                .spawn(move || listen_for_clicks(&listening));
+            if let Err(error) = spawned {
+                log::info!("not listening for notification clicks: {error}");
+            }
+            Some(connection)
+        })
+        .as_ref()
+}
+
+/// Send the event loop the tab behind each notification clicked, and forget
+/// notifications the server has closed.
+fn listen_for_clicks(connection: &Connection) {
+    let Ok(proxy) = notifications_proxy(connection) else {
+        return;
+    };
+    let Ok(signals) = proxy.receive_all_signals() else {
+        return;
+    };
+    for message in signals {
+        let header = message.header();
+        let Some(member) = header.member() else {
+            continue;
+        };
+        match member.as_str() {
+            "ActionInvoked" => {
+                let Ok((id, action)) = message.body().deserialize::<(u32, String)>() else {
+                    continue;
+                };
+                if action != "default" {
+                    continue;
+                }
+                let Some(tab) = with_raised(|raised| raised.tabs.get(&id).copied()) else {
+                    continue;
+                };
+                if let Some(proxy) = PROXY.get() {
+                    let proxy = proxy.lock().unwrap_or_else(|poison| poison.into_inner());
+                    let _ = proxy.send_event(WakerEvent::NotificationActivated(tab));
+                }
+            },
+            "NotificationClosed" => {
+                let Ok((id, _reason)) = message.body().deserialize::<(u32, u32)>() else {
+                    continue;
+                };
+                with_raised(|raised| {
+                    raised.tabs.remove(&id);
+                    raised.by_key.retain(|_, raised_id| *raised_id != id);
+                });
+            },
+            _ => {},
+        }
+    }
+}
+
 /// Raise a desktop notification, for a page that notified while Heion was
-/// not the window in front.
-pub fn notify(title: &str, body: &str) {
-    let (title, body) = (title.to_owned(), body.to_owned());
+/// not the window in front. Clicking it brings back the tab that raised it.
+pub fn notify(outgoing: crate::system_notifications::Outgoing) {
     let _ = std::thread::Builder::new()
         .name("heion-notify".into())
         .spawn(move || {
+            let Some(connection) = notify_connection() else {
+                return;
+            };
+            static FRESH: AtomicU64 = AtomicU64::new(1);
+            let key = crate::system_notifications::identifier(
+                outgoing.tab,
+                &outgoing.tag,
+                FRESH.fetch_add(1, Ordering::Relaxed),
+            );
+            let replaces = with_raised(|raised| raised.by_key.get(&key).copied().unwrap_or(0));
             let sent = (|| -> zbus::Result<u32> {
-                let connection = Connection::session()?;
-                let notifications = Proxy::new(
-                    &connection,
-                    "org.freedesktop.Notifications",
-                    "/org/freedesktop/Notifications",
-                    "org.freedesktop.Notifications",
-                )?;
+                let notifications = notifications_proxy(connection)?;
                 let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
                 hints.insert("desktop-entry", Value::from(APP_ID));
-                let actions: Vec<&str> = Vec::new();
+                if outgoing.silent {
+                    hints.insert("suppress-sound", Value::from(true));
+                }
+                // The server shows one picture: the page's image if it sent
+                // one, else its icon.
+                if let Some(picture) = outgoing.image.as_ref().or(outgoing.icon.as_ref()) {
+                    hints.insert("image-data", image_data(picture));
+                }
+                let show_tab = crate::l10n::text("notification-show-tab");
+                let actions = vec!["default", show_tab.as_ref()];
                 notifications.call(
                     "Notify",
                     &(
                         heion_core::APP_NAME,
-                        0_u32,
+                        replaces,
                         "heion",
-                        title.as_str(),
-                        body.as_str(),
+                        outgoing.title.as_str(),
+                        outgoing.body.as_str(),
                         actions,
                         hints,
                         -1_i32,
                     ),
                 )
             })();
-            if let Err(error) = sent {
-                log::info!("could not raise a desktop notification: {error}");
+            match sent {
+                Ok(id) => with_raised(|raised| {
+                    raised.by_key.insert(key, id);
+                    raised.tabs.insert(id, outgoing.tab);
+                }),
+                Err(error) => log::info!("could not raise a desktop notification: {error}"),
             }
         });
+}
+
+/// A picture as the notification spec's `image-data` hint: width, height,
+/// row stride, alpha, bits per sample, channels, then the pixels.
+fn image_data(picture: &crate::system_notifications::Picture) -> Value<'static> {
+    let width = i32::try_from(picture.width).unwrap_or(0);
+    let height = i32::try_from(picture.height).unwrap_or(0);
+    Value::from(zbus::zvariant::Structure::from((
+        width,
+        height,
+        width.saturating_mul(4),
+        true,
+        8_i32,
+        4_i32,
+        picture.rgba.clone(),
+    )))
 }
 
 #[cfg(test)]

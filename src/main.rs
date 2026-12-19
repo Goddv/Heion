@@ -115,6 +115,7 @@ mod site_compat;
 mod site_permissions;
 mod site_security;
 mod state;
+mod system_notifications;
 mod tab_previews;
 mod ui;
 #[cfg(target_os = "macos")]
@@ -549,6 +550,9 @@ enum WakerEvent {
     Menu(macos_menu::Command),
     #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     UpdaterChanged,
+    /// One of a page's notifications was clicked in the system's notification
+    /// centre: bring Heion forward on the tab that raised it.
+    NotificationActivated(state::TabId),
     /// The platform's accessibility client is asking for the tree, or asking
     /// for something in it to be activated. `accesskit_winit` delivers these
     /// through the same proxy, which is why this is an enum now.

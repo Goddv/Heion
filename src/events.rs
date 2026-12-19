@@ -1251,6 +1251,9 @@ impl ApplicationHandler<WakerEvent> for App {
         let applied_appearance = settings.appearance;
         #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
         let updater = updates::Updater::install(waker.0.clone());
+        // After the updater, whose notification delegate it passes on to.
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        system_notifications::install(waker.0.clone());
         #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
         let update_snapshot = updater
             .as_ref()
@@ -1433,6 +1436,11 @@ impl ApplicationHandler<WakerEvent> for App {
             WakerEvent::SystemAppearanceChanged => {
                 app.update_system_theme(system_is_dark(&app.state.window));
                 app.state.servo.spin_event_loop();
+            },
+            WakerEvent::NotificationActivated(tab) => {
+                app.state.show_notified_tab(tab);
+                app.state.window.set_minimized(false);
+                app.state.window.focus_window();
             },
             #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
             WakerEvent::UpdaterChanged => {

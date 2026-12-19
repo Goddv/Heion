@@ -11,6 +11,8 @@
 
 use std::time::{Duration, Instant};
 
+use crate::state::TabId;
+
 /// How long a notification stays up when it has not asked to stay.
 const LINGER: Duration = Duration::from_secs(6);
 
@@ -39,6 +41,8 @@ pub struct Toast {
     pub tag: String,
     /// `requireInteraction` — stay until dismissed rather than timing out.
     pub sticky: bool,
+    /// The tab whose page raised it, shown again when it is clicked.
+    tab: Option<TabId>,
     browser_update: bool,
     raised: Instant,
 }
@@ -50,6 +54,7 @@ pub struct ToastView {
     pub id: u64,
     pub title: String,
     pub body: String,
+    pub tab: Option<TabId>,
     pub browser_update: bool,
     /// How long this has been up.
     ///
@@ -69,6 +74,16 @@ pub struct View<'a> {
     pub open: bool,
 }
 
+/// A page's notification, as it arrives.
+pub struct Raised {
+    pub tab: TabId,
+    pub title: String,
+    pub body: String,
+    pub tag: String,
+    /// `requireInteraction`.
+    pub sticky: bool,
+}
+
 #[derive(Default)]
 pub struct Toasts {
     /// Newest last. Kept after they stop showing themselves, so the bell has
@@ -81,7 +96,8 @@ pub struct Toasts {
 }
 
 impl Toasts {
-    /// Show a notification, or replace the one it supersedes.
+    /// Show one of Heion's own notifications, or replace the one it
+    /// supersedes.
     pub fn raise(&mut self, title: String, body: String, tag: String, sticky: bool, now: Instant) {
         self.push(Toast {
             id: 0,
@@ -89,6 +105,21 @@ impl Toasts {
             body,
             tag,
             sticky,
+            tab: None,
+            browser_update: false,
+            raised: now,
+        });
+    }
+
+    /// Show a page's notification, which takes you to its tab when clicked.
+    pub fn raise_from_page(&mut self, raised: Raised, now: Instant) {
+        self.push(Toast {
+            id: 0,
+            title: raised.title,
+            body: raised.body,
+            tag: raised.tag,
+            sticky: raised.sticky,
+            tab: Some(raised.tab),
             browser_update: false,
             raised: now,
         });
@@ -103,6 +134,7 @@ impl Toasts {
             body,
             tag: String::new(),
             sticky: false,
+            tab: None,
             browser_update: true,
             raised: now,
         });
@@ -121,10 +153,12 @@ impl Toasts {
         toast.id = self.next_id;
         // An empty tag is not an identifier — the spec says so, and treating it
         // as one would make every untagged notification replace the last.
+        // Tags belong to a page, so another tab's matching tag is left alone.
         if !toast.tag.is_empty() {
             // Replacing makes it new again — it is the current state of that
             // conversation, not an old one being edited in place.
-            self.items.retain(|old| old.tag != toast.tag);
+            self.items
+                .retain(|old| old.tag != toast.tag || old.tab != toast.tab);
         }
 
         self.items.push(toast);
@@ -201,6 +235,7 @@ impl Toasts {
                 id: toast.id,
                 title: toast.title.clone(),
                 body: toast.body.clone(),
+                tab: toast.tab,
                 browser_update: toast.browser_update,
                 age: now.saturating_duration_since(toast.raised),
             })
@@ -225,7 +260,16 @@ mod tests {
     }
 
     fn raise(toasts: &mut Toasts, title: &str, tag: &str, sticky: bool, now: Instant) {
-        toasts.raise(title.into(), String::new(), tag.into(), sticky, now);
+        toasts.raise_from_page(
+            Raised {
+                tab: TabId::from_raw(1),
+                title: title.into(),
+                body: String::new(),
+                tag: tag.into(),
+                sticky,
+            },
+            now,
+        );
     }
 
     /// A notification with a tag replaces the one it supersedes rather than

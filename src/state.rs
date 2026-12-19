@@ -31,6 +31,17 @@ pub(crate) fn internal_rest(url: &str) -> Option<&str> {
 pub struct TabId(u64);
 
 impl TabId {
+    /// The number behind this id, for keying a system notification on it.
+    pub fn get(self) -> u64 {
+        self.0
+    }
+
+    /// The id a system notification was keyed on. Only ever looked up, so a
+    /// stale or made-up number finds no tab rather than a wrong one.
+    pub fn from_raw(number: u64) -> Self {
+        Self(number)
+    }
+
     /// This id, moving the counter it came from on to the next one.
     fn take_next(&mut self) -> Self {
         let id = *self;

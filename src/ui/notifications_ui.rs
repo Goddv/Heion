@@ -27,9 +27,8 @@ pub(super) fn lerp_rect(from: Rect, to: Rect, t: f32) -> Rect {
 
 /// Notifications raised by pages, stacked down the top-right of the content.
 ///
-/// Returns the id of one the reader dismissed, if any. Clicking anywhere on a
-/// toast dismisses it: there is nothing else to do with one, so a separate
-/// close target would be a smaller version of the same thing.
+/// Clicking anywhere on a toast dismisses it and shows the tab it came from,
+/// so a separate close target would be a smaller version of the same thing.
 pub(super) fn draw_toasts(
     root: &Ui,
     palette: &Palette,
@@ -138,6 +137,8 @@ pub(super) fn draw_toasts(
                 if response.clicked() {
                     if toast.browser_update {
                         actions.push(UiAction::OpenUpdates);
+                    } else if let Some(tab) = toast.tab {
+                        actions.push(UiAction::ShowNotifiedTab(tab));
                     }
                     dismissed = Some(toast.id);
                 }

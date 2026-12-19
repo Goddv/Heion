@@ -176,6 +176,8 @@ pub enum UiAction {
     CustomizeChrome,
     /// Dismiss the notification with this id.
     DismissNotification(u64),
+    /// Show the tab a clicked notification came from.
+    ShowNotifiedTab(TabId),
     /// Open or shut the notification tray behind the bell.
     ToggleNotifications,
     /// Throw away every notification being kept.

@@ -12,7 +12,9 @@ Heion has tabs, Spaces and folders, session restore, a command bar, history,
 favourites, and a persistent favicon cache. Common embedding paths include
 popups as tabs, page zoom, clipboard and IME, JavaScript dialogs, HTML file
 inputs, context menus, and `beforeunload` on engine-driven navigation.
-Notifications appear inside the window, and the chrome has an AccessKit tree.
+Notifications appear inside the window, and in the system's notification
+centre while Heion is in the background; clicking one shows its tab. The
+chrome has an AccessKit tree.
 Quiet Mode (⇧⌘R, F9 on Windows and Linux, or the book in the address pill) shows a page's article
 alone in Heion's type and colours, as Safari's Reader does. It reads the page
 with a fixed script and copies only text, headings, lists, tables, links and
@@ -98,7 +100,7 @@ the site and username.
 | Site data controls | [Browsing data](../src/browsing_data.rs) can clear cookies or local/session storage globally or for one site. [Site permissions](../src/site_permissions.rs) keep each origin's answer for notifications, location, camera and microphone, answer later requests from it, and can be forgotten in Privacy settings or the connection popover; a page already open keeps its answer until it reloads. Per-site cache clearing remains work. |
 | Connection status and HTTP authentication | The address badge derives its lock from the URL scheme. Connection state needs engine reporting. The HTTPS authentication prompt offers a saved login. Without one it asks for a username and password, and offers to save them once the HTTPS page loads without asking again. A login sent through a page's own form is offered for saving or updating as well, unless the page that follows shows the same sign-in form again, which is how a site turns a login down. |
 | Protocol handlers | A page's `registerProtocolHandler` offer raises a prompt, and the answer is kept ([protocol handlers](../src/protocol_handlers.rs)); a site is not asked twice, and a private Space's pages are turned down. Links of a handled scheme, in a page or typed, open on the handler page, and Settings › Privacy lists each site with a way to forget it. A link the engine cannot load and no site handles, such as `mailto:` or `tel:`, goes to the system's app for it once the person says yes ([external links](../src/external_links.rs)). |
-| Native notifications | Heion queues in-window notifications. OS delivery, activation back to a tab, and notification images are unimplemented. |
+| Native notifications | In the window while Heion is in front; also Notification Centre, the freedesktop notification server, or a Windows toast while it is not. Clicking one shows the tab that raised it. Icons and images go with them. Action buttons and the page's `click` event are unimplemented. |
 | Geolocation | On macOS, Heion answers the API from Core Location through [`GeolocationDelegate`][geolocation], after the page's permission prompt and macOS's own consent. Linux and Windows have no provider yet. |
 | Crash recovery | `notify_crashed` replaces the tab with `heion://crashed`, whose retry loads the original URL in full. ⌘⇧T reopens the last 25 closed tabs where they were. |
 | Everyday desktop actions | Reopen closed tab and bookmark import/export are in; the macOS menu bar is in; a trackpad pinch magnifies the page about the pointer, and the address pill shows any zoom with a click back to actual size. Multiple windows need app work. |

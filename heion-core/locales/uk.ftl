@@ -708,6 +708,8 @@ updates-custom-interval = Власний інтервал
 updates-system-notifications = Показувати сповіщення про оновлення в macOS
 updates-notifications-blocked = Дозвольте сповіщення від Heion в Системних параметрах macOS, щоб отримувати їх за межами браузера.
 updates-notification-title = Доступне оновлення Heion
+# The button on a page’s notification in the desktop’s notification list.
+notification-show-tab = Показати вкладку
 updates-notification-body = Доступна версія { $version }. Натисніть, щоб переглянути примітки до випуску.
 updates-remind-tomorrow = Нагадати завтра
 updates-reminder-scheduled = Нагадування заплановано на завтра.

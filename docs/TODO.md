@@ -56,8 +56,6 @@ regression fixture and run the affected
 - [ ] **Downloads: pause and resume across restarts**, and dragging a
   finished file out on Linux and Windows. Test servers with and without
   byte ranges, a failed write, cancellation and duplicate names.
-- [ ] **Native notifications.** Deliver through the OS, reopen the right
-  tab on activation, and show notification images.
 - [ ] **Location on Linux and Windows.** macOS answers from Core Location;
   the others have no provider.
 - [ ] **Per-site HTTP cache clearing**, and taking back a forgotten

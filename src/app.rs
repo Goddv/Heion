@@ -520,6 +520,31 @@ impl AppState {
         }
     }
 
+    /// Show the tab a clicked notification came from, if it is still open.
+    pub fn show_notified_tab(&self, tab: TabId) {
+        if self.browser.borrow().tab(tab).is_some() {
+            self.activate_tab(tab);
+        }
+    }
+
+    /// Hand a page's notification to the system's notification centre.
+    fn send_system_notification(&self, tab: TabId, notification: &servo::Notification) {
+        use crate::system_notifications::{Outgoing, picture};
+        let outgoing = Outgoing {
+            tab,
+            title: notification.title.clone(),
+            body: notification.body.clone(),
+            tag: notification.tag.clone(),
+            silent: notification.silent == Some(true),
+            icon: picture!(notification.icon_resource),
+            image: picture!(notification.image_resource),
+        };
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        crate::system_notifications::show(outgoing);
+        #[cfg(all(unix, not(target_os = "macos")))]
+        crate::freedesktop::notify(outgoing);
+    }
+
     /// Show the selected tab and hide the others. Servo throttles hidden views.
     pub fn activate_tab(&self, tab_id: TabId) {
         let leaving_fullscreen = self.page_fullscreen.get().is_some_and(|(id, _)| {
@@ -1206,23 +1231,40 @@ impl servo::WebViewDelegate for AppState {
     /// so it is queued and asked like any other page-initiated dialog.
     /// A page raised a notification.
     ///
-    /// There is no system-notification integration — that wants a signed bundle
-    /// and `UNUserNotificationCenter` on macOS — so it is shown in the window,
-    /// over the page that raised it. The icon, badge and image the spec allows
-    /// are dropped: they arrive as decoded rasters that would each need
-    /// uploading as a texture, and the title and body carry the message.
-    fn show_notification(&self, _webview: WebView, notification: servo::Notification) {
-        // On Linux the desktop's notifications reach somebody who is in
-        // another window; in front, the toast over the page is enough.
-        #[cfg(all(unix, not(target_os = "macos")))]
-        if !self.window.has_focus() {
-            crate::freedesktop::notify(&notification.title, &notification.body);
+    /// It is shown over the page as a toast, and kept behind the bell. When
+    /// Heion is not the window in front it goes to the system's notification
+    /// centre as well, with the page's icon and image where the platform
+    /// shows them; clicking either brings back the tab that raised it.
+    fn show_notification(&self, webview: WebView, notification: servo::Notification) {
+        let Some(tab) = self
+            .browser
+            .borrow()
+            .tab_for_webview(&webview)
+            .map(|tab| tab.id)
+        else {
+            // A view with no tab of its own still gets its toast.
+            self.toasts.borrow_mut().raise(
+                notification.title,
+                notification.body,
+                notification.tag,
+                notification.require_interaction,
+                std::time::Instant::now(),
+            );
+            self.window.request_redraw();
+            return;
+        };
+        let delivery = crate::system_notifications::delivery(self.window.has_focus());
+        if delivery == crate::system_notifications::Delivery::WindowAndSystem {
+            self.send_system_notification(tab, &notification);
         }
-        self.toasts.borrow_mut().raise(
-            notification.title,
-            notification.body,
-            notification.tag,
-            notification.require_interaction,
+        self.toasts.borrow_mut().raise_from_page(
+            crate::notifications::Raised {
+                tab,
+                title: notification.title,
+                body: notification.body,
+                tag: notification.tag,
+                sticky: notification.require_interaction,
+            },
             std::time::Instant::now(),
         );
         self.window.request_redraw();

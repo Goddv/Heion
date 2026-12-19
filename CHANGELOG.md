@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+- A page's notification goes to the system as well as the window once
+  Heion is not the window in front: Notification Centre on macOS
+  (`UNUserNotificationCenter`, from `objc2-user-notifications`), the
+  desktop's `org.freedesktop.Notifications` server on Linux, and a toast on
+  Windows (WinRT `ToastNotificationManager`). Clicking it there, or the
+  toast in the window, brings Heion forward on the tab that raised it, by
+  way of `WakerEvent::NotificationActivated` and
+  `AppState::show_notified_tab`. The page's icon and image go with it,
+  shrunk to 512 px: one picture on macOS and Linux (`image-data`), the icon
+  in place of Heion's and the image below the text on Windows. A tag
+  replaces the earlier notification of the same tab, in the window and in
+  the system, and `silent` drops the sound.
+- On macOS the notification centre has one delegate, which the updater
+  already set; Heion's own stands in front of it after the updater starts
+  and passes on everything that is not a page's notification. A build run
+  outside an app bundle keeps notifications in the window, since asking for
+  the centre there throws.
+- On Windows the MSIX package raises toasts under its identity. The
+  installer and zip builds register `io.github.Goddv.Heion` under
+  `HKCU\Software\Classes\AppUserModelId` with Heion's name and icon the
+  first time a page notifies, and leave the process's own ID alone, so the
+  taskbar still groups Heion with its shortcut.
+- On Linux a notification now has a "Show tab" default action, replaces by
+  tag through `replaces_id`, and is listened for on its own session-bus
+  connection, since servers send `ActionInvoked` to the connection that
+  raised it.
+- A toast's tag no longer replaces another tab's toast with the same tag.
+
 ## 0.2.7 — 18 December 2026
 
 - The Servo fork merges upstream `396ddcf8bf3`: `vello_cpu` 0.4 for 2D
