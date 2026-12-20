@@ -70,6 +70,14 @@ either.
 - [Inline SVG strokes](https://github.com/Goddv/servo/commit/88753f78f01f)
   preserves CSS stroke paint, width, and dashes when inline SVG is rasterized.
   A CSS state change can update these properties on an existing path.
+- [CSS mask images](https://github.com/Goddv/servo/commit/f2ec502a0ad0)
+  paints the first `mask-image` layer that names an image, through a WebRender
+  image-mask clip on the element's stacking context, with `mask-size`,
+  `mask-position`, `mask-origin` and `mask-clip`. The image cache uploads the
+  image's alpha channel once for it. Sites such as Wikipedia and MDN draw their
+  icons this way. Gradient masks, several mask layers, and a mask repeated into
+  a larger area are not painted yet. Heion turns on
+  `layout.css.masking.enabled`.
 - [Mouse click events](https://github.com/Goddv/servo/commit/44f3d130b96c)
   exposes `click` and `auxclick` from mouse input as `PointerEvent` instances.
 - [Inline SVG paint variables](https://github.com/Goddv/servo/commit/fa44c843967a)

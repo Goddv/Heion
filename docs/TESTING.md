@@ -113,6 +113,9 @@ clear site data or terminate the app.
 - [ ] Open [the text overflow fixture](http://127.0.0.1:8000/tests/rendering/text-overflow-ellipsis.html)
       and compare it with [its reference](http://127.0.0.1:8000/tests/rendering/text-overflow-ellipsis.html?reference).
       Expect `PASS` and matching left-to-right and right-to-left ellipses.
+- [ ] Open [the mask image fixture](../tests/rendering/mask-image.html).
+      Each masked shape on the left matches its reference on the right: a
+      tick, a small centred tick and a disc, never a solid square.
 - [ ] Open [the non-wrapping float fixture](../tests/rendering/nowrap-float.html).
       Expect `PASS`. A non-wrapping preview stays beside its leading float.
 - [ ] Open [the inline SVG color fixture](../tests/rendering/svg-current-color.html).

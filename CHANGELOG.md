@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- CSS masks: the Servo fork paints `mask-image` (and `-webkit-mask-image` and
+  the `mask` shorthand), and Heion turns on `layout.css.masking.enabled`. The
+  first layer that names an image becomes a WebRender image-mask clip on the
+  element's stacking context, placed by `mask-size`, `mask-position`,
+  `mask-origin` and `mask-clip` through the background code's tile sizing; the
+  image cache uploads the image's alpha channel once, since WebRender reads one
+  channel of a mask. Icons on Wikipedia, MDN and other sites that draw them as
+  a coloured box under an SVG mask were solid squares. Gradient masks, more
+  than one layer, and repeating a mask into a larger area are left for later.
+  `tests/rendering/mask-image.html` compares each case with a reference.
+
 ## 0.2.8 — 20 December 2026
 
 - The Servo fork merges upstream `cb14bb0a343`: packed WebGL format sizes

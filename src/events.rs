@@ -1122,6 +1122,7 @@ impl ApplicationHandler<WakerEvent> for App {
             layout_css_container_queries_enabled: true,
             layout_css_ellipse_corners_enabled: true,
             layout_css_font_variations_enabled: true,
+            layout_css_masking_enabled: true,
             layout_css_webkit_text_fill_color_enabled: true,
             layout_css_writing_mode_enabled: true,
             mathml_core_enabled: true,

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>CSS mask images</title>
+<!-- Sites such as Wikipedia and MDN draw icons as a coloured box masked by an
+     image. Without mask support each icon is a solid square. Each row shows the
+     masked element on the left and a reference drawn without masks on the right;
+     the two should match. -->
+<style>
+  body { font: 14px/20px system-ui, sans-serif; margin: 16px; }
+  .row { display: flex; align-items: center; gap: 16px; margin: 8px 0; }
+  .row span { width: 26ch; }
+  .box { width: 48px; height: 48px; }
+  .tick { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 14.2 2.8 10l-1.4 1.4L7 17 19 5l-1.4-1.4z'/%3E%3C/svg%3E"); }
+  .masked { background: #1a7f37; }
+  .svg { mask-image: var(--tick); mask-size: contain; mask-repeat: no-repeat; mask-position: center; }
+  .webkit { -webkit-mask-image: var(--tick); -webkit-mask-size: 100%; -webkit-mask-repeat: no-repeat; }
+  .shorthand { mask: var(--tick) center / 24px 24px no-repeat; }
+  .raster { mask-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAALUlEQVR4nGNgoAH4TwBTpBmvIcRqxmoIqZoxDBk1YFgYQI4hWAFFmok1hLoAABoHq1XTavcRAAAAAElFTkSuQmCC"); mask-size: 100% 100%; mask-repeat: no-repeat; }
+  .content-box { box-sizing: border-box; padding: 12px; mask-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAALUlEQVR4nGNgoAH4TwBTpBmvIcRqxmoIqZoxDBk1YFgYQI4hWAFFmok1hLoAABoHq1XTavcRAAAAAElFTkSuQmCC"); mask-origin: content-box; mask-clip: content-box; mask-size: 100% 100%; mask-repeat: no-repeat; }
+  .ref-svg { background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%231a7f37' d='M7 14.2 2.8 10l-1.4 1.4L7 17 19 5l-1.4-1.4z'/%3E%3C/svg%3E"); }
+  .ref-small { background: no-repeat center / 24px 24px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%231a7f37' d='M7 14.2 2.8 10l-1.4 1.4L7 17 19 5l-1.4-1.4z'/%3E%3C/svg%3E"); }
+  .ref-disc { background: no-repeat 0 0 / 100% 100% url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAM0lEQVR4nGOQqjdnoARjE/xPAOM1gJBmDEPI0YxiCLma4YaMGjCsDKA4IVElKVMlM5GMAf3Be2QRZIbCAAAAAElFTkSuQmCC"); }
+  .ref-inner { box-sizing: border-box; padding: 12px; }
+  .ref-inner::before { content: ""; display: block; width: 24px; height: 24px; background: no-repeat 0 0 / 100% 100% url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAM0lEQVR4nGOQqjdnoARjE/xPAOM1gJBmDEPI0YxiCLma4YaMGjCsDKA4IVElKVMlM5GMAf3Be2QRZIbCAAAAAElFTkSuQmCC"); }
+</style>
+<div class="row"><span>mask-image, SVG, contain</span><div class="box tick masked svg"></div><div class="box ref-svg"></div></div>
+<div class="row"><span>-webkit-mask-image</span><div class="box tick masked webkit"></div><div class="box ref-svg"></div></div>
+<div class="row"><span>mask shorthand, 24px, centred</span><div class="box tick masked shorthand"></div><div class="box ref-small"></div></div>
+<div class="row"><span>mask-image, PNG</span><div class="box masked raster"></div><div class="box ref-disc"></div></div>
+<div class="row"><span>mask-origin: content-box</span><div class="box masked content-box"></div><div class="box ref-inner"></div></div>
