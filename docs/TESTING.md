@@ -116,6 +116,10 @@ clear site data or terminate the app.
 - [ ] Open [the mask image fixture](../tests/rendering/mask-image.html).
       Each masked shape on the left matches its reference on the right: a
       tick, a small centred tick and a disc, never a solid square.
+- [ ] Open [the polygon clip-path fixture](../tests/rendering/clip-path-polygon.html).
+      Each clipped shape on the left matches its reference on the right: a
+      triangle, an arrow, an inset rectangle, a star with a hollow centre and a
+      corner triangle. The last three rows show no red.
 - [ ] Open [the non-wrapping float fixture](../tests/rendering/nowrap-float.html).
       Expect `PASS`. A non-wrapping preview stays beside its leading float.
 - [ ] Open [the inline SVG color fixture](../tests/rendering/svg-current-color.html).

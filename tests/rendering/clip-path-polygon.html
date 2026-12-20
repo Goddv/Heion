@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>clip-path: polygon()</title>
+<!-- Pages cut images and panels into shapes with clip-path: polygon(), and hide
+     text meant only for screen readers with a polygon that has no area, such as
+     eBay's polygon(0 0, 0 0). Each row shows the clipped element on the left and a
+     reference drawn with an SVG shape on the right; the two should match. Rows
+     marked "nothing" should show no red at all. -->
+<style>
+  body { font: 14px/20px system-ui, sans-serif; margin: 16px; }
+  .row { display: flex; align-items: center; gap: 16px; margin: 8px 0; min-height: 48px; }
+  .row > span:first-child { width: 26ch; }
+  .box { width: 64px; height: 48px; background: #1a7f37; }
+  .ref { width: 64px; height: 48px; background: no-repeat 0 0 / 100% 100%; }
+  .hidden { background: red; color: white; white-space: nowrap; }
+  .triangle { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .ref-triangle { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 48' preserveAspectRatio='none'%3E%3Cpath fill='%231a7f37' d='M32 0 64 48H0z'/%3E%3C/svg%3E"); }
+  .arrow { clip-path: polygon(0 30%, 60% 30%, 60% 0, 100% 50%, 60% 100%, 60% 70%, 0 70%); }
+  .ref-arrow { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 48' preserveAspectRatio='none'%3E%3Cpath fill='%231a7f37' d='M0 14.4H38.4V0L64 24 38.4 48V33.6H0z'/%3E%3C/svg%3E"); }
+  .pixels { clip-path: polygon(8px 8px, 56px 8px, 56px 40px, 8px 40px); }
+  .ref-pixels { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 48'%3E%3Cpath fill='%231a7f37' d='M8 8H56V40H8z'/%3E%3C/svg%3E"); }
+  .star { clip-path: polygon(evenodd, 50% 0, 79% 100%, 2% 36%, 98% 36%, 21% 100%); }
+  .ref-star { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 48' preserveAspectRatio='none'%3E%3Cpath fill='%231a7f37' fill-rule='evenodd' d='M32 0 50.56 48 1.28 17.28H62.72L13.44 48z'/%3E%3C/svg%3E"); }
+  .padded { box-sizing: border-box; padding: 8px; clip-path: polygon(0 0, 100% 0, 0 100%) content-box; }
+  .ref-padded { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 48'%3E%3Cpath fill='%231a7f37' d='M8 8H56L8 40z'/%3E%3C/svg%3E"); }
+</style>
+<div class="row"><span>triangle, percentages</span><div class="box triangle"></div><div class="ref ref-triangle"></div></div>
+<div class="row"><span>arrow, seven points</span><div class="box arrow"></div><div class="ref ref-arrow"></div></div>
+<div class="row"><span>pixel lengths</span><div class="box pixels"></div><div class="ref ref-pixels"></div></div>
+<div class="row"><span>star, evenodd</span><div class="box star"></div><div class="ref ref-star"></div></div>
+<div class="row"><span>content-box</span><div class="box padded"></div><div class="ref ref-padded"></div></div>
+<div class="row"><span>polygon(0 0, 0 0): nothing</span><span class="hidden" style="clip-path: polygon(0 0, 0 0)">visible</span></div>
+<div class="row"><span>absolute, two points: nothing</span><span style="position: relative"><span class="hidden" style="position: absolute; top: -10px; clip-path: polygon(0 0, 0 0)">visible</span></span></div>
+<div class="row"><span>three equal points: nothing</span><span class="hidden" style="clip-path: polygon(10px 10px, 10px 10px, 10px 10px)">visible</span></div>

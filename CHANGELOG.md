@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `clip-path: polygon()`: the Servo fork clips to polygons instead of ignoring
+  them. The element is clipped to the polygon's bounds and an alpha mask of the
+  polygon that the image cache rasterizes with tiny-skia at device resolution,
+  keeping the 128 most recently used masks so an animated polygon does not keep
+  them all. Hit testing follows the polygon in WebRender and in layout. A
+  polygon with no area hides the element, which fixes text that eBay and other
+  sites hide with `polygon(0 0, 0 0)` showing over their header.
+  `tests/rendering/clip-path-polygon.html` compares each shape with an SVG
+  reference.
+
 - CSS masks: the Servo fork paints `mask-image` (and `-webkit-mask-image` and
   the `mask` shorthand), and Heion turns on `layout.css.masking.enabled`. The
   first layer that names an image becomes a WebRender image-mask clip on the

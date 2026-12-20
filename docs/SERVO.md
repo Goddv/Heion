@@ -70,6 +70,13 @@ either.
 - [Inline SVG strokes](https://github.com/Goddv/servo/commit/88753f78f01f)
   preserves CSS stroke paint, width, and dashes when inline SVG is rasterized.
   A CSS state change can update these properties on an existing path.
+- [Polygon clip paths](https://github.com/Goddv/servo/commit/e550867a0c1)
+  clip an element to `clip-path: polygon()`: its bounding box plus an alpha
+  mask of the polygon, rasterized at device resolution with tiny-skia by the
+  image cache, which keeps the 128 most recently used masks. WebRender and
+  layout hit test against the polygon itself. A polygon with fewer than three
+  points or no area clips everything, which is how eBay and others hide text
+  meant only for screen readers; Servo used to ignore polygons and show it.
 - [CSS mask images](https://github.com/Goddv/servo/commit/f2ec502a0ad0)
   paints the first `mask-image` layer that names an image, through a WebRender
   image-mask clip on the element's stacking context, with `mask-size`,
