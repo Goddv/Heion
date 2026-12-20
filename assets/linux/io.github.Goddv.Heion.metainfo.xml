@@ -107,6 +107,14 @@
     plain words of RELEASE_NOTES.md; a test checks the newest is listed.
   -->
   <releases>
+    <release version="0.2.8" date="2026-12-20">
+      <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.8</url>
+      <description>
+        <p>Site notifications reach the desktop's notifications while Heion
+        is in the background, and clicking one opens the tab that sent it.
+        Built on the newest Servo engine.</p>
+      </description>
+    </release>
     <release version="0.2.7" date="2026-12-18">
       <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.7</url>
       <description>

@@ -1,5 +1,18 @@
 # What's new in Heion
 
+## 0.2.8 — 20 December 2026
+
+- When Heion is in the background, a site's notification now shows up in
+  your system's notifications too: Notification Centre on macOS, the
+  desktop's notifications on Linux, and a notification on Windows. Click
+  it to go straight to the tab that sent it.
+- Clicking a notification inside the Heion window also takes you to its
+  tab.
+- A site's picture shows in its notification.
+- One tab's notifications no longer replace another tab's.
+- Built on the newest Servo engine: drop-down menus centre their text
+  properly, and WebGL handles some image formats correctly.
+
 ## 0.2.7 — 18 December 2026
 
 - Heion offers to save your password when you sign in on a site, and to

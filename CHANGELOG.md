@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.8 — 20 December 2026
+
+- The Servo fork merges upstream `cb14bb0a343`: packed WebGL format sizes
+  computed in one place, `<select>` contents centred with `min-height` or a
+  vertical writing mode, borrowed strings for WebIDL string parameters,
+  `urlpattern` 0.6, a fix for a truncation panic in the accessibility
+  tree's debug output, and WebXR sessions that quit cleanly. The merge
+  needed no changes to the fork's patches.
 
 - A page's notification goes to the system as well as the window once
   Heion is not the window in front: Notification Centre on macOS

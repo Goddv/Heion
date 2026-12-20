@@ -13,11 +13,10 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The fork last [merged upstream](https://github.com/Goddv/servo/commit/ffa732e01f6)
-on 18 December 2026, at upstream's
-[396ddcf8bf3](https://github.com/servo/servo/commit/396ddcf8bf3), for Heion
-0.2.7. Upstream's play-or-pause `match` keeps the fork's rule that a media
-element which still wants to play, though blocked, does not pause its player.
+The fork last [merged upstream](https://github.com/Goddv/servo/commit/8356be98481)
+on 20 December 2026, at upstream's
+[cb14bb0a343](https://github.com/servo/servo/commit/cb14bb0a343), for Heion
+0.2.8. The merge needed no changes to the fork's patches.
 Earlier merges are in the
 [fork's history](https://github.com/Goddv/servo/commits/main), and
 [CHANGELOG.md](../CHANGELOG.md) says what each Heion release brought.
