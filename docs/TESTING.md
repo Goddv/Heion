@@ -116,6 +116,9 @@ clear site data or terminate the app.
 - [ ] Open [the mask image fixture](../tests/rendering/mask-image.html).
       Each masked shape on the left matches its reference on the right: a
       tick, a small centred tick and a disc, never a solid square.
+- [ ] Open [the `:has()` fixture](../tests/rendering/has-selector.html).
+      Every box is green and says PASS, including the rows the page's script
+      changes after the first paint.
 - [ ] Open [the polygon clip-path fixture](../tests/rendering/clip-path-polygon.html).
       Each clipped shape on the left matches its reference on the right: a
       triangle, an arrow, an inset rectangle, a star with a hollow centre and a

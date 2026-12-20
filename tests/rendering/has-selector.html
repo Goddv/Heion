@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>:has() selector</title>
+<!-- Sites style a parent by what it contains with :has(). Without support, every
+     rule whose selector list mentions :has() is dropped, even the parts that do
+     not use it: GitLab hides an empty side panel with
+     `.portal:empty, .portal:not(:has(> .target)) { display: none }`, and the panel
+     covered the page. Each box should be green and say PASS. The later rows change
+     the page from script, so they also check that styles update when it changes. -->
+<style>
+  body { font: 14px/20px system-ui, sans-serif; margin: 16px; }
+  .row { display: flex; align-items: center; gap: 16px; margin: 6px 0; }
+  .row > span:first-child { width: 34ch; }
+  .t { width: 90px; padding: 4px 8px; color: white; background: #cf222e; }
+  .t::after { content: "FAIL"; }
+  .ok, .t.ok { background: #1a7f37; }
+  .t.ok::after { content: "PASS"; }
+
+  .static:has(> b) { background: #1a7f37; }
+  .static:has(> b)::after { content: "PASS"; }
+
+  .list-mixed:empty, .list-mixed:not(:has(> .target)) { display: none; }
+  .portal-wrap { position: relative; width: 106px; height: 28px; }
+  .portal-wrap .t { position: absolute; inset: 0; }
+  .portal-wrap .under { background: #1a7f37; }
+  .portal-wrap .under::after { content: "PASS"; }
+
+  .class-change:has(.on) { background: #1a7f37; }
+  .class-change:has(.on)::after { content: "PASS"; }
+
+  .insert:has(> i) { background: #1a7f37; }
+  .insert:has(> i)::after { content: "PASS"; }
+
+  .remove:not(:has(> i)) { background: #1a7f37; }
+  .remove:not(:has(> i))::after { content: "PASS"; }
+
+  .sibling:has(+ .next.on) { background: #1a7f37; }
+  .sibling:has(+ .next.on)::after { content: "PASS"; }
+
+  .form:has(input:checked) { background: #1a7f37; }
+  .form:has(input:checked)::after { content: "PASS"; }
+  .form input { position: absolute; opacity: 0; }
+</style>
+<div class="row"><span>parent with a matching child</span><div class="t static"><b></b></div></div>
+<div class="row"><span>:empty, :not(:has()) list hides panel</span><div class="portal-wrap"><div class="t under"></div><div class="t list-mixed"><!----></div></div></div>
+<div class="row"><span>descendant gains a class</span><div class="t class-change"><span><span id="c"></span></span></div></div>
+<div class="row"><span>child inserted</span><div class="t insert" id="ins"></div></div>
+<div class="row"><span>child removed</span><div class="t remove" id="rem"><i></i></div></div>
+<div class="row"><span>next sibling gains a class</span><div class="t sibling"></div><div class="next" id="nx"></div></div>
+<div class="row"><span>checkbox ticked</span><label class="t form" style="position: relative"><input type="checkbox" id="cb"></label></div>
+<script>
+  // Lay out the page first, so that the changes below have to update styles that
+  // were already computed.
+  document.body.offsetWidth;
+  document.getElementById("c").className = "on";
+  document.getElementById("ins").append(document.createElement("i"));
+  document.getElementById("rem").firstElementChild.remove();
+  document.getElementById("nx").className = "next on";
+  document.getElementById("cb").checked = true;
+</script>

@@ -70,6 +70,15 @@ either.
 - [Inline SVG strokes](https://github.com/Goddv/servo/commit/88753f78f01f)
   preserves CSS stroke paint, width, and dashes when inline SVG is rasterized.
   A CSS state change can update these properties on an existing path.
+- [The `:has()` selector](https://github.com/Goddv/servo/commit/cdca89c091a)
+  is backported from [servo/servo#50554](https://github.com/servo/servo/pull/50554),
+  which is still in review upstream. It ports Gecko's relative selector
+  invalidation, so `:has()` styles update when attributes, element state or
+  children change, and [adapts it](https://github.com/Goddv/servo/commit/3c4b344d488)
+  to the newer Stylo. Heion turns on `layout.css.has-selector.enabled`. Without
+  it, a rule whose selector list mentions `:has()` is dropped entirely; GitLab
+  hides its empty side panel that way, and the panel covered the page. Drop
+  these commits when the pull request lands upstream.
 - [Polygon clip paths](https://github.com/Goddv/servo/commit/e550867a0c1)
   clip an element to `clip-path: polygon()`: its bounding box plus an alpha
   mask of the polygon, rasterized at device resolution with tiny-skia by the

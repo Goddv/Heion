@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- `:has()`: the Servo fork carries servo/servo#50554, which is still in review
+  upstream, and Heion turns on `layout.css.has-selector.enabled`. Stylo already
+  parsed and matched `:has()`, but Servo left it off, so any rule whose selector
+  list mentions it was dropped, including the parts that do not use it. GitLab
+  hides its empty side panel with `:empty, :not(:has(> .vue-portal-target))`,
+  and the panel covered the repository page. The pull request ports Gecko's
+  relative selector invalidation, so `:has()` styles follow attribute, state
+  and child changes; the fork adapts it to Stylo's renamed
+  `has_invalidated_siblings_or_sibling_descendants` and updates 19 WPT
+  expectations that now pass. In Servo's own `:has()` and selector
+  invalidation tests, nothing that passed before fails.
+  `tests/rendering/has-selector.html` covers first paint and script changes.
+
 - `clip-path: polygon()`: the Servo fork clips to polygons instead of ignoring
   them. The element is clipped to the polygon's bounds and an alpha mask of the
   polygon that the image cache rasterizes with tiny-skia at device resolution,
