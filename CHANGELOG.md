@@ -2,13 +2,25 @@
 
 ## Unreleased
 
+- `-webkit-line-clamp` works: text clamped to a number of lines stops after
+  them and ends with an ellipsis, as in Chrome and Firefox. GitLab's commit
+  titles, and the card titles and summaries many sites clamp the same way,
+  wrapped over as many lines as they needed. The Servo fork now lays out the
+  legacy `display: -webkit-box` as a flex container, which the clamp needs,
+  and a new Stylo patch (`patches/stylo/0002-webkit-box-and-line-clamp.patch`)
+  parses `-webkit-line-clamp` and the `-webkit-box-*` properties. 65 more
+  web-platform tests pass in the clamp, legacy box and parsing suites; four
+  that passed only because `-webkit-box` was ignored now fail, among them a
+  `<fieldset>` with `display: -webkit-box`. An ellipsis is drawn only when
+  the clamped paragraph continues, not when the content after the last kept
+  line is in a later block.
+
 - Flex rows no longer overflow when one item can wrap and another cannot
   shrink. The Servo fork computed a flex container's intrinsic width with the
   spec's ideal algorithm, which the spec itself calls not Web-compatible: one
   fixed item kept every other item at its full text width. It now sums the
   items' contributions, as the other browsers do. GitLab's last-commit title
-  ran under its Verified badge. The title still wraps over several lines,
-  because Servo does not support `-webkit-line-clamp`.
+  ran under its Verified badge.
 
 - Module scripts that `await` at their top level no longer report
   "uncaught exception: undefined" as soon as they start. The Servo fork read

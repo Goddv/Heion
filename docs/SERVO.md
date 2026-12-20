@@ -79,6 +79,14 @@ either.
   it, a rule whose selector list mentions `:has()` is dropped entirely; GitLab
   hides its empty side panel that way, and the panel covered the page. Drop
   these commits when the pull request lands upstream.
+- [Line clamping](https://github.com/Goddv/servo/commit/1df8c45791c) lays
+  out `display: -webkit-box` as a flex container and clamps the lines of a
+  vertical `-webkit-box` with `-webkit-line-clamp`, as Chrome and Firefox do.
+  Lines are counted across the box's in-flow blocks, its automatic height ends
+  after the last line kept, and that line ends with an ellipsis when more of
+  its paragraph follows. It needs the Stylo patch below. The unprefixed
+  `line-clamp` stays off, as in Chrome. GitLab clamps its commit titles to one
+  line this way.
 - [Flex intrinsic sizes](https://github.com/Goddv/servo/commit/7f1addf2f6c)
   uses the Web-compatible intrinsic main sizes from css-flexbox 9.9.1.2:
   the sum of the items' contributions, or for a multi-line container the
@@ -209,6 +217,15 @@ CI uses, and the build scripts pass the same override for
   parse `@container` rules, the `container` shorthand, and the `cqw`, `cqh`,
   `cqi`, `cqb`, `cqmin`, and `cqmax` units in Servo builds when
   `layout.css.container-queries.enabled` is set. Heion enables it.
+- [Legacy box and line clamp](../patches/stylo/0002-webkit-box-and-line-clamp.patch)
+  parses `-webkit-line-clamp` and the `-webkit-box-*` properties in Servo
+  builds when `layout.css.display-webkit-box.enabled` is set, which the fork
+  sets. It turns a clamping vertical `-webkit-box` into a block container, as
+  Gecko does, and maps `-webkit-box-orient`, `-direction`, `-pack`, `-align`,
+  `-flex` and `-ordinal-group` onto their flexbox equivalents for any other
+  `-webkit-box`, since Servo lays it out as a flex container. Servo's
+  `ComputedValues` grows by one pointer for the style struct these
+  properties live in.
 
 ## surfman patches
 
