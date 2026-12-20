@@ -79,6 +79,14 @@ either.
   it, a rule whose selector list mentions `:has()` is dropped entirely; GitLab
   hides its empty side panel that way, and the panel covered the page. Drop
   these commits when the pull request lands upstream.
+- [Service worker ready](https://github.com/Goddv/servo/commit/e0b0fc00345)
+  implements `navigator.serviceWorker.ready`, which Servo left out; Instagram
+  stopped during startup without it. Registrations do not yet tell pages when
+  their workers change, so a pending `ready` matches the page's registration
+  again, after 250 ms and then less often, up to every 5 seconds, until it has
+  an active worker. Registration objects also take their waiting and active
+  workers now. Replace the retry with update registration state tasks when
+  Servo queues them.
 - [Polygon clip paths](https://github.com/Goddv/servo/commit/e550867a0c1)
   clip an element to `clip-path: polygon()`: its bounding box plus an alpha
   mask of the polygon, rasterized at device resolution with tiny-skia by the

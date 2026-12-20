@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `navigator.serviceWorker.ready`: the Servo fork implements it. Servo left the
+  attribute commented out, so pages that wait on it read `undefined` and threw;
+  Instagram stopped during startup on `e.ready is undefined`. The promise is
+  made once and resolves with the registration that controls the page once it
+  has an active worker. Registrations do not yet tell pages when their workers
+  change, so a pending `ready` checks again after 250 ms, backing off to every
+  5 seconds. Registration objects now also show their waiting and active
+  workers, which Servo never filled in. The web API fixture registers a worker
+  and waits for `ready`.
+
 - `:has()`: the Servo fork carries servo/servo#50554, which is still in review
   upstream, and Heion turns on `layout.css.has-selector.enabled`. Stylo already
   parsed and matched `:has()`, but Servo left it off, so any rule whose selector

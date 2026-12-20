@@ -60,11 +60,24 @@
     return await new Response(result).text() === "Heion";
   }
 
+  async function checkServiceWorkerReady() {
+    const ready = navigator.serviceWorker.ready;
+    if (!(ready instanceof Promise) || ready !== navigator.serviceWorker.ready) return false;
+    const registered = await navigator.serviceWorker.register("web-apis-worker.js");
+    const registration = await ready;
+    try {
+      return registration.scope === registered.scope && registration.active !== null;
+    } finally {
+      await registration.unregister();
+    }
+  }
+
   const checks = [
     ["IndexedDB round trip", checkIndexedDB],
     ["OffscreenCanvas pixel", checkOffscreenCanvas],
     ["Brotli round trip", checkBrotli],
     ["Service Worker API", () => "serviceWorker" in navigator],
+    ["Service worker ready", checkServiceWorkerReady],
     ["Storage API", () => "storage" in navigator],
     ["Web Animations constructor", () => new Animation() instanceof Animation],
     ["WebXR API", () => "xr" in navigator],

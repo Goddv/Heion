@@ -104,7 +104,8 @@ clear site data or terminate the app.
 - [ ] Serve this repository over loopback with `python3 -m http.server 8000 --bind 127.0.0.1`.
       In a GStreamer build, open
       [the web API fixture](http://127.0.0.1:8000/tests/rendering/web-apis.html).
-      Verify the API checks and the absence of device access.
+      Verify the API checks, including that a service worker becomes ready,
+      and the absence of device access.
 - [ ] Open [the responsive card fixture](../tests/rendering/aspect-ratio.html)
       in Heion. Expect `PASS` and two matching boxes in each row.
 - [ ] Open [the legacy document collection fixture](../tests/rendering/legacy-document-collection.html).
