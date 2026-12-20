@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Module scripts that `await` at their top level no longer report
+  "uncaught exception: undefined" as soon as they start. The Servo fork read
+  the still-pending evaluation promise as if it had failed; it now reports the
+  module's error only if the promise rejects, with the real message and
+  location. X's entry module awaits at its top level and logged the error on
+  every load. Microsoft's carousel and telemetry errors are the site's own:
+  Chromium logs them too.
+
 - Web Locks: the Servo fork implements `navigator.locks` in windows and
   workers, with `request()` (exclusive and shared modes, `ifAvailable`,
   `steal`, `signal`) and `query()`. Notion threw on `navigator.locks` being

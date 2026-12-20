@@ -79,6 +79,11 @@ either.
   it, a rule whose selector list mentions `:has()` is dropped entirely; GitLab
   hides its empty side panel that way, and the panel covered the page. Drop
   these commits when the pull request lands upstream.
+- [Top-level await errors](https://github.com/Goddv/servo/commit/6d3462d2510)
+  reports a module's evaluation error when its promise rejects, not while a
+  top-level `await` keeps it pending. SpiderMonkey's synchronous
+  `ThrowOnModuleEvaluationFailure` assumes a settled promise. Upstream has the
+  same code.
 - [Web Locks](https://github.com/Goddv/servo/commit/fe984769b83) implements
   `navigator.locks` for windows and workers. A thread in the storage component
   holds every origin's lock manager. Documents release their locks when they
