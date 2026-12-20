@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Flex rows no longer overflow when one item can wrap and another cannot
+  shrink. The Servo fork computed a flex container's intrinsic width with the
+  spec's ideal algorithm, which the spec itself calls not Web-compatible: one
+  fixed item kept every other item at its full text width. It now sums the
+  items' contributions, as the other browsers do. GitLab's last-commit title
+  ran under its Verified badge. The title still wraps over several lines,
+  because Servo does not support `-webkit-line-clamp`.
+
 - Module scripts that `await` at their top level no longer report
   "uncaught exception: undefined" as soon as they start. The Servo fork read
   the still-pending evaluation promise as if it had failed; it now reports the

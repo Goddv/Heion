@@ -79,6 +79,11 @@ either.
   it, a rule whose selector list mentions `:has()` is dropped entirely; GitLab
   hides its empty side panel that way, and the panel covered the page. Drop
   these commits when the pull request lands upstream.
+- [Flex intrinsic sizes](https://github.com/Goddv/servo/commit/7f1addf2f6c)
+  uses the Web-compatible intrinsic main sizes from css-flexbox 9.9.1.2:
+  the sum of the items' contributions, or for a multi-line container the
+  largest min-content contribution. Upstream still uses the ideal algorithm
+  of 9.9.1.1. `row-005` and `row-008` now pass what Chrome passes.
 - [Top-level await errors](https://github.com/Goddv/servo/commit/6d3462d2510)
   reports a module's evaluation error when its promise rejects, not while a
   top-level `await` keeps it pending. SpiderMonkey's synchronous
