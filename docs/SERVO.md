@@ -79,6 +79,23 @@ either.
   it, a rule whose selector list mentions `:has()` is dropped entirely; GitLab
   hides its empty side panel that way, and the panel covered the page. Drop
   these commits when the pull request lands upstream.
+- [Web Locks](https://github.com/Goddv/servo/commit/fe984769b83) implements
+  `navigator.locks` for windows and workers. A thread in the storage component
+  holds every origin's lock manager. Documents release their locks when they
+  unload, workers when they shut down, and a global's dedicated workers with
+  it. Not implemented: back-forward cache eviction, partitioned locks, storage
+  buckets, service worker client ids, and names with lone surrogates.
+  [Expectations](https://github.com/Goddv/servo/commit/4f1392f26c5) record those.
+- [Close-delimited HTTPS bodies](https://github.com/Goddv/servo/commit/73f21f54722)
+  accepts an HTTP/1 body without `Content-Length` or chunked coding that ends
+  without TLS `close_notify`. Without it, no HTTPS WPT test loads locally.
+- [Null promises](https://github.com/Goddv/servo/commit/1726a49d036) converts
+  `null` to a resolved promise, and
+  [unstringifiable errors](https://github.com/Goddv/servo/commit/7cd08ac4d6f)
+  are reported instead of panicking.
+- [Interface list](https://github.com/Goddv/servo/commit/5aba33e0434) adds
+  `CSSContainerRule` and `HTMLAllCollection`, which the fork exposes, to
+  Servo's exposed interface test.
 - [Service worker ready](https://github.com/Goddv/servo/commit/e0b0fc00345)
   implements `navigator.serviceWorker.ready`, which Servo left out; Instagram
   stopped during startup without it. Registrations do not yet tell pages when

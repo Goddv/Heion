@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Web Locks: the Servo fork implements `navigator.locks` in windows and
+  workers, with `request()` (exclusive and shared modes, `ifAvailable`,
+  `steal`, `signal`) and `query()`. Notion threw on `navigator.locks` being
+  undefined. Each origin's lock manager runs on a thread in Servo's storage
+  component, so tabs and workers in any process share it. A document releases
+  its locks when it unloads, a worker when it shuts down, and a page's
+  dedicated workers release theirs with it; `Worker.terminate()` now wakes an
+  idle worker so that it does shut down. 479 web-locks WPT subtests pass; the
+  rest need back-forward cache eviction, partitioning, storage buckets or
+  service worker client ids. The web API fixture checks queueing, shared
+  locks, `ifAvailable` and `query()`.
+- HTTPS responses without a `Content-Length` that end when the server closes
+  the connection no longer fail when the server skips TLS `close_notify`, as
+  other browsers allow. The WPT server does this, so every HTTPS test failed
+  locally before.
+- Converting `null` to a promise now resolves it, as WebIDL says, instead of
+  throwing; a lock callback that returned `null` threw a TypeError.
+- Reporting an error value that cannot be turned into a string, for example
+  when a worker is terminated meanwhile, no longer crashes the content process.
+
 - `navigator.serviceWorker.ready`: the Servo fork implements it. Servo left the
   attribute commented out, so pages that wait on it read `undefined` and threw;
   Instagram stopped during startup on `e.ready is undefined`. The promise is
