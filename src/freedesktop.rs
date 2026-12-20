@@ -720,7 +720,7 @@ pub fn notify(outgoing: crate::system_notifications::Outgoing) {
                     hints.insert("image-data", image_data(picture));
                 }
                 let show_tab = crate::l10n::text("notification-show-tab");
-                let actions = vec!["default", show_tab.as_ref()];
+                let actions = vec!["default", show_tab];
                 notifications.call(
                     "Notify",
                     &(
@@ -741,6 +741,41 @@ pub fn notify(outgoing: crate::system_notifications::Outgoing) {
                     raised.tabs.insert(id, outgoing.tab);
                 }),
                 Err(error) => log::info!("could not raise a desktop notification: {error}"),
+            }
+        });
+}
+
+/// Raise one of Heion's own desktop notifications, such as an update being
+/// ready. It belongs to no tab, so it has no action.
+pub fn notify_heion(title: &str, body: &str) {
+    let (title, body) = (title.to_owned(), body.to_owned());
+    let _ = std::thread::Builder::new()
+        .name("heion-notify".into())
+        .spawn(move || {
+            let Some(connection) = notify_connection() else {
+                return;
+            };
+            let sent = (|| -> zbus::Result<u32> {
+                let notifications = notifications_proxy(connection)?;
+                let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
+                hints.insert("desktop-entry", Value::from(APP_ID));
+                let actions: Vec<&str> = Vec::new();
+                notifications.call(
+                    "Notify",
+                    &(
+                        heion_core::APP_NAME,
+                        0_u32,
+                        "heion",
+                        title.as_str(),
+                        body.as_str(),
+                        actions,
+                        hints,
+                        -1_i32,
+                    ),
+                )
+            })();
+            if let Err(error) = sent {
+                log::info!("could not raise a desktop notification: {error}");
             }
         });
 }

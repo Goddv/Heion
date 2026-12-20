@@ -806,7 +806,7 @@ fn system_install(command: &[&str], package: &Path) -> Result<(), Failure> {
 
 #[cfg(target_os = "linux")]
 fn notify(version: &str) {
-    crate::freedesktop::notify(
+    crate::freedesktop::notify_heion(
         crate::l10n::text("updates-notification-title"),
         &crate::l10n::message("updates-notification-body", [("version", version.into())]),
     );
