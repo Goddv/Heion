@@ -13,10 +13,10 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The fork last [merged upstream](https://github.com/Goddv/servo/commit/5702d0fde5e)
+The fork last [merged upstream](https://github.com/Goddv/servo/commit/3ce9e291248)
 on 21 December 2026, at upstream's
-[0288ad1aa96](https://github.com/servo/servo/commit/0288ad1aa96), for Heion
-0.2.8.1. The merge needed no changes to the fork's patches.
+[1884f3b2cd8](https://github.com/servo/servo/commit/1884f3b2cd8), for Heion
+0.2.8.2. The merge needed no changes to the fork's patches.
 Earlier merges are in the
 [fork's history](https://github.com/Goddv/servo/commits/main), and
 [CHANGELOG.md](../CHANGELOG.md) says what each Heion release brought.
@@ -255,8 +255,11 @@ implementation and platform gaps, see [browser parity](PARITY.md).
 
 Heion bundles the Apache-2.0 [Web Animations polyfill v2.3.2](https://github.com/web-animations/web-animations-js/tree/2.3.2).
 It supplies playback controls for `Element.animate()` on Servo builds that
-lack `Animation.pause()`, `play()`, or `cancel()`. Heion uses the native
-implementation once those methods are available.
+lack `Animation.pause()`, `play()`, or `cancel()`. The fork implements them
+natively since Heion 0.2.8.2, so with the fork the polyfill does not load.
+The native animations keep time, settle their promises and fire their
+events, but their effects are not yet composited into style: an element is
+drawn with its own style while a script animation runs.
 
 GitHub's public homepage gets a floating-label fallback for its sign-up form
 when the engine cannot parse the page's `:has()` selector. The original styles

@@ -1,7 +1,34 @@
 # Changelog
 
-## Unreleased
+## 0.2.8.2 — 21 December 2026
 
+- Web Animations play. The Servo fork implements the playback model of
+  `Animation`: `play()`, `pause()`, `finish()`, `cancel()`, `reverse()`,
+  `updatePlaybackRate()`, `persist()` and `commitStyles()`, with `id`,
+  `startTime`, `currentTime`, `playbackRate`, `playState`, `replaceState`,
+  `pending`, the `ready` and `finished` promises, and the `finish` and
+  `cancel` events as `AnimationPlaybackEvent`. `Element.animate()` now sets
+  the animation's `id` and plays it, `KeyframeEffect` applies its timing
+  options, and `getComputedTiming()` reports the effect's real end time,
+  active duration, local time, progress and iteration. Animations made from
+  script keep the document's animation frames running while they have a
+  pending task or are heading for their end. Their effects are not yet
+  composited into style, so an element is drawn with its own style while
+  its animation runs; `commitStyles()` writes the keyframe nearest the
+  animation's progress. With these methods in place, the bundled Web
+  Animations polyfill no longer loads. GitHub's signed-out homepage calls
+  `pause()` and `play()` on the fade-in it starts for each image; both used
+  to throw, which sent React into an update loop that left the page blank,
+  with or without the polyfill. The homepage's headline also waits for
+  `document.fonts.ready`, which Servo resolves only after the load event,
+  and the load event waits for the hero `<video>` to reach its first frame:
+  a build without the `media` feature never gets there, so the headline
+  stays hidden in such builds. Releases are built with media. The hero
+  video itself still does not play or draw (also in servoshell).
+- The Servo fork merges upstream `1884f3b2cd8`: `RTCPeerConnection` gains
+  `getConfiguration()` and `setConfiguration()`, and servoshell gains a flag
+  that checks the storage backend's SQL at startup. The merge needed no
+  changes to the fork's patches.
 - The sidebar keeps its glass while the address is edited. Surfaces under an
   egui modal are drawn flat, so a flat dialog can cover them, and the command
   bar is a modal: the sidebar fell back to its flat tint, which on macOS has

@@ -1,5 +1,14 @@
 # What's new in Heion
 
+## 0.2.8.2 — 21 December 2026
+
+- GitHub's home page shows up again instead of staying blank, and other
+  sites that start, pause or finish animations from their scripts now
+  work.
+- The sidebar stays frosted while you type in the address bar, instead of
+  turning see-through.
+- Built on the newest Servo engine.
+
 ## 0.2.8.1 — 21 December 2026
 
 - A mouse wheel now scrolls smoothly: each click glides the page instead of
