@@ -6,7 +6,7 @@ and describe it there. [PARITY.md](PARITY.md) records the current gaps
 against Safari and Firefox, and [TESTING.md](TESTING.md) is the smoke
 checklist.
 
-Heion 0.2.8 is the baseline: macOS (Apple Silicon and Intel), Linux and
+Heion 0.2.8.1 is the baseline: macOS (Apple Silicon and Intel), Linux and
 Windows builds from one release. For each item, record the Heion build, the
 OS and architecture, and the Servo revisions from `servo-revisions.txt`.
 Verify in packaged Heion. For a web compatibility issue, reproduce it in

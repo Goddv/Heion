@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.8.1 — 21 December 2026
 
+- The Servo fork merges upstream `0288ad1aa96`: tighter WebGL extension
+  checks and fewer copies when unpacking pixels, GStreamer started only when
+  media first plays, `FontFaceSet.clear()` keeping CSS fonts and removed rules
+  dropping their font faces, a disk cache that evicts oldest first, and
+  validated WebRTC ICE server URLs. The merge needed no changes to the fork's
+  patches.
 - A mouse wheel scrolls smoothly: each notch glides the page to its next
   position over about 150 ms, rather than jumping 38 pixels at once, and
   notches in quick succession run together into one motion. Trackpads were

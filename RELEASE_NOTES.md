@@ -1,5 +1,23 @@
 # What's new in Heion
 
+## 0.2.8.1 — 21 December 2026
+
+- A mouse wheel now scrolls smoothly: each click glides the page instead of
+  jumping, and quick clicks run together into one motion. Turn it off in
+  Settings › Appearance › Motion › Smooth scrolling. Trackpads are
+  unchanged.
+- Many sites look the way they should. Icons drawn with CSS masks, on
+  Wikipedia, MDN and elsewhere, are no longer solid squares. Shapes cut
+  with polygons are clipped, so hidden text on eBay and other sites stays
+  hidden. Text that sites limit to a few lines stops with an ellipsis.
+  GitLab's side panel no longer covers the page, and its titles no longer
+  run under their badges.
+- Notion, Instagram and other apps that wait on newer web features get
+  further: Web Locks and service worker readiness now work, and pages that
+  pause while loading their scripts no longer report a false error.
+- Secure sites that end a page by closing the connection now load.
+- Built on the newest Servo engine.
+
 ## 0.2.8 — 20 December 2026
 
 - When Heion is in the background, a site's notification now shows up in
