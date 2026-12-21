@@ -111,9 +111,9 @@
       <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.8.2</url>
       <description>
         <p>GitHub's home page shows up again, sites that start, pause or
-        finish animations from their scripts work, and the sidebar stays
-        frosted while the address is edited. Built on the newest Servo
-        engine.</p>
+        finish animations from their scripts work, videos play after a page
+        jumps to a point in them, and the sidebar stays frosted while the
+        address is edited. Built on the newest Servo engine.</p>
       </description>
     </release>
     <release version="0.2.8.1" date="2026-12-21">

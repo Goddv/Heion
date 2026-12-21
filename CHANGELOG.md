@@ -23,8 +23,15 @@
   `document.fonts.ready`, which Servo resolves only after the load event,
   and the load event waits for the hero `<video>` to reach its first frame:
   a build without the `media` feature never gets there, so the headline
-  stays hidden in such builds. Releases are built with media. The hero
-  video itself still does not play or draw (also in servoshell).
+  stays hidden in such builds. Releases are built with media.
+- A video plays after a seek. Seeking makes the GStreamer player buffer,
+  which lowers the element's ready state to `HAVE_CURRENT_DATA`; the
+  player's paused report when the seek completed raised it only from
+  `HAVE_METADATA`, so the element stayed blocked, `play()` fired `waiting`
+  and the player was never asked to play. The paused report now raises
+  `HAVE_CURRENT_DATA` too. GitHub's homepage seeks its hero video to 0
+  before playing it, so it froze before its first frame. The media-element
+  WPT suite gives the same results as before the change.
 - The Servo fork merges upstream `1884f3b2cd8`: `RTCPeerConnection` gains
   `getConfiguration()` and `setConfiguration()`, and servoshell gains a flag
   that checks the storage backend's SQL at startup. The merge needed no

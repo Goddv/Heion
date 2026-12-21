@@ -5,6 +5,8 @@
 - GitHub's home page shows up again instead of staying blank, and other
   sites that start, pause or finish animations from their scripts now
   work.
+- Videos that a page jumps to a point in before playing now play instead
+  of freezing, among them the product video on GitHub's home page.
 - The sidebar stays frosted while you type in the address bar, instead of
   turning see-through.
 - Built on the newest Servo engine.
