@@ -400,22 +400,36 @@ impl RunningApp {
             && matches!(showing, Some((_, TabKind::NewTab | TabKind::Web)));
         let page_changed = self.frosted_for != showing;
         self.frosted_for = showing;
-        if page_changed || !frosting {
-            self.page_backdrop_texture = None;
-        }
-        // Consume the last frame's copy, discarding it if the tab has changed.
-        if (frosting || page_changed)
+        if (page_changed || !frosting)
             && let Ok(mut backdrop) = self.page_backdrop.lock()
-            && let Some(image) = backdrop.take(palette.bg)
-            && frosting
-            && !page_changed
         {
-            self.page_backdrop_texture = Some(theme::Frost::upload(
-                &self.egui_glow.egui_ctx,
-                "heion-page-backdrop",
-                image,
-                egui::TextureOptions::LINEAR,
-            ));
+            self.page_backdrop_texture = None;
+            backdrop.forget(self.egui_glow.painter.gl());
+        }
+        // Consume the last frame's copy. On the GPU it is a texture that is
+        // redrawn in place, so this hands back the same one each time, with
+        // the newest lightness map.
+        if frosting && let Ok(mut backdrop) = self.page_backdrop.lock() {
+            backdrop.set_ground(palette.bg);
+            if let Some(copy) = backdrop.take(&mut self.egui_glow.painter, palette.bg) {
+                self.page_backdrop_texture = Some(match copy {
+                    backdrop::Copy::Texture { id, luma } => theme::Frost::native(
+                        id,
+                        luma.unwrap_or([0; theme::LUMA_CELLS * theme::LUMA_CELLS]),
+                    ),
+                    backdrop::Copy::Image(image) => theme::Frost::upload(
+                        &self.egui_glow.egui_ctx,
+                        "heion-page-backdrop",
+                        image,
+                        egui::TextureOptions::LINEAR,
+                    ),
+                });
+            }
+            // The copy is made, and only its lightness map is still on its
+            // way back from the GPU. Nothing else may ask for a frame, so ask.
+            if backdrop.waiting() {
+                state.window.request_redraw();
+            }
         }
         let eraser = self.corner_eraser.clone();
         let translucent_window = self.translucent_window;
@@ -1328,17 +1342,26 @@ impl RunningApp {
             // to be able to read theirs while it moves.
             self.crossing_copier
                 .soften_by(transition::defocus(wanted.seam));
+            let ground = crate::theme::page_base(&self.palette());
+            self.crossing_copier.set_ground(ground);
             self.crossing_copier.capture(
                 state.window_rendering_context.glow_gl_api().as_ref(),
                 source,
             );
-            let ground = crate::theme::page_base(&self.palette());
-            if let Some(image) = self.crossing_copier.take(ground) {
-                let page = self.egui_glow.egui_ctx.load_texture(
-                    "heion-crossing",
-                    image,
-                    egui::TextureOptions::LINEAR,
-                );
+            if let Some(copy) = self
+                .crossing_copier
+                .take(&mut self.egui_glow.painter, ground)
+            {
+                let page = match copy {
+                    backdrop::Copy::Texture { id, .. } => transition::Picture::Native(id),
+                    backdrop::Copy::Image(image) => {
+                        transition::Picture::Loaded(self.egui_glow.egui_ctx.load_texture(
+                            "heion-crossing",
+                            image,
+                            egui::TextureOptions::LINEAR,
+                        ))
+                    },
+                };
                 self.crossing = Some(transition::Crossing::new(
                     page,
                     was,

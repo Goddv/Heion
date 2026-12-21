@@ -34,6 +34,7 @@ mod discrete_gpu {
 
 mod app;
 mod backdrop;
+mod blur;
 mod bookmarks;
 mod browsing_data;
 mod compositor;

@@ -2,6 +2,27 @@
 
 ## 0.2.8.1 — 21 December 2026
 
+- The engine allocates through jemalloc, as servoshell and Firefox do,
+  rather than the platform's malloc. Heion depends on `servo-allocator` with
+  `use-jemalloc`, which Servo itself already links but had left on the
+  system allocator, since only servoshell turned the feature on. On an M-series
+  Mac, building 20,000 DOM nodes takes about 10% less time and forced restyles
+  about 20% less. Script-heavy work such as JSON is unchanged, because
+  SpiderMonkey has its own allocator. Windows keeps the system allocator,
+  because `servo-allocator` does not build jemalloc there.
+- Frosted glass is blurred on the GPU. The page copy under a floating card,
+  and the copy a page transition dissolves from, used to be read back with
+  `glReadPixels` on every capture, blurred on the CPU, and uploaded again,
+  about eight times a second while a card was open. It is now blitted
+  down, run through a separable Gaussian shader, and handed to egui as a
+  native texture (`src/blur.rs`), every frame and without a stall. Only the
+  8×8 lightness map that picks the text colour still reaches the CPU: it is
+  read from a 64-pixel copy through a pixel buffer and a fence, at most every
+  120 ms, and never waited on. A mip level would be the obvious source, but
+  on macOS's GL it returned the chrome's colour and none of the page. If the
+  shader will not build, the old CPU path still runs. On macOS the native
+  overlays draw most cards, so this path mostly serves Linux, Windows and
+  page transitions.
 - The Servo fork merges upstream `0288ad1aa96`: tighter WebGL extension
   checks and fewer copies when unpacking pixels, GStreamer started only when
   media first plays, `FontFaceSet.clear()` keeping CSS fonts and removed rules

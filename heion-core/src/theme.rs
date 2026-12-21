@@ -288,8 +288,16 @@ fn luminance_of(color: Color32) -> u8 {
 /// read from a different picture than the one on screen would pick text
 /// colours for a backdrop that is no longer there.
 pub struct Frost {
-    texture: egui::TextureHandle,
+    texture: FrostTexture,
     luma: [u8; LUMA_CELLS * LUMA_CELLS],
+}
+
+enum FrostTexture {
+    /// Uploaded through egui, which frees it when the handle goes.
+    Loaded(egui::TextureHandle),
+    /// Made and kept up to date on the GPU by its owner, and only drawn
+    /// with here.
+    Native(TextureId),
 }
 
 impl Frost {
@@ -302,14 +310,26 @@ impl Frost {
     ) -> Self {
         let luma = luma_map(&image);
         Self {
-            texture: ctx.load_texture(name, image, options),
+            texture: FrostTexture::Loaded(ctx.load_texture(name, image, options)),
+            luma,
+        }
+    }
+
+    /// A picture already on the GPU, whose owner keeps it alive and up to
+    /// date, with the luminance map taken from it.
+    pub fn native(texture: TextureId, luma: [u8; LUMA_CELLS * LUMA_CELLS]) -> Self {
+        Self {
+            texture: FrostTexture::Native(texture),
             luma,
         }
     }
 
     /// What to draw with.
     pub fn id(&self) -> TextureId {
-        self.texture.id()
+        match &self.texture {
+            FrostTexture::Loaded(handle) => handle.id(),
+            FrostTexture::Native(id) => *id,
+        }
     }
 
     /// How light it is, cell by cell.

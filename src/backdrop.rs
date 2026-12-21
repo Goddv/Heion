@@ -12,10 +12,14 @@
 //! This takes the page as drawn and makes a blur of it, so the same machinery
 //! that frosts a card against a wallpaper frosts a menu against a web page.
 //!
-//! It is cheap because it is small. The downsampling is a `glBlitFramebuffer`,
-//! which the GPU does on its way past; what is left is one small `glReadPixels`,
-//! throttled, because a readback stalls the pipeline and the page behind a
-//! hover card does not change while you are reading it.
+//! The copy is made on the GPU by [`crate::blur`] and never leaves it: the
+//! page is shrunk, blurred, turned the right way up and composited over the
+//! chrome's colour into a texture egui draws from directly. That is cheap
+//! enough to do every frame, so the frost follows the page as it scrolls.
+//!
+//! Where the driver will not build the blur, the copy is made the old way
+//! instead: shrunk with a blit, read back, and blurred on the CPU. A readback
+//! stalls the pipeline, so that path is throttled.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -58,12 +62,48 @@ pub fn capture_into(painter: &egui::Painter, rect: egui::Rect, capture: &Capture
 /// Downsample the page before blurring to keep backdrop readback small.
 const SIDE: i32 = 480;
 const BLUR: f32 = crate::theme::Material::HEION.blur * 0.75;
-/// A readback stalls the pipeline, so it is worth doing only about as often as
-/// what it is copying actually changes.
+/// A readback stalls the pipeline, so on the CPU path it is worth doing only
+/// about as often as what it is copying actually changes.
 const EVERY: Duration = Duration::from_millis(120);
+
+/// Whether the blur runs on the GPU.
+#[derive(Default)]
+enum Gpu {
+    /// Not tried yet: it needs a current context, which only a capture has.
+    #[default]
+    Untried,
+    Ready(Box<crate::blur::GpuBlur>),
+    /// The driver would not build it. Not retried: a driver that rejects the
+    /// shader today rejects it on the next frame too.
+    Unavailable,
+}
+
+/// What a capture produced, for the main thread to draw with.
+pub enum Copy {
+    /// A texture egui already knows, updated in place on the GPU, with the
+    /// lightness map when one was asked for and has been read.
+    Texture {
+        id: egui::TextureId,
+        luma: Option<[u8; crate::theme::LUMA_CELLS * crate::theme::LUMA_CELLS]>,
+    },
+    /// A picture made on the CPU, for the caller to upload.
+    Image(egui::ColorImage),
+}
 
 #[derive(Default)]
 pub struct PageBackdrop {
+    gpu: Gpu,
+    /// The texture's id in egui, once registered. It is registered once:
+    /// the GPU blur keeps the same texture and changes only what is in it.
+    registered: Option<egui::TextureId>,
+    /// Set by a GPU capture, cleared when the main thread takes it.
+    fresh: bool,
+    /// The chrome's colour, which the GPU composites the copy over as it
+    /// makes it. The CPU path is given it when the copy is taken.
+    ground: egui::Color32,
+    /// Whether this copy's lightness is wanted. The frost needs it to pick
+    /// an ink; a transition's copy of the departing page does not.
+    no_luma: bool,
     framebuffer: Option<glow::Framebuffer>,
     texture: Option<glow::Texture>,
     size: (i32, i32),
@@ -96,7 +136,26 @@ impl PageBackdrop {
         PageBackdrop {
             longest: Some(longest.max(1)),
             blur: Some(blur.max(0.0)),
+            no_luma: true,
             ..PageBackdrop::default()
+        }
+    }
+
+    /// The colour the next copy is composited over: the chrome's, which is
+    /// what a reader perceives the window to be. See [`PageBackdrop::take`].
+    pub fn set_ground(&mut self, ground: egui::Color32) {
+        self.ground = ground;
+    }
+
+    /// Drop what was copied of a page that has gone, so nothing frosts
+    /// against it while the next page's copy is made.
+    pub fn forget(&mut self, gl: &glow::Context) {
+        self.fresh = false;
+        self.ready = None;
+        if let Gpu::Ready(blur) = &mut self.gpu {
+            // SAFETY: the main thread's context is the one the blur was made
+            // on, and it is current while the window draws.
+            unsafe { blur.forget(gl) };
         }
     }
 
@@ -106,9 +165,17 @@ impl PageBackdrop {
         self.blur = Some(radius.max(0.0));
     }
 
-    /// Whether enough time has passed to be worth another copy.
+    /// Whether a copy has been made and is waiting only for its lightness
+    /// map to be read back, which needs another frame to collect.
+    pub fn waiting(&self) -> bool {
+        self.fresh && !self.no_luma
+    }
+
+    /// Whether enough time has passed to be worth another copy. On the GPU
+    /// it always has.
     pub fn due(&self) -> bool {
-        self.taken_at.is_none_or(|taken| taken.elapsed() >= EVERY)
+        matches!(self.gpu, Gpu::Untried | Gpu::Ready(_))
+            || self.taken_at.is_none_or(|taken| taken.elapsed() >= EVERY)
     }
 
     /// Take the newest copy, composited over `ground`, for the caller to make
@@ -130,7 +197,35 @@ impl PageBackdrop {
     /// what the window is composited over belongs to the window server and
     /// cannot be read back, but the chrome's colour is what a reader perceives
     /// the window to *be*.
-    pub fn take(&mut self, ground: egui::Color32) -> Option<egui::ColorImage> {
+    ///
+    /// On the GPU the compositing was done as the copy was made, over the
+    /// colour given to [`PageBackdrop::set_ground`], and what comes back is the
+    /// texture, registered with egui's `painter` the first time.
+    pub fn take(
+        &mut self,
+        painter: &mut egui_glow::Painter,
+        ground: egui::Color32,
+    ) -> Option<Copy> {
+        if let Gpu::Ready(blur) = &mut self.gpu {
+            if !self.fresh {
+                return None;
+            }
+            // Held back until the lightness map has been read, rather than
+            // shown with no idea which ink goes over it. The copy stays fresh
+            // until then.
+            let luma = if self.no_luma {
+                None
+            } else {
+                // SAFETY: the painter's context is the one the blur was made
+                // on, and it is current while the window draws.
+                Some(unsafe { blur.luma(painter.gl()) }?)
+            };
+            self.fresh = false;
+            let id = *self
+                .registered
+                .get_or_insert_with(|| painter.register_native_texture(blur.texture()));
+            return Some(Copy::Texture { id, luma });
+        }
         let (mut pixels, size) = self.ready.take()?;
         let (red, green, blue) = (ground.r(), ground.g(), ground.b());
         for pixel in pixels.as_chunks_mut::<4>().0 {
@@ -143,7 +238,9 @@ impl PageBackdrop {
             pixel[2] = over(pixel[2], blue);
             pixel[3] = 255;
         }
-        Some(egui::ColorImage::from_rgba_unmultiplied(size, &pixels))
+        Some(Copy::Image(egui::ColorImage::from_rgba_unmultiplied(
+            size, &pixels,
+        )))
     }
 
     /// Copy `source` — a rectangle of the framebuffer currently bound for
@@ -158,7 +255,7 @@ impl PageBackdrop {
         // One copy per frame, whoever asks first. The pages that ask are meant
         // to be mutually exclusive, but a readback is too expensive to leave
         // that to trust.
-        if width <= 0 || height <= 0 || self.ready.is_some() {
+        if width <= 0 || height <= 0 || self.ready.is_some() || self.fresh {
             return;
         }
         // Keep the page's shape, so the blur is not stretched.
@@ -172,6 +269,25 @@ impl PageBackdrop {
             ((width as f32 * scale) as i32).clamp(1, longest),
             ((height as f32 * scale) as i32).clamp(1, longest),
         );
+        let blur = self.blur.unwrap_or(BLUR);
+
+        if matches!(self.gpu, Gpu::Untried) {
+            // SAFETY: the caller guarantees a current context.
+            self.gpu = match unsafe { crate::blur::GpuBlur::new(gl, !self.no_luma) } {
+                Some(made) => Gpu::Ready(Box::new(made)),
+                None => {
+                    log::warn!("backdrop: blurring on the CPU, the GPU blur would not build");
+                    Gpu::Unavailable
+                },
+            };
+        }
+        if let Gpu::Ready(gpu) = &mut self.gpu {
+            // SAFETY: the caller guarantees a current context, the one the
+            // blur was made on.
+            self.fresh = unsafe { gpu.run(gl, source, small, blur, self.ground) };
+            self.taken_at = Some(Instant::now());
+            return;
+        }
 
         // SAFETY: the caller guarantees a current context, which is what makes
         // every call below sound at all.
@@ -286,7 +402,7 @@ impl PageBackdrop {
                 gl.enable(glow::SCISSOR_TEST);
             }
 
-            self.ready = soften(pixels, small, self.blur.unwrap_or(BLUR));
+            self.ready = soften(pixels, small, blur);
             self.taken_at = Some(Instant::now());
         }
     }

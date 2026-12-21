@@ -85,9 +85,27 @@ pub enum Way {
     Back,
 }
 
+/// The copy of a departing page, wherever it was made.
+pub enum Picture {
+    /// Uploaded through egui from a copy made on the CPU.
+    Loaded(TextureHandle),
+    /// Made on the GPU and kept by the copier, which leaves it alone until the
+    /// next crossing replaces this one.
+    Native(egui::TextureId),
+}
+
+impl Picture {
+    fn id(&self) -> egui::TextureId {
+        match self {
+            Picture::Loaded(handle) => handle.id(),
+            Picture::Native(id) => *id,
+        }
+    }
+}
+
 /// A picture of the page that is leaving, and the clock it leaves on.
 pub struct Crossing {
-    page: TextureHandle,
+    page: Picture,
     /// The rect the copy was taken of, in points. The page may have moved or
     /// resized since — the sidebar may even have collapsed — so the motion is
     /// drawn against where it *was*, not where the new one is.
@@ -110,7 +128,7 @@ pub struct Crossing {
 
 impl Crossing {
     pub fn new(
-        page: TextureHandle,
+        page: Picture,
         was: Rect,
         seen: Rect,
         seam: Seam,
@@ -276,7 +294,7 @@ mod tests {
             egui::TextureOptions::LINEAR,
         );
         Crossing {
-            page,
+            page: Picture::Loaded(page),
             was: Rect::from_min_max(pos2(200.0, 40.0), pos2(1000.0, 700.0)),
             seen: Rect::from_min_max(pos2(200.0, 40.0), pos2(1000.0, 700.0)),
             seam,
@@ -359,7 +377,7 @@ mod tests {
         );
         let at = |motion: f32| {
             Crossing::new(
-                page.clone(),
+                Picture::Loaded(page.clone()),
                 Rect::from_min_max(pos2(0.0, 0.0), pos2(10.0, 10.0)),
                 Rect::from_min_max(pos2(0.0, 0.0), pos2(10.0, 10.0)),
                 Seam::Card,

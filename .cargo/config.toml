@@ -1,6 +1,9 @@
 # Heion's patched Servo source. See docs/SERVO.md.
 [patch.crates-io]
 servo = { path = "../servo/components/servo" }
+# The engine's allocator, so the jemalloc feature Cargo.toml asks for reaches
+# the copy Servo itself links.
+servo-allocator = { path = "../servo/components/allocator" }
 # surfman as Servo locks it, with patches/surfman applied, also prepared by
 # scripts/prepare-servo.sh: Windows presents through DirectComposition.
 surfman = { path = "../servo-surfman" }

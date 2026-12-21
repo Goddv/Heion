@@ -80,6 +80,11 @@ servo = { version = "=0.9.0", default-features = false, features = [
     "devtools",
     "js_jit",
 ] }
+# Like servoshell and Gecko, replace the system allocator with jemalloc, which
+# Servo's style, layout and script threads allocate through far faster than the
+# system's. Without this the whole engine runs on the platform malloc. Windows
+# keeps its own: servo-allocator does not build jemalloc there.
+servo-allocator = { version = "=0.9.0", features = ["use-jemalloc"] }
 
 # The version is here as well as the path so this is not a wildcard
 # dependency, which `cargo deny check bans` rejects and rightly so.

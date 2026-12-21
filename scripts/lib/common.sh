@@ -153,6 +153,7 @@ heion_cargo() {
         local checkout="${HEION_SERVO_CHECKOUT//\\/\\\\}" crate args
         checkout="${checkout//\"/\\\"}"
         args=(--config "patch.crates-io.servo.path=\"$checkout/components/servo\"")
+        args+=(--config "patch.crates-io.servo-allocator.path=\"$checkout/components/allocator\"")
         # prepare-servo.sh keeps the patched Stylo beside the Servo checkout.
         for crate in $HEION_STYLO_CRATES; do
             args+=(--config "patch.\"https://github.com/servo/stylo\".${crate%%:*}.path=\"$checkout-stylo/${crate#*:}\"")
