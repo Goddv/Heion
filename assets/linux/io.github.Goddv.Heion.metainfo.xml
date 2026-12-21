@@ -107,13 +107,21 @@
     plain words of RELEASE_NOTES.md; a test checks the newest is listed.
   -->
   <releases>
+    <release version="0.2.8.2" date="2026-12-21">
+      <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.8.2</url>
+      <description>
+        <p>Pages build and restyle faster, and on Linux frosted glass under
+        menus and cards is drawn by the graphics card, so opening one no
+        longer makes the window stutter.</p>
+      </description>
+    </release>
     <release version="0.2.8.1" date="2026-12-21">
       <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.8.1</url>
       <description>
-        <p>A mouse wheel scrolls smoothly, pages build and restyle faster,
-        and many more sites look and work right: CSS masks, polygon
-        clipping, the :has() selector, clamped text, Web Locks and service
-        worker readiness. Built on the newest Servo engine.</p>
+        <p>A mouse wheel scrolls smoothly, and many more sites look and work
+        right: CSS masks, polygon clipping, the :has() selector, clamped
+        text, Web Locks and service worker readiness. Built on the newest
+        Servo engine.</p>
       </description>
     </release>
     <release version="0.2.8" date="2026-12-20">
