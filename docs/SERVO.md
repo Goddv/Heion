@@ -148,6 +148,14 @@ either.
 - [Inline SVG paint variables](https://github.com/Goddv/servo/commit/fa44c843967a)
   resolves CSS variables in SVG fill and stroke attributes before rasterizing
   inline SVG.
+- [Steady inline SVGs](https://github.com/Goddv/servo/commit/1d197282ffb)
+  keeps painting the last rasterized image of an inline SVG until the one for
+  its latest change is ready, so an SVG that keeps changing neither blinks nor
+  stays blank. It also gives elements nested in an SVG computed styles, and
+  resolves `stop-color` and `stop-opacity` through style. Heion turns on
+  `layout_css_svg_properties_enabled` for the latter. GitHub's homepage draws
+  its background grid this way. CSS `opacity` and animations inside an inline
+  SVG are not applied yet.
 - [Container queries](https://github.com/Goddv/servo/commit/76b59037e61e) report
   each query container's content-box size from the previous layout to the
   style system. When a container's size changes in an axis it contains, layout

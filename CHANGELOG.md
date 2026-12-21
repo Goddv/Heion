@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- An inline SVG that changes no longer flickers. Every change to its subtree
+  used to evict the rasterized image at once, so nothing was painted until the
+  new one had been serialized, parsed and rasterized, and an SVG that kept
+  changing restarted that work each time and stayed blank. The Servo fork now
+  keeps painting the last finished image until its replacement is ready, and
+  lets a load or rasterization in progress finish before it starts the next.
+  The image cache keeps the two newest generations of each SVG.
+- Elements nested inside an inline SVG get computed styles, and gradient
+  stops resolve `var()` in `stop-color` and `stop-opacity`. Both used to fall
+  back to black. The stop properties are behind a new
+  `layout_css_svg_properties_enabled` preference, which Heion turns on. The
+  background of GitHub's homepage, which adds and removes squares as the
+  pointer moves, hit all of these and flashed between black and white. CSS
+  `opacity` and CSS animations on elements inside an inline SVG are still not
+  applied.
+- Elements inside an inline SVG can take focus, and `innerText` includes the
+  SVG's text. Never-rendered elements such as `<defs>`, `<mask>` and
+  `<title>`, and everything in them, stay out of focus, `innerText` and the
+  accessibility tree.
+
 ## 0.2.8.2 — 21 December 2026
 
 - Web Animations play. The Servo fork implements the playback model of

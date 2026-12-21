@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Inline SVG that keeps changing</title>
+<style>
+  :root { --panel: #f2f5f3; --line: #c8d1cc; --good: #1a7f37; --trail: #2f81f7; }
+  body { margin: 16px; color: #171717; background: white; }
+  svg { display: block; width: 640px; height: 320px; }
+</style>
+<h1>Inline SVG that keeps changing</h1>
+<p>A blue square moves across a light panel. The panel stays light, with a green
+  square in its corner. It never turns black or blank.</p>
+<svg viewBox="0 0 640 320">
+  <defs>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--panel)"/>
+      <stop offset="1" stop-color="var(--panel)" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="320" fill="var(--panel)"/>
+  <path d="M0 80H640M0 160H640M0 240H640M160 0V320M320 0V320M480 0V320" stroke="var(--line)"/>
+  <rect width="640" height="160" fill="url(#fade)"/>
+  <g><rect x="16" y="16" width="32" height="32" fill="var(--good)"/></g>
+  <g id="trail"></g>
+</svg>
+<script>
+  const trail = document.getElementById("trail");
+  let step = 0;
+  setInterval(() => {
+    const square = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    square.setAttribute("x", (step++ * 8) % 608);
+    square.setAttribute("y", 176);
+    square.setAttribute("width", 32);
+    square.setAttribute("height", 32);
+    square.setAttribute("fill", "var(--trail)");
+    trail.replaceChildren(square);
+  }, 40);
+</script>

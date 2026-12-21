@@ -134,6 +134,9 @@ clear site data or terminate the app.
 - [ ] Open [the inline SVG updates fixture](http://127.0.0.1:8000/tests/rendering/inline-svg-updates.html)
       and compare it with [its reference](http://127.0.0.1:8000/tests/rendering/inline-svg-updates.html?reference).
       After the update, all four shapes should show green on the right.
+- [ ] Open [the changing SVG fixture](../tests/rendering/inline-svg-hover-trail.html).
+      A blue square moves across a light panel with a green square in its
+      corner. The panel never turns black or blank.
 - [ ] Open [the inline SVG stroke fixture](http://127.0.0.1:8000/tests/rendering/inline-svg-strokes.html)
       and compare it with [its reference](http://127.0.0.1:8000/tests/rendering/inline-svg-strokes.html?reference).
       After the update, the first two squares show white checkmarks.

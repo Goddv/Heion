@@ -1,5 +1,11 @@
 # What's new in Heion
 
+## Unreleased
+
+- The background of GitHub's home page no longer flashes black and white
+  when you move the pointer over it. Other drawings that change as you use
+  a page stay steady too, and more of them show their right colours.
+
 ## 0.2.8.2 — 21 December 2026
 
 - GitHub's home page shows up again instead of staying blank, and other
