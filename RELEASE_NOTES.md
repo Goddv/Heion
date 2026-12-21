@@ -1,12 +1,5 @@
 # What's new in Heion
 
-## 0.2.8.2 — 21 December 2026
-
-- Pages build and restyle faster, often by a tenth to a fifth, on macOS
-  and Linux. On Linux and Windows, frosted glass under menus and cards is
-  now drawn by the graphics card, so opening one no longer makes the window
-  stutter.
-
 ## 0.2.8.1 — 21 December 2026
 
 - A mouse wheel now scrolls smoothly: each click glides the page instead of
@@ -23,6 +16,10 @@
   further: Web Locks and service worker readiness now work, and pages that
   pause while loading their scripts no longer report a false error.
 - Secure sites that end a page by closing the connection now load.
+- Pages build and restyle faster, often by a tenth to a fifth, on macOS
+  and Linux. On Linux and Windows, frosted glass under menus and cards is
+  now drawn by the graphics card, so opening one no longer makes the window
+  stutter.
 - Built on the newest Servo engine.
 
 ## 0.2.8 — 20 December 2026

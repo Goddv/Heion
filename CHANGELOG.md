@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.8.2 — 21 December 2026
+## 0.2.8.1 — 21 December 2026
 
 - The engine allocates through jemalloc, as servoshell and Firefox do,
   rather than the platform's malloc. Heion depends on `servo-allocator` with
@@ -23,9 +23,6 @@
   shader will not build, the old CPU path still runs. On macOS the native
   overlays draw most cards, so this path mostly serves Linux, Windows and
   page transitions.
-
-## 0.2.8.1 — 21 December 2026
-
 - The Servo fork merges upstream `0288ad1aa96`: tighter WebGL extension
   checks and fewer copies when unpacking pixels, GStreamer started only when
   media first plays, `FontFaceSet.clear()` keeping CSS fonts and removed rules
