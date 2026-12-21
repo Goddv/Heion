@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- The sidebar keeps its glass while the address is edited. Surfaces under an
+  egui modal are drawn flat, so a flat dialog can cover them, and the command
+  bar is a modal: the sidebar fell back to its flat tint, which on macOS has
+  no blur behind it, and the page showed through sharp. A modal that is native
+  glass itself is presented above the surfaces beneath it, so they now stay
+  native under it (`overlay_glass`). Flat dialogs, such as Settings'
+  confirmations, still flatten what is under them.
+
 ## 0.2.8.1 — 21 December 2026
 
 - The engine allocates through jemalloc, as servoshell and Firefox do,

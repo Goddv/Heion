@@ -973,6 +973,11 @@ mod macos {
         Id::unique("heion_appkit_glass_overlays")
     }
 
+    /// The modal layer that last drew itself as native glass.
+    fn native_modal_id() -> Id {
+        Id::unique("heion_appkit_glass_native_modal")
+    }
+
     pub(super) fn enabled(ctx: &egui::Context) -> bool {
         ctx.data(|data| {
             data.get_temp::<Arc<Mutex<Renderer>>>(renderer_id())
@@ -995,21 +1000,29 @@ mod macos {
             // Native glass sits above everything egui paints, a dialog
             // included. Under an open dialog a surface is drawn flat, so the
             // dialog covers it the way it covers the rest of the page.
+            //
+            // A dialog that is native glass itself, the command bar, is the
+            // exception: it is presented above the surfaces beneath it, so
+            // they keep their glass. Drawn flat, the sidebar was a faint tint
+            // with the page sharp through it whenever the address was edited.
+            let ctx = ui.ctx();
             let layer = ui.layer_id();
-            let under_modal = ui.ctx().memory(|memory| {
-                memory.top_modal_layer().is_some_and(|modal| {
-                    // egui keeps the stacking within an order private, so
-                    // anything at the dialog's order but not the dialog
-                    // counts as beneath it.
-                    modal != layer && layer.order <= modal.order
-                })
+            let modal = ctx.memory(egui::Memory::top_modal_layer);
+            let native_modal = ctx.data(|data| data.get_temp::<egui::LayerId>(native_modal_id()));
+            let under_modal = modal.is_some_and(|modal| {
+                // egui keeps the stacking within an order private, so
+                // anything at the dialog's order but not the dialog
+                // counts as beneath it.
+                modal != layer && layer.order <= modal.order && native_modal != Some(modal)
             });
             if under_modal {
                 return None;
             }
-            let renderer = ui
-                .ctx()
-                .data(|data| data.get_temp::<Arc<Mutex<Renderer>>>(renderer_id()))?;
+            let renderer = ctx.data(|data| data.get_temp::<Arc<Mutex<Renderer>>>(renderer_id()))?;
+            if modal == Some(layer) {
+                // Read on the next frame, as the modal layer itself is.
+                ctx.data_mut(|data| data.insert_temp(native_modal_id(), layer));
+            }
             Some(Self {
                 renderer,
                 start: ui.painter().add(Shape::Noop),
