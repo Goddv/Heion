@@ -36,6 +36,11 @@
   `getConfiguration()` and `setConfiguration()`, and servoshell gains a flag
   that checks the storage backend's SQL at startup. The merge needed no
   changes to the fork's patches.
+- The Servo fork also merges upstream `e53adb5c1d0`, which turns a URL's
+  scheme into an enum. The fork's spelling of the cross-origin resource
+  policy and `Origin` header checks conflicted with it; they now compare
+  against `Scheme::Https`. Upstream also updates the `RTCRtcpMuxPolicy`
+  enum.
 - The sidebar keeps its glass while the address is edited. Surfaces under an
   egui modal are drawn flat, so a flat dialog can cover them, and the command
   bar is a modal: the sidebar fell back to its flat tint, which on macOS has
