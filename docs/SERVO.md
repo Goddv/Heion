@@ -79,6 +79,12 @@ either.
   it, a rule whose selector list mentions `:has()` is dropped entirely; GitLab
   hides its empty side panel that way, and the panel covered the page. Drop
   these commits when the pull request lands upstream.
+- [Smooth wheel scrolling](https://github.com/Goddv/servo/commit/40e72d95f94)
+  lets an embedder mark a wheel event as smooth. Script still gets one
+  `wheel` event with the whole delta, but the renderer then glides the page
+  by it over about 150 ms instead of jumping, adding notches that arrive
+  meanwhile and keeping to the scroll container it started in. Heion marks
+  mouse-wheel notches this way and leaves trackpad scrolling alone.
 - [Line clamping](https://github.com/Goddv/servo/commit/1df8c45791c) lays
   out `display: -webkit-box` as a flex container and clamps the lines of a
   vertical `-webkit-box` with `-webkit-line-clamp`, as Chrome and Firefox do.

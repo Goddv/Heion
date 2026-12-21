@@ -430,6 +430,9 @@ pub struct Settings {
     /// cannot see is a fault rather than a look.
     /// Trackpad swipes bound to chrome actions.
     pub gestures: crate::gestures::Gestures,
+    /// Glide the page to its next position on each notch of a mouse wheel,
+    /// rather than jump there. A trackpad scrolls smoothly on its own.
+    pub smooth_scrolling: bool,
 }
 
 pub const MAX_ACCENT_STRENGTH: f32 = 0.4;
@@ -595,6 +598,7 @@ impl Default for Settings {
             appearance: sidebar_default_appearance(),
             legacy_translucency: None,
             gestures: crate::gestures::Gestures::default(),
+            smooth_scrolling: true,
         }
     }
 }

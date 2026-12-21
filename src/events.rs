@@ -487,13 +487,16 @@ impl RunningApp {
                     state.window.request_redraw();
                 }
                 if let Some(webview) = state.active_webview() {
-                    let (delta_x, delta_y) = match delta {
+                    // A mouse wheel moves in notches, reported as lines; a
+                    // trackpad reports pixels in a stream that is already
+                    // smooth, momentum included.
+                    let (delta_x, delta_y, notched) = match delta {
                         MouseScrollDelta::LineDelta(dx, dy) => {
-                            ((dx * 38.0) as f64, (dy * 38.0) as f64)
+                            ((dx * 38.0) as f64, (dy * 38.0) as f64, true)
                         },
-                        MouseScrollDelta::PixelDelta(delta) => (delta.x, delta.y),
+                        MouseScrollDelta::PixelDelta(delta) => (delta.x, delta.y, false),
                     };
-                    webview.notify_input_event(InputEvent::Wheel(WheelEvent::new(
+                    let mut event = WheelEvent::new(
                         WheelDelta {
                             x: delta_x,
                             y: delta_y,
@@ -502,7 +505,11 @@ impl RunningApp {
                         },
                         self.webview_point(position, scale).into(),
                         keyboard::keyboard_modifiers_from_winit_modifiers(self.modifiers),
-                    )));
+                    );
+                    if notched && self.smooth_scrolling() {
+                        event = event.with_smooth_scrolling();
+                    }
+                    webview.notify_input_event(InputEvent::Wheel(event));
                 }
             },
             WindowEvent::KeyboardInput {
@@ -512,6 +519,16 @@ impl RunningApp {
             },
             _ => {},
         }
+    }
+
+    /// Whether a mouse wheel's notches glide the page rather than jump it:
+    /// the setting, unless motion is off in Heion or the system asks for less.
+    fn smooth_scrolling(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        let reduce_motion = crate::vibrancy::accessibility_preferences().1;
+        #[cfg(not(target_os = "macos"))]
+        let reduce_motion = false;
+        self.settings.smooth_scrolling && self.settings.appearance.motion > 0.001 && !reduce_motion
     }
 
     pub(super) fn cursor_points(&self, scale: f32) -> Option<egui::Pos2> {

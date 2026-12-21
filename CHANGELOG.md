@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- A mouse wheel scrolls smoothly: each notch glides the page to its next
+  position over about 150 ms, rather than jumping 38 pixels at once, and
+  notches in quick succession run together into one motion. Trackpads were
+  already smooth and are unchanged. The Servo fork animates wheel events an
+  embedder marks as smooth (`WheelEvent::with_smooth_scrolling`) in the
+  renderer, after script has seen the event, and keeps an animation on the
+  scroll container it started in. Heion marks line-based wheel input,
+  unless the new Settings › Appearance › Motion › Smooth scrolling switch
+  is off, Motion's settle time is zero, or macOS asks to reduce motion.
+  Keyboard scrolling still jumps.
+
 - `-webkit-line-clamp` works: text clamped to a number of lines stops after
   them and ends with an ellipsis, as in Chrome and Firefox. GitLab's commit
   titles, and the card titles and summaries many sites clamp the same way,

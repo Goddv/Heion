@@ -144,6 +144,15 @@ pub(crate) fn settings_appearance(
                 tr("settings-what-shipped-is-0-14-hovers-selections")
             },
         );
+        if switch(
+            ui,
+            &mut chrome.settings.smooth_scrolling,
+            tr("settings-smooth-scrolling"),
+            Some(tr("settings-smooth-scrolling-help")),
+            palette,
+        ) {
+            actions.push(UiAction::SettingsChanged);
+        }
     });
 }
 
