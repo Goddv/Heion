@@ -1,6 +1,7 @@
 //! Settings › General: profiles, sync, language, startup and resetting Heion.
 
 use super::*;
+use crate::engines;
 use crate::widgets::Controls as _;
 
 pub(crate) fn settings_general(
@@ -44,7 +45,7 @@ pub(crate) fn settings_general(
     settings_section(ui, palette, tr("common-search"), |ui| {
         setting_row(ui, palette, tr("settings-search-engine"), None, |ui| {
             egui::ComboBox::from_id_salt("search_engine")
-                .selected_text(chrome.settings.search_engine.label())
+                .selected_text(engines::named(ui.ctx(), chrome.settings.search_engine))
                 .width(170.0)
                 .show_glass(ui, |ui| {
                     for engine in SearchEngine::ALL {
@@ -52,7 +53,7 @@ pub(crate) fn settings_general(
                             .selectable_value(
                                 &mut chrome.settings.search_engine,
                                 engine,
-                                engine.label(),
+                                engines::named(ui.ctx(), engine),
                             )
                             .changed()
                         {
@@ -356,7 +357,7 @@ pub(super) fn sync_placeholder(ui: &mut Ui, palette: &Palette) {
                         ui.painter(),
                         Rect::from_center_size(rect.center(), vec2(22.0, 22.0)),
                         Icon::Cloud,
-                        palette.accent,
+                        palette.accent_ink(),
                     );
                     ui.add_space(10.0);
                     ui.vertical(|ui| {

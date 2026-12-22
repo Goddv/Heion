@@ -44,6 +44,7 @@ mod devtools;
 mod display_link;
 mod dot_grid;
 mod downloads;
+mod engines;
 mod favicons;
 mod find;
 // The desktop's own services on Linux: portals, appearance, notifications.

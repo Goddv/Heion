@@ -34,7 +34,8 @@ pub(crate) fn paint_builtin_page(root: &Ui, rect: Rect, palette: &Palette) {
     let colour = if palette.dark {
         palette.bg
     } else {
-        theme::mix(Color32::WHITE, palette.bg, 0.28)
+        // Deep enough that the white cards on it stand out.
+        theme::mix(Color32::WHITE, palette.bg, 0.80)
     };
     root.ctx()
         .layer_painter(egui::LayerId::background())
@@ -51,7 +52,7 @@ pub(crate) fn builtin_card(palette: &Palette) -> Frame {
     let colour = match (palette.dark, palette.translucency.is_translucent()) {
         (true, true) => Color32::WHITE.gamma_multiply(0.055),
         (true, false) => theme::mix(palette.bg, Color32::WHITE, 0.055),
-        (false, true) => Color32::WHITE.gamma_multiply(0.74),
+        (false, true) => Color32::WHITE.gamma_multiply(0.80),
         (false, false) => Color32::WHITE,
     };
     Frame::NONE
@@ -158,6 +159,21 @@ pub(crate) fn eased_gradient(painter: &egui::Painter, rect: Rect, top: Color32, 
     painter.add(Shape::mesh(mesh));
 }
 
+/// How much of the window's own colour goes over the Mac's glass by day.
+///
+/// That glass is as dark as the desktop behind it, and the ink on it is dark:
+/// over a dark wallpaper the two were nearly the same. With this much there is
+/// a pale pane to read from and still a desktop to see through it. At night
+/// the glass darkens what is behind it by itself, and Windows' materials keep
+/// to the theme.
+pub(crate) fn day_wash(palette: &Palette) -> f32 {
+    if cfg!(target_os = "macos") && !palette.dark {
+        0.36
+    } else {
+        0.0
+    }
+}
+
 /// Tint left over the window's native glass. Keep only a small workspace
 /// wash so the system's material is visible along the inset.
 pub fn window_chrome_tint(
@@ -166,6 +182,7 @@ pub fn window_chrome_tint(
     material: crate::settings::SidebarMaterial,
 ) -> f32 {
     match (window_glass, material.is_glass()) {
+        (true, _) if day_wash(palette) > 0.0 => day_wash(palette),
         // Liquid Glass carries the chrome. Paint only a trace of the theme.
         (true, true) => 0.04,
         (true, false) => 0.12,

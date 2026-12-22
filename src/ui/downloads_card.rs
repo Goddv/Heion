@@ -145,7 +145,7 @@ pub(super) fn draw_downloads_card(
                                 &crate::morphicons::DOWNLOADING,
                                 &crate::morphicons::DONE,
                                 cross,
-                                theme::mix(palette.text_muted, palette.accent, cross),
+                                theme::mix(palette.text_muted, palette.accent_ink(), cross),
                             );
                         },
                         _ => icons::draw_icon(

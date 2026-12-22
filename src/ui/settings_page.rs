@@ -230,10 +230,10 @@ fn page_header(
         Status::Current => Some((tr("settings-status-up-to-date"), palette.success)),
         Status::Checking => Some((tr("settings-status-checking"), palette.text_muted)),
         Status::Available | Status::Downloading | Status::Staging => {
-            Some((tr("settings-status-update-available"), palette.accent))
+            Some((tr("settings-status-update-available"), palette.accent_ink()))
         },
         Status::Ready | Status::Installing => {
-            Some((tr("settings-status-update-ready"), palette.accent))
+            Some((tr("settings-status-update-ready"), palette.accent_ink()))
         },
         _ => None,
     };
@@ -475,7 +475,7 @@ fn version_card(
                 centre + vec2(angle.cos(), angle.sin()) * 8.0
             })
             .collect();
-        painter.add(Shape::line(arc, Stroke::new(1.8, palette.accent)));
+        painter.add(Shape::line(arc, Stroke::new(1.8, palette.accent_ink())));
         ui.ctx().request_repaint();
     } else {
         icons::paint_icon_button(ui, &response, Icon::Sync, 16.0, palette);
@@ -635,7 +635,7 @@ fn settings_nav(
         pos2(row.left() + 16.0, row.center().y) + offset,
         15.0,
         icon,
-        theme::mix(ink, palette.accent, select_t.max(hover_t * 0.5)),
+        theme::mix(ink, palette.accent_ink(), select_t.max(hover_t * 0.5)),
         scale,
         angle,
     );

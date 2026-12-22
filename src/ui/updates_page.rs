@@ -284,7 +284,7 @@ fn badge(ui: &mut Ui, palette: &Palette, text: &str) {
         .inner_margin(Margin::symmetric(7, 2))
         .show(ui, |ui| {
             ui.label(RichText::new(text).size(11.0).strong().color(theme::mix(
-                palette.accent,
+                palette.accent_ink(),
                 palette.text,
                 if palette.dark { 0.35 } else { 0.25 },
             )));
@@ -331,7 +331,7 @@ fn release_body(ui: &mut Ui, palette: &Palette, body: &str) {
                 ui.painter().circle_filled(
                     egui::pos2(dot.left() + 4.0, dot.top() + 9.0),
                     2.5,
-                    palette.accent,
+                    palette.accent_ink(),
                 );
                 ui.add(egui::Label::new(rich_text(palette, &item)).wrap());
             });

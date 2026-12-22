@@ -97,7 +97,7 @@ pub(super) fn draw_sidebar_tools(
                 ui.painter(),
                 Rect::from_center_size(rect.center(), vec2(SIDEBAR_ICON, SIDEBAR_ICON)),
                 sidebar_tool_icon(tool),
-                palette.accent,
+                palette.accent_ink(),
             );
         }
         let mut hint = tool.label().to_owned();
@@ -290,7 +290,7 @@ pub(super) fn profile_switcher(
                         vec2(14.0, 14.0),
                     ),
                     Icon::Check,
-                    palette.accent,
+                    palette.accent_ink(),
                 );
             } else if clicked {
                 actions.push(UiAction::SwitchProfile(profile.id.clone()));

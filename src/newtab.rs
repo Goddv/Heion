@@ -8,6 +8,7 @@ use egui::{
     vec2,
 };
 
+use crate::engines;
 use crate::glass::{self, Glass};
 use crate::grain;
 use crate::grid::{Cell, Metrics};
@@ -58,8 +59,8 @@ pub fn draw(
     } else {
         chrome.settings.new_tab_background
     };
-    let has_wallpaper = background.pictured();
     let palette = page_palette(chrome, background);
+    let has_wallpaper = background.pictured(palette.dark);
 
     let viewport = content.shrink2(vec2(0.0, 12.0));
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -267,7 +268,8 @@ impl Stage {
     }
 }
 
-/// How much of the scenes' light takes the accent's colour below its top.
+/// How much of the scenes' light takes the accent's colour below its top, at
+/// night. By day all of it does.
 const FOLLOW: f32 = 0.12;
 /// The header's height.
 const HEADER: f32 = 40.0;
@@ -423,7 +425,7 @@ fn draw_widget_composer(
                     ui,
                     bounds.left_center() + vec2(15.0, 0.0),
                     icon,
-                    palette.accent,
+                    palette.accent_ink(),
                 );
                 centered_text(
                     ui,
@@ -500,7 +502,7 @@ fn draw_widget_composer(
             mic.center(),
             voice_icon,
             if listening {
-                palette.accent
+                palette.accent_ink()
             } else {
                 palette.text_muted
             },
@@ -754,6 +756,7 @@ impl Background<'_> {
                 page,
                 corners,
                 self.choice,
+                palette,
                 chrome.wallpaper.photo().as_ref(),
                 animation,
             );
@@ -761,7 +764,14 @@ impl Background<'_> {
             painter.rect_filled(page, corners, theme::page_base(palette));
         }
         if self.choice == NewTabBackground::Grid {
-            crate::dot_grid::paint(&painter, page, corners, palette, palette.accent, self.glow);
+            crate::dot_grid::paint(
+                &painter,
+                page,
+                corners,
+                palette,
+                palette.accent_ink(),
+                self.glow,
+            );
         }
     }
 }
@@ -951,7 +961,7 @@ pub(crate) fn paint_thumbnail(
         let look = Look::new(scene, palette.dark, palette.accent, FOLLOW, rim);
         scene::picture(painter, rect, radius, look);
     } else if background.animated() || background == NewTabBackground::CustomImage {
-        crate::newtab_wallpaper::paint(painter, rect, radius, background, photo, None);
+        crate::newtab_wallpaper::paint(painter, rect, radius, background, palette, photo, None);
     } else if background == NewTabBackground::Grid {
         const SPACING: f32 = 11.0;
         painter.rect_filled(rect, radius, theme::page_base(palette));
@@ -962,7 +972,7 @@ pub(crate) fn paint_thumbnail(
                 painter.circle_filled(
                     first + vec2(column as f32, row as f32) * SPACING,
                     0.75,
-                    palette.accent.gamma_multiply(0.5),
+                    palette.accent_ink().gamma_multiply(0.5),
                 );
             }
         }
@@ -1024,11 +1034,11 @@ fn search(
     let engine_label = format!("{}: {}", tr("settings-search-engine"), engine.label());
     let picker = button(ui, chip, "newtab_engine_picker", &engine_label, palette)
         .on_hover_text(&engine_label);
-    draw_icon(
-        ui,
-        chip.left_center() + vec2(17.0, 0.0),
-        Icon::Globe,
-        palette.text,
+    engines::paint(
+        ui.painter(),
+        Rect::from_center_size(chip.left_center() + vec2(18.0, 0.0), vec2(17.0, 17.0)),
+        engine,
+        1.0,
     );
     icons::draw_icon(
         ui.painter(),
@@ -1039,7 +1049,7 @@ fn search(
     if !compact {
         text(
             ui,
-            chip.with_min_x(chip.left() + 31.0)
+            chip.with_min_x(chip.left() + 34.0)
                 .with_max_x(chip.right() - 23.0),
             engine.label(),
             13.0,
@@ -1092,13 +1102,13 @@ fn search(
         actions.push(UiAction::OpenCommandFrom(bounds));
     }
     let picked = overlay_glass::popup(
-        egui::Popup::menu(&picker).gap(4.0).width(148.0),
+        egui::Popup::menu(&picker).gap(4.0).width(168.0),
         ui.ctx(),
         |ui| {
             let mut picked = None;
             for option in SearchEngine::ALL {
                 if ui
-                    .selectable_label(engine == option, option.label())
+                    .selectable_label(engine == option, engines::named(ui.ctx(), option))
                     .clicked()
                 {
                     picked = Some(option);
@@ -1386,7 +1396,7 @@ fn draw_custom_widget(
                 ui.painter(),
                 Rect::from_center_size(rect.center(), vec2(14.0, 14.0)),
                 glyph,
-                palette.accent,
+                palette.accent_ink(),
             );
         }
         return;
@@ -1530,7 +1540,7 @@ fn custom_widget_controls(
                                 actions.push(UiAction::Navigate(link.url.clone()));
                             }
                         } else {
-                            ui.label(egui::RichText::new(&link.label).color(palette.accent))
+                            ui.label(egui::RichText::new(&link.label).color(palette.accent_ink()))
                                 .on_hover_text(&link.url);
                         }
                     }
@@ -2126,7 +2136,7 @@ fn compact_widget(
                 ui.painter(),
                 Rect::from_center_size(rect.center(), vec2(14.0, 14.0)),
                 glyph,
-                palette.accent,
+                palette.accent_ink(),
             );
         }
         return;
@@ -2170,7 +2180,7 @@ fn compact_widget(
             1.0,
         );
     } else {
-        draw_icon(ui, icon_at, glyph, palette.accent);
+        draw_icon(ui, icon_at, glyph, palette.accent_ink());
     }
     if horizontal {
         let labels = rect
@@ -2442,7 +2452,7 @@ fn checklist(ui: &mut Ui, chrome: &mut ChromeContext, palette: &Palette, rect: R
     });
     let enter = response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
     let clicked = button(ui, add, "newtab_add_task", tr("newtab-add-task"), palette).clicked();
-    draw_icon(ui, add.center(), Icon::Plus, palette.accent);
+    draw_icon(ui, add.center(), Icon::Plus, palette.accent_ink());
     if (enter || clicked) && chrome.library.add_task(&draft) {
         draft.clear();
         response.request_focus();
@@ -2622,7 +2632,7 @@ fn heading(ui: &Ui, rect: Rect, palette: &Palette, glyph: Icon, label: &str) {
         ui,
         line.right_center() - vec2(8.0, 0.0),
         glyph,
-        palette.accent.gamma_multiply(1.0 - away),
+        palette.accent_ink().gamma_multiply(1.0 - away),
     );
 }
 

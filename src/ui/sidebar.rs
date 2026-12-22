@@ -754,7 +754,7 @@ pub(super) fn draw_sidebar_peek(
         let wash = if chrome.palette.dark {
             Color32::from_black_alpha(120)
         } else {
-            Color32::from_white_alpha(150)
+            theme::mix(Color32::WHITE, chrome.palette.bg, 0.7).gamma_multiply(150.0 / 255.0)
         };
         ui.painter().rect_filled(
             drawn.with_min_x(drawn.left() - 18.0),

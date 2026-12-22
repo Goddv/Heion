@@ -188,12 +188,19 @@ impl Shot {
     /// frame, and a `!` after that presses it as well. Several, one after
     /// another, are parted by semicolons. So what lights up under the pointer
     /// can be photographed, and so can a menu that a press opens.
+    /// `<frame>:"<words>` types them instead, into whatever has the keyboard.
     pub fn hand(&self) -> Vec<egui::Event> {
         let Ok(moves) = std::env::var("HEION_SHOT_HAND") else {
             return Vec::new();
         };
         let mut events = Vec::new();
         for each in moves.split(';') {
+            if let Some((frame, words)) = each.split_once(":\"") {
+                if frame.parse() == Ok(self.frame) {
+                    events.push(egui::Event::Text(words.to_owned()));
+                }
+                continue;
+            }
             let press = each.ends_with('!');
             let Some((frame, at)) = each.trim_end_matches('!').split_once(':') else {
                 continue;

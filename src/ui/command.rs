@@ -1,4 +1,5 @@
 use super::*;
+use crate::engines::Mark;
 
 const MAX_ROWS: usize = 7;
 const ROW_HEIGHT: f32 = 36.0;
@@ -75,7 +76,7 @@ impl CommandBar {
 struct ResultRow<'a> {
     title: &'a str,
     detail: &'a str,
-    icon: Icon,
+    mark: Mark,
     action: UiAction,
 }
 
@@ -202,11 +203,15 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                     );
                 }
                 let query_font = FontId::proportional(15.0 + 4.0 * eased);
+                // The engine while this is a search, before anything is typed
+                // as well, and a globe once it reads as an address.
+                let mark = mark(bar.query.trim(), chrome);
                 let edit = TextEdit::singleline(&mut bar.query)
                     .id(id.with("query"))
                     .font(query_font.clone())
                     .text_color(palette.text)
                     .hint_text(RichText::new(tr("command-search-placeholder")).font(query_font))
+                    .prefix(mark.atoms(ctx, 16.0 + 3.0 * eased, palette.text_muted))
                     .align(egui::Align2::LEFT_CENTER)
                     .desired_width(width)
                     .min_size(vec2(0.0, field.height()))
@@ -233,6 +238,8 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 }
                 if editor.response.changed() {
                     bar.selection = 0;
+                    // What is in front of it may have changed too.
+                    ctx.request_repaint();
                 }
 
                 // The history part of the answer is the expensive one, and
@@ -357,17 +364,12 @@ fn results<'a>(
         results.push(ResultRow {
             title: query,
             detail: tr("command-open-or-search"),
-            icon: Icon::Search,
+            mark: mark(query, chrome),
             // A link of a scheme a site handles opens on that site; any
             // other address the bar does not know is a search.
             action: open_url(
-                url::Url::parse(query)
-                    .ok()
-                    .and_then(|url| chrome.protocol_handlers.destination(&url))
-                    .map_or_else(
-                        || normalize_url(query, chrome.settings.search_engine),
-                        String::from,
-                    ),
+                handled(query, chrome)
+                    .unwrap_or_else(|| normalize_url(query, chrome.settings.search_engine)),
             ),
         });
         let mut addresses = std::collections::HashSet::new();
@@ -383,7 +385,7 @@ fn results<'a>(
                     results.push(ResultRow {
                         title: &tab.title,
                         detail: tr("command-switch-tab"),
-                        icon: Icon::Browser,
+                        mark: Icon::Browser.into(),
                         action: UiAction::SelectTab(tab.id),
                     });
                 }
@@ -397,7 +399,7 @@ fn results<'a>(
                 results.push(ResultRow {
                     title: &favourite.title,
                     detail: tr("common-favourites"),
-                    icon: Icon::Star,
+                    mark: Icon::Star.into(),
                     action: open_url(favourite.url.clone()),
                 });
             }
@@ -419,7 +421,7 @@ fn results<'a>(
                         &visit.title
                     },
                     detail: tr("common-history"),
-                    icon: Icon::History,
+                    mark: Icon::History.into(),
                     action: open_url(visit.url.clone()),
                 });
             }
@@ -433,12 +435,30 @@ fn results<'a>(
             results.push(ResultRow {
                 title,
                 detail: "",
-                icon,
+                mark: icon.into(),
                 action,
             });
         }
     }
     results
+}
+
+/// The site that opens `query`, when it is a link of a scheme one handles.
+fn handled(query: &str, chrome: &ChromeContext) -> Option<String> {
+    let url = url::Url::parse(query).ok()?;
+    chrome.protocol_handlers.destination(&url).map(String::from)
+}
+
+/// What stands in front of `query`: the engine it would go to, or what else
+/// it is.
+fn mark(query: &str, chrome: &ChromeContext) -> Mark {
+    if query.starts_with('>') {
+        Mark::Icon(Icon::Search)
+    } else if typed_address(query).is_some() || handled(query, chrome).is_some() {
+        Mark::Icon(Icon::Globe)
+    } else {
+        Mark::Engine(chrome.settings.search_engine)
+    }
 }
 
 /// Everything `>` can do, in the order it lists them with nothing typed.
@@ -568,10 +588,9 @@ fn result_row(ui: &mut Ui, row: &ResultRow, selected: bool, palette: &Palette) -
     if response.has_focus() {
         icons::paint_focus(ui, palette, rect, Tier::Control);
     }
-    icons::draw_icon(
+    row.mark.paint(
         ui.painter(),
         Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), vec2(16.0, 16.0)),
-        row.icon,
         palette.text_muted,
     );
     let detail = ui.painter().layout_no_wrap(

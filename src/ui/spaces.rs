@@ -290,7 +290,7 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
             pos2(label_rect.min.x + 7.0, label_rect.center().y),
             vec2(13.0, 13.0),
         );
-        icons::draw_icon(ui.painter(), lock, Icon::Lock, palette.accent);
+        icons::draw_icon(ui.painter(), lock, Icon::Lock, palette.accent_ink());
         label_rect.min.x += 19.0;
     }
     crate::overlay_glass::row_label(
@@ -605,7 +605,11 @@ fn folder_row(
         } else {
             Icon::FolderOpen
         }),
-        if palette.dark { ink } else { palette.accent },
+        if palette.dark {
+            ink
+        } else {
+            palette.accent_ink()
+        },
     );
     let mut text_rect = row;
     text_rect.min.x += 33.0;

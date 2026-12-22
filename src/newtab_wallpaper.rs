@@ -8,7 +8,7 @@ use egui::{Color32, Context, CornerRadius, Id, Painter, Rect, TextureHandle, Ui,
 
 use crate::pictures::Photo;
 use crate::settings::NewTabBackground;
-use crate::theme;
+use crate::theme::{self, Palette};
 
 /// Tick only while a wallpaper is visible and the window is active. Keep the
 /// current phase while paused so the image does not jump when motion resumes.
@@ -33,6 +33,7 @@ pub(crate) fn paint(
     rect: Rect,
     corners: CornerRadius,
     background: NewTabBackground,
+    palette: &Palette,
     photo: Option<&Photo>,
     animation: Option<f32>,
 ) {
@@ -56,7 +57,7 @@ pub(crate) fn paint(
             // Let the same antialiased rounded path that draws the frame
             // clip the wallpaper. Moving the corner of a coarse gradient
             // mesh leaves a diagonal notch when the viewport grows.
-            let texture = gradient_texture(painter.ctx(), background, animation);
+            let texture = gradient_texture(painter.ctx(), background, palette, animation);
             painter.add(
                 RectShape::filled(rect, corners, Color32::WHITE).with_texture(
                     texture.id(),
@@ -85,7 +86,7 @@ pub(crate) fn paint_glass(
     rect: Rect,
     corners: CornerRadius,
     background: NewTabBackground,
-    palette: &crate::theme::Palette,
+    palette: &Palette,
 ) {
     const SIZE: [usize; 2] = [96, 60];
     let clear = background == NewTabBackground::LiquidGlass;
@@ -145,15 +146,17 @@ pub(crate) fn paint_glass(
 fn gradient_texture(
     ctx: &Context,
     background: NewTabBackground,
+    palette: &Palette,
     animation: Option<f32>,
 ) -> TextureHandle {
     // The static swatches keep their own texture and never re-upload as the
     // full-size wallpaper animates. Both use a small, linearly filtered map.
     let id = Id::unique(("wallpaper-gradient", background as u8, animation.is_some()));
     let phase = animation.unwrap_or(0.5);
-    let cached = ctx.data(|data| data.get_temp::<(f32, TextureHandle)>(id));
-    if let Some((last_phase, texture)) = &cached
-        && *last_phase == phase
+    let stops = stops(background, palette);
+    let cached = ctx.data(|data| data.get_temp::<((f32, [Color32; 3]), TextureHandle)>(id));
+    if let Some((last, texture)) = &cached
+        && *last == (phase, stops)
     {
         return texture.clone();
     }
@@ -161,7 +164,8 @@ fn gradient_texture(
     let pixels = (0..SIDE * SIDE)
         .map(|index| {
             let unit = |value: usize| (value as f32 + 0.5) / SIDE as f32;
-            shade(background, unit(index % SIDE), unit(index / SIDE), phase)
+            let (x, y) = (unit(index % SIDE), unit(index / SIDE));
+            shade(background, stops, x, y, phase)
         })
         .collect();
     let image = egui::ColorImage::new([SIDE, SIDE], pixels);
@@ -171,36 +175,51 @@ fn gradient_texture(
     } else {
         ctx.load_texture("New Tab gradient", image, egui::TextureOptions::LINEAR)
     };
-    ctx.data_mut(|data| data.insert_temp(id, (phase, texture.clone())));
+    ctx.data_mut(|data| data.insert_temp(id, ((phase, stops), texture.clone())));
     texture
 }
 
-fn shade(background: NewTabBackground, x: f32, y: f32, t: f32) -> Color32 {
+/// The ground, the haze and the ribbon of a gradient. At night they are its
+/// own; by day it is painted pale, with some of the accent in the ground and
+/// the ribbon. More would turn to mud where it crosses the haze.
+fn stops(background: NewTabBackground, palette: &Palette) -> [Color32; 3] {
     let rgb = Color32::from_rgb;
-    let (base, light, peak, curve) = match background {
-        NewTabBackground::Aurora => (
-            rgb(13, 25, 54),
-            rgb(50, 159, 142),
-            rgb(133, 99, 209),
-            y - 0.45 - (x * 5.0 + t).sin() * 0.20,
-        ),
-        NewTabBackground::Tidelight => (
-            rgb(11, 35, 68),
-            rgb(34, 136, 206),
-            rgb(100, 205, 225),
-            y + (x * 6.3 - t).sin() * 0.14 - 0.64,
-        ),
-        _ => (
-            rgb(50, 20, 58),
-            rgb(191, 76, 110),
-            rgb(253, 160, 115),
-            ((x - 0.71).powi(2) * 0.8 + (y + 0.48).powi(2)).sqrt() - 0.98 - t.sin() * 0.08,
-        ),
+    if palette.dark {
+        return match background {
+            NewTabBackground::Aurora => [rgb(13, 25, 54), rgb(50, 159, 142), rgb(133, 99, 209)],
+            NewTabBackground::Tidelight => [rgb(11, 35, 68), rgb(34, 136, 206), rgb(100, 205, 225)],
+            _ => [rgb(50, 20, 58), rgb(191, 76, 110), rgb(253, 160, 115)],
+        };
+    }
+    let accent = crate::rim::vivid(palette.accent);
+    let [ground, haze, ribbon] = match background {
+        NewTabBackground::Aurora => [rgb(223, 237, 243), rgb(104, 206, 184), rgb(170, 142, 236)],
+        NewTabBackground::Tidelight => [rgb(220, 233, 247), rgb(92, 168, 236), rgb(108, 214, 230)],
+        _ => [rgb(251, 232, 228), rgb(242, 134, 152), rgb(255, 182, 112)],
     };
-    let haze = (-curve.powi(2) * 17.0).exp();
-    let ribbon = (-(curve - 0.09).powi(2) * 72.0).exp();
-    let colour = theme::mix(base, light, haze * (0.45 + 0.40 * x));
-    theme::mix(colour, peak, ribbon * (0.36 + 0.28 * (x * 4.0 - t).cos()))
+    [
+        theme::mix(ground, accent, 0.16),
+        haze,
+        theme::mix(ribbon, accent, 0.30),
+    ]
+}
+
+fn shade(
+    background: NewTabBackground,
+    [ground, haze, ribbon]: [Color32; 3],
+    x: f32,
+    y: f32,
+    t: f32,
+) -> Color32 {
+    let curve = match background {
+        NewTabBackground::Aurora => y - 0.45 - (x * 5.0 + t).sin() * 0.20,
+        NewTabBackground::Tidelight => y + (x * 6.3 - t).sin() * 0.14 - 0.64,
+        _ => ((x - 0.71).powi(2) * 0.8 + (y + 0.48).powi(2)).sqrt() - 0.98 - t.sin() * 0.08,
+    };
+    let around = (-curve.powi(2) * 17.0).exp();
+    let along = (-(curve - 0.09).powi(2) * 72.0).exp();
+    let colour = theme::mix(ground, haze, around * (0.45 + 0.40 * x));
+    theme::mix(colour, ribbon, along * (0.36 + 0.28 * (x * 4.0 - t).cos()))
 }
 
 #[cfg(test)]

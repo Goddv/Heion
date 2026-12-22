@@ -346,7 +346,7 @@ pub(super) fn draw_favourites_card(
                                 Align2::CENTER_CENTER,
                                 initial(title, url),
                                 FontId::proportional(13.0),
-                                palette.accent,
+                                palette.accent_ink(),
                             );
                         }
                         ui.painter().text(
@@ -455,7 +455,7 @@ pub(super) fn draw_favourites_card(
                             ui.painter(),
                             save.shrink(3.0),
                             Icon::Check,
-                            palette.accent,
+                            palette.accent_ink(),
                         );
                         let saved = ui
                             .interact(save, id.with(("save", index)), Sense::click())

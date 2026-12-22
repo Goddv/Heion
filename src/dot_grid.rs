@@ -127,7 +127,8 @@ pub(crate) fn paint(
 ) {
     const SPACING: f32 = 29.0;
     const DOT: f32 = 1.15;
-    let opacity = if palette.dark { 0.55 } else { 0.42 };
+    // On a pale page the same dot is much fainter.
+    let opacity = if palette.dark { 0.55 } else { 0.70 };
     let tint = colour.gamma_multiply(opacity);
     let highlight = if palette.dark {
         theme::mix(colour, Color32::WHITE, 0.36)

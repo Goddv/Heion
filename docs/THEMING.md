@@ -244,6 +244,19 @@ Older settings may hold a strength or a pair of colours instead. A strength of
 nought opens on Basic, and any other becomes the standard one. `base::saved`
 keeps Crisp from the colours it had, and opens every other pair on Neutral.
 
+### Ink and grounds by day
+
+Most accents are lights, too pale to be read on a pale page. Use
+`Palette::accent` for fills and `Palette::accent_ink` for words, icons and
+marks; at night they are the same colour. `Palette::ink_on` answers what to
+write in on a fill.
+
+A built-in page's ground in light is most of the way to `bg`, so that its
+white cards stand out, and a backdrop Heion paints has a daytime version in
+colours made from the accent. The Mac's glass takes whatever is behind the
+window, so `frame::day_wash` lays some of `bg` over it in light, or dark ink
+would stand on dark glass over a dark desktop.
+
 ### The light under the pointer
 
 Every outline in the interface answers to one light, which follows the

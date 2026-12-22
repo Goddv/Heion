@@ -29,6 +29,7 @@ use egui::{
 };
 
 use crate::dot_grid;
+use crate::engines::{self, Mark};
 use crate::glass::{self, Glass};
 use crate::icons::{self, Icon};
 use crate::morphicons;
@@ -394,6 +395,10 @@ fn backdrop(
             motion,
         }
         .paint(root, &painter, window, CornerRadius::ZERO, chrome, palette);
+        if choice.uses_window_backdrop() && chrome.native_glass.new_tab_backdrop {
+            let wash = super::day_wash(palette) * there;
+            painter.rect_filled(window, CornerRadius::ZERO, palette.bg.gamma_multiply(wash));
+        }
         if choice == NewTabBackground::CustomImage {
             // It could be a picture of anything, and there are words to read.
             painter.rect_filled(
@@ -415,12 +420,11 @@ fn backdrop(
     }
 }
 
-/// The palette for words on `background`. Some backgrounds are dark whatever
-/// the theme is, and in front of those setup is dark as well.
+/// The palette for words on `background`. A picture is dimmed to be read over,
+/// whatever the theme is, and in front of one setup is dark as well.
 fn palette_over(chrome: &ChromeContext, background: NewTabBackground) -> Palette {
     let palette = newtab::page_palette(chrome, background);
-    let dark = background.animated() || background == NewTabBackground::CustomImage;
-    if palette.dark || !dark {
+    if palette.dark || background != NewTabBackground::CustomImage {
         return palette;
     }
     let accent = chosen_colour(chrome);
@@ -1237,7 +1241,7 @@ fn layout(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
                     Rect::from_min_size(rect.min + vec2(INSET, INSET), picture),
                     option,
                     acting,
-                    hero::bare_ink(palette, background.pictured()),
+                    hero::bare_ink(palette, background.pictured(palette.dark)),
                     |painter, page, corners| {
                         newtab::paint_thumbnail(
                             painter,
@@ -1282,13 +1286,13 @@ fn selected_edge(painter: &egui::Painter, palette: &Palette, rect: Rect, role: R
     }
 }
 
-/// Where each search engine is, and the colour it is known by.
-fn engine_mark(engine: SearchEngine) -> (&'static str, Color32) {
+/// Where each search engine is.
+fn engine_host(engine: SearchEngine) -> &'static str {
     match engine {
-        SearchEngine::DuckDuckGo => ("duckduckgo.com", Color32::from_rgb(0xde, 0x58, 0x33)),
-        SearchEngine::Google => ("google.com", Color32::from_rgb(0x42, 0x85, 0xf4)),
-        SearchEngine::Bing => ("bing.com", Color32::from_rgb(0x00, 0x80, 0x9d)),
-        SearchEngine::Startpage => ("startpage.com", Color32::from_rgb(0x65, 0x73, 0xff)),
+        SearchEngine::DuckDuckGo => "duckduckgo.com",
+        SearchEngine::Google => "google.com",
+        SearchEngine::Bing => "bing.com",
+        SearchEngine::Startpage => "startpage.com",
     }
 }
 
@@ -1334,20 +1338,12 @@ fn search(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
                 let rect = rect.translate(vec2(0.0, -4.0 * pointed));
                 halo(ui.painter(), rect.shrink(4.0), 20.0, view.colour, lit);
                 on_glass(ui, rect, palette, Role::DashboardCard, |ui| {
-                    let (_, mark) = engine_mark(engine);
                     let painter = ui.painter();
                     let tall = rect.height();
-                    let disc = pos2(rect.center().x, rect.min.y + tall * 0.38);
-                    let radius = tall * 0.165 * (1.0 + 0.08 * pointed);
-                    painter.circle_filled(disc, radius, mark);
-                    let first: String = label.chars().take(1).collect();
-                    painter.text(
-                        disc,
-                        Align2::CENTER_CENTER,
-                        first,
-                        FontId::proportional(radius * 1.05),
-                        Color32::WHITE,
-                    );
+                    let centre = pos2(rect.center().x, rect.min.y + tall * 0.38);
+                    let size = tall * 0.33 * (1.0 + 0.08 * pointed);
+                    let icon = Rect::from_center_size(centre, vec2(size, size));
+                    engines::paint(painter, icon, engine, 1.0);
                     painter.text(
                         pos2(rect.center().x, rect.min.y + tall * 0.76),
                         Align2::CENTER_CENTER,
@@ -1391,9 +1387,9 @@ fn search_demonstration(ui: &mut Ui, field: Rect, engine: SearchEngine, view: &V
     let shown: String = words.chars().take(typed).collect();
     on_glass(ui, field, palette, Role::SearchPill, |ui| {
         let painter = ui.painter();
-        let glyph = Rect::from_center_size(field.left_center() + vec2(28.0, 0.0), vec2(18.0, 18.0));
-        icons::draw_icon(painter, glyph, Icon::Search, palette.text_muted);
-        let (host, _) = engine_mark(engine);
+        let icon = Rect::from_center_size(field.left_center() + vec2(28.0, 0.0), vec2(20.0, 20.0));
+        engines::paint(painter, icon, engine, 1.0);
+        let host = engine_host(engine);
         let to = painter.layout_no_wrap(
             host.to_owned(),
             FontId::proportional(12.5),
@@ -1672,18 +1668,22 @@ fn summary(ui: &mut Ui, chrome: &ChromeContext, view: &View) {
     const GAP: f32 = 10.0;
     const HIGH: f32 = 36.0;
     let palette = &view.palette;
-    let mut chips: Vec<(Icon, &str, Step)> = Vec::new();
-    chips.push((Icon::Folder, space_called(chrome), Step::Space));
+    let mut chips: Vec<(Mark, &str, Step)> = Vec::new();
+    chips.push((Icon::Folder.into(), space_called(chrome), Step::Space));
     let base = chrome.settings.appearance.base;
-    chips.push((Icon::Stack, tr(base.name()), Step::Base));
+    chips.push((Icon::Stack.into(), tr(base.name()), Step::Base));
     chips.push((
-        Icon::Mountains,
+        Icon::Mountains.into(),
         chrome.settings.new_tab_background.label(),
         Step::Backdrop,
     ));
-    chips.push((Icon::Sidebar, chrome.settings.layout.label(), Step::Layout));
     chips.push((
-        Icon::Search,
+        Icon::Sidebar.into(),
+        chrome.settings.layout.label(),
+        Step::Layout,
+    ));
+    chips.push((
+        Mark::Engine(chrome.settings.search_engine),
         chrome.settings.search_engine.label(),
         Step::Search,
     ));
@@ -1719,7 +1719,7 @@ fn summary(ui: &mut Ui, chrome: &ChromeContext, view: &View) {
             + GAP * line.len().saturating_sub(1) as f32;
         let (row, _) = ui.allocate_exact_size(vec2(total, HIGH), Sense::hover());
         let mut x = row.min.x;
-        for ((icon, label, step), text, width) in line {
+        for ((mark, label, step), text, width) in line {
             let rect = Rect::from_min_size(pos2(x, row.min.y), vec2(width, HIGH));
             x += width + GAP;
             let id = Id::unique("heion_setup_chip").with(step.index());
@@ -1734,10 +1734,9 @@ fn summary(ui: &mut Ui, chrome: &ChromeContext, view: &View) {
                 let rect = rect.translate(vec2(0.0, -2.0 * pointed));
                 on_glass(ui, rect, palette, Role::SearchPill, |ui| {
                     let slot = pos2(rect.min.x + 21.0, rect.center().y);
-                    icons::draw_icon(
+                    mark.paint(
                         ui.painter(),
-                        Rect::from_center_size(slot, vec2(14.0, 14.0)),
-                        icon,
+                        Rect::from_center_size(slot, vec2(15.0, 15.0)),
                         if step == Step::Space {
                             view.colour
                         } else {
@@ -1872,7 +1871,8 @@ fn progress(ui: &Ui, window: Rect, at: f32, now: u8, view: &View) {
         let ink = if f32::from(index) <= at + 0.01 {
             theme::mix(view.colour, palette.text, near)
         } else {
-            theme::mix(palette.bg, palette.text, 0.55 + 0.45 * pointed)
+            let faint = if palette.dark { 0.55 } else { 0.72 };
+            theme::mix(palette.bg, palette.text, faint + (1.0 - faint) * pointed)
         };
         let radius = 3.2 + 1.8 * near + 1.2 * pointed;
         ui.painter().circle_filled(centre, radius, ink);

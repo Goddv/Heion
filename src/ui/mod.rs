@@ -71,7 +71,7 @@ use text::*;
 pub use command::{CommandBar, CommandMode};
 pub use frame::{CardFrame, Corners, PANEL_REACH, finish_content_frame, window_chrome_tint};
 pub(crate) use frame::{
-    builtin_card, new_tab_fills_native_window, paint_builtin_page, paint_card, show_card,
+    builtin_card, day_wash, new_tab_fills_native_window, paint_builtin_page, paint_card, show_card,
 };
 pub use text::{
     anchored_popup, clamp_into, display_name, ellipsize, host_of, initial, normalize_url,
@@ -689,6 +689,8 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     );
     if !new_tab_native_backdrop && (!native_sidebar || chrome.native_glass.window_backdrop) {
         paint_chrome_base(root, &chrome.palette, chrome_tint, None);
+    } else if new_tab_native_backdrop && day_wash(&chrome.palette) > 0.0 {
+        paint_chrome_base(root, &chrome.palette, day_wash(&chrome.palette), None);
     }
     // The docked and revealed sidebar share widget IDs. Draw only one per frame.
     let sidebar_docked = present > 0.0;

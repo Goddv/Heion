@@ -51,6 +51,16 @@ package carries them, with Heion's own licence and this file: in the app's
 in `/usr/share/licenses/heion/` on Linux, and beside `Heion.exe` on Windows.
 `LGPL-2.1.txt` is the licence of GStreamer and FFmpeg.
 
+## Search engine icons
+
+The icons in [`assets/engines/`](assets/engines/) belong to DuckDuckGo, Google,
+Microsoft (Bing) and Startpage, and are their trademarks. Heion shows them only
+to say which engine a search goes to. None of these companies is affiliated
+with Heion or endorses it. DuckDuckGo's, Google's and Startpage's come from
+their own sites and Bing's from
+[Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Bing_Fluent_Logo.svg).
+They were resized, and the white square behind Startpage's was removed.
+
 ## Ideas and methods
 
 - The icon morphing in `heion-core/src/morph.rs` follows the method published

@@ -138,7 +138,7 @@ impl Choice {
                 let middle = Rect::from_center_size(rect.center(), vec2(20.0, 20.0));
                 if wallpaper.busy {
                     egui::Spinner::new()
-                        .color(palette.accent)
+                        .color(palette.accent_ink())
                         .paint_at(ui, middle);
                 } else {
                     icons::draw_icon(painter, middle, Icon::Plus, palette.text_muted);

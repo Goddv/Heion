@@ -357,7 +357,7 @@ pub fn paint_focus(ui: &Ui, palette: &Palette, rect: Rect, tier: Tier) {
     ui.painter().rect_stroke(
         rect,
         palette.corner(tier),
-        Stroke::new(1.5_f32, palette.accent),
+        Stroke::new(1.5_f32, palette.accent_ink()),
         StrokeKind::Inside,
     );
 }

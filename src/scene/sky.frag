@@ -159,19 +159,27 @@ vec3 horizon(vec2 p, vec2 size, vec2 uv) {
         col += hot * core * lit * (0.55 + 0.65 * heat);
         col += low * ring * (exp(-abs(d) / 5.0) * 1.1 + exp(-abs(d) / 48.0) * 0.3);
     } else {
-        // Dawn: the same view with the light on, for dark ink.
+        // Day: the same view with the light on, for dark ink. The sky, the
+        // aurora and the sea are all the accent, thinned with white.
         float strength = max(aurora.r, max(aurora.g, aurora.b));
         vec3 hue = aurora / max(strength, 0.001);
         if (d > 0.0) {
-            col = mix(vec3(0.875, 0.930, 0.965), vec3(0.955, 0.968, 0.988), smoothstep(0.0, 0.9, above));
-            col = mix(col, hue * 0.46 + 0.54, min(strength * 1.05, 0.72));
-            col = mix(col, vec3(1.0), exp(-d / 70.0) * 0.72 * heat * lit);
-            col = mix(col, low * 0.55 + 0.45, exp(-d / 13.0) * 0.55 * lit);
-            col = mix(col, low * 0.4 + 0.6, wave * 0.4);
+            vec3 zenith = mix(vec3(0.93, 0.955, 1.0), high, 0.34);
+            col = mix(mix(vec3(1.0), mid, 0.20), zenith, smoothstep(0.0, 1.0, above));
+            vec2 drift = pointer.z * (pointer.xy - size * 0.5) / size;
+            float sky = field(p + drift * 22.0 + vec2(time * 0.55, 0.0), 46.0, 0.62, 1.0)
+                + field(p + drift * 13.0 + vec2(time * 0.3, 9.0), 31.0, 0.5, 21.0) * 0.6;
+            col = mix(col, vec3(1.0), min(sky * smoothstep(0.05, 0.4, above) * ease((intro - 0.15) / 1.6) * stars, 1.0) * 0.85);
+            col = mix(col, hue * 0.86 + 0.08, min(strength * 1.7, 0.82));
+            col = mix(col, vec3(1.0), exp(-d / 40.0) * 0.55 * heat * lit);
+            col = mix(col, low * 0.85 + 0.13, exp(-d / 16.0) * 0.62 * lit);
+            col = mix(col, low * 0.7 + 0.3, wave * 0.45);
         } else {
-            col = mix(vec3(0.780, 0.858, 0.905), vec3(0.905, 0.938, 0.962), 1.0 - exp(d / 210.0));
-            col += (air.a - 0.5) * 0.075;
-            col = mix(col, low * 0.5 + 0.5, exp(d / 34.0) * 0.45 * lit);
+            vec3 sea = mix(vec3(0.52, 0.66, 0.78), high, 0.46);
+            vec3 shore = mix(vec3(0.84, 0.90, 0.95), high, 0.24);
+            col = mix(sea, shore, 1.0 - exp(d / 250.0));
+            col = mix(col, vec3(1.0), smoothstep(0.30, 1.0, air.a) * 0.46);
+            col = mix(col, low * 0.7 + 0.3, exp(d / 30.0) * 0.5 * lit);
         }
         float width = mix(0.9, 2.1, heat);
         col = mix(col, vec3(1.0), exp(-d * d / (width * width)) * lit);
@@ -208,9 +216,9 @@ vec3 deep(vec2 p, vec2 size) {
         col += (field(p + drift * 10.0, 41.0, 0.4, 1.0) * 0.5 + field(p + drift * 5.0, 23.0, 0.3, 17.0) * 0.28)
             * stars * on * vec3(0.84, 0.92, 1.0);
     } else {
-        col = vec3(0.945, 0.960, 0.980);
-        col = mix(col, low * 0.45 + 0.55, 0.42 * exp(-r * r / 0.034) * on);
-        col = mix(col, high * 0.40 + 0.60, 0.36 * exp(-pow((r - 0.34) / 0.19, 2.0)) * on);
+        col = mix(vec3(0.965, 0.975, 0.995), high, 0.13);
+        col = mix(col, low * 0.75 + 0.25, 0.55 * exp(-r * r / 0.040) * on);
+        col = mix(col, high * 0.70 + 0.30, 0.42 * exp(-pow((r - 0.34) / 0.19, 2.0)) * on);
     }
     return col;
 }

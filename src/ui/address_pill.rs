@@ -70,9 +70,13 @@ pub(super) fn draw_address_pill(
             .max_rect(pill_rect.shrink2(vec2(12.0, 0.0)))
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    // What the leading icon says about the connection. While typing it goes
-    // back to a magnifying glass, since it is describing the box and not a
-    // page any more.
+    // What the leading icon says about the connection. With no page there it
+    // describes the box instead: what is typed goes to this engine.
+    let engine = chrome
+        .browser
+        .address_bar
+        .is_empty()
+        .then_some(chrome.settings.search_engine);
     let (icon, tint, hint) = if chrome.browser.address_bar.is_empty() {
         (Icon::Search, palette.text_muted, "")
     } else {
@@ -147,7 +151,10 @@ pub(super) fn draw_address_pill(
         pos2(lead.max_rect().min.x + 8.0, pill_rect.center().y),
         vec2(15.0, 15.0),
     );
-    icons::draw_icon(lead.painter(), badge, icon, tint);
+    match engine {
+        Some(engine) => crate::engines::paint(lead.painter(), badge.expand(0.5), engine, 1.0),
+        None => icons::draw_icon(lead.painter(), badge, icon, tint),
+    }
     if !hint.is_empty() {
         let response = lead.interact(badge.expand(5.0), pill_id.with("security"), Sense::click());
         if response.hovered() {
@@ -284,7 +291,7 @@ pub(super) fn draw_address_pill(
                 lead.painter(),
                 Rect::from_center_size(response.rect.center(), vec2(15.0, 15.0)),
                 Icon::BookOpen,
-                palette.accent,
+                palette.accent_ink(),
             );
         }
         response.widget_info(|| {
@@ -804,7 +811,7 @@ pub(super) fn connection_panel(
     match answer {
         Lookup::Pending => {
             ui.horizontal(|ui| {
-                ui.add(egui::Spinner::new().size(12.0).color(palette.accent));
+                ui.add(egui::Spinner::new().size(12.0).color(palette.accent_ink()));
                 ui.label(
                     RichText::new(tr("connection-checking"))
                         .size(12.0)
@@ -885,7 +892,7 @@ fn site_compat_rows(
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         let chip = |ui: &mut Ui, chosen: bool, label: &str| {
             let text = RichText::new(label).size(12.0).color(if chosen {
-                palette.accent
+                palette.accent_ink()
             } else {
                 palette.text
             });

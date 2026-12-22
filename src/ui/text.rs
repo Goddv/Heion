@@ -123,13 +123,18 @@ pub fn anchored_popup(anchor: Rect, size: Vec2, bounds: Rect, centered: bool) ->
 /// any host given with a port, which get `http://`. A number such as `3.14` is
 /// a search, not a domain.
 pub fn normalize_url(input: &str, search_engine: SearchEngine) -> String {
+    typed_address(input).unwrap_or_else(|| search_engine.query_url(&url_escape(input.trim())))
+}
+
+/// Where `input` leads as an address, or nothing when it is a search.
+pub(super) fn typed_address(input: &str) -> Option<String> {
     let input = input.trim();
     if let Some(internal) = crate::state::internal_rest(input) {
         // Addresses saved before the rename still say `zervo://`.
-        return format!("heion://{internal}");
+        return Some(format!("heion://{internal}"));
     }
     let lower = input.to_ascii_lowercase();
-    if lower.starts_with("file://") {
+    Some(if lower.starts_with("file://") {
         input.replace(' ', "%20")
     } else if lower.starts_with("http://")
         || lower.starts_with("https://")
@@ -141,18 +146,16 @@ pub fn normalize_url(input: &str, search_engine: SearchEngine) -> String {
         let path = match input.strip_prefix("~/") {
             Some(rest) => match dirs::home_dir() {
                 Some(home) => home.join(rest),
-                None => return file_url(input),
+                None => return Some(file_url(input)),
             },
             None => std::path::PathBuf::from(input),
         };
         url::Url::from_file_path(&path)
             .map(String::from)
             .unwrap_or_else(|()| file_url(input))
-    } else if let Some(scheme) = bare_address_scheme(input) {
-        format!("{scheme}://{input}")
     } else {
-        search_engine.query_url(&url_escape(input))
-    }
+        format!("{}://{input}", bare_address_scheme(input)?)
+    })
 }
 
 /// A `file://` URL for a path that `Url::from_file_path` would not take,
@@ -348,6 +351,7 @@ mod address_tests {
             "-bad-.com",
         ] {
             assert!(searched(input), "{input} -> {}", go(input));
+            assert_eq!(typed_address(input), None);
         }
     }
 

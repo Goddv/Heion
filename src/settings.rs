@@ -270,9 +270,10 @@ impl NewTabBackground {
         matches!(self, Self::Aurora | Self::Tidelight | Self::Afterglow)
     }
 
-    /// Whether it is a picture that takes no notice of light and dark.
-    pub fn pictured(self) -> bool {
-        self.animated() || self == Self::CustomImage
+    /// Whether it is a picture, which words on it have to be kept apart from.
+    /// The ones Heion paints are pale by day, and take dark ink like any page.
+    pub fn pictured(self, dark: bool) -> bool {
+        self == Self::CustomImage || (dark && self.animated())
     }
 
     /// The moving scene behind the page, for the backgrounds that are one.

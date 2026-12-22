@@ -24,8 +24,8 @@ void main() {
     float d = dot(uv, uv);
     if (d > 0.25) discard;
     float a = exp(-d * mix(9.0, 18.0, depth)) - 0.02;
-    vec3 floor_ = light < 0.5 ? vec3(0.03, 0.07, 0.18) : mix(low, vec3(0.55, 0.66, 0.76), 0.7);
-    vec3 peak = light < 0.5 ? vec3(1.0, 0.97, 0.94) : high * 0.62;
+    vec3 floor_ = light < 0.5 ? vec3(0.03, 0.07, 0.18) : mix(low, vec3(0.42, 0.52, 0.66), 0.45);
+    vec3 peak = light < 0.5 ? vec3(1.0, 0.97, 0.94) : high * 0.55;
     vec3 col = mix(floor_, low, smoothstep(0.08, 0.38, lift));
     col = mix(col, mid, smoothstep(0.35, 0.62, lift));
     col = mix(col, high, smoothstep(0.58, 0.84, lift));
@@ -33,6 +33,7 @@ void main() {
     col = mix(col, peak, clamp(glow * 0.65, 0.0, 0.85));
     a *= mix(0.80, 0.34, depth) * (0.62 + lift * 0.38 + glow * 0.4);
     vec2 at = gl_FragCoord.xy - view.xy;
+    if (light > 0.5) a *= 1.3;
     a = clamp(a, 0.0, 1.0) * there * mask(vec2(at.x, view.w - at.y) / scale, view.zw / scale);
     // Light adds up in the dark; on a pale page the points are ink instead.
     colour = light < 0.5 ? vec4(col * a, 0.0) : vec4(col * 0.78 * a, a);

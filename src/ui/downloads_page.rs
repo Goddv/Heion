@@ -85,7 +85,7 @@ pub(super) fn downloads_folder_row(ui: &mut Ui, palette: &Palette, actions: &mut
                 ui.add_space(8.0);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let (rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
-                    icons::draw_icon(ui.painter(), rect, Icon::Folder, palette.accent);
+                    icons::draw_icon(ui.painter(), rect, Icon::Folder, palette.accent_ink());
                     ui.add(
                         egui::Label::new(
                             RichText::new(settings_page::home_relative(&folder))
@@ -291,7 +291,7 @@ pub(crate) fn downloads_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &
         let icon_rect =
             Rect::from_center_size(pos2(rect.min.x + 26.0, rect.center().y), vec2(20.0, 20.0));
         let (icon, tint) = match &item.state {
-            DownloadState::Running => (Icon::Download, palette.accent),
+            DownloadState::Running => (Icon::Download, palette.accent_ink()),
             DownloadState::Complete => (Icon::CheckCircle, palette.success),
             DownloadState::Cancelled => (Icon::XCircle, palette.text_muted),
             DownloadState::Failed(_) => (Icon::Warning, palette.warning),

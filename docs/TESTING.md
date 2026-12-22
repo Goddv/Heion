@@ -235,8 +235,9 @@ than waiting to catch one. Debug builds only.
 - `HEION_SHOT_NAV=<url>` navigates `HEION_SHOT_NAV_BEFORE` frames before the
   picture, for the page transitions.
 - `HEION_SHOT_HAND=<frame>:<x>,<y>` moves the pointer there on that frame, in
-  points, and `<frame>:<x>,<y>!` presses it as well. Several are parted by
-  semicolons. It shows what lights up under the pointer, and opens menus.
+  points, and `<frame>:<x>,<y>!` presses it as well. `<frame>:"<words>` types
+  the words into whatever has the keyboard. Several are parted by semicolons.
+  It shows what lights up under the pointer, and opens menus.
 - `HEION_SHOT_SETUP=<n>` opens the first run on that step. Every step after the
   first is reached by pressing a button, so without it only the welcome card
   can be photographed.
@@ -408,6 +409,16 @@ other screens still need failure reporting from the engine. See
       is a title and its controls, with no paragraphs; pointing at a dot on the
       progress line names its step. Return goes on, Escape goes back, and every
       step fits a small window.
+- [ ] The search engine's icon is in front of the address pill on a new tab, in
+      the new tab page's field and its menu, in Settings > General and in first
+      run's Search and Ready steps. In the address bar it is there with nothing
+      typed and while the words would be a search, and turns into a globe for an
+      address such as example.com. Try each engine in light and dark.
+- [ ] Light mode with a deep, a pale and a non-blue accent: every backdrop is
+      plain to see and takes the accent, white cards stand out from the page in
+      Settings, History and Tab Management, chosen buttons, links and icons can
+      be read, and so can the docked sidebar, Frosted and Liquid Glass over a
+      dark desktop picture.
 - [ ] Settings > Appearance > Base: Basic, Neutral and Crisp, in light and
       dark. Change the accent under each. Basic's window and sidebar stay grey
       and only the selected tab, switches and focus take the colour; Neutral

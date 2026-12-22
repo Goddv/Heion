@@ -1348,7 +1348,7 @@ impl Palette {
     pub fn hairline(&self) -> Color32 {
         if self.translucency.is_translucent() {
             self.text
-                .gamma_multiply(if self.dark { 0.13 } else { 0.12 })
+                .gamma_multiply(if self.dark { 0.13 } else { 0.17 })
         } else {
             self.border
         }
@@ -1580,22 +1580,36 @@ impl Palette {
     /// turned up. This is the third of them, for the surfaces the theme itself
     /// made.
     ///
-    /// Same hysteresis as `over`, for the same reason: the theme keeps its own
-    /// ink unless the other is clearly better, so text does not flip colour
-    /// halfway through the animation that carries a row from unselected to
-    /// selected.
+    /// Pale ink keeps the middle ground at night, by the same margin as in
+    /// `over`. By day whichever reads better has it: a button in a deep accent
+    /// with the page's own dark ink on it was the hardest thing on the page to
+    /// read.
     pub fn ink_on(&self, surface: Color32) -> (Color32, Color32) {
         let brightness = f32::from(luminance_of(surface)) / 255.0;
-        let (theirs, ours) = if self.dark {
-            (DARK_INK, LIGHT_INK)
+        let margin = if self.dark { FLIP_MARGIN } else { 1.0 };
+        if contrast(DARK_INK.0, brightness) > contrast(LIGHT_INK.0, brightness) * margin {
+            DARK_INK
         } else {
-            (LIGHT_INK, DARK_INK)
-        };
-        if contrast(theirs.0, brightness) > contrast(ours.0, brightness) * FLIP_MARGIN {
-            theirs
-        } else {
-            ours
+            LIGHT_INK
         }
+    }
+
+    /// The accent as ink: for words, icons and marks, rather than for a fill.
+    ///
+    /// The accents are chosen to be lights, and most of them are too pale to
+    /// be read on a pale page, so by day they are deepened until they can be.
+    pub fn accent_ink(&self) -> Color32 {
+        if self.dark {
+            return self.accent;
+        }
+        let page = f32::from(luminance_of(self.bg)) / 255.0;
+        let mut ink = self.accent;
+        let mut deeper = 0.0_f32;
+        while contrast(ink, page) < MIN_INK_CONTRAST && deeper < 0.8 {
+            deeper += 0.04;
+            ink = mix(self.accent, Color32::BLACK, deeper);
+        }
+        ink
     }
 
     /// Whether pale text reads better than dark text at `rect`, or `None` when
@@ -2086,7 +2100,7 @@ pub fn page_base(palette: &Palette) -> Color32 {
     if palette.dark {
         mix(palette.bg, Color32::BLACK, 0.35)
     } else {
-        mix(palette.bg, Color32::WHITE, 0.45)
+        mix(palette.bg, Color32::WHITE, 0.25)
     }
 }
 
@@ -2245,7 +2259,7 @@ pub fn visuals(palette: &Palette) -> egui::Visuals {
     // What a text field is filled with. The same as a button's, below.
     visuals.extreme_bg_color = palette.field_fill();
     visuals.faint_bg_color = palette.input_fill();
-    visuals.hyperlink_color = palette.accent;
+    visuals.hyperlink_color = palette.accent_ink();
 
     visuals.selection.bg_fill = palette.active;
     visuals.selection.stroke = Stroke::new(1.0_f32, palette.ink_on(palette.active).0);
@@ -2961,6 +2975,33 @@ mod tests {
                 assert!(grey.r() == grey.g() && grey.g() == grey.b(), "{grey:?}");
             }
             assert!(plain.active.b() > plain.active.r());
+        }
+    }
+
+    /// Words and icons in the accent, and words on it, whatever it is.
+    #[test]
+    fn the_accent_can_be_read_by_day_as_ink_and_under_ink() {
+        for base in Base::ALL {
+            let appearance = Appearance {
+                base,
+                candy: 0.2,
+                ..Appearance::default()
+            };
+            for accent in SPACE_SWATCHES.into_iter().chain([
+                Color32::from_rgb(200, 70, 120),
+                Color32::from_rgb(40, 82, 182),
+                Color32::from_rgb(250, 230, 60),
+                Color32::BLACK,
+                Color32::WHITE,
+            ]) {
+                let accent = AccentColor::Custom(accent.r(), accent.g(), accent.b());
+                let palette = resolve(ThemeMode::Light, false, accent, &appearance);
+                let light = |colour| f32::from(luminance_of(colour)) / 255.0;
+                let ink = contrast(palette.accent_ink(), light(palette.bg));
+                assert!(ink >= MIN_INK_CONTRAST, "{base:?} {accent:?}: {ink:.2}");
+                let button = contrast(palette.ink_on(palette.accent).0, light(palette.accent));
+                assert!(button >= 4.0, "{base:?} {accent:?}: {button:.2}");
+            }
         }
     }
 

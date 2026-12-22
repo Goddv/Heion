@@ -139,7 +139,7 @@ impl Trouble {
             Trouble::Unsupported => palette.warning,
             Trouble::Offline => palette.info,
             Trouble::Certificate => palette.danger,
-            Trouble::NotFound => palette.accent,
+            Trouble::NotFound => palette.accent_ink(),
             Trouble::Unreachable => palette.warning,
             Trouble::Crashed => palette.danger,
         }

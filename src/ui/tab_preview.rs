@@ -184,7 +184,7 @@ fn paint_card(
         preview.state.label().to_owned(),
     )];
     if preview.in_split {
-        facts.push((palette.accent, tr("tab-preview-in-split").to_owned()));
+        facts.push((palette.accent_ink(), tr("tab-preview-in-split").to_owned()));
     }
     if preview.state != tabs_page::State::Front {
         facts.push((palette.text_muted, seen(preview.last_seen)));
@@ -209,7 +209,7 @@ fn paint_card(
 
 fn state_tint(state: tabs_page::State, palette: &Palette) -> Color32 {
     match state {
-        tabs_page::State::Front | tabs_page::State::Playing => palette.accent,
+        tabs_page::State::Front | tabs_page::State::Playing => palette.accent_ink(),
         tabs_page::State::Awake => palette.success,
         tabs_page::State::Asleep | tabs_page::State::Heion => palette.text_muted,
     }

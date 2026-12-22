@@ -152,7 +152,7 @@ pub(crate) fn stat_tiles(ui: &mut Ui, palette: &Palette, tiles: &[(Icon, String,
                 ui.painter(),
                 Rect::from_center_size(badge, vec2(16.0, 16.0)),
                 *icon,
-                palette.accent,
+                palette.accent_ink(),
             );
             ui.painter().text(
                 pos2(rect.left() + 50.0, rect.center().y - 9.0),

@@ -100,7 +100,7 @@ impl State {
 
     fn colour(self, palette: &Palette) -> Color32 {
         match self {
-            Self::Front | Self::Playing => palette.accent,
+            Self::Front | Self::Playing => palette.accent_ink(),
             Self::Awake => palette.success,
             Self::Asleep | Self::Heion => palette.text_muted,
         }

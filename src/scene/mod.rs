@@ -53,18 +53,27 @@ pub(crate) struct Look {
 impl Look {
     /// `scene` in Heion's own colours, with `accent` taking over the top of
     /// the light, and the rest of it as far as `follow` says.
+    ///
+    /// By day there is no light to add up, only colour on a pale sky, and two
+    /// colours that have nothing to do with each other are mud there. So all
+    /// of it is the accent, and what lies next to it round the wheel.
     pub fn new(scene: Scene, dark: bool, accent: Color32, follow: f32, rim: f32) -> Self {
         const TEAL: Color32 = Color32::from_rgb(0x35, 0xd0, 0xba);
         const SKY: Color32 = Color32::from_rgb(0x5a, 0xa5, 0xd2);
         let accent = crate::rim::vivid(accent);
-        Self {
-            scene,
-            light: !dark,
-            tint: [
+        let tint = if dark {
+            [
                 theme::mix(TEAL, accent, follow),
                 theme::mix(SKY, accent, 0.35 + 0.4 * follow),
                 accent,
-            ],
+            ]
+        } else {
+            [turned(accent, -0.095), turned(accent, -0.04), accent]
+        };
+        Self {
+            scene,
+            light: !dark,
+            tint,
             rim,
             sun: 0.0,
             stars: 1.0,
@@ -84,6 +93,13 @@ impl Look {
         let radius = Self::radius(size);
         radius - (radius * radius - aside * aside).max(0.0).sqrt()
     }
+}
+
+/// `colour`, that much of a full turn further round the wheel.
+fn turned(colour: Color32, by: f32) -> Color32 {
+    let mut hue = egui::ecolor::Hsva::from(colour);
+    hue.h = (hue.h + by).rem_euclid(1.0);
+    hue.into()
 }
 
 /// Where a scene has got to: its clock, its opening, and the pointer over it.
@@ -339,7 +355,7 @@ pub(crate) fn paint(
     // Under the callback, so a page is never see-through while the driver
     // makes up its mind.
     let ground = if look.light {
-        Color32::from_rgb(240, 245, 250)
+        theme::mix(Color32::from_rgb(240, 245, 250), look.tint[2], 0.18)
     } else {
         Color32::from_rgb(5, 8, 15)
     };
@@ -436,11 +452,12 @@ fn still(look: Look, size: Vec2, [width, height]: [usize; 2]) -> egui::ColorImag
                 );
                 let planet =
                     look.scene == Scene::Horizon && (at - centre).length() < Look::radius(size);
-                if planet {
-                    [188.0, 211.0, 224.0]
+                let (own, share) = if planet {
+                    ([150.0, 178.0, 202.0], 0.42)
                 } else {
-                    [231.0, 240.0, 248.0]
-                }
+                    ([238.0, 243.0, 250.0], 0.22)
+                };
+                std::array::from_fn(|index| own[index] + (tint[2][index] - own[index]) * share)
             };
             // Light adds up in the dark, and on a pale page it is a wash.
             let most = light[0].max(light[1]).max(light[2]).max(1.0);
