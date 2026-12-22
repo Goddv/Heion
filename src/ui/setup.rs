@@ -953,12 +953,12 @@ fn base(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, vi
     const GAP: f32 = 14.0;
     let palette = &view.palette;
     heading(ui, view, tr("setup-pick-a-base"));
-    let kinds = theme::BaseKind::ALL;
-    let count = kinds.len();
+    let bases = theme::Base::ALL;
+    let count = bases.len();
     let room = ui.available_width();
     let fits = |card: f32| (((room + GAP) / (card + GAP)).floor() as usize).clamp(1, count);
     let card = if fits(96.0) == count {
-        ((room - GAP * (count - 1) as f32) / count as f32).min(156.0)
+        ((room - GAP * (count - 1) as f32) / count as f32).min(176.0)
     } else {
         124.0
     };
@@ -971,16 +971,16 @@ fn base(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, vi
         if curved { 26.0 * aside * aside } else { 0.0 }
     };
     let mut order = 2;
-    for chunk in kinds.chunks(per_row) {
+    for chunk in bases.chunks(per_row) {
         let width = chunk.len() as f32 * card + (chunk.len() - 1) as f32 * GAP;
         let high = HIGH + drop(0) + 6.0;
         let (row, _) = ui.allocate_exact_size(vec2(width, high), Sense::hover());
-        for (column, &kind) in chunk.iter().enumerate() {
+        for (column, &base) in chunk.iter().enumerate() {
             let at = Rect::from_min_size(
                 row.min + vec2(column as f32 * (card + GAP), 6.0 + drop(column)),
                 vec2(card, HIGH),
             );
-            let selected = chrome.settings.appearance.base.kind == kind;
+            let selected = chrome.settings.appearance.base == base;
             let clicked = staged(ui, order, view.motion, |ui| {
                 let mut slot = ui.new_child(egui::UiBuilder::new().id_salt(order).max_rect(at));
                 let glow = slot.ctx().animate_bool_with_time(
@@ -999,7 +999,7 @@ fn base(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, vi
                     &mut slot,
                     palette,
                     &chrome.settings.appearance,
-                    kind,
+                    base,
                     selected,
                     card,
                 );
@@ -1013,23 +1013,11 @@ fn base(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, vi
             });
             order += 1;
             if clicked && !selected {
-                chrome.settings.appearance.base.kind = kind;
+                chrome.settings.appearance.base = base;
                 actions.push(UiAction::SettingsChanged);
             }
         }
         ui.add_space(GAP);
-    }
-    // What there is to choose about it, centred under the cards.
-    let changed = staged(ui, order, view.motion, |ui| {
-        let base = &mut chrome.settings.appearance.base;
-        let width = ui.available_width().min(380.0);
-        ui.allocate_ui(vec2(width, 0.0), |ui| {
-            super::settings_page::base_choice(ui, palette, base, false)
-        })
-        .inner
-    });
-    if changed {
-        actions.push(UiAction::SettingsChanged);
     }
 }
 
@@ -1686,7 +1674,7 @@ fn summary(ui: &mut Ui, chrome: &ChromeContext, view: &View) {
     let palette = &view.palette;
     let mut chips: Vec<(Icon, &str, Step)> = Vec::new();
     chips.push((Icon::Folder, space_called(chrome), Step::Space));
-    let base = chrome.settings.appearance.base.kind;
+    let base = chrome.settings.appearance.base;
     chips.push((Icon::Stack, tr(base.name()), Step::Base));
     chips.push((
         Icon::Mountains,

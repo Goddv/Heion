@@ -224,36 +224,25 @@ not glass any more. `every_preset_can_be_frosted` is the test.
 ### Bases
 
 What the window is made of is a `Base` (`heion-core/src/base.rs`), kept in
-`Appearance::base` and chosen on its own: no arrangement carries one. `resolve`
-takes the window background from it and steps the surface, hover and border
-rungs away by the amounts the neutral greys always used, so the whole ladder
-leans the way the base does. `Base::NORMAL` gives back the shipped greys
-exactly, which keeps `the_classic_arrangement_resolves_to_what_shipped`
-passing.
+`Appearance::base` and chosen on its own: picking an arrangement leaves it
+alone. `resolve` takes the window background from it and steps the surface,
+hover and border rungs away by the amounts the neutral greys always used.
 
-| Base | Its option | Texture |
-| --- | --- | --- |
-| Normal | Shade: Neutral, Crisp | None |
-| Graphite | Finish: Matte, Brushed, Pencil | Yes |
-| Paper | Sheet: Smooth, Laid, Cotton | Yes |
-| Sand | Grain size: Fine, Medium, Coarse | Yes |
-| Tinted | Tint: Soft, Medium, Deep | None |
+| Base | Light | Dark | Takes the accent |
+| --- | --- | --- | --- |
+| Basic | `#ebebeb` | `#1b1b1b` | No |
+| Neutral, the default | `#ebebeb` | `#1b1b1b` | Yes |
+| Crisp | `#f4f4f5` | `#141415` | Yes |
 
-A `Base` remembers the option of every kind, so going from one to another and
-back finds each as it was left. `texture` is how strongly the texture shows.
+The base is the only control over how much accent is in the chrome; there is
+no strength slider. `settings::ACCENT_STRENGTH` is the one strength, the same
+for Neutral and Crisp, and every launch sets `candy` to it. Under Basic the
+chrome's own greys take none, and the accent is left to what it marks: the
+selected tab, switches and focus.
 
-Graphite, Paper and Sand keep their own colour: `Base::takes_accent` is 0 for
-them, because paper under a blue accent turns green. `tinted` is the switch
-that changes that. It mixes the accent into the base by the same `tint` the
-Tinted base uses, and `Base::dye` colours the texture to match.
-
-`src/grain.rs` draws the textures. Each is a repeating picture made the first
-time it is wanted, holding only how much lighter or darker than the base a
-place is, and laid from the window's own corner so neighbouring surfaces read
-as one sheet. The same file has the grain of frosted glass.
-
-Settings written before there were bases hold a pair of colours. `base::saved`
-reads those and picks the nearest base.
+Older settings may hold a strength or a pair of colours instead. A strength of
+nought opens on Basic, and any other becomes the standard one. `base::saved`
+keeps Crisp from the colours it had, and opens every other pair on Neutral.
 
 ### The light under the pointer
 
@@ -283,7 +272,7 @@ panel:
 | --- | --- |
 | `seam` | Where the chrome ends and the page begins: `Card`, `Frosted`, `EdgeToEdge`, `OneSurface`. See below. |
 | `gap` | `CONTENT_MARGIN`, in points. Ignored once the seam closes it. |
-| `candy` | How far the accent reaches into the chrome, measured against the 0.045 that shipped. |
+| `candy` | How far the accent reaches into the chrome, measured against the 0.045 that shipped. Not a setting: see [Bases](#bases). |
 | `workspace_accent` | Take the accent from the active workspace instead of one global choice. |
 | `spine` | What a hidden sidebar leaves at the window's edge: nothing, tab ticks, or favicons. |
 | `align_nav` | Centre the sidebar's nav row on the macOS window controls. |

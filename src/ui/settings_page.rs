@@ -12,7 +12,7 @@ use egui::{
 
 use crate::glass;
 use crate::icons::{self, Icon};
-use crate::settings::{MAX_ACCENT_STRENGTH, NewTabPage, SearchEngine};
+use crate::settings::{NewTabPage, SearchEngine};
 use crate::theme::{self, AccentColor, Palette, ThemeMode, Tier};
 use crate::widgets;
 

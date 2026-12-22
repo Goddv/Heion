@@ -3,7 +3,7 @@
 //! is set to Auto). Icon and text colors always derive from the active
 //! palette, so glyphs compose correctly on both light and dark chrome.
 
-pub use crate::base::{Base, Kind as BaseKind, Texture};
+pub use crate::base::Base;
 use crate::l10n::text as tr;
 use egui::{Color32, Context, CornerRadius, Margin, Rect, Shadow, Stroke, TextureId, Vec2, pos2};
 use serde::{Deserialize, Serialize};
@@ -952,7 +952,7 @@ impl Preset {
                 corners: 1.0,
                 glow: 0.0,
                 motion: 0.14,
-                base: Base::NORMAL,
+                base: Base::Neutral,
                 candy: 0.045,
                 workspace_accent: true,
                 pill_progress: true,
@@ -971,7 +971,7 @@ impl Preset {
                 corners: 1.35,
                 glow: 0.55,
                 motion: 0.18,
-                base: Base::NORMAL,
+                base: Base::Neutral,
                 candy: 0.3,
                 // Turn 5's whole argument, on the preset that makes it: "let
                 // the *workspace* pick the colour instead of a global setting.
@@ -994,7 +994,7 @@ impl Preset {
                 corners: 0.3,
                 glow: 0.0,
                 motion: 0.06,
-                base: Base::CRISP,
+                base: Base::Crisp,
                 candy: 0.02,
                 workspace_accent: false,
                 pill_progress: false,
@@ -1013,7 +1013,7 @@ impl Preset {
                 corners: 1.2,
                 glow: 0.0,
                 motion: 0.14,
-                base: Base::NORMAL,
+                base: Base::Neutral,
                 candy: 0.045,
                 workspace_accent: false,
                 pill_progress: true,
@@ -1032,7 +1032,7 @@ impl Preset {
                 corners: 1.8,
                 glow: 0.3,
                 motion: 0.2,
-                base: Base::of(crate::base::Kind::Tinted),
+                base: Base::Neutral,
                 candy: 0.1,
                 workspace_accent: false,
                 pill_progress: false,
@@ -1100,7 +1100,8 @@ pub struct Appearance {
     /// built up from.
     #[serde(alias = "ground", deserialize_with = "crate::base::saved")]
     pub base: Base,
-    /// How far the accent is mixed into the chrome.
+    /// How far the accent is mixed into the chrome, under a base that takes
+    /// any of it.
     pub candy: f32,
     /// Take the accent from the active workspace instead of one global choice,
     /// so the window changes colour when you change space.
@@ -1145,7 +1146,12 @@ impl Appearance {
     /// are accent-coloured without being one of those rungs — the sidebar's
     /// own tint, the glow on a workspace dot — so all of it arrives together
     /// rather than each one carrying its own idea of when candy starts.
+    ///
+    /// Nought on a base that takes none of the accent.
     pub fn candy_t(&self) -> f32 {
+        if !self.base.is_tinted() {
+            return 0.0;
+        }
         ((self.candy - SHIPPED_CANDY) / (STUDY_CANDY - SHIPPED_CANDY)).clamp(0.0, 1.0)
     }
 
@@ -2100,27 +2106,20 @@ pub fn resolve(
     // How far the accent reaches into each rung of the chrome. At the shipped
     // ratio every one of these comes out at the byte the chrome has always
     // been; at the study's, at the ratio the study names.
-    // A material keeps its own colour: only a little of the accent is in it.
-    let candy = appearance.candy * appearance.base.takes_accent();
-    let ground = appearance.base.colour(dark, accent_color);
+    let tint = |shipped, study| {
+        if appearance.base.is_tinted() {
+            rung(appearance.candy, shipped, study)
+        } else {
+            0.0
+        }
+    };
+    let ground = appearance.base.colour(dark);
     let mut palette = if dark {
         Palette {
             dark: true,
-            bg: mix(
-                step(ground, [0, 0, 0]),
-                accent_color,
-                rung(candy, 0.045, 0.16),
-            ),
-            surface: mix(
-                step(ground, [11, 11, 11]),
-                accent_color,
-                rung(candy, 0.06, 0.24),
-            ),
-            surface_hover: mix(
-                step(ground, [24, 24, 24]),
-                accent_color,
-                rung(candy, 0.07, 0.28),
-            ),
+            bg: mix(step(ground, [0, 0, 0]), accent_color, tint(0.045, 0.16)),
+            surface: mix(step(ground, [11, 11, 11]), accent_color, tint(0.06, 0.24)),
+            surface_hover: mix(step(ground, [24, 24, 24]), accent_color, tint(0.07, 0.28)),
             active: Color32::PLACEHOLDER,
             accent: accent_color,
             warning: Color32::from_rgb(240, 187, 120),
@@ -2129,11 +2128,7 @@ pub fn resolve(
             info: Color32::from_rgb(125, 196, 240),
             text: LIGHT_INK.0,
             text_muted: LIGHT_INK.1,
-            border: mix(
-                step(ground, [33, 33, 35]),
-                accent_color,
-                rung(candy, 0.08, 0.32),
-            ),
+            border: mix(step(ground, [33, 33, 35]), accent_color, tint(0.08, 0.32)),
             shadow: Color32::from_rgba_premultiplied(0, 0, 0, 90),
             translucency: appearance.translucency,
             fills_window: false,
@@ -2144,20 +2139,12 @@ pub fn resolve(
     } else {
         Palette {
             dark: false,
-            bg: mix(
-                step(ground, [0, 0, 0]),
-                accent_color,
-                rung(candy, 0.03, 0.10),
-            ),
-            surface: mix(
-                step(ground, [-9, -9, -9]),
-                accent_color,
-                rung(candy, 0.04, 0.16),
-            ),
+            bg: mix(step(ground, [0, 0, 0]), accent_color, tint(0.03, 0.10)),
+            surface: mix(step(ground, [-9, -9, -9]), accent_color, tint(0.04, 0.16)),
             surface_hover: mix(
                 step(ground, [-22, -22, -22]),
                 accent_color,
-                rung(candy, 0.05, 0.19),
+                tint(0.05, 0.19),
             ),
             active: Color32::PLACEHOLDER,
             accent: accent_color,
@@ -2172,11 +2159,7 @@ pub fn resolve(
             // The one rung that starts at nothing, because the light border
             // always has. It only picks the accent up once the reader asks for
             // more candy than shipped.
-            border: mix(
-                step(ground, [-31, -31, -31]),
-                accent_color,
-                rung(candy, 0.0, 0.18),
-            ),
+            border: mix(step(ground, [-31, -31, -31]), accent_color, tint(0.0, 0.18)),
             shadow: Color32::from_rgba_premultiplied(0, 0, 0, 50),
             translucency: appearance.translucency,
             fills_window: false,
@@ -2188,6 +2171,7 @@ pub fn resolve(
     // The active-tab tint follows the accent, and reaches Turn 5's half at the
     // candy the study asks for. Not past it: at more than half its own colour
     // the selected row has stopped being a tinted surface and become a swatch.
+    // It marks where you are, so it stays on a base that takes no accent.
     let wanted = rung(appearance.candy, if dark { 0.30 } else { 0.24 }, 0.5);
     // The full ratio, kept. Which of the two inks lands on the row is decided
     // from the colour that was actually asked for, and then that colour is
@@ -2933,61 +2917,90 @@ mod tests {
         assert_eq!(widest, narrowest);
     }
 
-    /// The corner scale has to move the whole ladder and keep its order, or a
-    /// pill ends up rounder than the window it is in.
+    /// Neutral and Crisp as they are at the strength every install has, and
+    /// Basic with no accent anywhere but on the selected tab.
     #[test]
-    fn a_base_colours_the_whole_ladder_and_stays_readable() {
-        use crate::base::Kind;
+    fn a_base_decides_how_much_of_the_accent_is_in_the_chrome() {
+        let palette = |base, dark| {
+            let appearance = Appearance {
+                base,
+                candy: 0.2,
+                ..Appearance::default()
+            };
+            resolve(
+                ThemeMode::Auto,
+                dark,
+                AccentColor::Custom(90, 165, 210),
+                &appearance,
+            )
+        };
+        for (base, dark, bg, surface, active) in [
+            (Base::Neutral, false, 0xe0e5e9, 0xd2dbe0, 0xaacbdf),
+            (Base::Neutral, true, 0x222a30, 0x2e3b43, 0x395d74),
+            (Base::Crisp, false, 0xe8eef2, 0xdae3e9, 0xafd0e5),
+            (Base::Crisp, true, 0x1c242a, 0x28353e, 0x365a70),
+        ] {
+            let shown = palette(base, dark);
+            for (is, was) in [
+                (shown.bg, bg),
+                (shown.surface, surface),
+                (shown.active, active),
+            ] {
+                let [_, r, g, b] = u32::to_be_bytes(was);
+                assert_eq!(is, Color32::from_rgb(r, g, b), "{base:?} dark={dark}");
+            }
+        }
         for dark in [false, true] {
-            let palette = |kind| {
+            let plain = palette(Base::Basic, dark);
+            for grey in [
+                plain.bg,
+                plain.surface,
+                plain.surface_hover,
+                plain.pane_tint(),
+            ] {
+                assert!(grey.r() == grey.g() && grey.g() == grey.b(), "{grey:?}");
+            }
+            assert!(plain.active.b() > plain.active.r());
+        }
+    }
+
+    #[test]
+    fn every_base_keeps_its_steps_and_stays_readable() {
+        for base in Base::ALL {
+            for dark in [false, true] {
                 let appearance = Appearance {
-                    base: Base::of(kind),
+                    base,
+                    candy: 0.2,
                     ..Appearance::default()
                 };
-                resolve(ThemeMode::Auto, dark, AccentColor::Graphite, &appearance)
-            };
-            let (warm, cool) = (palette(Kind::Sand), palette(Kind::Graphite));
-            for (warm, cool) in [
-                (warm.bg, cool.bg),
-                (warm.surface, cool.surface),
-                (warm.surface_hover, cool.surface_hover),
-                (warm.border, cool.border),
-            ] {
-                let lean = |c: Color32| i16::from(c.r()) - i16::from(c.b());
-                assert!(lean(warm) > lean(cool), "dark={dark} {warm:?} {cool:?}");
-            }
-            for kind in Kind::ALL {
-                // The steps keep their direction: surfaces lighten in the
-                // dark theme and darken in the light one.
-                let ladder = palette(kind);
-                assert_eq!(ladder.surface.r() > ladder.bg.r(), dark, "{kind:?}");
+                let ladder = resolve(ThemeMode::Auto, dark, AccentColor::Graphite, &appearance);
+                // Surfaces lighten in the dark theme and darken in the light.
+                assert_eq!(ladder.surface.r() > ladder.bg.r(), dark, "{base:?}");
                 assert_eq!(ladder.surface_hover.r() > ladder.surface.r(), dark);
                 let light = f32::from(luminance_of(ladder.bg)) / 255.0;
-                assert!(contrast(ladder.text, light) > 7.0, "{kind:?} dark={dark}");
+                assert!(contrast(ladder.text, light) > 7.0, "{base:?} dark={dark}");
                 assert!(
                     contrast(ladder.text_muted, light) > 4.5,
-                    "{kind:?} dark={dark}"
+                    "{base:?} dark={dark}"
                 );
             }
         }
     }
 
     #[test]
-    fn an_arrangement_saved_before_bases_opens_on_the_plain_one() {
-        let mut saved = serde_json::to_value(Preset::Flat.appearance()).unwrap();
+    fn an_arrangement_saved_before_bases_keeps_its_contrast() {
+        let mut saved = serde_json::to_value(Preset::LiquidGlass.appearance()).unwrap();
         saved.as_object_mut().unwrap().remove("base");
         let appearance: Appearance = serde_json::from_value(saved.clone()).unwrap();
-        assert_eq!(appearance.base, Base::NORMAL);
+        assert_eq!(appearance.base, Base::Neutral);
 
-        let colours = serde_json::json!({"light": [238, 235, 229], "dark": [30, 28, 26]});
-        saved
-            .as_object_mut()
-            .unwrap()
-            .insert("ground".into(), colours);
+        saved["ground"] = serde_json::json!({"light": [244, 244, 245], "dark": [20, 20, 21]});
         let appearance: Appearance = serde_json::from_value(saved).unwrap();
-        assert_eq!(appearance.base, Base::of(crate::base::Kind::Paper));
+        assert_eq!(appearance.base, Base::Crisp);
     }
 
+    /// The corner scale has to move the whole ladder and keep its order, or a
+    /// pill ends up rounder than the window it is in.
     #[test]
     fn the_corner_scale_keeps_the_ladder_in_order() {
         for scale in [0.0_f32, 0.3, 1.0, 1.35, 1.8, 2.0] {

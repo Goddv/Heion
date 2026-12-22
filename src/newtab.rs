@@ -759,7 +759,6 @@ impl Background<'_> {
             );
         } else if !chrome.native_glass.new_tab_backdrop {
             painter.rect_filled(page, corners, theme::page_base(palette));
-            grain::paint(&painter, page, corners, palette, 1.0);
         }
         if self.choice == NewTabBackground::Grid {
             crate::dot_grid::paint(&painter, page, corners, palette, palette.accent, self.glow);
@@ -956,7 +955,6 @@ pub(crate) fn paint_thumbnail(
     } else if background == NewTabBackground::Grid {
         const SPACING: f32 = 11.0;
         painter.rect_filled(rect, radius, theme::page_base(palette));
-        grain::paint(painter, rect, radius, palette, 1.0);
         let count = (rect.size() / SPACING).floor();
         let first = rect.center() - (count - vec2(1.0, 1.0)) * SPACING * 0.5;
         for column in 0..count.x as usize {

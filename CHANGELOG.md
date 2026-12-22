@@ -30,11 +30,12 @@
   hints are gone, with their strings in all five languages; the progress line
   names a step when it is pointed at. The setup screen now enables the window's
   own glass, so Frosted and Liquid Glass show the desktop there too.
-- `Appearance::base` replaces the ground colours. The bases are Normal,
-  Graphite, Paper, Sand and Tinted, each with an option of its own, in light
-  and dark. Graphite, Paper and Sand have textures (`src/grain.rs`) with a
-  strength, and a `tinted` switch that mixes the accent into the base and dyes
-  its texture. Saved ground colours are read as the nearest base.
+- `Appearance::base` replaces the ground colours. The bases are Basic, Neutral
+  and Crisp, in light and dark. Basic takes none of the accent; Neutral and
+  Crisp take it at the default strength. The accent strength slider is gone,
+  as the base decides this now: a saved strength of nought opens on Basic, and
+  any other goes to the default. Of the saved ground colours only Crisp is
+  kept; the rest open on Neutral.
 - Backdrops are grouped as animated, static and yours. Pictures are a library
   (`src/pictures.rs`): each can be renamed, dimmed, blurred, refocused,
   replaced or deleted. The one picture an older profile had becomes the first.

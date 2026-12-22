@@ -408,11 +408,10 @@ other screens still need failure reporting from the engine. See
       is a title and its controls, with no paragraphs; pointing at a dot on the
       progress line names its step. Return goes on, Escape goes back, and every
       step fits a small window.
-- [ ] Settings > Appearance > Base: each base has its own option, and Graphite,
-      Paper and Sand also have a texture strength and "Tint with your colour".
-      With the switch on, the window and its texture take the accent, by the
-      strength picked under it; with it off they do not move when the accent
-      changes. Try each in light and dark.
+- [ ] Settings > Appearance > Base: Basic, Neutral and Crisp, in light and
+      dark. Change the accent under each. Basic's window and sidebar stay grey
+      and only the selected tab, switches and focus take the colour; Neutral
+      and Crisp take some of it everywhere.
 - [ ] Move the pointer past cards, fields, buttons, the sidebar and open menus:
       the nearest edges light up in the accent colour and fade behind it. With
       the pointer still, Heion stops drawing frames.

@@ -14,11 +14,11 @@
   your new tab backdrop and see it come up behind the page straight away,
   and you choose your search engine. Each step is short, with very little
   to read.
-- Choose what Heion is made of in Settings, under Appearance: Normal,
-  Graphite, Paper, Sand or Tinted, in light and dark. Graphite, Paper and
-  Sand have a texture you can change and make stronger or fainter, and a
-  switch to tint them with your own colour. If you had picked a base colour
-  before, Heion moves you to the closest of these.
+- The base colour in Settings, under Appearance, is now one of three: Basic is
+  plain light or dark, Neutral takes some of your accent colour, and Crisp
+  does too with more contrast. This replaces the accent strength slider. If
+  you had picked another base colour, Heion moves you to Neutral, and if your
+  slider was all the way down, to Basic.
 - Backdrops are sorted into animated, static and your own. You can keep
   several pictures, and rename, adjust, replace or delete each one.
 - Edges light up in your colour as the pointer comes near them, all through

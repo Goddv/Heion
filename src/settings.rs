@@ -444,8 +444,9 @@ pub struct Settings {
     pub smooth_scrolling: bool,
 }
 
-pub const MAX_ACCENT_STRENGTH: f32 = 0.4;
-const DEFAULT_ACCENT_STRENGTH: f32 = 0.2;
+/// How much of the accent goes into the chrome, for a base that takes any:
+/// the same for everyone, now that the base is what decides.
+const ACCENT_STRENGTH: f32 = 0.2;
 
 /// Bumped when a new default ought to reach settings saved before it.
 const DEFAULTS_REVISION: u32 = 2;
@@ -472,11 +473,11 @@ fn sidebar_default_appearance() -> crate::theme::Appearance {
         } else {
             0.8
         },
-        candy: DEFAULT_ACCENT_STRENGTH,
+        candy: ACCENT_STRENGTH,
         // The grey Heion has always opened on. A base is a choice on the
         // Appearance page, not something a new install should spring on
         // anyone.
-        base: crate::theme::Base::NORMAL,
+        base: crate::theme::Base::Neutral,
         // Each Space tints the chrome its own colour, so changing Space is
         // seen as well as read.
         workspace_accent: true,
@@ -498,7 +499,7 @@ fn use_native_material(appearance: &mut crate::theme::Appearance) {
         gap: appearance.gap,
         motion: appearance.motion,
         pill_progress: appearance.pill_progress,
-        candy: appearance.candy,
+        candy: ACCENT_STRENGTH,
         // The reader's own base, not Liquid Glass's: this runs on every
         // launch, and a choice made on the Appearance page has to survive it.
         base: appearance.base,
@@ -526,7 +527,6 @@ fn use_shipped_material(appearance: &mut crate::theme::Appearance) {
         gap: appearance.gap,
         motion: appearance.motion,
         pill_progress: appearance.pill_progress,
-        candy: appearance.candy,
         base: appearance.base,
         workspace_accent: appearance.workspace_accent,
         spine: appearance.spine,
@@ -753,13 +753,8 @@ fn migrate(settings: &mut Settings) {
     }
 
     if settings.defaults_revision < 1 {
-        // The chrome now takes each Space's colour, at a fifth of its
-        // strength. Settings saved before that had it off at a tenth; a
-        // strength somebody moved away from the old default stays theirs.
+        // The chrome now takes each Space's colour.
         settings.appearance.workspace_accent = true;
-        if (settings.appearance.candy - 0.1).abs() < 0.001 {
-            settings.appearance.candy = DEFAULT_ACCENT_STRENGTH;
-        }
     }
     let redesigned = settings.defaults_revision < 2;
     settings.defaults_revision = DEFAULTS_REVISION;
@@ -769,6 +764,11 @@ fn migrate(settings: &mut Settings) {
         settings.new_tab_widgets = crate::newtab_widgets::migrate_wide_cells(widgets);
     }
     if redesigned {
+        // How strong the accent is in the chrome was a slider. Whoever had it
+        // all the way down wanted none, which is a base now.
+        if settings.appearance.candy <= 0.0 {
+            settings.appearance.base = crate::theme::Base::Basic;
+        }
         // The start page has its own clock now and stands its cards along the
         // foot of the page. Cards nobody moved take their new places; an
         // arrangement somebody made stays as they made it. The dot grid was
@@ -983,26 +983,44 @@ mod tests {
     }
 
     #[test]
-    fn older_settings_take_the_space_colour_at_the_new_strength_once() {
+    fn older_settings_take_the_space_colour_once() {
         let mut settings: Settings = serde_json::from_value(serde_json::json!({
-            "appearance": {"candy": 0.1, "workspace_accent": false},
+            "appearance": {"workspace_accent": false},
         }))
         .unwrap();
         migrate(&mut settings);
         assert!(settings.appearance.workspace_accent);
-        assert_eq!(settings.appearance.candy, 0.2);
 
         // Turned off again afterwards, it stays off.
         settings.appearance.workspace_accent = false;
         migrate(&mut settings);
         assert!(!settings.appearance.workspace_accent);
+    }
 
-        let mut tuned: Settings = serde_json::from_value(serde_json::json!({
-            "appearance": {"candy": 0.6},
-        }))
-        .unwrap();
-        migrate(&mut tuned);
-        assert_eq!(tuned.appearance.candy, 0.6);
+    #[test]
+    fn the_base_takes_over_from_the_accent_strength() {
+        use crate::theme::Base;
+        for (saved, base) in [
+            (0.0, Base::Basic),
+            (0.05, Base::Neutral),
+            (0.4, Base::Neutral),
+        ] {
+            let mut settings: Settings = serde_json::from_value(serde_json::json!({
+                "defaults_revision": 1,
+                "appearance": {"candy": saved},
+            }))
+            .unwrap();
+            migrate(&mut settings);
+            use_platform_material(&mut settings.appearance);
+            assert_eq!(settings.appearance.base, base, "{saved}");
+            assert_eq!(settings.appearance.candy, ACCENT_STRENGTH);
+
+            // Chosen again afterwards, the base is the reader's.
+            settings.appearance.base = Base::Crisp;
+            migrate(&mut settings);
+            use_platform_material(&mut settings.appearance);
+            assert_eq!(settings.appearance.base, Base::Crisp);
+        }
     }
 
     #[test]

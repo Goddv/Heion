@@ -28,23 +28,20 @@ pub(crate) fn settings_appearance(
         ui.add_space(12.0);
         subhead(ui, palette, tr("settings-base"));
         ui.add_space(4.0);
-        let base = chrome.settings.appearance.base;
-        let card = base_card_width(ui.available_width(), theme::BaseKind::ALL.len(), 10.0);
+        let bases = theme::Base::ALL;
+        let card = base_card_width(ui.available_width(), bases.len(), 10.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
-            for kind in theme::BaseKind::ALL {
-                let selected = base.kind == kind;
+            for base in bases {
                 let appearance = &chrome.settings.appearance;
-                if base_card(ui, palette, appearance, kind, selected, card).clicked() && !selected {
-                    chrome.settings.appearance.base.kind = kind;
+                let selected = appearance.base == base;
+                if base_card(ui, palette, appearance, base, selected, card).clicked() && !selected {
+                    chrome.settings.appearance.base = base;
                     actions.push(UiAction::SettingsChanged);
                 }
             }
         });
         ui.add_space(10.0);
-        if base_options(ui, palette, &mut chrome.settings.appearance.base) {
-            actions.push(UiAction::SettingsChanged);
-        }
         note(ui, palette, tr("settings-base-note"));
         #[cfg(target_os = "macos")]
         {
@@ -87,22 +84,6 @@ pub(crate) fn settings_appearance(
         ) {
             actions.push(UiAction::SettingsChanged);
         }
-
-        ui.add_space(10.0);
-        let candy = &mut chrome.settings.appearance.candy;
-        if tuning(
-            ui,
-            palette,
-            tr("settings-accent-strength-in-the-chrome"),
-            candy,
-            0.0..=MAX_ACCENT_STRENGTH,
-            |value| format!("{:.0}%", value * 100.0),
-        )
-        .settled
-        {
-            actions.push(UiAction::SettingsChanged);
-        }
-        note(ui, palette, tr("settings-accent-strength-help"));
     });
 
     settings_section(ui, palette, tr("settings-motion"), |ui| {
@@ -144,96 +125,28 @@ pub(crate) fn settings_appearance(
     });
 }
 
-/// The row of accent swatches: the reader's own first, then the presets.
-///
-/// Lifted out of the section that used to hold it so the Accent section can
-/// also carry the workspace switch and the strength slider without becoming a
-/// hundred lines of closure.
-/// The widest the card of a base is, and the narrowest, below which a row of
-/// them wraps instead.
-const BASE_CARD: f32 = 132.0;
+/// The narrowest the card of a base is, below which a row of them wraps
+/// instead. Otherwise they fill the row, like the control above them.
 const BASE_CARD_MIN: f32 = 92.0;
 
 /// How wide each of `count` cards is to fit in `available` points with `gap`
 /// between them.
 fn base_card_width(available: f32, count: usize, gap: f32) -> f32 {
     let count = count.max(1) as f32;
-    ((available - gap * (count - 1.0)) / count).clamp(BASE_CARD_MIN, BASE_CARD)
-}
-
-/// What there is to choose about the base in use: which grey, which sheet,
-/// how big the grains are, and how strongly a texture shows. `centred` keeps
-/// it narrow and in the middle, for setup; otherwise it spans the card.
-/// Whether anything was changed for good.
-pub(in crate::ui) fn base_options(ui: &mut Ui, palette: &Palette, base: &mut theme::Base) -> bool {
-    let mut changed = base_choice(ui, palette, base, true);
-    if base.texture().is_none() {
-        return changed;
-    }
-    ui.add_space(10.0);
-    changed |= tuning(
-        ui,
-        palette,
-        tr("base-texture"),
-        &mut base.texture,
-        0.0..=1.0,
-        |value| format!("{:.0}%", value * 100.0),
-    )
-    .settled;
-    changed |= widgets::toggle(ui, &mut base.tinted, tr("base-tint-switch"), palette);
-    if base.tinted {
-        // The strength is the tinted base's own, and the same for both.
-        let mut tint = theme::Base {
-            kind: theme::BaseKind::Tinted,
-            ..*base
-        };
-        ui.add_space(2.0);
-        if base_choice(ui, palette, &mut tint, false) {
-            base.tint = tint.tint;
-            changed = true;
-        }
-    }
-    changed
-}
-
-/// The one choice a kind of base has: its shade, its finish, its sheet, its
-/// grain or its tint. `named` puts what it is over it.
-pub(in crate::ui) fn base_choice(
-    ui: &mut Ui,
-    palette: &Palette,
-    base: &mut theme::Base,
-    named: bool,
-) -> bool {
-    let options = base.options();
-    let labels: Vec<&str> = options.names.iter().map(|name| tr(name)).collect();
-    if named {
-        ui.label(
-            RichText::new(tr(options.label))
-                .size(12.0)
-                .color(palette.text_muted),
-        );
-        ui.add_space(4.0);
-    }
-    let picked = widgets::segmented(ui, options.chosen, &labels, palette)
-        .filter(|&picked| picked != options.chosen);
-    if let Some(picked) = picked {
-        *base = base.choosing(picked);
-    }
-    picked.is_some()
+    ((available - gap * (count - 1.0)) / count).max(BASE_CARD_MIN)
 }
 
 /// A base to choose, shown as a small window made of it, half in light and
-/// half in dark: the base with its texture, a surface on it and the accent,
-/// each resolved the way the browser would resolve them, then its name.
+/// half in dark: the base, a surface on it and the accent, each resolved the way the browser would resolve them, then its name.
 pub(in crate::ui) fn base_card(
     ui: &mut Ui,
     palette: &Palette,
     appearance: &theme::Appearance,
-    kind: theme::BaseKind,
+    base: theme::Base,
     selected: bool,
     width: f32,
 ) -> egui::Response {
-    let label = tr(kind.name());
+    let label = tr(base.name());
     let size = vec2(width, 96.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let animation = palette.material.animation;
@@ -264,10 +177,6 @@ pub(in crate::ui) fn base_card(
     rim::touch(painter, rect, f32::from(corner.nw), palette.dark);
 
     let accent = AccentColor::Custom(palette.accent.r(), palette.accent.g(), palette.accent.b());
-    let base = theme::Base {
-        kind,
-        ..appearance.base
-    };
     let with = theme::Appearance {
         base,
         ..*appearance
@@ -292,19 +201,7 @@ pub(in crate::ui) fn base_card(
             se: if dark { 6 } else { 0 },
         };
         clip.rect_filled(side, radius, shown.bg);
-        if let Some(texture) = base.texture() {
-            crate::grain::lay(
-                &clip,
-                side,
-                radius,
-                texture,
-                dark,
-                base.dye(palette.accent),
-                base.texture,
-            );
-        }
-        // A surface on the base, and the accent marking a row on it. The
-        // base has the upper half to itself, where its texture shows.
+        // A surface on the base, and the accent marking a row on it.
         let surface = Rect::from_min_max(side.min + vec2(7.0, 27.0), side.max - vec2(7.0, 6.0));
         clip.rect_filled(surface, CornerRadius::same(4), shown.surface);
         clip.rect_filled(
