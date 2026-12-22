@@ -101,6 +101,9 @@ impl RunningApp {
                 ..
             } => {
                 if let Some(direction) = self.resize_edge {
+                    #[cfg(target_os = "windows")]
+                    window_drag::resize_window(&state.window, direction);
+                    #[cfg(not(target_os = "windows"))]
                     let _ = state.window.drag_resize_window(direction);
                     return;
                 }
@@ -1382,6 +1385,8 @@ impl ApplicationHandler<WakerEvent> for App {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if let Self::Running(app) = self {
+            #[cfg(target_os = "windows")]
+            window_drag::settle(&app.state.window);
             app.state.make_pending_cursor(event_loop);
             match app.pending_repaint_at {
                 Some(deadline) => {

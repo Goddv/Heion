@@ -103,6 +103,8 @@ mod widget_composer;
 mod widget_photo;
 #[cfg(not(target_os = "macos"))]
 mod window_buttons;
+#[cfg(target_os = "windows")]
+mod window_drag;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod window_shadow;
 // macOS has its own paths inline, using the AppKit bindings it already has,

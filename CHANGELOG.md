@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- (Windows) The window can be moved and resized for as long as Heion runs. A
+  drag handed to winit once the button was already up started no move loop,
+  so winit's `dragging` flag was never cleared and it ignored every drag and
+  resize after that one. A click on the window's top edge that ended before
+  its frame was drawn was enough, and the moving backdrops of 0.2.9 made such
+  frames common. `src/window_drag.rs` hands a drag over only while the button
+  is held, and ends one that never began.
+
 ## 0.2.9 — 22 December 2026
 
 - The new tab page has two scenes the GPU draws, Horizon and Wave, beside

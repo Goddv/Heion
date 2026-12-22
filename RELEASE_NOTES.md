@@ -1,5 +1,11 @@
 # What's new in Heion
 
+## Unreleased
+
+- On Windows you can move and resize the window again. After a quick click
+  near the top of the window it could stop following the mouse until Heion
+  was restarted.
+
 ## 0.2.9 — 22 December 2026
 
 - The new tab page is new. It opens on Horizon, a planet's edge under a
