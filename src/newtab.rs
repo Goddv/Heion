@@ -2520,6 +2520,7 @@ fn pulse(ui: &Ui, chrome: &ChromeContext, palette: &Palette, rect: Rect) {
     }
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn glass_surface(ui: &Ui, rect: Rect, palette: &Palette, role: Role) -> Surface {
     glass_surface_at(ui, rect, palette, role, 1.0)
 }
