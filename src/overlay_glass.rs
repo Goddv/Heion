@@ -52,6 +52,8 @@ impl Role {
 }
 
 pub(crate) struct Surface {
+    /// How much of a native surface is there, its ink included.
+    opacity: f32,
     #[cfg(target_os = "macos")]
     capture: Option<macos::Capture>,
     #[cfg(target_os = "windows")]
@@ -64,8 +66,10 @@ impl Surface {
     }
 
     pub(crate) fn begin_if(ui: &Ui, capture: bool) -> Self {
+        let capture = capture && !crate::shot::draws_glass();
         let _ = (ui, capture);
         Self {
+            opacity: 1.0,
             #[cfg(target_os = "macos")]
             capture: if capture {
                 macos::Capture::begin(ui)
@@ -79,6 +83,13 @@ impl Surface {
                 None
             },
         }
+    }
+
+    /// Fade a native surface as a whole, for one that is arriving. Anything
+    /// else is drawn by egui, whose own opacity fades it.
+    pub(crate) fn fade(mut self, opacity: f32) -> Self {
+        self.opacity = opacity;
+        self
     }
 
     pub(crate) fn is_native(&self) -> bool {
@@ -105,10 +116,10 @@ impl Surface {
     }
 
     fn finish_on(self, painter: &egui::Painter, rect: Rect, role: Role) {
-        let _ = (painter, rect, role);
+        let _ = (painter, rect, role, self.opacity);
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         if let Some(capture) = self.capture {
-            capture.finish(painter, rect, role);
+            capture.finish(painter, rect, role, self.opacity);
         }
     }
 }
@@ -390,7 +401,7 @@ mod windows {
             })
         }
 
-        pub(super) fn finish(self, painter: &egui::Painter, rect: Rect, role: Role) {
+        pub(super) fn finish(self, painter: &egui::Painter, rect: Rect, role: Role, opacity: f32) {
             let ctx = painter.ctx();
             let screen = ctx.content_rect();
             // Surfaces inside a scrolling list or a field stop at its edge;
@@ -893,6 +904,10 @@ mod macos {
             if self.root.frame() != local {
                 self.root.setFrame(local);
             }
+            let opacity = f64::from(frame.opacity);
+            if self.root.alphaValue() != opacity {
+                self.root.setAlphaValue(opacity);
+            }
             let material_frame = NSRect::new(NSPoint::ZERO, local.size);
             let effect = self.material.effect.view();
             let show_material = frame.role != Role::DockedSidebar;
@@ -1030,7 +1045,7 @@ mod macos {
             })
         }
 
-        pub(super) fn finish(self, painter: &egui::Painter, rect: Rect, role: Role) {
+        pub(super) fn finish(self, painter: &egui::Painter, rect: Rect, role: Role, opacity: f32) {
             let ctx = painter.ctx();
             let screen = ctx.content_rect();
             let surface_width = rect.width();
@@ -1074,10 +1089,13 @@ mod macos {
             painter.add(egui::PaintCallback {
                 rect,
                 callback: Arc::new(CallbackFn::new(move |info, painter| {
-                    self.renderer
-                        .lock()
-                        .unwrap()
-                        .end(info, painter.gl(), role, surface_width);
+                    self.renderer.lock().unwrap().end(
+                        info,
+                        painter.gl(),
+                        role,
+                        surface_width,
+                        opacity,
+                    );
                 })),
             });
         }
@@ -1087,6 +1105,7 @@ mod macos {
         rect: Rect,
         role: Role,
         surface_width: f32,
+        opacity: f32,
         decorations: Vec<(Rect, Role)>,
         ink: Ink,
     }
@@ -1267,6 +1286,7 @@ mod macos {
             rect: Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(12.0, 800.0)),
             role: Role::Sidebar,
             surface_width: 248.0,
+            opacity: 1.0,
             decorations: Vec::new(),
             ink: Ink::default(),
         };
@@ -1353,6 +1373,7 @@ mod macos {
             gl: &glow::Context,
             role: Role,
             surface_width: f32,
+            opacity: f32,
         ) {
             if self.nested > 0 {
                 self.nested -= 1;
@@ -1374,6 +1395,7 @@ mod macos {
                     rect: Rect::NOTHING,
                     role,
                     surface_width,
+                    opacity,
                     decorations: Vec::new(),
                     ink: Ink::default(),
                 });
@@ -1426,6 +1448,7 @@ mod macos {
             );
             frame.role = role;
             frame.surface_width = surface_width;
+            frame.opacity = opacity;
             self.active += 1;
         }
 

@@ -182,6 +182,13 @@ checks. Older six-column placements migrate on load. The dotted backdrop
 paints the pointer glow in the background layer before the glass surfaces
 sample it. Its trail requests frames until it fades.
 
+`scene` draws the Horizon and Wave backdrops on the GPU in an egui paint
+callback, and keeps their clock and camera. `newtab_hero.rs` lays out and
+draws the clock, date and greeting. First-run setup (`ui/setup.rs`) paints the
+chosen backdrop through the same code and shares the scene's clock, so the
+first new tab page carries on where setup ends. A scene restores the draw
+framebuffer it was given: overlay glass redirects drawing into its own.
+
 `newtab_wallpaper.rs` draws the procedural gradients and prepares custom images
 on a worker before uploading a texture. Imported images are resized and stored
 inside the profile. The Apple Silicon bundle loads the Swift Image Playground

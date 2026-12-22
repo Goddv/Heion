@@ -1865,6 +1865,28 @@ pub(super) fn install_fonts(ctx: &egui::Context) {
         &[(Proportional, false), (Monospace, false)],
     );
 
+    // The start page's clock is set far thinner or heavier than text is. Where
+    // the system has a face that can go there it leads, and the text faces
+    // stand behind it.
+    let clock = egui::FontFamily::Name(crate::newtab_hero::CLOCK_FAMILY.into());
+    let text = fonts
+        .families
+        .get(&Proportional)
+        .cloned()
+        .unwrap_or_default();
+    fonts.families.insert(clock.clone(), text);
+    #[cfg(target_os = "windows")]
+    if let Some(root) = std::env::var_os("SystemRoot")
+        && let Ok(bytes) = std::fs::read(std::path::Path::new(&root).join("Fonts/SegUIVar.ttf"))
+    {
+        add(
+            &mut fonts,
+            "Segoe UI Variable",
+            egui::FontData::from_owned(bytes),
+            &[(clock, true)],
+        );
+    }
+
     ctx.set_fonts(fonts);
 }
 

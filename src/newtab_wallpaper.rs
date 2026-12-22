@@ -207,6 +207,70 @@ pub(crate) fn paint(
     }
 }
 
+/// The see-through backgrounds as a small picture: what is behind the window,
+/// out of focus under frost and only a little under clear glass.
+pub(crate) fn paint_glass(
+    painter: &Painter,
+    rect: Rect,
+    corners: CornerRadius,
+    background: NewTabBackground,
+    palette: &crate::theme::Palette,
+) {
+    const SIZE: [usize; 2] = [96, 60];
+    let clear = background == NewTabBackground::LiquidGlass;
+    let id = Id::unique(("new_tab_glass_picture", clear));
+    let key = (palette.surface, palette.accent, palette.dark);
+    let kept = painter
+        .ctx()
+        .data(|data| data.get_temp::<((Color32, Color32, bool), TextureHandle)>(id));
+    let texture = match kept {
+        Some((made, texture)) if made == key => texture,
+        _ => {
+            let pools = [
+                (0.18, 0.24, 0.30, palette.accent),
+                (0.78, 0.80, 0.34, Color32::from_rgb(0x35, 0xd0, 0xba)),
+                (0.88, 0.10, 0.24, Color32::from_rgb(0xc8, 0x6b, 0xd8)),
+            ];
+            let (soft, strength) = if clear { (0.55, 0.85) } else { (1.15, 0.42) };
+            let mut pixels = Vec::with_capacity(SIZE[0] * SIZE[1]);
+            for row in 0..SIZE[1] {
+                for column in 0..SIZE[0] {
+                    let x = (column as f32 + 0.5) / SIZE[0] as f32;
+                    let y = (row as f32 + 0.5) / SIZE[1] as f32;
+                    let mut colour = palette.surface;
+                    for (left, top, size, tint) in pools {
+                        let away = vec2(x - left, (y - top) * 0.62).length() / (size * soft);
+                        colour =
+                            crate::theme::mix(colour, tint, (-away * away * 2.0).exp() * strength);
+                    }
+                    if clear {
+                        // Light caught along the glass.
+                        let streak = (x + y * 0.5 - 0.62) / 0.16;
+                        let light = (-streak * streak).exp() * 0.09;
+                        colour = crate::theme::mix(colour, Color32::WHITE, light);
+                    }
+                    pixels.push(colour.to_opaque());
+                }
+            }
+            let texture = painter.ctx().load_texture(
+                "Heion glass picture",
+                egui::ColorImage::new(SIZE, pixels),
+                egui::TextureOptions::LINEAR,
+            );
+            painter
+                .ctx()
+                .data_mut(|data| data.insert_temp(id, (key, texture.clone())));
+            texture
+        },
+    };
+    painter.add(
+        RectShape::filled(rect, corners, Color32::WHITE).with_texture(
+            texture.id(),
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+        ),
+    );
+}
+
 fn gradient_texture(
     ctx: &Context,
     background: NewTabBackground,

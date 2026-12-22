@@ -176,15 +176,22 @@ clear site data or terminate the app.
 
 ## New Tab
 
-- [ ] Grid is the initial backdrop. Open Customize New Tab from the sliders in
-      the top-right corner and switch among all six presets. Reopen New Tab
-      and verify the selected wallpaper persists.
+- [ ] Horizon is the initial backdrop. Open Customize New Tab from the sliders
+      in the top-right corner and switch among all eight presets. Reopen New
+      Tab and verify the selected wallpaper persists.
+- [ ] On Horizon and Wave, in both themes, the scene follows the pointer and a
+      click on it sends out a ripple. The first page of a session opens
+      slowly, later ones faster, and switching back to a page shows it at
+      once. Cards stand along the rim on Horizon and staggered on Wave.
+- [ ] Shorten and narrow the window: the clock shrinks before the search pill
+      moves, and the cards go to two columns, then scroll.
 - [ ] Import a local image. Remove the source file and verify the saved wallpaper
       still loads on restart. Invalid images leave the last wallpaper intact.
 - [ ] On a Mac with Image Playground available, generate a wallpaper and apply
       it. Cancel a second generation and verify the first wallpaper stays.
 - [ ] Turn off Animate wallpapers and enable system Reduce Motion separately.
-      Each keeps the animated presets and Grid dots still. With motion on,
+      Each keeps the scenes, the animated presets and Grid dots still, and
+      the page is there without its opening. With motion on,
       move across Grid in both themes and watch the trail fade.
 - [ ] Switch between Frosted and Liquid Glass. Move the window over different
       desktop content and check both materials with Reduce Transparency.
@@ -390,8 +397,11 @@ other screens still need failure reporting from the engine. See
       the Space's colour, Settings fields and buttons are white with a thin
       border from the first frame, and a focused field has one unbroken
       outline. Repeat in the dark theme.
-- [ ] First-run setup goes Welcome, Space, Base, Layout, Heads-up, Ready on
-      every platform; Appearance has no preset row and no "This
+- [ ] First-run setup goes Welcome, Space, Base, Backdrop, Layout, Search,
+      Heads-up, Ready on every platform. A backdrop fades in behind the page
+      as it is picked, and the first new tab carries on from it. The engine
+      picked in Search is the one the new tab page and Settings show. Return
+      goes on, Escape goes back, and every step fits a small window; Appearance has no preset row and no "This
       arrangement" section.
 - [ ] "Open folder" on the Downloads page and in Settings › Downloads shows
       the folder; the Tabs page's memory figure updates while it is open;

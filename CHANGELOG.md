@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- The new tab page has two scenes the GPU draws, Horizon and Wave, beside
+  the backdrops it had. Horizon is a planet's rim under an aurora, with
+  stars, town lights and a meteor now and then. Wave is a sheet of about
+  ten thousand points lit from its crest. `src/scene` runs them in an egui
+  paint callback: the sky is one fragment shader, over a haze drawn at a
+  lower resolution, and the wave is a point grid moved in its vertex shader.
+  A frame costs about 1.8 ms for Horizon and 1.1 ms for Wave at 3400 × 2014
+  on Apple Silicon. Both follow the pointer, answer a click with a ripple
+  and have a light variant. Where the shaders do not build, and in
+  thumbnails, a still made on the CPU stands in.
+- The page around them is new: a large thin clock (heavy, and set beside the
+  cards, on Wave) that comes into focus digit by digit, the date and a
+  greeting, and a search pill that unfolds. Cards arrive one after another,
+  stand along the planet's curve or staggered on Wave, and lean with the
+  pointer. New profiles start on Horizon with four cards in a row.
+  `DEFAULTS_REVISION` 2 moves a profile once: a card layout that was never
+  changed becomes the new one, and Grid becomes Horizon.
+- First-run setup is rewritten as one continuous shot over the new tab
+  page's own backdrop. It gains a Backdrop step, whose choice cross-fades in
+  behind the page as it is picked, and a Search step for the default search
+  engine. The camera moves with each step, the sun rises on the last, and
+  the scene carries on into the first new tab. Return goes on and Escape
+  goes back. With animation off or Reduce Motion on, each step is simply
+  there.
+- `overlay_glass::Surface::fade` fades a native Liquid Glass or Mica surface
+  with what stands on it. Pictures taken with `HEION_SHOT` draw their own
+  glass, which macOS composites outside the window's picture.
 - An inline SVG that changes no longer flickers. Every change to its subtree
   used to evict the rasterized image at once, so nothing was painted until the
   new one had been serialized, parsed and rasterized, and an SVG that kept

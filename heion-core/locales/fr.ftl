@@ -70,7 +70,7 @@ setup-start-browsing = Commencer à naviguer
 setup-set-it-up = Configurer
 setup-skip = Passer
 setup-return-hint = Entrée pour continuer · Échap pour revenir
-setup-grid-hint = Passez le pointeur sur les points, ou cliquez dessus.
+setup-grid-hint = Déplacez le pointeur, ou cliquez n’importe où.
 setup-step-welcome = Bienvenue
 setup-step-space = Espace
 setup-step-layout = Disposition
@@ -80,11 +80,19 @@ setup-step-base = Base
 setup-pick-a-base = Choisissez une base
 setup-base-description = La couleur dont sont faites la fenêtre et ses surfaces, en clair et en sombre.
 setup-base-note = Teinté reprend un souffle de votre couleur. Modifiable à tout moment dans Réglages → Apparence.
+setup-step-backdrop = Arrière-plan
+setup-pick-a-backdrop = Choisissez un arrière-plan
+setup-backdrop-description = Ce sur quoi s’ouvrent les nouveaux onglets. Choisissez-en un : il apparaît derrière cette page.
+setup-step-search = Recherche
+setup-choose-a-search-engine = Choisissez un moteur de recherche
+setup-search-description = Là où Heion envoie ce que vous tapez dans la barre d’adresse quand ce n’est pas une adresse.
+setup-search-example = comment se forment les aurores
+setup-search-note = Modifiable à tout moment dans Réglages → Général.
 setup-finish = Terminer
 setup-next = Suivant
 
 setup-space-ready = L’espace { $name } est prêt
-setup-change-layout-and-accent = Vous pouvez modifier la disposition et la couleur d’accentuation à tout moment dans Réglages.
+setup-change-layout-and-accent = Vous pourrez tout modifier plus tard dans Réglages.
 
 ## Pages de réglages
 
@@ -377,6 +385,11 @@ downloads-size-terabytes = { $amount } To
 ## Page de nouvel onglet
 
 newtab-clock = Heure locale
+newtab-good-morning = Bonjour
+newtab-good-afternoon = Bon après-midi
+newtab-good-evening = Bonsoir
+newtab-wallpaper-horizon = Horizon
+newtab-wallpaper-wave = Vague
 newtab-checklist = Liste de tâches
 newtab-checklist-empty = Aucune tâche
 newtab-add-task = Ajouter une tâche

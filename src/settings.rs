@@ -238,6 +238,10 @@ pub enum NewTabPage {
 /// Background treatment of the heion://newtab page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NewTabBackground {
+    /// A planet's edge with an aurora over it.
+    Horizon,
+    /// Points of light that rise and fall like hills.
+    Wave,
     #[serde(alias = "Plain")]
     Frosted,
     LiquidGlass,
@@ -250,7 +254,9 @@ pub enum NewTabBackground {
 }
 
 impl NewTabBackground {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
+        Self::Horizon,
+        Self::Wave,
         Self::Grid,
         Self::Frosted,
         Self::LiquidGlass,
@@ -266,6 +272,8 @@ impl NewTabBackground {
             &Self::ALL
         } else {
             &[
+                Self::Horizon,
+                Self::Wave,
                 Self::Grid,
                 Self::Frosted,
                 Self::Aurora,
@@ -279,12 +287,23 @@ impl NewTabBackground {
         matches!(self, Self::Aurora | Self::Tidelight | Self::Afterglow)
     }
 
+    /// The moving scene behind the page, for the backgrounds that are one.
+    pub fn scene(self) -> Option<crate::scene::Scene> {
+        match self {
+            Self::Horizon => Some(crate::scene::Scene::Horizon),
+            Self::Wave => Some(crate::scene::Scene::Wave),
+            _ => None,
+        }
+    }
+
     pub fn uses_window_backdrop(self) -> bool {
         matches!(self, Self::Frosted | Self::LiquidGlass)
     }
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Horizon => tr("newtab-wallpaper-horizon"),
+            Self::Wave => tr("newtab-wallpaper-wave"),
             Self::Grid => tr("options-grid"),
             Self::Frosted => tr("theme-frosted"),
             Self::LiquidGlass => tr("common-liquid-glass"),
@@ -298,7 +317,9 @@ impl NewTabBackground {
     pub fn material(self) -> Translucency {
         match self {
             Self::Frosted => Translucency::Frosted,
-            Self::Grid
+            Self::Horizon
+            | Self::Wave
+            | Self::Grid
             | Self::LiquidGlass
             | Self::Aurora
             | Self::Tidelight
@@ -439,7 +460,7 @@ pub const MAX_ACCENT_STRENGTH: f32 = 0.4;
 const DEFAULT_ACCENT_STRENGTH: f32 = 0.2;
 
 /// Bumped when a new default ought to reach settings saved before it.
-const DEFAULTS_REVISION: u32 = 1;
+const DEFAULTS_REVISION: u32 = 2;
 
 fn sidebar_default_appearance() -> crate::theme::Appearance {
     use crate::theme::{Appearance, Preset, Seam, Spine};
@@ -560,7 +581,7 @@ impl Default for Settings {
             homepage: "https://servo.org".to_owned(),
             search_engine: SearchEngine::DuckDuckGo,
             new_tab_page: NewTabPage::HeionPage,
-            new_tab_background: NewTabBackground::Grid,
+            new_tab_background: NewTabBackground::Horizon,
             new_tab_animate_background: true,
             new_tab_show_widgets: true,
             new_tab_widgets: crate::newtab_widgets::defaults(),
@@ -752,11 +773,25 @@ fn migrate(settings: &mut Settings) {
             settings.appearance.candy = DEFAULT_ACCENT_STRENGTH;
         }
     }
+    let redesigned = settings.defaults_revision < 2;
     settings.defaults_revision = DEFAULTS_REVISION;
 
     normalise_sidebar_tools(&mut settings.sidebar_tools);
     if let Some(widgets) = settings.legacy_new_tab_widgets.take() {
         settings.new_tab_widgets = crate::newtab_widgets::migrate_wide_cells(widgets);
+    }
+    if redesigned {
+        // The start page has its own clock now and stands its cards along the
+        // foot of the page. Cards nobody moved take their new places; an
+        // arrangement somebody made stays as they made it. The dot grid was
+        // the background everyone started with, so it gives way to the one
+        // everyone starts with now.
+        if settings.new_tab_widgets == crate::newtab_widgets::first_defaults() {
+            settings.new_tab_widgets = crate::newtab_widgets::defaults();
+        }
+        if settings.new_tab_background == NewTabBackground::Grid {
+            settings.new_tab_background = NewTabBackground::Horizon;
+        }
     }
     crate::newtab_custom::normalize(&mut settings.new_tab_custom_widgets);
 
@@ -795,6 +830,36 @@ mod tests {
         .unwrap();
         assert_eq!(settings.new_tab_background, NewTabBackground::Grid);
         assert_eq!(settings.search_engine, SearchEngine::Bing);
+    }
+
+    #[test]
+    fn the_new_start_page_leaves_an_arrangement_somebody_made() {
+        let mut untouched = Settings {
+            defaults_revision: 1,
+            new_tab_background: NewTabBackground::Grid,
+            new_tab_widgets: crate::newtab_widgets::first_defaults(),
+            ..Settings::default()
+        };
+        migrate(&mut untouched);
+        assert_eq!(untouched.new_tab_background, NewTabBackground::Horizon);
+        assert_eq!(untouched.new_tab_widgets, crate::newtab_widgets::defaults());
+
+        let mut moved = crate::newtab_widgets::first_defaults();
+        moved.pop();
+        let mut own = Settings {
+            defaults_revision: 1,
+            new_tab_background: NewTabBackground::Tidelight,
+            new_tab_widgets: moved.clone(),
+            ..Settings::default()
+        };
+        migrate(&mut own);
+        assert_eq!(own.new_tab_background, NewTabBackground::Tidelight);
+        assert_eq!(own.new_tab_widgets, moved);
+
+        // Once brought up to date, the dot grid is a choice like any other.
+        own.new_tab_background = NewTabBackground::Grid;
+        migrate(&mut own);
+        assert_eq!(own.new_tab_background, NewTabBackground::Grid);
     }
 
     #[test]

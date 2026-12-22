@@ -70,7 +70,7 @@ setup-start-browsing = Начать работу
 setup-set-it-up = Настроить
 setup-skip = Пропустить
 setup-return-hint = Return — далее · Esc — назад
-setup-grid-hint = Проведите указателем по точкам или нажмите на них.
+setup-grid-hint = Подвигайте указателем или нажмите где угодно.
 setup-step-welcome = Привет
 setup-step-space = Пространство
 setup-step-layout = Макет
@@ -80,11 +80,19 @@ setup-step-base = Основа
 setup-pick-a-base = Выберите основу
 setup-base-description = Цвет, из которого строятся окно и его поверхности, — в светлой и тёмной теме.
 setup-base-note = «Оттенок» добавляет немного вашего цвета. Изменить можно в Настройки → Оформление.
+setup-step-backdrop = Фон
+setup-pick-a-backdrop = Выберите фон
+setup-backdrop-description = На нём открываются новые вкладки. Выберите фон — и он появится за этой страницей.
+setup-step-search = Поиск
+setup-choose-a-search-engine = Выберите поисковую систему
+setup-search-description = Сюда Heion отправляет то, что вы вводите в адресной строке, если это не адрес.
+setup-search-example = как возникает полярное сияние
+setup-search-note = Изменить можно в Настройки → Основные.
 setup-finish = Завершить
 setup-next = Далее
 
 setup-space-ready = Пространство { $name } готово
-setup-change-layout-and-accent = Компоновку и акцентный цвет можно в любой момент изменить в настройках.
+setup-change-layout-and-accent = Всё это можно позже изменить в настройках.
 
 ## Страницы настроек
 
@@ -379,6 +387,11 @@ downloads-size-terabytes = { $amount } ТБ
 ## Страница новой вкладки
 
 newtab-clock = Местное время
+newtab-good-morning = Доброе утро
+newtab-good-afternoon = Добрый день
+newtab-good-evening = Добрый вечер
+newtab-wallpaper-horizon = Горизонт
+newtab-wallpaper-wave = Волна
 newtab-checklist = Список задач
 newtab-checklist-empty = Пока нет задач
 newtab-add-task = Добавить задачу

@@ -70,7 +70,7 @@ setup-start-browsing = Start browsing
 setup-set-it-up = Set it up
 setup-skip = Skip
 setup-return-hint = Return to continue · Esc to go back
-setup-grid-hint = Move the pointer over the dots, or click them.
+setup-grid-hint = Move the pointer around, or click anywhere.
 setup-step-welcome = Welcome
 setup-step-space = Space
 setup-step-layout = Layout
@@ -80,11 +80,19 @@ setup-step-base = Base
 setup-pick-a-base = Pick a base
 setup-base-description = The colour the window and its surfaces are built from. Each one is shown in light and dark.
 setup-base-note = Tinted takes a breath of your colour. Change it any time in Settings → Appearance.
+setup-step-backdrop = Backdrop
+setup-pick-a-backdrop = Pick a backdrop
+setup-backdrop-description = What new tabs open on. Choose one and it comes up behind this page.
+setup-step-search = Search
+setup-choose-a-search-engine = Choose a search engine
+setup-search-description = Where Heion sends what you type in the address bar when it isn’t an address.
+setup-search-example = how do auroras form
+setup-search-note = Change it any time in Settings → General.
 setup-finish = Finish
 setup-next = Next
 
 setup-space-ready = { $name } is ready
-setup-change-layout-and-accent = Change your layout and accent colour any time in Settings.
+setup-change-layout-and-accent = You can change any of this later in Settings.
 
 ## Settings pages
 
@@ -390,6 +398,11 @@ downloads-size-terabytes = { $amount } TB
 ## New tab page
 
 newtab-clock = Local time
+newtab-good-morning = Good morning
+newtab-good-afternoon = Good afternoon
+newtab-good-evening = Good evening
+newtab-wallpaper-horizon = Horizon
+newtab-wallpaper-wave = Wave
 newtab-checklist = Checklist
 newtab-checklist-empty = No tasks yet
 newtab-add-task = Add task

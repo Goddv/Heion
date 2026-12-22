@@ -13,10 +13,12 @@ use crate::grid::{Cell, Metrics};
 use crate::icons::{self, Icon};
 use crate::l10n::text as tr;
 use crate::newtab_custom::{self as custom, Block, CustomWidget};
+use crate::newtab_hero::{self as hero, Plan, Stand};
 use crate::newtab_widgets::{self as widgets, Kind, Widget};
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 use crate::overlay_glass::ComboBoxGlassExt as _;
 use crate::overlay_glass::{self, Role, Surface};
+use crate::scene::{self, Look, Moment, Scene};
 use crate::settings::{NewTabBackground, SearchEngine};
 use crate::theme::{self, Palette, Tier, Translucency};
 use crate::ui::{ChromeContext, UiAction};
@@ -54,17 +56,7 @@ pub fn draw(
         chrome.settings.new_tab_background
     };
     let has_wallpaper = background.animated() || background == NewTabBackground::CustomImage;
-    let material = match background.material() {
-        _ if chrome.native_glass.reduce_transparency => Translucency::Solid,
-        Translucency::LiquidGlass if !chrome.native_glass.window_backdrop => Translucency::Frosted,
-        material => material,
-    };
-    let mut palette = chrome.palette.with_translucency(material);
-    palette.material.animation = chrome.palette.material.animation;
-    backdrop(root, chrome, page, content, &palette, background);
-    if content.width() < 140.0 || content.height() < 80.0 {
-        return;
-    }
+    let palette = page_palette(chrome, background);
 
     let viewport = content.shrink2(vec2(0.0, 12.0));
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -79,6 +71,12 @@ pub fn draw(
     };
     let width = dashboard_width(viewport.width());
     let area = Rect::from_center_size(viewport.center(), vec2(width, viewport.height()));
+    let stage = Stage::new(root, chrome, &palette, background, page, area);
+    backdrop(root, chrome, page, content, &palette, background, &stage);
+    if content.width() < 140.0 || content.height() < 80.0 {
+        return;
+    }
+
     let mut dashboard = root.new_child(UiBuilder::new().id_salt("newtab_dashboard").max_rect(area));
     // Keep the gutters available for paint. The column controls layout, while
     // the wider clip allows the outer cards' shadows to fade out into the page.
@@ -89,25 +87,266 @@ pub fn draw(
         .auto_shrink([false, false])
         .show(&mut dashboard, |ui| {
             let width = ui.available_width();
+            ui.spacing_mut().item_spacing.y = 0.0;
             ui.add_space(chrome.window_controls_room());
-            header(ui, chrome, &palette, width, has_wallpaper, actions);
-            ui.add_space((area.height() * 0.10).clamp(20.0, 76.0));
-            search(ui, chrome, &palette, width, actions);
+            header(ui, chrome, &palette, width, has_wallpaper, &stage, actions);
+            let style = hero::Style {
+                ink: hero::bare_ink(&palette, has_wallpaper),
+                shade: has_wallpaper.then(|| palette.ink_on(Color32::WHITE).0),
+                glow: (background.scene().is_some() && palette.dark).then_some(stage.look.tint[0]),
+                weight: match () {
+                    () if stage.wave => 700.0,
+                    () if has_wallpaper => 300.0,
+                    () if palette.dark => 100.0,
+                    () => 170.0,
+                },
+                left: stage.wave,
+            };
+            if let Some(split) = stage.split {
+                beside(ui, chrome, &palette, &stage, split, style, actions);
+                return;
+            }
+            let plan = stage.plan;
+            ui.add_space(plan.above);
+            let (rect, _) =
+                ui.allocate_exact_size(vec2(width, hero::hero_height(plan.clock)), Sense::hover());
+            let field = hero::draw(ui, rect, plan.clock, style, &stage.moment);
+            search(ui, chrome, &palette, field, &stage, actions);
             if chrome.settings.new_tab_show_widgets {
-                ui.add_space(22.0);
-                cards(ui, chrome, &palette, width, actions);
+                ui.add_space(plan.below);
+                cards(ui, chrome, &palette, width, &stage, actions);
                 // Leave space for the final row's shadow at the bottom of the
                 // scroll range.
-                let shadow_reach = palette.material.shadow_reach
-                    + f32::from(Role::DashboardCard.radius())
-                        * palette.material.shadow_reach_per_radius;
-                ui.add_space(shadow_reach.ceil().max(10.0));
+                ui.add_space(foot(&palette));
             }
         });
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     if can_create {
         draw_widget_composer(root, chrome.widget_composer, content, &palette, actions);
     }
+}
+
+/// The palette a page over `background` is drawn in: its surfaces are made of
+/// what suits the background, whatever the rest of the browser's are made of.
+pub(crate) fn page_palette(chrome: &ChromeContext, background: NewTabBackground) -> Palette {
+    let material = match background.material() {
+        _ if chrome.native_glass.reduce_transparency => Translucency::Solid,
+        Translucency::LiquidGlass if !chrome.native_glass.window_backdrop => Translucency::Frosted,
+        material => material,
+    };
+    let mut palette = chrome.palette.with_translucency(material);
+    palette.material.animation = chrome.palette.material.animation;
+    palette
+}
+
+/// The room the last row of cards needs under it: for its shadow, and for a
+/// row that stands along a curve to come down into.
+fn foot(palette: &Palette) -> f32 {
+    let reach = palette.material.shadow_reach
+        + f32::from(Role::DashboardCard.radius()) * palette.material.shadow_reach_per_radius;
+    reach.ceil().max(10.0)
+}
+
+/// How this frame of the page is put together, worked out before any of it is
+/// drawn: the scene is painted first and has to know where the rest will go.
+struct Stage {
+    moment: Moment,
+    plan: Plan,
+    /// Over the wave, set from the left in a heavy face.
+    wave: bool,
+    split: Option<Split>,
+    stand: Stand,
+    columns: u8,
+    /// The scene behind the page, and the colours of its light, which the page
+    /// takes over the other backgrounds too.
+    look: Look,
+    page: egui::Vec2,
+}
+
+/// The two halves of the page, where the cards stand beside the clock.
+#[derive(Clone, Copy)]
+struct Split {
+    left: f32,
+    right: f32,
+    /// From the top of the page down to the foot of its header, and in all.
+    head: f32,
+    room: f32,
+}
+
+/// The scene behind the new tab page, which setup shares.
+pub(crate) fn scene_id() -> Id {
+    Id::unique("new_tab_scene")
+}
+
+impl Stage {
+    fn new(
+        ui: &Ui,
+        chrome: &ChromeContext,
+        palette: &Palette,
+        background: NewTabBackground,
+        page: Rect,
+        area: Rect,
+    ) -> Self {
+        let scene = background.scene();
+        let wave = scene == Some(Scene::Wave);
+        let motion = chrome.settings.new_tab_animate_background && palette.material.animation > 0.0;
+        let key = chrome
+            .browser
+            .active_tab
+            .map_or(0, crate::state::TabId::get);
+        let moment = match scene {
+            Some(_) => scene::advance(ui, scene_id(), page, key, motion),
+            // The page still comes together over a background that is still.
+            None => scene::arrive(ui, scene_id(), key, motion),
+        };
+        let head = chrome.window_controls_room() + HEADER;
+        let shown = chrome.settings.new_tab_show_widgets;
+        let split = (wave && shown && area.width() >= 860.0).then(|| {
+            let right = (area.width() * 0.44).clamp(390.0, 540.0);
+            Split {
+                left: area.width() - right - 36.0,
+                right,
+                head,
+                room: area.height(),
+            }
+        });
+        let columns = split.map_or_else(|| columns_for_width(area.width()), |_| 6);
+        let placed = if shown {
+            widgets::arrange(&custom::tiles(chrome.settings), columns)
+        } else {
+            Vec::new()
+        };
+        let stand = stand(scene, split.is_some(), &placed, columns);
+        let mut cards = board_height(
+            split.map_or(area.width(), |split| split.right),
+            columns,
+            &placed,
+        );
+        if cards > 0.0 {
+            cards += foot(palette);
+            if stand == Stand::Curve {
+                cards += stand.offset(
+                    Rect::from_center_size(
+                        pos2(area.width() * 0.5 - area.width() / 8.0, 0.0),
+                        egui::Vec2::ZERO,
+                    ),
+                    0.0,
+                    page.size(),
+                );
+            }
+        }
+        let mut plan = Plan::new(area.height(), area.width(), head, cards);
+        plan.rim += area.top() - page.top();
+        // The planet moves to make room rather than jumping to it, and comes
+        // here from wherever setup left it.
+        let part = |name, to, pace| scene::glide(ui, name, to, pace, motion);
+        let mut look = Look::new(
+            scene.unwrap_or(Scene::Horizon),
+            palette.dark,
+            palette.accent,
+            part("follow", FOLLOW, 3.0),
+            part("rim", plan.rim, 5.5),
+        );
+        look.zoom = part("zoom", 1.0, 4.0);
+        look.sun = part("sun", 0.0, 2.2);
+        Self {
+            moment,
+            plan,
+            wave,
+            split,
+            stand,
+            columns,
+            look,
+            page: page.size(),
+        }
+    }
+}
+
+/// How much of the scenes' light takes the accent's colour below its top.
+const FOLLOW: f32 = 0.12;
+/// The header's height.
+const HEADER: f32 = 40.0;
+
+/// How the cards stand. They only leave the grid where that cannot push one
+/// into another: along a curve in a single row, and in two columns when every
+/// card keeps to one of them.
+fn stand(scene: Option<Scene>, split: bool, placed: &[Widget], columns: u8) -> Stand {
+    let half = columns / 2;
+    if split {
+        let apart = placed
+            .iter()
+            .all(|card| card.cell.col >= half || card.cell.col + card.span.w <= half);
+        if apart { Stand::Stagger } else { Stand::Level }
+    } else if scene == Some(Scene::Horizon)
+        && columns == widgets::COLUMNS
+        && placed
+            .iter()
+            .all(|card| card.cell.row == placed[0].cell.row)
+    {
+        Stand::Curve
+    } else {
+        Stand::Level
+    }
+}
+
+/// How high the cards are together on a board this wide.
+fn board_height(width: f32, columns: u8, placed: &[Widget]) -> f32 {
+    let rows = placed
+        .iter()
+        .map(|widget| widget.cell.row + widget.span.h)
+        .max()
+        .unwrap_or(0);
+    let cell = (width - GAP * f32::from(columns - 1)) / f32::from(columns);
+    cell * f32::from(rows) + GAP * f32::from(rows.saturating_sub(1))
+}
+
+/// The clock and the search field on the left, the cards on the right.
+fn beside(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    stage: &Stage,
+    split: Split,
+    style: hero::Style,
+    actions: &mut Vec<UiAction>,
+) {
+    let placed = widgets::arrange(&custom::tiles(chrome.settings), stage.columns);
+    let mut board = board_height(split.right, stage.columns, &placed);
+    if stage.stand == Stand::Stagger {
+        board += hero::STAGGER;
+    }
+    let clock =
+        (((split.left * 0.36).min(split.room * 0.34) / 8.0).floor() * 8.0).clamp(72.0, 208.0);
+    let words = hero::hero_height(clock);
+    let foot = foot(palette);
+    let room = (split.room - split.head).max(board.max(words) + foot + 16.0);
+    let top = ui.cursor().top();
+    let left = ui.cursor().left();
+    // A little above the middle, where a page's middle looks to be.
+    let words_at = Rect::from_min_size(
+        pos2(left, top + (room - words) * 0.46),
+        vec2(split.left, words),
+    );
+    let field = hero::draw(ui, words_at, clock, style, &stage.moment);
+    search(ui, chrome, palette, field, stage, actions);
+    let board_at = Rect::from_min_size(
+        pos2(
+            left + split.left + 36.0,
+            top + ((room - foot - board) * 0.5).max(8.0),
+        ),
+        vec2(split.right, board),
+    );
+    let mut right = ui.new_child(UiBuilder::new().id_salt("newtab_beside").max_rect(board_at));
+    right.spacing_mut().item_spacing.y = 0.0;
+    cards(&mut right, chrome, palette, split.right, stage, actions);
+    let used = right.min_rect().bottom() + foot;
+    ui.allocate_rect(
+        Rect::from_min_max(
+            pos2(left, top),
+            pos2(board_at.right(), used.max(top + room)),
+        ),
+        Sense::hover(),
+    );
 }
 
 /// The new tab page's column: the window less its margins, up to 1040
@@ -474,6 +713,54 @@ fn draw_widget_composer(
     }
 }
 
+/// One of the backgrounds, and what it needs to be drawn.
+pub(crate) struct Background<'a> {
+    pub choice: NewTabBackground,
+    /// Of the scene, for a background that is one; how much is there, for all.
+    pub look: Look,
+    pub moment: Moment,
+    pub glow: &'a crate::dot_grid::Glow,
+    pub motion: bool,
+}
+
+impl Background<'_> {
+    pub fn paint(
+        &self,
+        ui: &Ui,
+        painter: &egui::Painter,
+        page: Rect,
+        corners: egui::CornerRadius,
+        chrome: &ChromeContext,
+        palette: &Palette,
+    ) {
+        if self.choice.scene().is_some() {
+            scene::paint(painter, page, corners, self.look, self.moment);
+            return;
+        }
+        let mut painter = painter.clone();
+        painter.multiply_opacity(self.look.there);
+        if self.choice.animated() || self.choice == NewTabBackground::CustomImage {
+            let animation = self
+                .choice
+                .animated()
+                .then(|| crate::newtab_wallpaper::phase(ui, self.motion));
+            crate::newtab_wallpaper::paint(
+                &painter,
+                page,
+                corners,
+                self.choice,
+                chrome.wallpaper.texture.as_ref(),
+                animation,
+            );
+        } else if !chrome.native_glass.new_tab_backdrop {
+            painter.rect_filled(page, corners, theme::page_base(palette));
+        }
+        if self.choice == NewTabBackground::Grid {
+            crate::dot_grid::paint(&painter, page, corners, palette, palette.accent, self.glow);
+        }
+    }
+}
+
 fn backdrop(
     ui: &Ui,
     chrome: &ChromeContext,
@@ -481,6 +768,7 @@ fn backdrop(
     content: Rect,
     palette: &Palette,
     background: NewTabBackground,
+    stage: &Stage,
 ) {
     let painter = ui
         .ctx()
@@ -496,37 +784,31 @@ fn backdrop(
 
     let motion_enabled =
         chrome.settings.new_tab_animate_background && palette.material.animation > 0.0;
-    if background.animated() || background == NewTabBackground::CustomImage {
-        let animation = background
-            .animated()
-            .then(|| crate::newtab_wallpaper::phase(ui, motion_enabled));
-        crate::newtab_wallpaper::paint(
-            &painter,
-            page,
-            corners,
-            background,
-            chrome.wallpaper.texture.as_ref(),
-            animation,
-        );
-    } else if !chrome.native_glass.new_tab_backdrop {
-        painter.rect_filled(page, corners, theme::page_base(palette));
-    }
     let glow_id = ui.scope_id().with("new_tab_grid_glow");
     let lit = background == NewTabBackground::Grid && motion_enabled;
     let glow = crate::dot_grid::Glow::sample(ui, glow_id, content, lit);
-    if lit {
+    if motion_enabled && (lit || background.scene().is_some()) {
         // Registered before anything on the page, so only a click on the
-        // page's empty space reaches it: that sends a ring across the grid.
+        // page's empty space reaches it: that sends a ring out from there.
         let click = ui.interact(content, glow_id.with("click"), egui::Sense::click());
         if click.clicked()
             && let Some(at) = click.interact_pointer_pos()
         {
-            crate::dot_grid::Glow::ripple(ui, glow_id, at);
+            if lit {
+                crate::dot_grid::Glow::ripple(ui, glow_id, at);
+            } else {
+                scene::ripple(ui, scene_id(), at - page.min);
+            }
         }
     }
-    if background == NewTabBackground::Grid {
-        crate::dot_grid::paint(&painter, page, corners, palette, palette.accent, &glow);
+    Background {
+        choice: background,
+        look: stage.look,
+        moment: stage.moment,
+        glow: &glow,
+        motion: motion_enabled,
     }
+    .paint(ui, &painter, page, corners, chrome, palette);
     if let Some(capture) = &chrome.capture {
         crate::backdrop::capture_into(&painter, page, capture);
     }
@@ -538,9 +820,12 @@ fn header(
     palette: &Palette,
     width: f32,
     has_wallpaper: bool,
+    stage: &Stage,
     actions: &mut Vec<UiAction>,
 ) {
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 40.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(width, HEADER), Sense::hover());
+    let ui = &mut ui.new_child(UiBuilder::new().id_salt("newtab_header").max_rect(rect));
+    ui.multiply_opacity(stage.moment.enter(0.0, 0.9));
     let badge = Rect::from_center_size(rect.left_center() + vec2(19.0, 0.0), vec2(38.0, 38.0));
     crate::ui::paint_application_icon(ui, badge, palette.dark);
     let settings = Rect::from_center_size(rect.right_center() - vec2(19.0, 0.0), vec2(38.0, 38.0));
@@ -688,6 +973,40 @@ fn wallpaper_settings(
     }
 }
 
+/// `background` as a small picture of itself.
+pub(crate) fn paint_thumbnail(
+    painter: &egui::Painter,
+    rect: Rect,
+    radius: egui::CornerRadius,
+    palette: &Palette,
+    background: NewTabBackground,
+    photo: Option<&egui::TextureHandle>,
+) {
+    if let Some(scene) = background.scene() {
+        let rim = rect.height() * 0.62;
+        let look = Look::new(scene, palette.dark, palette.accent, FOLLOW, rim);
+        scene::picture(painter, rect, radius, look);
+    } else if background.animated() || background == NewTabBackground::CustomImage {
+        crate::newtab_wallpaper::paint(painter, rect, radius, background, photo, None);
+    } else if background == NewTabBackground::Grid {
+        const SPACING: f32 = 11.0;
+        painter.rect_filled(rect, radius, theme::page_base(palette));
+        let count = (rect.size() / SPACING).floor();
+        let first = rect.center() - (count - vec2(1.0, 1.0)) * SPACING * 0.5;
+        for column in 0..count.x as usize {
+            for row in 0..count.y as usize {
+                painter.circle_filled(
+                    first + vec2(column as f32, row as f32) * SPACING,
+                    0.75,
+                    palette.accent.gamma_multiply(0.5),
+                );
+            }
+        }
+    } else {
+        crate::newtab_wallpaper::paint_glass(painter, rect, radius, background, palette);
+    }
+}
+
 fn wallpaper_preview(
     ui: &mut Ui,
     palette: &Palette,
@@ -698,28 +1017,7 @@ fn wallpaper_preview(
     let (bounds, response) = ui.allocate_exact_size(vec2(width, 68.0), Sense::click());
     let radius = egui::CornerRadius::same(8);
     let thumbnail = bounds.with_max_y(bounds.top() + 43.0).shrink(2.0);
-    let tint = match background {
-        NewTabBackground::Frosted => palette.surface,
-        NewTabBackground::LiquidGlass => palette.active,
-        _ => theme::page_base(palette),
-    };
-    if background.animated() {
-        crate::newtab_wallpaper::paint(ui.painter(), thumbnail, radius, background, None, None);
-    } else {
-        ui.painter().rect_filled(thumbnail, radius, tint);
-    }
-    if background == NewTabBackground::Grid {
-        for column in 1..10 {
-            for row in 1..4 {
-                let point = pos2(
-                    thumbnail.left() + thumbnail.width() * column as f32 / 10.0,
-                    thumbnail.top() + thumbnail.height() * row as f32 / 4.0,
-                );
-                ui.painter()
-                    .circle_filled(point, 0.75, palette.accent.gamma_multiply(0.5));
-            }
-        }
-    }
+    paint_thumbnail(ui.painter(), thumbnail, radius, palette, background, None);
     if selected || response.has_focus() || response.hovered() {
         ui.painter().rect_stroke(
             thumbnail.expand(1.0),
@@ -766,22 +1064,35 @@ fn search(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
     palette: &Palette,
-    width: f32,
+    slot: Rect,
+    stage: &Stage,
     actions: &mut Vec<UiAction>,
 ) {
-    let (slot, _) = ui.allocate_exact_size(vec2(width, 54.0), Sense::hover());
-    let bounds = Rect::from_center_size(slot.center(), vec2(width.min(660.0), 54.0));
+    let entered = stage.moment.enter(0.6, 1.1);
+    let full = slot.width().min(660.0);
+    // It opens from its middle, and from its start where it is set from one.
+    let width = full * (0.84 + 0.16 * entered);
+    let bounds = if stage.wave {
+        Rect::from_min_size(slot.min, vec2(width, slot.height()))
+    } else {
+        Rect::from_center_size(slot.center(), vec2(width, slot.height()))
+    };
     if chrome
         .browser
         .command_bar
         .as_ref()
         .is_some_and(crate::ui::CommandBar::opened_from_home)
         || !ui.is_rect_visible(bounds)
+        || entered <= 0.02
     {
         return;
     }
 
-    let surface = glass_surface(ui, bounds, palette, Role::SearchPill);
+    let surface = glass_surface_at(ui, bounds, palette, Role::SearchPill, entered);
+    let ui = &mut ui.new_child(UiBuilder::new().id_salt("newtab_field").max_rect(bounds));
+    if !surface.is_native() {
+        ui.multiply_opacity(entered);
+    }
     let engine = chrome.settings.search_engine;
     let compact = bounds.width() < 300.0;
     let chip_width = if compact { 51.0 } else { 140.0 };
@@ -855,6 +1166,16 @@ fn search(
         title.set_right(badge.left() - 11.0);
     }
     text(ui, title, hint, 15.0, palette.text);
+    if stage.moment.time != Moment::STILL.time {
+        hero::travelling(
+            ui.painter(),
+            bounds,
+            bounds.height() * 0.5,
+            stage.look.tint,
+            stage.moment.time,
+            if palette.dark { 0.95 } else { 0.75 } * entered,
+        );
+    }
     surface.finish(ui, bounds, Role::SearchPill);
 
     if response.clicked() {
@@ -891,9 +1212,10 @@ fn cards(
     chrome: &mut ChromeContext,
     palette: &Palette,
     width: f32,
+    stage: &Stage,
     actions: &mut Vec<UiAction>,
 ) {
-    let columns = columns_for_width(width);
+    let columns = stage.columns;
     let mut placed = widgets::arrange(&custom::tiles(chrome.settings), columns);
     let editing = ui.ctx().data(|data| data.get_temp::<bool>(editing_id())) == Some(true);
     if editing {
@@ -940,14 +1262,60 @@ fn cards(
     let cell = (width - GAP * f32::from(columns - 1)) / f32::from(columns);
     let height = cell * f32::from(rows) + GAP * f32::from(rows.saturating_sub(1));
     let (board, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-    let grid = Metrics {
+    // On a board of fewer columns than the cards were placed for, they can
+    // end up to one side of it. Bring them back to the middle.
+    let still = active_drag.is_none() && !editing;
+    let settled = |name: &str, value: f32| {
+        ui.ctx().animate_value_with_time(
+            Id::unique("newtab_board").with(name),
+            value,
+            0.22 * palette.material.animation.min(1.0),
+        )
+    };
+    let used = placed
+        .iter()
+        .map(|widget| widget.cell.col + widget.span.w)
+        .max()
+        .unwrap_or(columns);
+    let aside = if still && columns < widgets::COLUMNS {
+        f32::from(columns - used) * (cell + GAP) * 0.5
+    } else {
+        0.0
+    };
+    let board = board.translate(vec2(settled("aside", aside), 0.0));
+    let stands = settled("stands", if still { 1.0 } else { 0.0 });
+    let base = Metrics {
         rows,
         ..Metrics::new(board, columns, cell, GAP)
     };
+    let lean = stage.moment.lean(stage.page);
+    let hover = ui.input(|input| input.pointer.hover_pos());
+    let scale = ui.ctx().pixels_per_point();
+    let snap = |points: f32| (points * scale).round() / scale;
     let mut change = None;
     let reveal = ui.ctx().data(|data| data.get_temp::<u64>(reveal_id()));
     for (index, widget) in placed.iter().enumerate() {
-        let rect = grid.rect(widget.cell, widget.span);
+        let place = base.rect(widget.cell, widget.span);
+        // Nearer cards lean further, so the group has some depth to it.
+        let depth = match stage.stand {
+            Stand::Level => 0.0,
+            Stand::Curve => 5.0,
+            Stand::Stagger => 10.0 + 4.0 * ((index * 5) % 4) as f32,
+        };
+        let entered = stage.moment.enter(0.85 + 0.13 * index.min(8) as f32, 1.1);
+        let stood = stage.stand.offset(place, board.center().x, stage.page);
+        let offset = vec2(
+            snap(-lean.x * depth * stands),
+            snap((stood - lean.y * depth) * stands + 34.0 * (1.0 - entered)),
+        );
+        let grid = Metrics {
+            origin: base.origin + offset,
+            ..base
+        };
+        let rect = place.translate(offset);
+        if entered <= 0.02 {
+            continue;
+        }
         if let Kind::Custom(id) = widget.kind
             && Some(id) == reveal
         {
@@ -964,7 +1332,8 @@ fn cards(
         } else {
             Role::DashboardCard
         };
-        let surface = glass_surface(ui, rect, palette, role);
+        let surface = glass_surface_at(ui, rect, palette, role, entered);
+        let ink = if surface.is_native() { 1.0 } else { entered };
         let compact = control || rect.width() < 126.0 || rect.height() < 108.0;
         let options_open = egui::Popup::is_id_open(ui.ctx(), widget_options_id(ui, widget.kind));
         let edit_controls = (editing || dragging || options_open || ui.rect_contains_pointer(rect))
@@ -976,9 +1345,10 @@ fn cards(
                 .max_rect(body_rect),
         );
         card.set_clip_rect(ui.clip_rect().intersect(body_rect));
+        card.multiply_opacity(ink);
         if editing {
             card.disable();
-            card.set_opacity(ui.opacity());
+            card.set_opacity(ui.opacity() * ink);
         }
         let symbol_only = edit_controls.is_some_and(|controls| controls.symbol_only);
         if let Kind::Custom(id) = widget.kind {
@@ -1035,12 +1405,27 @@ fn cards(
             };
             change = edit_widget(ui, palette, grid, &placed, index, controls, fit).or(change);
         }
+        // The edge takes the light from the pointer as it passes.
+        if let Some(at) = hover
+            && palette.material.animation > 0.0
+            && rect.expand(110.0).contains(at)
+        {
+            let radius = f32::from(role.radius()).min(rect.size().min_elem() * 0.5);
+            hero::pointed(
+                ui.painter(),
+                rect,
+                radius,
+                stage.look.tint[0],
+                at,
+                0.8 * entered,
+            );
+        }
         surface.finish(ui, rect, role);
     }
     match change {
         Some(WidgetEdit::Commit(next)) => save_widgets(chrome, &placed, &next, actions),
         Some(WidgetEdit::Preview { widget, resizing }) => {
-            paint_widget_preview(ui, palette, grid, widget, resizing);
+            paint_widget_preview(ui, palette, base, widget, resizing);
         },
         None => {},
     }
@@ -1718,7 +2103,7 @@ fn clock(ui: &Ui, palette: &Palette, rect: Rect) {
 }
 
 /// "Monday, 1 January", in the language Heion is showing.
-fn calendar_date(date: &jiff::ZonedDateTime) -> String {
+pub(crate) fn calendar_date(date: &jiff::ZonedDateTime) -> String {
     const WEEKDAYS: [&str; 7] = [
         "clock-weekday-monday",
         "clock-weekday-tuesday",
@@ -2203,10 +2588,24 @@ fn pulse(ui: &Ui, chrome: &ChromeContext, palette: &Palette, rect: Rect) {
 }
 
 fn glass_surface(ui: &Ui, rect: Rect, palette: &Palette, role: Role) -> Surface {
-    let native = Surface::begin_if(ui, palette.translucency == Translucency::LiquidGlass);
+    glass_surface_at(ui, rect, palette, role, 1.0)
+}
+
+/// A surface that is `there` of the way in.
+pub(crate) fn glass_surface_at(
+    ui: &Ui,
+    rect: Rect,
+    palette: &Palette,
+    role: Role,
+    there: f32,
+) -> Surface {
+    let native =
+        Surface::begin_if(ui, palette.translucency == Translucency::LiquidGlass).fade(there);
     if !native.is_native() {
+        let mut painter = ui.painter().clone();
+        painter.multiply_opacity(there);
         glass::paint(
-            ui.painter(),
+            &painter,
             rect,
             palette,
             Glass::tier(Tier::Card)

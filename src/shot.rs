@@ -95,11 +95,23 @@ pub fn settings_section() -> Option<usize> {
     std::env::var("HEION_SHOT_SETTINGS").ok()?.parse().ok()
 }
 
+/// Whether surfaces are drawn by the window rather than by the system.
+///
+/// The system puts its own glass, and what is on it, over the window once the
+/// window is done, so a picture the window takes of itself would have holes
+/// where they go. While one is being taken, they are drawn. Debug builds only.
+pub fn draws_glass() -> bool {
+    static ASKED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        cfg!(debug_assertions) && std::env::var_os("HEION_SHOT").is_some()
+    });
+    *ASKED
+}
+
 /// Which step of the first run to open on.
 ///
-/// `HEION_SHOT_SETUP=<n>`. The setup is six cards deep and every one of them is
+/// `HEION_SHOT_SETUP=<n>`. The setup is eight steps deep and every one of them is
 /// reached by pressing a button, so without this the harness can photograph the
-/// welcome card and nothing behind it. Debug builds only.
+/// first and nothing after it. Debug builds only.
 pub fn setup_step() -> Option<u8> {
     if !cfg!(debug_assertions) {
         return None;

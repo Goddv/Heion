@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The new tab page is new. It opens on Horizon, a planet's edge under a
+  moving aurora, with a large clock, a greeting and your cards along the
+  curve. Move the pointer and the sky moves with it; click it for a ripple.
+- There is a second moving backdrop, Wave, a rolling sheet of light. All the
+  backdrops you had are still there, and both new ones have a light version.
+- If you never changed your new tab page, it switches to the new look. If you
+  arranged your own cards or chose another backdrop, those stay. The plain
+  Grid backdrop becomes Horizon once; you can pick Grid again.
+- Setting up Heion for the first time is a new experience too. You choose
+  your new tab backdrop and see it come up behind the page straight away,
+  and you choose your search engine.
 - The background of GitHub's home page no longer flashes black and white
   when you move the pointer over it. Other drawings that change as you use
   a page stay steady too, and more of them show their right colours.

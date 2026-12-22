@@ -72,7 +72,20 @@ impl Widget {
     }
 }
 
+/// One row along the foot of the page. The clock is not among them: the page
+/// has a large one of its own, and the card is there to be added.
 pub fn defaults() -> Vec<Widget> {
+    vec![
+        Widget::new(Kind::Recent, 0, 0, 3),
+        Widget::new(Kind::Pinned, 3, 0, 3),
+        Widget::new(Kind::Checklist, 6, 0, 3),
+        Widget::new(Kind::Workspace, 9, 0, 3),
+    ]
+}
+
+/// The cards the page started with before it had a clock, to tell an
+/// arrangement nobody has touched.
+pub fn first_defaults() -> Vec<Widget> {
     vec![
         Widget::new(Kind::Clock, 0, 0, 4),
         Widget::new(Kind::Recent, 4, 0, 4),
@@ -282,7 +295,7 @@ mod tests {
 
     #[test]
     fn narrow_grid_reflows_without_overlaps_or_changes_to_saved_layout() {
-        let saved = defaults();
+        let saved = first_defaults();
         let narrow = arrange(&saved, 2);
         assert_eq!(narrow.len(), saved.len());
         assert!(narrow.iter().all(|widget| widget.cell.col == 0));
@@ -298,7 +311,7 @@ mod tests {
 
     #[test]
     fn moving_swaps_and_expanding_reflows_the_neighbour() {
-        let saved = defaults();
+        let saved = first_defaults();
         let moved = Widget {
             cell: saved[1].cell,
             ..saved[0]
@@ -318,7 +331,7 @@ mod tests {
 
     #[test]
     fn removing_a_tile_in_a_narrow_window_keeps_other_cards_in_their_saved_positions() {
-        let saved = defaults();
+        let saved = first_defaults();
         let before = arrange(&saved, 2);
         let mut after = before.clone();
         after.retain(|tile| tile.kind != Kind::Recent);
@@ -337,7 +350,7 @@ mod tests {
             Widget::new(Kind::Recent, 2, 0, 2),
         ];
         let mut migrated = migrate_wide_cells(old.to_vec());
-        assert_eq!(migrated, defaults()[..2]);
+        assert_eq!(migrated, first_defaults()[..2]);
         let pill = snap_size(egui::vec2(2.1, 1.1), 4, 4).unwrap();
         assert_eq!(pill, Span::new(2, 1));
         let compact = Widget {
