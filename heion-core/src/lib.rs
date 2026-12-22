@@ -18,6 +18,7 @@
 /// Product name shown in the browser and its window title.
 pub const APP_NAME: &str = "Heion";
 
+pub mod base;
 pub mod form_login;
 pub mod gestures;
 pub mod glass;
@@ -26,5 +27,6 @@ pub mod l10n;
 pub mod morph;
 pub mod net;
 pub mod newtab_widgets;
+pub mod rim;
 pub mod store;
 pub mod theme;

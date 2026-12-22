@@ -14,7 +14,7 @@ use std::sync::Arc;
 use crate::glass;
 use crate::l10n::text as tr;
 use crate::scene::{Look, Moment};
-use crate::theme::{self, Palette};
+use crate::theme::Palette;
 
 /// The family the clock is set in, registered with the rest of the fonts.
 pub(crate) const CLOCK_FAMILY: &str = "clock";
@@ -55,7 +55,9 @@ impl Plan {
         let rest = header + ABOVE + UNDER_CLOCK + DATE + UNDER_DATE + SEARCH + BELOW + cards;
         let fits = ((room - rest) / CLOCK_LINE).max(56.0);
         let clock = clock_size(wanted.min(fits), 56.0, 200.0);
-        let spare = (room - rest - clock * CLOCK_LINE).max(0.0);
+        // A point is kept back: each part is rounded on its own as it is laid
+        // out, and a page a hair too tall would grow a scroll bar.
+        let spare = (room - rest - clock * CLOCK_LINE - 1.0).max(0.0);
         let above = ABOVE + spare * 0.40;
         let below = BELOW + spare * 0.60;
         let search_foot = header + above + hero_height(clock);
@@ -290,18 +292,25 @@ fn glyph(
     };
     let mut painter = ui.painter().clone();
     painter.multiply_opacity(there);
-    if soft > 0.02 {
+    // How much of the blur there is. It thins out as it closes, and the light
+    // comes up under it, so the last of the one is not a jump to the other.
+    let blurred = (soft / 0.3).min(1.0);
+    if soft > 0.0 {
         // Out of focus: the digit laid over itself in a ring, which closes.
-        let part = style.ink.gamma_multiply(0.09);
+        let part = style.ink.gamma_multiply(0.09 * blurred);
         ring(&painter, size * 0.075 * soft, part);
         ring(&painter, size * 0.034 * soft, part);
-    } else if let Some(glow) = style.glow {
+    }
+    if blurred < 1.0
+        && let Some(glow) = style.glow
+    {
         for (radius, amount) in [
             (0.012, 0.030),
             (0.030, 0.022),
             (0.056, 0.013),
             (0.088, 0.008),
         ] {
+            let amount = amount * (1.0 - blurred);
             ring(&painter, size * radius, glow.gamma_multiply(amount));
         }
     }
@@ -400,86 +409,6 @@ fn caption(ui: &Ui, rect: Rect, now: &jiff::ZonedDateTime, style: Style, moment:
     }
 }
 
-/// Light along the edge of a surface, `strength` of it at each place.
-pub(crate) fn edge_light(
-    painter: &egui::Painter,
-    rect: Rect,
-    radius: f32,
-    ink: impl Fn(Pos2) -> Color32,
-) {
-    // Corners, with the straight parts broken up so a light can fall on part
-    // of one.
-    const STEP: f32 = 9.0;
-    let corners = glass::outline(rect.shrink(0.5), radius, 8);
-    let mut line: Vec<(Pos2, Vec2)> = Vec::with_capacity(corners.len() * 2);
-    for (index, &(from, normal)) in corners.iter().enumerate() {
-        line.push((from, normal));
-        let (to, _) = corners[(index + 1) % corners.len()];
-        let steps = ((to - from).length() / STEP).floor() as usize;
-        for step in 1..steps {
-            line.push((from.lerp(to, step as f32 / steps as f32), normal));
-        }
-    }
-    let count = line.len() as u32;
-    let mut mesh = egui::Mesh::default();
-    for (offset, amount) in [(-1.1, 0.0), (-0.35, 1.0), (0.35, 1.0), (0.9, 0.0)] {
-        for &(at, normal) in &line {
-            mesh.colored_vertex(at + normal * offset, ink(at).gamma_multiply(amount));
-        }
-    }
-    for row in 0..3 {
-        for index in 0..count {
-            let next = (index + 1) % count;
-            let (a, b) = (row * count, (row + 1) * count);
-            mesh.add_triangle(a + index, b + index, b + next);
-            mesh.add_triangle(a + index, b + next, a + next);
-        }
-    }
-    painter.add(mesh);
-}
-
-/// A light going round a field's edge, once every six seconds.
-pub(crate) fn travelling(
-    painter: &egui::Painter,
-    rect: Rect,
-    radius: f32,
-    tint: [Color32; 3],
-    time: f32,
-    strength: f32,
-) {
-    let half = rect.size() * 0.5;
-    let turn = time / 6.0 * std::f32::consts::TAU;
-    edge_light(painter, rect, radius, |at| {
-        let from = (at - rect.center()) / half;
-        let mut behind = (turn - from.y.atan2(from.x)).rem_euclid(std::f32::consts::TAU);
-        // The head is short and the tail is long.
-        if behind > std::f32::consts::PI {
-            behind = (std::f32::consts::TAU - behind) * 5.0;
-        }
-        let light = (-behind * 1.35).exp();
-        let colour = theme::mix(tint[0], tint[2], (behind * 0.7).min(1.0));
-        colour.gamma_multiply(light * strength)
-    });
-}
-
-/// The edge of a card lit by the pointer near it.
-pub(crate) fn pointed(
-    painter: &egui::Painter,
-    rect: Rect,
-    radius: f32,
-    colour: Color32,
-    at: Pos2,
-    strength: f32,
-) {
-    if strength <= 0.0 {
-        return;
-    }
-    edge_light(painter, rect, radius, |edge| {
-        let far = (edge - at).length() / 130.0;
-        colour.gamma_multiply((-far * far).exp() * strength)
-    });
-}
-
 /// How the cards stand off the grid they are placed on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Stand {
@@ -528,9 +457,10 @@ mod tests {
             let plan = Plan::new(room, width, 40.0, cards);
             let search = 40.0 + plan.above + hero_height(plan.clock);
             let top = search + plan.below;
+            let spare = room - top - cards;
             assert!(
-                (top + cards - room).abs() < 1.0,
-                "the cards stand at the foot"
+                (0.5..1.5).contains(&spare),
+                "the cards stand at the foot, and nothing has to scroll: {spare}"
             );
             assert!(
                 plan.rim > search + 15.0 && plan.rim < top - 15.0,

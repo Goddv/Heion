@@ -53,10 +53,11 @@ mod freedesktop;
 // and the tests can run on a pull request without compiling Servo first.
 // Re-exported at the root rather than referred to by its own name, so every
 // `crate::theme::…` in the tree carries on resolving and nothing had to move.
-pub use heion_core::{gestures, glass, grid, l10n, net, newtab_widgets, store, theme};
+pub use heion_core::{gestures, glass, grid, l10n, net, newtab_widgets, rim, store, theme};
 // Stays here rather than in the core crate: it reads the window's live GL
 // context, which is the half of the browser the core crate exists to avoid.
 mod gpu;
+mod grain;
 mod icons;
 mod keyboard;
 mod library;
@@ -87,6 +88,7 @@ mod notifications;
 mod overlay_glass;
 mod passwords;
 mod phosphor;
+mod pictures;
 mod profiles;
 mod pull_refresh;
 mod quiet;
@@ -281,7 +283,7 @@ struct RunningApp {
     /// Favicon textures by tab, rebuilt when the engine reports changes.
     favicons: HashMap<TabId, favicons::LiveIcon>,
     saved_favicons: favicons::Store,
-    wallpaper: newtab_wallpaper::State,
+    wallpaper: pictures::State,
     photo_refresh: widget_photo::Refresh,
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     widget_composer: widget_composer::Composer,
@@ -515,12 +517,9 @@ enum WakerEvent {
         ticket: u64,
         found: Option<find::Found>,
     },
-    WallpaperLoaded {
-        result: Result<image::RgbaImage, newtab_wallpaper::Error>,
-        select: bool,
-    },
+    WallpaperLoaded(Result<Box<pictures::Loaded>, pictures::Error>),
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    WallpaperGenerated(Result<Option<Vec<u8>>, newtab_wallpaper::Error>),
+    WallpaperGenerated(Result<Option<Vec<u8>>, pictures::Error>),
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     ProfilePhotoGenerated(Result<Option<Vec<u8>>, ()>),
     WidgetPhotosRefreshed(Vec<widget_photo::Update>),

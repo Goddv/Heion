@@ -3,6 +3,7 @@
 //! is set to Auto). Icon and text colors always derive from the active
 //! palette, so glyphs compose correctly on both light and dark chrome.
 
+pub use crate::base::{Base, Kind as BaseKind, Texture};
 use crate::l10n::text as tr;
 use egui::{Color32, Context, CornerRadius, Margin, Rect, Shadow, Stroke, TextureId, Vec2, pos2};
 use serde::{Deserialize, Serialize};
@@ -951,7 +952,7 @@ impl Preset {
                 corners: 1.0,
                 glow: 0.0,
                 motion: 0.14,
-                ground: Ground::NEUTRAL,
+                base: Base::NORMAL,
                 candy: 0.045,
                 workspace_accent: true,
                 pill_progress: true,
@@ -970,7 +971,7 @@ impl Preset {
                 corners: 1.35,
                 glow: 0.55,
                 motion: 0.18,
-                ground: Ground::NEUTRAL,
+                base: Base::NORMAL,
                 candy: 0.3,
                 // Turn 5's whole argument, on the preset that makes it: "let
                 // the *workspace* pick the colour instead of a global setting.
@@ -993,7 +994,7 @@ impl Preset {
                 corners: 0.3,
                 glow: 0.0,
                 motion: 0.06,
-                ground: Ground::CRISP,
+                base: Base::CRISP,
                 candy: 0.02,
                 workspace_accent: false,
                 pill_progress: false,
@@ -1012,7 +1013,7 @@ impl Preset {
                 corners: 1.2,
                 glow: 0.0,
                 motion: 0.14,
-                ground: Ground::COOL,
+                base: Base::NORMAL,
                 candy: 0.045,
                 workspace_accent: false,
                 pill_progress: true,
@@ -1031,7 +1032,7 @@ impl Preset {
                 corners: 1.8,
                 glow: 0.3,
                 motion: 0.2,
-                ground: Ground::LAVENDER,
+                base: Base::of(crate::base::Kind::Tinted),
                 candy: 0.1,
                 workspace_accent: false,
                 pill_progress: false,
@@ -1039,116 +1040,6 @@ impl Preset {
                 align_nav: false,
             },
         }
-    }
-}
-
-/// The colour a palette is built up from in each mode: the window's
-/// background. The surface, hover and border steps keep their distance from
-/// it, so a tinted ground tints the whole ladder evenly.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Ground {
-    pub light: [u8; 3],
-    pub dark: [u8; 3],
-}
-
-impl Ground {
-    /// The greys Heion has always shipped.
-    pub const NEUTRAL: Ground = Ground {
-        light: [235, 235, 235],
-        dark: [27, 27, 27],
-    };
-    /// Paper and graphite, a little warm.
-    pub const WARM: Ground = Ground {
-        light: [238, 235, 229],
-        dark: [30, 28, 26],
-    };
-    /// A blue-grey, the colour of glass.
-    pub const COOL: Ground = Ground {
-        light: [232, 236, 242],
-        dark: [24, 27, 32],
-    };
-    /// Lighter in the light theme and deeper in the dark one, for a flat
-    /// toolkit that leans on contrast rather than material.
-    pub const CRISP: Ground = Ground {
-        light: [244, 244, 245],
-        dark: [20, 20, 21],
-    };
-    /// A violet tint, from Material's surface tones.
-    pub const LAVENDER: Ground = Ground {
-        light: [239, 235, 243],
-        dark: [28, 26, 32],
-    };
-
-    /// A grey with green in it, like stone in shade.
-    pub const SAGE: Ground = Ground {
-        light: [232, 237, 232],
-        dark: [24, 29, 26],
-    };
-    /// A grey with a little rose in it.
-    pub const BLUSH: Ground = Ground {
-        light: [242, 234, 236],
-        dark: [31, 25, 27],
-    };
-    /// Deep blue at night and a cool paper by day.
-    pub const MIDNIGHT: Ground = Ground {
-        light: [231, 234, 244],
-        dark: [15, 18, 30],
-    };
-
-    /// The grounds the Appearance page offers, with their message ids.
-    pub const NAMED: [(Ground, &'static str); 8] = [
-        (Ground::NEUTRAL, "ground-neutral"),
-        (Ground::WARM, "ground-warm"),
-        (Ground::COOL, "ground-cool"),
-        (Ground::CRISP, "ground-crisp"),
-        (Ground::LAVENDER, "ground-lavender"),
-        (Ground::SAGE, "ground-sage"),
-        (Ground::BLUSH, "ground-blush"),
-        (Ground::MIDNIGHT, "ground-midnight"),
-    ];
-
-    /// The named grounds in four families, each led by the one its card
-    /// shows; the rest are its variants, offered once the family is chosen.
-    /// With the tinted ground before them, that is five choices rather than
-    /// nine.
-    pub const FAMILIES: [&'static [(Ground, &'static str)]; 4] = [
-        &[
-            (Ground::NEUTRAL, "ground-neutral"),
-            (Ground::CRISP, "ground-crisp"),
-        ],
-        &[
-            (Ground::WARM, "ground-warm"),
-            (Ground::BLUSH, "ground-blush"),
-        ],
-        &[
-            (Ground::COOL, "ground-cool"),
-            (Ground::MIDNIGHT, "ground-midnight"),
-            (Ground::LAVENDER, "ground-lavender"),
-        ],
-        &[(Ground::SAGE, "ground-sage")],
-    ];
-
-    /// The neutral greys with a breath of `accent` in them, so the window is
-    /// built from the same colour as everything that marks a choice in it.
-    pub fn tinted(accent: Color32) -> Ground {
-        let pull = |base: [u8; 3], by: f32| {
-            let tinted = mix(Color32::from_rgb(base[0], base[1], base[2]), accent, by);
-            [tinted.r(), tinted.g(), tinted.b()]
-        };
-        Ground {
-            light: pull(Ground::NEUTRAL.light, 0.10),
-            dark: pull(Ground::NEUTRAL.dark, 0.12),
-        }
-    }
-
-    pub fn for_mode(self, dark: bool) -> [u8; 3] {
-        if dark { self.dark } else { self.light }
-    }
-}
-
-impl Default for Ground {
-    fn default() -> Self {
-        Ground::NEUTRAL
     }
 }
 
@@ -1205,8 +1096,10 @@ pub struct Appearance {
     pub pill_progress: bool,
 
     // ── What colour it is
-    /// What the light and dark palettes are built up from.
-    pub ground: Ground,
+    /// What the window is made of, which the light and dark palettes are
+    /// built up from.
+    #[serde(alias = "ground", deserialize_with = "crate::base::saved")]
+    pub base: Base,
     /// How far the accent is mixed into the chrome.
     pub candy: f32,
     /// Take the accent from the active workspace instead of one global choice,
@@ -1363,21 +1256,6 @@ pub fn lerp(a: &Palette, b: &Palette, t: f32) -> Palette {
 }
 
 impl Palette {
-    /// Neutral fill for buttons with a permanent background.
-    pub fn button_fill(&self) -> Color32 {
-        mix(self.surface, self.surface_hover, 0.62)
-    }
-
-    /// Accent fill for pressed or selected buttons with a permanent background.
-    pub fn button_pressed_fill(&self) -> Color32 {
-        let accent = mix(self.surface, self.accent, 0.88);
-        if self.dark {
-            readable_over(accent, Color32::WHITE, MIN_INK_CONTRAST)
-        } else {
-            accent
-        }
-    }
-
     /// Stamp the reader's translucency setting on.
     ///
     /// Both copies of it, so they cannot come apart: the palette's own field
@@ -1449,12 +1327,24 @@ impl Palette {
     /// and its URL bar is nearly two thirds.
     /// The fill of a text field, a drop-down and a button: one surface for
     /// everything you type into or press, a step lighter than a card in dark
-    /// and white in light, where the outline sets it apart.
+    /// and white in light, where the outline sets it apart. On glass it is a
+    /// film, and takes in whatever the control stands on.
     pub fn field_fill(&self) -> Color32 {
-        if self.dark {
-            mix(self.bg, Color32::WHITE, 0.075)
+        match (self.dark, self.translucency.is_translucent()) {
+            (true, true) => Color32::WHITE.gamma_multiply(0.075),
+            (true, false) => mix(self.bg, Color32::WHITE, 0.075),
+            (false, true) => Color32::WHITE.gamma_multiply(0.70),
+            (false, false) => Color32::WHITE,
+        }
+    }
+
+    /// The outline of a control or a card when no light falls on it.
+    pub fn hairline(&self) -> Color32 {
+        if self.translucency.is_translucent() {
+            self.text
+                .gamma_multiply(if self.dark { 0.13 } else { 0.12 })
         } else {
-            Color32::WHITE
+            self.border
         }
     }
 
@@ -2210,8 +2100,9 @@ pub fn resolve(
     // How far the accent reaches into each rung of the chrome. At the shipped
     // ratio every one of these comes out at the byte the chrome has always
     // been; at the study's, at the ratio the study names.
-    let candy = appearance.candy;
-    let ground = appearance.ground.for_mode(dark);
+    // A material keeps its own colour: only a little of the accent is in it.
+    let candy = appearance.candy * appearance.base.takes_accent();
+    let ground = appearance.base.colour(dark, accent_color);
     let mut palette = if dark {
         Palette {
             dark: true,
@@ -2297,7 +2188,7 @@ pub fn resolve(
     // The active-tab tint follows the accent, and reaches Turn 5's half at the
     // candy the study asks for. Not past it: at more than half its own colour
     // the selected row has stopped being a tinted surface and become a swatch.
-    let wanted = rung(candy, if dark { 0.30 } else { 0.24 }, 0.5);
+    let wanted = rung(appearance.candy, if dark { 0.30 } else { 0.24 }, 0.5);
     // The full ratio, kept. Which of the two inks lands on the row is decided
     // from the colour that was actually asked for, and then that colour is
     // deepened until the ink reads on it — rather than the ratio being the
@@ -2346,8 +2237,17 @@ pub fn apply(ctx: &Context, palette: &Palette) {
     // egui's default 0.1s reads as flicker; a surface should settle, not pop.
     style.animation_time = material.animation;
 
-    let visuals = &mut style.visuals;
-    *visuals = if palette.dark {
+    style.visuals = visuals(palette);
+    ctx.set_style_of(theme, style);
+    ctx.set_theme(theme);
+}
+
+/// How egui's own widgets look in `palette`. The whole window has the one
+/// [`apply`] gave it; a page of Heion's in a palette of its own sets this on
+/// what it draws, so that a control is the same control everywhere.
+pub fn visuals(palette: &Palette) -> egui::Visuals {
+    let material = &palette.material;
+    let mut visuals = if palette.dark {
         egui::Visuals::dark()
     } else {
         egui::Visuals::light()
@@ -2355,7 +2255,9 @@ pub fn apply(ctx: &Context, palette: &Palette) {
     visuals.panel_fill = palette.bg;
     // egui draws its own popups, menus and tooltips from these, so they have
     // to answer to the material like everything else does.
-    visuals.window_fill = palette.surface_fill();
+    // Nothing is blurred behind a menu egui draws, so what is there would only
+    // get in the way of reading it.
+    visuals.window_fill = palette.bg.blend(palette.surface_fill());
     // What a text field is filled with. The same as a button's, below.
     visuals.extreme_bg_color = palette.field_fill();
     visuals.faint_bg_color = palette.input_fill();
@@ -2405,10 +2307,10 @@ pub fn apply(ctx: &Context, palette: &Palette) {
     // Interactive stock widgets (checkboxes, radios, combo boxes) need a
     // visible outline or an unchecked box renders as nothing.
     visuals.widgets.noninteractive.bg_stroke = Stroke::NONE;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, palette.border);
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, palette.text_muted);
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, palette.hairline());
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, palette.hairline());
     visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, palette.accent);
-    visuals.widgets.open.bg_stroke = Stroke::new(1.0_f32, palette.border);
+    visuals.widgets.open.bg_stroke = Stroke::new(1.0_f32, palette.hairline());
     visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, palette.text);
     // Every hint in the application, and the only way to set one.
     //
@@ -2425,20 +2327,18 @@ pub fn apply(ctx: &Context, palette: &Palette) {
     visuals.weak_text_color = Some(palette.text_muted);
     visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, palette.text);
     let field = palette.field_fill();
-    let raised = mix(field, palette.text, 0.06);
+    let raised = field.blend(palette.text.gamma_multiply(0.06));
     visuals.widgets.inactive.weak_bg_fill = field;
     visuals.widgets.inactive.bg_fill = Color32::TRANSPARENT;
     visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, palette.text);
     visuals.widgets.hovered.weak_bg_fill = raised;
     visuals.widgets.hovered.bg_fill = palette.surface_hover;
     visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, palette.text);
-    visuals.widgets.active.weak_bg_fill = mix(field, palette.accent, 0.14);
+    visuals.widgets.active.weak_bg_fill = field.blend(palette.accent.gamma_multiply(0.20));
     visuals.widgets.active.bg_fill = palette.active;
     visuals.widgets.open.fg_stroke = Stroke::new(1.0_f32, palette.text);
     visuals.widgets.open.weak_bg_fill = raised;
-
-    ctx.set_style_of(theme, style);
-    ctx.set_theme(theme);
+    visuals
 }
 
 #[cfg(test)]
@@ -2465,20 +2365,8 @@ mod tests {
         );
         assert_eq!(
             light.visuals.widgets.inactive.bg_stroke,
-            Stroke::new(1.0_f32, palette.border)
+            Stroke::new(1.0_f32, palette.hairline())
         );
-    }
-
-    #[test]
-    fn ground_families_offer_every_named_ground_once() {
-        let mut offered: Vec<&str> = Ground::FAMILIES
-            .iter()
-            .flat_map(|family| family.iter().map(|(_, id)| *id))
-            .collect();
-        let mut named: Vec<&str> = Ground::NAMED.iter().map(|(_, id)| *id).collect();
-        offered.sort_unstable();
-        named.sort_unstable();
-        assert_eq!(offered, named);
     }
 
     /// A page at 100,100 → 900,700 showing the middle half of a picture.
@@ -3048,16 +2936,17 @@ mod tests {
     /// The corner scale has to move the whole ladder and keep its order, or a
     /// pill ends up rounder than the window it is in.
     #[test]
-    fn a_ground_tints_the_whole_ladder() {
+    fn a_base_colours_the_whole_ladder_and_stays_readable() {
+        use crate::base::Kind;
         for dark in [false, true] {
-            let palette = |ground| {
+            let palette = |kind| {
                 let appearance = Appearance {
-                    ground,
+                    base: Base::of(kind),
                     ..Appearance::default()
                 };
                 resolve(ThemeMode::Auto, dark, AccentColor::Graphite, &appearance)
             };
-            let (warm, cool) = (palette(Ground::WARM), palette(Ground::COOL));
+            let (warm, cool) = (palette(Kind::Sand), palette(Kind::Graphite));
             for (warm, cool) in [
                 (warm.bg, cool.bg),
                 (warm.surface, cool.surface),
@@ -3067,28 +2956,36 @@ mod tests {
                 let lean = |c: Color32| i16::from(c.r()) - i16::from(c.b());
                 assert!(lean(warm) > lean(cool), "dark={dark} {warm:?} {cool:?}");
             }
-            // And the steps keep their direction: surfaces lighten in the
-            // dark theme and darken in the light one.
-            let ladder = palette(Ground::NEUTRAL);
-            assert_eq!(ladder.surface.r() > ladder.bg.r(), dark);
-            assert_eq!(ladder.surface_hover.r() > ladder.surface.r(), dark);
+            for kind in Kind::ALL {
+                // The steps keep their direction: surfaces lighten in the
+                // dark theme and darken in the light one.
+                let ladder = palette(kind);
+                assert_eq!(ladder.surface.r() > ladder.bg.r(), dark, "{kind:?}");
+                assert_eq!(ladder.surface_hover.r() > ladder.surface.r(), dark);
+                let light = f32::from(luminance_of(ladder.bg)) / 255.0;
+                assert!(contrast(ladder.text, light) > 7.0, "{kind:?} dark={dark}");
+                assert!(
+                    contrast(ladder.text_muted, light) > 4.5,
+                    "{kind:?} dark={dark}"
+                );
+            }
         }
     }
 
     #[test]
-    fn an_arrangement_saved_before_grounds_opens_neutral() {
+    fn an_arrangement_saved_before_bases_opens_on_the_plain_one() {
         let mut saved = serde_json::to_value(Preset::Flat.appearance()).unwrap();
-        saved.as_object_mut().unwrap().remove("ground");
-        let appearance: Appearance = serde_json::from_value(saved).unwrap();
-        assert_eq!(appearance.ground, Ground::NEUTRAL);
-    }
+        saved.as_object_mut().unwrap().remove("base");
+        let appearance: Appearance = serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!(appearance.base, Base::NORMAL);
 
-    #[test]
-    fn presets_define_their_own_grounds() {
-        assert_eq!(Preset::Heion.appearance().ground, Ground::NEUTRAL);
-        assert_eq!(Preset::Flat.appearance().ground, Ground::CRISP);
-        assert_eq!(Preset::LiquidGlass.appearance().ground, Ground::COOL);
-        assert_eq!(Preset::Material.appearance().ground, Ground::LAVENDER);
+        let colours = serde_json::json!({"light": [238, 235, 229], "dark": [30, 28, 26]});
+        saved
+            .as_object_mut()
+            .unwrap()
+            .insert("ground".into(), colours);
+        let appearance: Appearance = serde_json::from_value(saved).unwrap();
+        assert_eq!(appearance.base, Base::of(crate::base::Kind::Paper));
     }
 
     #[test]

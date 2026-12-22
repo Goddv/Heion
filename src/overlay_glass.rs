@@ -36,7 +36,7 @@ impl Role {
             Self::DockedSidebar => 0,
             Self::Dialog => 20,
             Self::Status | Self::Tooltip => 10,
-            Self::Field => 12,
+            Self::Field => crate::theme::FIELD_RADIUS,
             Self::Tab => 10,
             Self::SearchPill => 27,
             Self::DashboardCard => 23,
@@ -54,6 +54,9 @@ impl Role {
 pub(crate) struct Surface {
     /// How much of a native surface is there, its ink included.
     opacity: f32,
+    /// The pointer's light falls on its edge. A page of Heion's own lights
+    /// what it draws itself.
+    lit: bool,
     #[cfg(target_os = "macos")]
     capture: Option<macos::Capture>,
     #[cfg(target_os = "windows")]
@@ -65,11 +68,23 @@ impl Surface {
         Self::begin_if(ui, true)
     }
 
+    /// A surface of a page of Heion's own, whose glass goes with what is
+    /// behind the page and not with the browser's. On the Mac it is the
+    /// system's, which takes in the page under it. On Windows the system's is
+    /// a hole through to what is behind the window, where the page's own
+    /// background would be missing, so there it draws itself.
+    pub(crate) fn begin_page(ui: &Ui, liquid: bool) -> Self {
+        let mut surface = Self::begin_if(ui, liquid && cfg!(target_os = "macos"));
+        surface.lit = false;
+        surface
+    }
+
     pub(crate) fn begin_if(ui: &Ui, capture: bool) -> Self {
         let capture = capture && !crate::shot::draws_glass();
         let _ = (ui, capture);
         Self {
             opacity: 1.0,
+            lit: true,
             #[cfg(target_os = "macos")]
             capture: if capture {
                 macos::Capture::begin(ui)
@@ -111,12 +126,22 @@ impl Surface {
         }
     }
 
+    /// Leave the edge to whoever draws the surface.
+    pub(crate) fn unlit(mut self) -> Self {
+        self.lit = false;
+        self
+    }
+
     pub(crate) fn finish(self, ui: &Ui, rect: Rect, role: Role) {
         self.finish_on(ui.painter(), rect, role);
     }
 
     fn finish_on(self, painter: &egui::Painter, rect: Rect, role: Role) {
-        let _ = (painter, rect, role, self.opacity);
+        if self.lit && self.is_native() && !matches!(role, Role::Tooltip | Role::DockedSidebar) {
+            let radius = f32::from(role.radius()).min(rect.size().min_elem() * 0.5);
+            let dark = painter.ctx().theme() == egui::Theme::Dark;
+            crate::rim::touch(painter, rect, radius, dark);
+        }
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         if let Some(capture) = self.capture {
             capture.finish(painter, rect, role, self.opacity);
@@ -139,7 +164,9 @@ pub(crate) fn text_field(ui: &mut Ui, edit: egui::TextEdit<'_>) -> egui::text_ed
         edit
     };
     let output = edit.show(ui);
-    surface.finish(ui, output.response.rect, Role::Field);
+    let rect = output.response.rect;
+    crate::widgets::outline_field(ui, &output.response, rect);
+    surface.unlit().finish(ui, rect, Role::Field);
     output
 }
 
@@ -303,12 +330,27 @@ pub(crate) fn popup<R>(
     add: impl FnOnce(&mut Ui) -> R,
 ) -> Option<InnerResponse<R>> {
     if !enabled(ctx) {
-        return popup.show(add);
+        let shown = popup.show(add);
+        if let Some(shown) = &shown {
+            light_menu(ctx, &shown.response);
+        }
+        return shown;
     }
     let mut surface = MenuSurface::default();
     let result = popup.style(menu_style).show(|ui| surface.draw(ui, add));
     surface.finish(ctx, result.as_ref().map(|shown| shown.response.rect));
     result
+}
+
+/// The pointer's light on the edge of a menu egui drew.
+fn light_menu(ctx: &Context, menu: &egui::Response) {
+    let style = ctx.global_style();
+    crate::rim::touch(
+        &ctx.layer_painter(menu.layer_id),
+        menu.rect,
+        f32::from(style.visuals.menu_corner_radius.nw),
+        style.visuals.dark_mode,
+    );
 }
 
 pub(crate) fn context_menu(response: &egui::Response, add: impl FnOnce(&mut Ui)) {
@@ -332,14 +374,22 @@ impl ComboBoxGlassExt for egui::ComboBox<'_> {
         ui: &mut Ui,
         add: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<Option<R>> {
-        if !enabled(ui.ctx()) {
-            return self.show_ui(ui, add);
-        }
-        let mut surface = MenuSurface::default();
-        let response = self
-            .popup_style(menu_style.into())
-            .show_ui(ui, |ui| surface.draw(ui, add));
-        surface.finish(ui.ctx(), None);
+        let response = if enabled(ui.ctx()) {
+            let mut surface = MenuSurface::default();
+            let response = self
+                .popup_style(menu_style.into())
+                .show_ui(ui, |ui| surface.draw(ui, add));
+            surface.finish(ui.ctx(), None);
+            response
+        } else {
+            self.show_ui(ui, add)
+        };
+        crate::widgets::outline(
+            ui,
+            response.response.rect,
+            f32::from(Role::Field.radius()),
+            0.0,
+        );
         response
     }
 }

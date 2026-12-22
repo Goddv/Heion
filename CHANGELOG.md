@@ -26,6 +26,26 @@
   the scene carries on into the first new tab. Return goes on and Escape
   goes back. With animation off or Reduce Motion on, each step is simply
   there.
+- First-run steps are a title and their controls. The subtitles, notes and key
+  hints are gone, with their strings in all five languages; the progress line
+  names a step when it is pointed at. The setup screen now enables the window's
+  own glass, so Frosted and Liquid Glass show the desktop there too.
+- `Appearance::base` replaces the ground colours. The bases are Normal,
+  Graphite, Paper, Sand and Tinted, each with an option of its own, in light
+  and dark. Graphite, Paper and Sand have textures (`src/grain.rs`) with a
+  strength, and a `tinted` switch that mixes the accent into the base and dyes
+  its texture. Saved ground colours are read as the nearest base.
+- Backdrops are grouped as animated, static and yours. Pictures are a library
+  (`src/pictures.rs`): each can be renamed, dimmed, blurred, refocused,
+  replaced or deleted. The one picture an older profile had becomes the first.
+- One light follows the pointer across the interface
+  (`heion-core/src/rim.rs`) and lights the edges near it in the accent colour:
+  cards, fields, buttons, menus, tabs and the sidebar. It asks for frames only
+  while a surface near it is changing.
+- The new tab page and first run take their glass from the backdrop: frosted
+  on Frosted, Liquid Glass on everything else.
+- Settings, first run and the internal pages share one set of buttons, fields,
+  switches, sliders and segmented controls (`src/widgets.rs`).
 - `overlay_glass::Surface::fade` fades a native Liquid Glass or Mica surface
   with what stands on it. Pictures taken with `HEION_SHOT` draw their own
   glass, which macOS composites outside the window's picture.

@@ -12,7 +12,7 @@ use egui::{
 
 use crate::glass;
 use crate::icons::{self, Icon};
-use crate::settings::{MAX_ACCENT_STRENGTH, NewTabBackground, NewTabPage, SearchEngine};
+use crate::settings::{MAX_ACCENT_STRENGTH, NewTabPage, SearchEngine};
 use crate::theme::{self, AccentColor, Palette, ThemeMode, Tier};
 use crate::widgets;
 
@@ -30,6 +30,7 @@ use about::*;
 pub(in crate::ui) use appearance::*;
 use downloads::*;
 pub(in crate::ui) use general::*;
+pub(in crate::ui) use history::danger_ink;
 use history::*;
 use new_tab::*;
 pub(in crate::ui) use privacy::*;
@@ -395,18 +396,16 @@ pub(super) fn status_pill(
     let hover = ui
         .ctx()
         .animate_bool_with_time(response.id, response.hovered(), 0.12);
-    let radius = CornerRadius::same(13);
-    ui.painter().rect_filled(
+    ui.painter().rect(
         rect,
-        radius,
-        theme::mix(builtin_card(palette).fill, colour, 0.10 + 0.06 * hover),
-    );
-    ui.painter().rect_stroke(
-        rect,
-        radius,
+        13.0,
+        builtin_card(palette)
+            .fill
+            .blend(colour.gamma_multiply(0.10 + 0.06 * hover)),
         Stroke::new(1.0, colour.gamma_multiply(0.35)),
         StrokeKind::Inside,
     );
+    crate::widgets::outline(ui, rect, 13.0, 0.0);
     ui.painter()
         .circle_filled(pos2(rect.left() + 13.0, rect.center().y), 3.5, colour);
     ui.painter().galley(
@@ -430,15 +429,7 @@ fn version_card(
         pos2(nav.left(), nav.bottom() - 64.0),
         pos2(nav.right(), nav.bottom() - 8.0),
     );
-    let card = builtin_card(palette);
-    ui.painter()
-        .rect_filled(rect, palette.corner(Tier::Card), card.fill);
-    ui.painter().rect_stroke(
-        rect,
-        palette.corner(Tier::Card),
-        Stroke::new(1.0, palette.border),
-        StrokeKind::Inside,
-    );
+    super::paint_card(ui, rect, palette.corner(Tier::Card), palette);
     let name = format!(
         "{} {}",
         heion_core::APP_NAME,
@@ -678,16 +669,11 @@ pub(super) fn builtin_search(
     let surface = crate::overlay_glass::Surface::begin(ui);
     let role = crate::overlay_glass::Role::Field;
     let fill = palette.field_fill();
-    ui.painter().rect_filled(
+    ui.painter().rect(
         field,
         role.radius(),
         fill.gamma_multiply(if surface.is_native() { 0.60 } else { 1.0 }),
-    );
-    // A light card on the light page needs an edge to read as a field.
-    ui.painter().rect_stroke(
-        field,
-        role.radius(),
-        Stroke::new(1.0_f32, palette.border),
+        Stroke::new(1.0, palette.hairline()),
         StrokeKind::Inside,
     );
     icons::draw_icon(
@@ -721,15 +707,7 @@ pub(super) fn builtin_search(
     if focused && entry.input(|input| input.key_pressed(Key::Escape)) {
         query.clear();
     }
-    if focused || !surface.is_native() {
-        let stroke = if focused {
-            ui.visuals().selection.stroke
-        } else {
-            Stroke::new(1.0, palette.border)
-        };
-        ui.painter()
-            .rect_stroke(field, role.radius(), stroke, StrokeKind::Inside);
-    }
+    crate::widgets::outline_field(ui, &search, field);
     if !query.is_empty() {
         let rect = Rect::from_center_size(
             pos2(field.right() - 17.0, field.center().y),
@@ -742,7 +720,7 @@ pub(super) fn builtin_search(
             search.request_focus();
         }
     }
-    surface.finish(ui, field, role);
+    surface.unlit().finish(ui, field, role);
 }
 
 /// A hairline between two rows of a card. Nothing is drawn above the first
@@ -858,7 +836,7 @@ fn choose<T: PartialEq + Copy>(
 /// drag the two are otherwise a frame apart, and a number trailing the handle
 /// it belongs to is the kind of small wrongness nobody can name and everybody
 /// sees. Same reserve-and-backfill the section cards use.
-fn tuning(
+pub(in crate::ui) fn tuning(
     ui: &mut Ui,
     palette: &Palette,
     label: &str,
@@ -878,7 +856,7 @@ fn tuning(
     let out = widgets::slider(ui, value, range, palette);
     let galley =
         ui.painter()
-            .layout_no_wrap(reading(*value), FontId::monospace(11.0), palette.accent);
+            .layout_no_wrap(reading(*value), FontId::monospace(11.0), palette.text_muted);
     ui.painter().set(
         slot,
         Shape::galley(
@@ -887,7 +865,7 @@ fn tuning(
                 row.center().y - galley.size().y * 0.5,
             ),
             galley,
-            palette.accent,
+            palette.text_muted,
         ),
     );
     out
@@ -962,10 +940,10 @@ fn section_card(
     let mut card = builtin_card(palette);
     if danger {
         card = card
-            .fill(theme::mix(card.fill, palette.danger, 0.06))
+            .fill(card.fill.blend(palette.danger.gamma_multiply(0.06)))
             .stroke(Stroke::new(1.0, palette.danger.gamma_multiply(0.35)));
     }
-    card.show(ui, |ui| {
+    super::show_card(ui, palette, card, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 6.0;
         ui.push_id(title, add_contents);

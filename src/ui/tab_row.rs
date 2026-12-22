@@ -590,8 +590,14 @@ pub(super) fn tab_row(
             },
         }
     }
+    if frost.is_some() || select_t > 0.0 {
+        let radius = f32::from(palette.radius(Tier::Row));
+        crate::rim::touch(ui.painter(), rect, radius, palette.dark);
+    }
     if let Some(frost) = frost {
-        frost.finish(ui, rect, crate::overlay_glass::Role::Tab);
+        frost
+            .unlit()
+            .finish(ui, rect, crate::overlay_glass::Role::Tab);
     }
     TabRowOut {
         clicked: row_clicked,

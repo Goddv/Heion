@@ -56,7 +56,7 @@ impl Look {
     pub fn new(scene: Scene, dark: bool, accent: Color32, follow: f32, rim: f32) -> Self {
         const TEAL: Color32 = Color32::from_rgb(0x35, 0xd0, 0xba);
         const SKY: Color32 = Color32::from_rgb(0x5a, 0xa5, 0xd2);
-        let accent = vivid(accent);
+        let accent = crate::rim::vivid(accent);
         Self {
             scene,
             light: !dark,
@@ -83,18 +83,6 @@ impl Look {
     pub fn drop(size: Vec2, aside: f32) -> f32 {
         let radius = Self::radius(size);
         radius - (radius * radius - aside * aside).max(0.0).sqrt()
-    }
-}
-
-/// A colour with the light turned up, its hue kept: these are lights, and a
-/// deep accent would otherwise put them out.
-fn vivid(colour: Color32) -> Color32 {
-    let brightest = colour.r().max(colour.g()).max(colour.b()).max(1);
-    let up = |channel: u8| (f32::from(channel) * 236.0 / f32::from(brightest)) as u8;
-    if brightest >= 236 {
-        colour
-    } else {
-        Color32::from_rgb(up(colour.r()), up(colour.g()), up(colour.b()))
     }
 }
 
@@ -198,7 +186,7 @@ impl Clock {
 }
 
 /// How long the opening goes on for, all of it.
-const OPENING: f32 = 3.2;
+pub(crate) const OPENING: f32 = 3.2;
 
 /// Move the scene kept under `id` on to this frame. `key` names the page it is
 /// behind.

@@ -1,6 +1,7 @@
 //! Settings › Privacy & Passwords: browsing data, site data and saved logins.
 
 use super::*;
+use crate::widgets::Controls as _;
 
 pub(super) fn browsing_data_settings(
     ui: &mut Ui,
@@ -32,7 +33,7 @@ pub(super) fn browsing_data_settings(
                     }
                 }
             });
-        if ui.button(tr("browsing-data-clear")).clicked() {
+        if ui.press(tr("browsing-data-clear")).clicked() {
             confirm = true;
             chrome.browser.browsing_data_cleared = false;
         }
@@ -49,10 +50,10 @@ pub(super) fn browsing_data_settings(
             note(ui, palette, tr("browsing-data-confirm"));
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if ui.button(tr("common-cancel")).clicked() {
+                if ui.press(tr("common-cancel")).clicked() {
                     ui.close();
                 }
-                if ui.button(tr("browsing-data-confirm-button")).clicked() {
+                if ui.press(tr("browsing-data-confirm-button")).clicked() {
                     actions.push(UiAction::ClearBrowsingData(selection));
                     ui.close();
                 }
@@ -141,7 +142,7 @@ fn developer_tools_settings(
         if chrome.settings.developer_tools != devtools.launched {
             note(ui, palette, tr("settings-developer-tools-restart-note"));
             ui.add_space(6.0);
-            if ui.button(tr("settings-developer-tools-restart")).clicked() {
+            if ui.press(tr("settings-developer-tools-restart")).clicked() {
                 actions.push(UiAction::Relaunch);
             }
         }
@@ -158,10 +159,10 @@ pub(crate) fn devtools_prompt(ctx: &egui::Context, palette: &Palette, actions: &
         note(ui, palette, tr("devtools-prompt-detail"));
         ui.add_space(12.0);
         ui.horizontal(|ui| {
-            if ui.button(tr("devtools-prompt-deny")).clicked() {
+            if ui.press(tr("devtools-prompt-deny")).clicked() {
                 actions.push(UiAction::AnswerDevtools(false));
             }
-            if ui.button(tr("devtools-prompt-allow")).clicked() {
+            if ui.press(tr("devtools-prompt-allow")).clicked() {
                 actions.push(UiAction::AnswerDevtools(true));
             }
         });
@@ -543,11 +544,11 @@ pub(crate) fn settings_passwords(
         field(ui, tr("settings-password"), &mut draft.2, true);
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            if ui.button(tr("settings-save-login")).clicked() {
+            if ui.press(tr("settings-save-login")).clicked() {
                 actions.push(UiAction::SavePassword);
             }
             ui.add_space(6.0);
-            if ui.button(tr("settings-import")).clicked() {
+            if ui.press(tr("settings-import")).clicked() {
                 actions.push(UiAction::ImportPasswords);
             }
             if ui

@@ -1,6 +1,7 @@
 //! Settings › General: profiles, sync, language, startup and resetting Heion.
 
 use super::*;
+use crate::widgets::Controls as _;
 
 pub(crate) fn settings_general(
     ui: &mut Ui,
@@ -18,7 +19,7 @@ pub(crate) fn settings_general(
     );
 
     settings_section(ui, palette, tr("settings-language"), |ui| {
-        language_picker(ui, chrome.settings, actions);
+        language_picker(ui, chrome.settings, true, actions);
         note(ui, palette, tr("language-fallback"));
     });
 
@@ -140,7 +141,7 @@ pub(super) fn profile_settings(
                     }
                     let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
                     let escape = ui.input(|input| input.key_pressed(egui::Key::Escape));
-                    if ui.button(tr("common-done")).clicked() || (field.lost_focus() && enter) {
+                    if ui.press(tr("common-done")).clicked() || (field.lost_focus() && enter) {
                         let name = name.clone();
                         changed |= registry.rename(&profile.id, &name);
                         editing.rename = None;
@@ -181,7 +182,7 @@ pub(super) fn profile_settings(
                         {
                             editing.remove = Some(profile.id.clone());
                         }
-                        if ui.button(tr("profiles-open")).clicked() {
+                        if ui.press(tr("profiles-open")).clicked() {
                             actions.push(UiAction::SwitchProfile(profile.id.clone()));
                         }
                     }
@@ -213,7 +214,7 @@ pub(super) fn profile_settings(
             let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
             let ready = !editing.new_name.trim().is_empty();
             if (ui
-                .add_enabled(ready, egui::Button::new(tr("profiles-add")))
+                .press_if(ready, egui::Button::new(tr("profiles-add")))
                 .clicked()
                 || enter)
                 && ready
@@ -248,7 +249,7 @@ pub(super) fn profile_settings(
             );
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                if ui.button(tr("common-cancel")).clicked() {
+                if ui.press(tr("common-cancel")).clicked() {
                     ui.close();
                 }
                 if ui
@@ -342,7 +343,7 @@ pub(super) fn sync_placeholder(ui: &mut Ui, palette: &Palette) {
             vec2(ui.available_width(), 52.0),
             egui::Layout::right_to_left(egui::Align::Center),
             |ui| {
-                ui.add_enabled(false, egui::Button::new(tr("sync-manage-account")));
+                ui.press_if(false, egui::Button::new(tr("sync-manage-account")));
                 ui.add_space(12.0);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let (rect, _) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::hover());
@@ -412,7 +413,7 @@ pub(super) fn reset_settings(ui: &mut Ui, palette: &Palette, actions: &mut Vec<U
             tr("settings-restore-defaults").trim_end_matches('…'),
             Some(tr("settings-restore-defaults-note")),
             |ui| {
-                if ui.button(tr("settings-restore-defaults-button")).clicked() {
+                if ui.press(tr("settings-restore-defaults-button")).clicked() {
                     confirm = Some(Confirm::Defaults);
                 }
             },
@@ -428,7 +429,7 @@ pub(super) fn reset_settings(ui: &mut Ui, palette: &Palette, actions: &mut Vec<U
                         .color(danger_ink(palette)),
                 )
                 .fill(palette.danger);
-                if ui.add(erase).clicked() {
+                if ui.press_if(true, erase).clicked() {
                     confirm = Some(Confirm::Erase);
                 }
             },
@@ -458,7 +459,7 @@ pub(super) fn reset_settings(ui: &mut Ui, palette: &Palette, actions: &mut Vec<U
             note(ui, palette, body);
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                if ui.button(tr("common-cancel")).clicked() {
+                if ui.press(tr("common-cancel")).clicked() {
                     ui.close();
                 }
                 let text = RichText::new(button);
@@ -467,7 +468,7 @@ pub(super) fn reset_settings(ui: &mut Ui, palette: &Palette, actions: &mut Vec<U
                 } else {
                     text
                 };
-                if ui.button(text).clicked() {
+                if ui.press(text).clicked() {
                     actions.push(match which {
                         Confirm::Defaults => UiAction::RestoreDefaultSettings,
                         Confirm::Erase => UiAction::EraseEverything,

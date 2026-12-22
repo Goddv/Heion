@@ -17,10 +17,11 @@ use super::{
     ChromeContext, UiAction, builtin_card, builtin_page_rect, centre_builtin_column,
     internal_glyph, paint_builtin_page, stat_tiles,
 };
+use crate::glass;
 use crate::icons::{self, Icon};
 use crate::l10n::text as tr;
 use crate::state::{Tab, TabKind};
-use crate::theme::{self, Palette, Tier};
+use crate::theme::{Palette, Tier};
 
 /// The choices for putting background tabs to sleep, in minutes.
 pub(crate) const SLEEP_AFTER: [u32; 6] = [0, 15, 30, 60, 240, 720];
@@ -196,7 +197,7 @@ fn sleep_settings(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiA
     let palette = chrome.palette;
     let duplicates = chrome.browser.duplicate_tabs().len();
     let card = builtin_card(&palette);
-    card.show(ui, |ui| {
+    super::show_card(ui, &palette, card, |ui| {
         ui.set_width(ui.available_width());
         setting_row(
             ui,
@@ -335,7 +336,7 @@ fn lists(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<UiAction>) {
     if !kept.is_empty() {
         group_heading(ui, &palette, tr("tabs-pinned-and-folders"), kept.len());
         let card = builtin_card(&palette);
-        card.show(ui, |ui| {
+        super::show_card(ui, &palette, card, |ui| {
             ui.set_width(ui.available_width());
             for (index, entry) in kept.iter().enumerate() {
                 if index > 0 {
@@ -449,7 +450,7 @@ fn tab_badge(ui: &mut Ui, chrome: &ChromeContext, tab: &Tab, size: f32, asleep: 
     ui.painter().rect_filled(
         rect,
         CornerRadius::same((size * 0.28) as u8),
-        theme::mix(builtin_card(&palette).fill, palette.text, 0.06),
+        palette.field_fill(),
     );
     let inner = rect.shrink(size * 0.24);
     let opacity = if asleep { 0.55 } else { 1.0 };
@@ -475,11 +476,8 @@ fn state_chip(ui: &mut Ui, palette: &Palette, state: State) {
         palette.text,
     );
     let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x + 26.0, 22.0), Sense::hover());
-    ui.painter().rect_filled(
-        rect,
-        CornerRadius::same(11),
-        theme::mix(builtin_card(palette).fill, colour, 0.12),
-    );
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(11), colour.gamma_multiply(0.14));
     let mark = pos2(rect.left() + 11.0, rect.center().y);
     if state == State::Asleep {
         icons::draw_icon(
@@ -646,7 +644,7 @@ fn tab_card(ui: &mut Ui, chrome: &ChromeContext, entry: &Entry, actions: &mut Ve
         })
         .corner_radius(palette.corner(Tier::Card))
         .inner_margin(egui::Margin::same(12));
-    let shown = frame.show(ui, |ui| {
+    let shown = super::show_card(ui, &palette, frame, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             tab_badge(ui, chrome, tab, 32.0, state == State::Asleep);
@@ -732,25 +730,18 @@ fn chip(
     let hover = ui
         .ctx()
         .animate_bool_with_time(response.id, response.hovered(), 0.12);
-    let radius = CornerRadius::same(15);
-    let base = palette.field_fill();
-    let fill = if selected {
-        theme::mix(base, palette.accent, 0.18)
-    } else {
-        theme::mix(base, palette.text, 0.05 * hover)
-    };
-    ui.painter().rect_filled(rect, radius, fill);
-    ui.painter().rect_stroke(
+    let on = glass::ease_out(ui.ctx().animate_bool_with_time(
+        response.id.with("on"),
+        selected,
+        palette.material.animation.min(0.16),
+    ));
+    let radius = rect.height() * 0.5;
+    crate::widgets::paint_control(ui, rect, radius, palette, hover, 0.0);
+    ui.painter().rect(
         rect,
         radius,
-        Stroke::new(
-            1.0,
-            if selected {
-                palette.accent.gamma_multiply(0.6)
-            } else {
-                palette.border
-            },
-        ),
+        palette.accent.gamma_multiply(0.18 * on),
+        Stroke::new(1.0, palette.accent.gamma_multiply(0.6 * on)),
         StrokeKind::Inside,
     );
     if let Some(colour) = colour {
@@ -785,34 +776,11 @@ fn action_button(
     let hover = ui
         .ctx()
         .animate_bool_with_time(response.id, response.hovered() && enabled, 0.12);
-    let radius = CornerRadius::same(theme::FIELD_RADIUS);
-    let (fill, ink) = if primary {
-        let ink = if super::color_is_light(palette.accent) {
-            Color32::from_rgb(18, 20, 24)
-        } else {
-            Color32::WHITE
-        };
-        (
-            theme::mix(palette.accent, Color32::WHITE, 0.10 * hover),
-            ink,
-        )
-    } else {
-        (
-            theme::mix(palette.field_fill(), palette.text, 0.06 * hover),
-            palette.text,
-        )
-    };
+    let accent = f32::from(primary);
+    let ink = crate::widgets::control_ink(palette, accent);
     let fade = if enabled { 1.0 } else { 0.45 };
-    ui.painter()
-        .rect_filled(rect, radius, fill.gamma_multiply(fade));
-    if !primary {
-        ui.painter().rect_stroke(
-            rect,
-            radius,
-            Stroke::new(1.0, palette.border),
-            StrokeKind::Inside,
-        );
-    }
+    let radius = crate::widgets::control_radius(rect);
+    crate::widgets::paint_control(ui, rect, radius, palette, hover, accent);
     icons::draw_icon(
         ui.painter(),
         Rect::from_center_size(pos2(rect.left() + 17.0, rect.center().y), vec2(14.0, 14.0)),

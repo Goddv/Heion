@@ -1,6 +1,8 @@
-//! Settings › Appearance: theme, ground, accent and motion.
+//! Settings › Appearance: theme, base, accent and motion.
 
 use super::*;
+use crate::rim;
+use crate::widgets::Controls as _;
 
 pub(crate) fn settings_appearance(
     ui: &mut Ui,
@@ -24,47 +26,33 @@ pub(crate) fn settings_appearance(
             tr("settings-auto-follows-the-system-appearance-and-day"),
         );
         ui.add_space(12.0);
-        subhead(ui, palette, tr("settings-base-colour"));
+        subhead(ui, palette, tr("settings-base"));
         ui.add_space(4.0);
-        let families = ground_families(palette, chrome.settings.appearance.ground);
-        let card = ground_card_width(ui.available_width(), families.len(), 10.0);
+        let base = chrome.settings.appearance.base;
+        let card = base_card_width(ui.available_width(), theme::BaseKind::ALL.len(), 10.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
-            for family in &families {
-                let selected = family.holds(chrome.settings.appearance.ground);
-                let response = ground_card(
-                    ui,
-                    palette,
-                    &chrome.settings.appearance,
-                    family.shown,
-                    family.label,
-                    selected,
-                    card,
-                );
-                if response.clicked() && !selected {
-                    chrome.settings.appearance.ground = family.shown;
+            for kind in theme::BaseKind::ALL {
+                let selected = base.kind == kind;
+                let appearance = &chrome.settings.appearance;
+                if base_card(ui, palette, appearance, kind, selected, card).clicked() && !selected {
+                    chrome.settings.appearance.base.kind = kind;
                     actions.push(UiAction::SettingsChanged);
                 }
             }
         });
-        if let Some(ground) = ground_variants(
-            ui,
-            palette,
-            &families,
-            chrome.settings.appearance.ground,
-            false,
-        ) {
-            chrome.settings.appearance.ground = ground;
+        ui.add_space(10.0);
+        if base_options(ui, palette, &mut chrome.settings.appearance.base) {
             actions.push(UiAction::SettingsChanged);
         }
-        note(ui, palette, tr("settings-base-colour-note"));
+        note(ui, palette, tr("settings-base-note"));
         #[cfg(target_os = "macos")]
         {
             ui.add_space(12.0);
             subhead(ui, palette, tr("common-liquid-glass"));
             note(ui, palette, tr("settings-liquid-glass-native"));
             ui.add_space(6.0);
-            if ui.button(tr("settings-open-macos-appearance")).clicked() {
+            if ui.press(tr("settings-open-macos-appearance")).clicked() {
                 actions.push(UiAction::OpenSystemAppearance);
             }
         }
@@ -161,135 +149,91 @@ pub(crate) fn settings_appearance(
 /// Lifted out of the section that used to hold it so the Accent section can
 /// also carry the workspace switch and the strength slider without becoming a
 /// hundred lines of closure.
-/// Every ground on offer: one tinted with the accent in force, then the
-/// named ones.
-pub(in crate::ui) fn grounds(palette: &Palette) -> Vec<(theme::Ground, &'static str)> {
-    std::iter::once((theme::Ground::tinted(palette.accent), tr("ground-tinted")))
-        .chain(
-            theme::Ground::NAMED
-                .into_iter()
-                .map(|(ground, message)| (ground, tr(message))),
-        )
-        .collect()
-}
+/// The widest the card of a base is, and the narrowest, below which a row of
+/// them wraps instead.
+const BASE_CARD: f32 = 132.0;
+const BASE_CARD_MIN: f32 = 92.0;
 
-/// One of the five base colours on offer, with the shades it stands for.
-pub(in crate::ui) struct GroundFamily {
-    /// What its card shows: the chosen shade when it is one of these,
-    /// otherwise the family's own.
-    pub shown: theme::Ground,
-    /// The name of what is shown.
-    pub label: &'static str,
-    /// Every shade in the family, its own first.
-    pub variants: Vec<(theme::Ground, &'static str)>,
-}
-
-impl GroundFamily {
-    pub fn holds(&self, ground: theme::Ground) -> bool {
-        self.variants.iter().any(|(each, _)| *each == ground)
-    }
-}
-
-/// The five base colours: tinted with the accent, then four named families
-/// whose other shades are offered only once the family is chosen.
-pub(in crate::ui) fn ground_families(
-    palette: &Palette,
-    current: theme::Ground,
-) -> Vec<GroundFamily> {
-    std::iter::once(vec![(
-        theme::Ground::tinted(palette.accent),
-        tr("ground-tinted"),
-    )])
-    .chain(theme::Ground::FAMILIES.iter().map(|family| {
-        family
-            .iter()
-            .map(|(ground, message)| (*ground, tr(message)))
-            .collect()
-    }))
-    .map(|variants: Vec<(theme::Ground, &'static str)>| {
-        let (shown, label) = variants
-            .iter()
-            .copied()
-            .find(|(ground, _)| *ground == current)
-            .unwrap_or(variants[0]);
-        GroundFamily {
-            shown,
-            label,
-            variants,
-        }
-    })
-    .collect()
-}
-
-/// The widest a base colour card is.
-pub(super) const GROUND_CARD: f32 = 124.0;
-/// The narrowest, below which a row of five wraps instead.
-pub(super) const GROUND_CARD_MIN: f32 = 92.0;
-
-/// How wide each of `count` base colour cards is to fit in `available`
-/// points with `gap` between them.
-pub(in crate::ui) fn ground_card_width(available: f32, count: usize, gap: f32) -> f32 {
+/// How wide each of `count` cards is to fit in `available` points with `gap`
+/// between them.
+fn base_card_width(available: f32, count: usize, gap: f32) -> f32 {
     let count = count.max(1) as f32;
-    ((available - gap * (count - 1.0)) / count).clamp(GROUND_CARD_MIN, GROUND_CARD)
+    ((available - gap * (count - 1.0)) / count).clamp(BASE_CARD_MIN, BASE_CARD)
 }
 
-/// The shades of the chosen family, as the same tab slider the theme uses,
-/// under the cards. Nothing is drawn for a family of one. `centred` sizes the
-/// slider to its options and centres it, for setup; otherwise it spans the
-/// card. Returns the shade picked this frame.
-pub(in crate::ui) fn ground_variants(
+/// What there is to choose about the base in use: which grey, which sheet,
+/// how big the grains are, and how strongly a texture shows. `centred` keeps
+/// it narrow and in the middle, for setup; otherwise it spans the card.
+/// Whether anything was changed for good.
+pub(in crate::ui) fn base_options(ui: &mut Ui, palette: &Palette, base: &mut theme::Base) -> bool {
+    let mut changed = base_choice(ui, palette, base, true);
+    if base.texture().is_none() {
+        return changed;
+    }
+    ui.add_space(10.0);
+    changed |= tuning(
+        ui,
+        palette,
+        tr("base-texture"),
+        &mut base.texture,
+        0.0..=1.0,
+        |value| format!("{:.0}%", value * 100.0),
+    )
+    .settled;
+    changed |= widgets::toggle(ui, &mut base.tinted, tr("base-tint-switch"), palette);
+    if base.tinted {
+        // The strength is the tinted base's own, and the same for both.
+        let mut tint = theme::Base {
+            kind: theme::BaseKind::Tinted,
+            ..*base
+        };
+        ui.add_space(2.0);
+        if base_choice(ui, palette, &mut tint, false) {
+            base.tint = tint.tint;
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// The one choice a kind of base has: its shade, its finish, its sheet, its
+/// grain or its tint. `named` puts what it is over it.
+pub(in crate::ui) fn base_choice(
     ui: &mut Ui,
     palette: &Palette,
-    families: &[GroundFamily],
-    current: theme::Ground,
-    centred: bool,
-) -> Option<theme::Ground> {
-    let family = families
-        .iter()
-        .find(|family| family.holds(current) && family.variants.len() > 1)?;
-    let labels: Vec<&str> = family.variants.iter().map(|(_, label)| *label).collect();
-    let selected = family
-        .variants
-        .iter()
-        .position(|(ground, _)| *ground == current)
-        .unwrap_or(0);
-    ui.add_space(8.0);
-    let width = if centred {
-        (labels.len() as f32 * 120.0).min(ui.available_width())
-    } else {
-        ui.available_width()
-    };
-    let layout = if centred {
-        egui::Layout::top_down(egui::Align::Center)
-    } else {
-        egui::Layout::top_down(egui::Align::Min)
-    };
-    let picked = ui
-        .allocate_ui_with_layout(vec2(width, 0.0), layout, |ui| {
-            ui.label(
-                RichText::new(tr("settings-base-colour-shade"))
-                    .size(12.0)
-                    .color(palette.text_muted),
-            );
-            ui.add_space(4.0);
-            widgets::segmented(ui, selected, &labels, palette)
-        })
-        .inner?;
-    (picked != selected).then(|| family.variants[picked].0)
+    base: &mut theme::Base,
+    named: bool,
+) -> bool {
+    let options = base.options();
+    let labels: Vec<&str> = options.names.iter().map(|name| tr(name)).collect();
+    if named {
+        ui.label(
+            RichText::new(tr(options.label))
+                .size(12.0)
+                .color(palette.text_muted),
+        );
+        ui.add_space(4.0);
+    }
+    let picked = widgets::segmented(ui, options.chosen, &labels, palette)
+        .filter(|&picked| picked != options.chosen);
+    if let Some(picked) = picked {
+        *base = base.choosing(picked);
+    }
+    picked.is_some()
 }
 
-/// A base colour to choose, shown as a small window in it, light half and
-/// dark half: the ground, a surface on it and the accent, each resolved the
-/// way the browser would resolve them, then its name.
-pub(in crate::ui) fn ground_card(
+/// A base to choose, shown as a small window made of it, half in light and
+/// half in dark: the base with its texture, a surface on it and the accent,
+/// each resolved the way the browser would resolve them, then its name.
+pub(in crate::ui) fn base_card(
     ui: &mut Ui,
     palette: &Palette,
     appearance: &theme::Appearance,
-    ground: theme::Ground,
-    label: &str,
+    kind: theme::BaseKind,
     selected: bool,
     width: f32,
 ) -> egui::Response {
+    let label = tr(kind.name());
     let size = vec2(width, 96.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let animation = palette.material.animation;
@@ -317,13 +261,18 @@ pub(in crate::ui) fn ground_card(
         Stroke::new(1.0 + lit, theme::mix(palette.border, palette.accent, lit)),
         StrokeKind::Inside,
     );
+    rim::touch(painter, rect, f32::from(corner.nw), palette.dark);
 
     let accent = AccentColor::Custom(palette.accent.r(), palette.accent.g(), palette.accent.b());
+    let base = theme::Base {
+        kind,
+        ..appearance.base
+    };
     let with = theme::Appearance {
-        ground,
+        base,
         ..*appearance
     };
-    let preview = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(size.x - 16.0, 56.0));
+    let preview = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(size.x - 16.0, 58.0));
     let clip = painter.with_clip_rect(preview);
     for (half, dark) in [(0.0, false), (1.0, true)] {
         let mode = if dark {
@@ -343,28 +292,37 @@ pub(in crate::ui) fn ground_card(
             se: if dark { 6 } else { 0 },
         };
         clip.rect_filled(side, radius, shown.bg);
-        // A surface on the ground, and the accent marking a row on it.
-        let surface =
-            Rect::from_min_size(side.min + vec2(6.0, 8.0), vec2(side.width() - 12.0, 40.0));
+        if let Some(texture) = base.texture() {
+            crate::grain::lay(
+                &clip,
+                side,
+                radius,
+                texture,
+                dark,
+                base.dye(palette.accent),
+                base.texture,
+            );
+        }
+        // A surface on the base, and the accent marking a row on it. The
+        // base has the upper half to itself, where its texture shows.
+        let surface = Rect::from_min_max(side.min + vec2(7.0, 27.0), side.max - vec2(7.0, 6.0));
         clip.rect_filled(surface, CornerRadius::same(4), shown.surface);
         clip.rect_filled(
             Rect::from_min_size(
-                surface.min + vec2(5.0, 7.0),
-                vec2(surface.width() - 10.0, 7.0),
+                surface.min + vec2(4.0, 5.0),
+                vec2(surface.width() - 8.0, 6.0),
             ),
             CornerRadius::same(3),
             shown.active,
         );
-        for row in 0..2 {
-            clip.rect_filled(
-                Rect::from_min_size(
-                    surface.min + vec2(5.0, 19.0 + row as f32 * 9.0),
-                    vec2((surface.width() - 10.0) * (0.8 - 0.25 * row as f32), 4.0),
-                ),
-                CornerRadius::same(2),
-                shown.text_muted.gamma_multiply(0.5),
-            );
-        }
+        clip.rect_filled(
+            Rect::from_min_size(
+                surface.min + vec2(4.0, 16.0),
+                vec2((surface.width() - 8.0) * 0.7, 4.0),
+            ),
+            CornerRadius::same(2),
+            shown.text_muted.gamma_multiply(0.5),
+        );
     }
     painter.rect_stroke(
         preview,
@@ -373,7 +331,7 @@ pub(in crate::ui) fn ground_card(
         StrokeKind::Inside,
     );
     painter.text(
-        pos2(rect.center().x, rect.max.y - 16.0),
+        pos2(rect.center().x, rect.max.y - 15.0),
         Align2::CENTER_CENTER,
         label,
         FontId::proportional(12.0),
@@ -416,7 +374,6 @@ pub(super) fn accent_swatches(
         current,
         width,
         Id::unique("heion_settings_tone"),
-        true,
     );
 
     ui.add_space(8.0);
@@ -460,7 +417,7 @@ pub(super) fn accent_swatches(
             ) {
                 picked = Some(colour);
             }
-            if ui.button(tr("common-done")).clicked() {
+            if ui.press(tr("common-done")).clicked() {
                 ui.close();
             }
         });
@@ -470,10 +427,6 @@ pub(super) fn accent_swatches(
         return;
     };
     let rgb = [colour.r(), colour.g(), colour.b()];
-    // A ground tinted with the old accent keeps up with the new one.
-    if chrome.settings.appearance.ground == theme::Ground::tinted(palette.accent) {
-        chrome.settings.appearance.ground = theme::Ground::tinted(colour);
-    }
     if chrome.settings.appearance.workspace_accent {
         let active = chrome.browser.active_workspace;
         actions.push(UiAction::SetSpaceColour(active, Some(rgb)));

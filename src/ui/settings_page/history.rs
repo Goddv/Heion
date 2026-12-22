@@ -36,7 +36,7 @@ pub(super) fn settings_history(
                     RichText::new(tr("history-clear-button")).color(danger_ink(palette)),
                 )
                 .fill(palette.danger);
-                if ui.add(clear).clicked() {
+                if crate::widgets::Controls::press_if(ui, true, clear).clicked() {
                     actions.push(UiAction::ClearHistory);
                 }
             });
@@ -46,7 +46,7 @@ pub(super) fn settings_history(
 
 /// Ink that reads on a button filled with the danger colour, which is a
 /// pale red under the dark theme and a deep one under the light.
-pub(super) fn danger_ink(palette: &Palette) -> egui::Color32 {
+pub(in crate::ui) fn danger_ink(palette: &Palette) -> egui::Color32 {
     if super::color_is_light(palette.danger) {
         egui::Color32::from_rgb(40, 12, 16)
     } else {

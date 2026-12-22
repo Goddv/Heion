@@ -871,14 +871,7 @@ fn draw_message(
     let palette = chrome.palette;
     let tint = trouble.tint(&palette);
     let card = Rect::from_min_size(rect.min, vec2(rect.width(), plan.card_height()));
-    let surface = crate::ui::builtin_card(&palette);
-    root.painter().rect(
-        card,
-        surface.corner_radius,
-        surface.fill,
-        surface.stroke,
-        StrokeKind::Inside,
-    );
+    crate::ui::paint_card(root, card, palette.corner(Tier::Panel), &palette);
     let inner_left = card.min.x + CARD_PAD;
 
     // ── The badge and the headline.

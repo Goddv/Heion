@@ -221,26 +221,57 @@ not glass any more. `every_preset_can_be_frosted` is the test.
 
 [`Material`]: ../heion-core/src/theme.rs
 
-### Grounds
+### Bases
 
-Each arrangement carries a `Ground`: the light and dark colours the two
-palettes are built up from. `resolve` takes the window background from it and
-steps the surface, hover and border rungs away from it by the same amounts
-the neutral greys always used, so a tinted ground tints the whole ladder
-evenly. `Ground::NEUTRAL` gives back the shipped greys exactly, which is what
-keeps `the_classic_arrangement_resolves_to_what_shipped` passing.
+What the window is made of is a `Base` (`heion-core/src/base.rs`), kept in
+`Appearance::base` and chosen on its own: no arrangement carries one. `resolve`
+takes the window background from it and steps the surface, hover and border
+rungs away by the amounts the neutral greys always used, so the whole ladder
+leans the way the base does. `Base::NORMAL` gives back the shipped greys
+exactly, which keeps `the_classic_arrangement_resolves_to_what_shipped`
+passing.
 
-| Preset | Ground |
-| --- | --- |
-| Heion, Candy | Neutral |
-| Flat | Crisp: lighter light, deeper dark |
-| Liquid Glass | Cool |
-| Material | Lavender |
+| Base | Its option | Texture |
+| --- | --- | --- |
+| Normal | Shade: Neutral, Crisp | None |
+| Graphite | Finish: Matte, Brushed, Pencil | Yes |
+| Paper | Sheet: Smooth, Laid, Cotton | Yes |
+| Sand | Grain size: Fine, Medium, Coarse | Yes |
+| Tinted | Tint: Soft, Medium, Deep | None |
 
-The Theme card offers the named grounds on every platform as **Base
-colour**. On macOS the arrangement is rebuilt from Liquid Glass at launch;
-the ground is carried across like the accent, and a new install starts on
-Neutral, so nobody's greys move until they choose.
+A `Base` remembers the option of every kind, so going from one to another and
+back finds each as it was left. `texture` is how strongly the texture shows.
+
+Graphite, Paper and Sand keep their own colour: `Base::takes_accent` is 0 for
+them, because paper under a blue accent turns green. `tinted` is the switch
+that changes that. It mixes the accent into the base by the same `tint` the
+Tinted base uses, and `Base::dye` colours the texture to match.
+
+`src/grain.rs` draws the textures. Each is a repeating picture made the first
+time it is wanted, holding only how much lighter or darker than the base a
+place is, and laid from the window's own corner so neighbouring surfaces read
+as one sheet. The same file has the grain of frosted glass.
+
+Settings written before there were bases hold a pair of colours. `base::saved`
+reads those and picks the nearest base.
+
+### The light under the pointer
+
+Every outline in the interface answers to one light, which follows the
+pointer (`heion-core/src/rim.rs`). `Light::follow` steps it once a frame from
+`ui::draw`, in the accent colour; the new tab page and first run only change
+its colour. A surface near the pointer has its edge lit on the side that faces
+it. `glass::paint`, the native glass in `overlay_glass`, and the shared
+controls in `widgets.rs` do this for themselves, so a new card or field needs
+nothing extra. `Glass::unlit` and `Surface::unlit` opt out. The light shines
+only on the layer the pointer is over, and asks for another frame only while
+something near it is changing.
+
+### Glass and the backdrop
+
+On the new tab page and in first run the glass follows the backdrop: Frosted
+gets frosted cards and fields, and every other backdrop gets Liquid Glass.
+`Surface::begin_page` decides. Elsewhere the glass follows Settings.
 
 ## Beyond the material
 

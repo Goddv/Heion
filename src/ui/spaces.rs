@@ -934,6 +934,12 @@ pub(super) fn favourites(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<
                     Stroke::new(1.0_f32, palette.border),
                     StrokeKind::Inside,
                 );
+                crate::rim::touch(
+                    ui.painter(),
+                    rect,
+                    f32::from(palette.radius(Tier::Row)),
+                    palette.dark,
+                );
                 if response.has_focus() {
                     icons::paint_focus(ui, palette, rect, Tier::Control);
                 }

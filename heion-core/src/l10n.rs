@@ -169,6 +169,15 @@ fn current() -> &'static str {
     *CURRENT.read().expect("language selection lock")
 }
 
+/// The language in use, by its own name.
+pub fn language() -> &'static str {
+    let catalogue = CATALOGUES
+        .get(current())
+        .next()
+        .expect("a selected translation");
+    catalogue.labels[NAME_KEY].as_str()
+}
+
 /// Locale codes and their names as written by each translation team.
 pub fn languages() -> Vec<(&'static str, &'static str)> {
     let mut languages: Vec<_> = CATALOGUES

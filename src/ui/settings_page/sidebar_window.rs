@@ -1,6 +1,7 @@
 //! Settings › Sidebar & Window: gestures, the sidebar, Space colours, bookmarks, the page frame and the trackpad.
 
 use super::*;
+use crate::widgets::Controls as _;
 
 /// One swipe direction and what it does.
 pub(crate) fn gesture_row(
@@ -104,7 +105,7 @@ pub(crate) fn settings_sidebar(
             |ui| super::tabs_page::sleep_after_choice(ui, chrome, actions),
         );
         setting_row(ui, palette, tr("tabs-open-page"), None, |ui| {
-            if ui.button(tr("tabs-open-button")).clicked() {
+            if ui.press(tr("tabs-open-button")).clicked() {
                 actions.push(UiAction::OpenTabManager);
             }
         });
@@ -168,7 +169,7 @@ pub(crate) fn settings_sidebar(
                 .color(palette.text_muted),
         );
         ui.add_space(8.0);
-        if ui.button(tr("settings-reset-to-defaults")).clicked() {
+        if ui.press(tr("settings-reset-to-defaults")).clicked() {
             actions.push(UiAction::ResetLayout);
         }
     });
@@ -221,10 +222,10 @@ pub(super) fn bookmark_settings(
         note(ui, palette, tr("settings-bookmarks-note"));
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            if ui.button(tr("settings-import")).clicked() {
+            if ui.press(tr("settings-import")).clicked() {
                 actions.push(UiAction::ImportBookmarks);
             }
-            if ui.button(tr("settings-export")).clicked() {
+            if ui.press(tr("settings-export")).clicked() {
                 actions.push(UiAction::ExportBookmarks);
             }
         });

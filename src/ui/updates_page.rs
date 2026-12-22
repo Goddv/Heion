@@ -10,6 +10,7 @@ use crate::l10n::{message, text as tr};
 use crate::theme::{self, Palette, Tier};
 use crate::ui::{ChromeContext, UiAction, application_icon};
 use crate::updates::Status;
+use crate::widgets::Controls as _;
 
 use super::frame::{builtin_card, builtin_page_rect, centre_builtin_column, paint_builtin_page};
 
@@ -62,68 +63,67 @@ pub(super) fn draw(
             } else {
                 Color32::WHITE
             };
-            builtin_card(palette)
-                .fill(theme::mix(base, palette.accent, tint))
-                .show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        if let Some(icon) = application_icon(ui, palette.dark) {
-                            ui.image((icon.id(), egui::vec2(48.0, 48.0)));
-                        }
-                        ui.add_space(5.0);
-                        ui.vertical(|ui| {
-                            ui.label(
-                                RichText::new(tr("updates-installed"))
-                                    .size(12.0)
-                                    .color(palette.text_muted),
-                            );
-                            ui.label(
-                                RichText::new(format!(
-                                    "{} {}",
-                                    heion_core::APP_NAME,
-                                    crate::updates::installed_version()
-                                ))
-                                .size(20.0)
-                                .strong()
-                                .color(palette.text),
-                            );
-                        });
-                    });
-                    ui.add_space(10.0);
-                    ui.label(
-                        RichText::new(updates.label())
-                            .size(13.0)
+            let card = builtin_card(palette).fill(theme::mix(base, palette.accent, tint));
+            super::show_card(ui, palette, card, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    if let Some(icon) = application_icon(ui, palette.dark) {
+                        ui.image((icon.id(), egui::vec2(48.0, 48.0)));
+                    }
+                    ui.add_space(5.0);
+                    ui.vertical(|ui| {
+                        ui.label(
+                            RichText::new(tr("updates-installed"))
+                                .size(12.0)
+                                .color(palette.text_muted),
+                        );
+                        ui.label(
+                            RichText::new(format!(
+                                "{} {}",
+                                heion_core::APP_NAME,
+                                crate::updates::installed_version()
+                            ))
+                            .size(20.0)
+                            .strong()
                             .color(palette.text),
-                    );
-                    update_buttons(ui, updates, actions);
-                    if matches!(
-                        updates.status,
-                        Status::Unavailable
-                            | Status::InstallRequired
-                            | Status::Manual
-                            | Status::NoCompatible
-                            | Status::Failed
-                    ) && ui.link(tr("updates-github")).clicked()
-                    {
-                        actions.push(UiAction::OpenAddress(GITHUB_RELEASES.into()));
-                    }
-                    if matches!(
-                        updates.status,
-                        Status::Available | Status::Ready | Status::Manual
-                    ) {
-                        if updates.reminder_scheduled {
-                            ui.label(
-                                RichText::new(tr("updates-reminder-scheduled"))
-                                    .size(12.0)
-                                    .color(palette.text_muted),
-                            );
-                        } else if ui.link(tr("updates-remind-tomorrow")).clicked() {
-                            actions.push(UiAction::ConfigureUpdates(
-                                crate::updates::Preference::RemindTomorrow,
-                            ));
-                        }
-                    }
+                        );
+                    });
                 });
+                ui.add_space(10.0);
+                ui.label(
+                    RichText::new(updates.label())
+                        .size(13.0)
+                        .color(palette.text),
+                );
+                update_buttons(ui, updates, actions);
+                if matches!(
+                    updates.status,
+                    Status::Unavailable
+                        | Status::InstallRequired
+                        | Status::Manual
+                        | Status::NoCompatible
+                        | Status::Failed
+                ) && ui.link(tr("updates-github")).clicked()
+                {
+                    actions.push(UiAction::OpenAddress(GITHUB_RELEASES.into()));
+                }
+                if matches!(
+                    updates.status,
+                    Status::Available | Status::Ready | Status::Manual
+                ) {
+                    if updates.reminder_scheduled {
+                        ui.label(
+                            RichText::new(tr("updates-reminder-scheduled"))
+                                .size(12.0)
+                                .color(palette.text_muted),
+                        );
+                    } else if ui.link(tr("updates-remind-tomorrow")).clicked() {
+                        actions.push(UiAction::ConfigureUpdates(
+                            crate::updates::Preference::RemindTomorrow,
+                        ));
+                    }
+                }
+            });
             if !updates.version.is_empty() {
                 ui.add_space(16.0);
                 ui.label(
@@ -199,10 +199,10 @@ pub(super) fn update_buttons(
     }
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        if updates.can_install && ui.button(tr("updates-install-now")).clicked() {
+        if updates.can_install && ui.press(tr("updates-install-now")).clicked() {
             actions.push(UiAction::InstallUpdate);
         }
-        if updates.can_restart && ui.button(tr("updates-restart-now")).clicked() {
+        if updates.can_restart && ui.press(tr("updates-restart-now")).clicked() {
             actions.push(UiAction::RestartToUpdate);
         }
     });
@@ -221,56 +221,55 @@ fn release_card(
 ) {
     let id = ui.make_persistent_id(("release", version));
     let mut state = CollapsingState::load_with_default_open(ui.ctx(), id, open);
-    builtin_card(palette)
-        .inner_margin(Margin::symmetric(18, 14))
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            let header = ui
-                .horizontal(|ui| {
-                    ui.label(
-                        RichText::new(version)
-                            .size(17.0)
-                            .strong()
-                            .color(palette.text),
-                    );
-                    if installed {
-                        ui.add_space(4.0);
-                        badge(ui, palette, tr("updates-installed-badge"));
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let (chevron, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
-                        let openness = state.openness(ui.ctx());
-                        let icon = if openness > 0.5 {
-                            Icon::CaretDown
-                        } else {
-                            Icon::CaretRight
-                        };
-                        icons::draw_icon(ui.painter(), chevron, icon, palette.text_muted);
-                        if !date.is_empty() {
-                            ui.add_space(6.0);
-                            ui.label(RichText::new(date).size(12.0).color(palette.text_muted));
-                        }
-                    });
-                })
-                .response;
-            let header = ui
-                .interact(header.rect, id.with("header"), Sense::click())
-                .on_hover_cursor(CursorIcon::PointingHand);
-            if header.clicked() {
-                state.toggle(ui);
-            }
-            state.show_body_unindented(ui, |ui| {
-                ui.add_space(10.0);
-                let line = ui.available_rect_before_wrap();
-                ui.painter().hline(
-                    line.x_range(),
-                    line.top(),
-                    Stroke::new(1.0, palette.border.gamma_multiply(0.6)),
+    let card = builtin_card(palette).inner_margin(Margin::symmetric(18, 14));
+    super::show_card(ui, palette, card, |ui| {
+        ui.set_min_width(ui.available_width());
+        let header = ui
+            .horizontal(|ui| {
+                ui.label(
+                    RichText::new(version)
+                        .size(17.0)
+                        .strong()
+                        .color(palette.text),
                 );
-                ui.add_space(12.0);
-                release_body(ui, palette, body);
-            });
+                if installed {
+                    ui.add_space(4.0);
+                    badge(ui, palette, tr("updates-installed-badge"));
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let (chevron, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                    let openness = state.openness(ui.ctx());
+                    let icon = if openness > 0.5 {
+                        Icon::CaretDown
+                    } else {
+                        Icon::CaretRight
+                    };
+                    icons::draw_icon(ui.painter(), chevron, icon, palette.text_muted);
+                    if !date.is_empty() {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(date).size(12.0).color(palette.text_muted));
+                    }
+                });
+            })
+            .response;
+        let header = ui
+            .interact(header.rect, id.with("header"), Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand);
+        if header.clicked() {
+            state.toggle(ui);
+        }
+        state.show_body_unindented(ui, |ui| {
+            ui.add_space(10.0);
+            let line = ui.available_rect_before_wrap();
+            ui.painter().hline(
+                line.x_range(),
+                line.top(),
+                Stroke::new(1.0, palette.border.gamma_multiply(0.6)),
+            );
+            ui.add_space(12.0);
+            release_body(ui, palette, body);
         });
+    });
 }
 
 /// A small accent-tinted label beside a heading.

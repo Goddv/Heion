@@ -190,12 +190,18 @@ first new tab page carries on where setup ends. A scene restores the draw
 framebuffer it was given: overlay glass redirects drawing into its own.
 
 `newtab_wallpaper.rs` draws the procedural gradients and prepares custom images
-on a worker before uploading a texture. Imported images are resized and stored
-inside the profile. The Apple Silicon bundle loads the Swift Image Playground
+on a worker before uploading a texture. `pictures.rs` keeps the reader's own
+pictures: each is resized, stored inside the profile, and has a name, dim, blur
+and focus that can be edited later. `ui/backdrops.rs` is the gallery they are
+chosen from, in groups: animated, static, and yours. The Apple Silicon bundle loads the Swift Image Playground
 bridge only when the framework is available.
 Clicking the search capsule sends its bounds with `UiAction::OpenCommandFrom`.
 `ui/command.rs` uses those bounds to animate the search field into place and
 keeps the results scrollable when the window is short.
+
+First run and Settings use the same controls (`widgets.rs`): the buttons,
+fields, switches, sliders and segmented rows are drawn once and take their
+material from the palette.
 
 ## Trackpad
 

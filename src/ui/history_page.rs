@@ -114,7 +114,13 @@ pub(crate) fn history_overview(ui: &mut Ui, chrome: &mut ChromeContext) {
             for (host, visits) in top {
                 let chosen = chrome.browser.history_query == host;
                 let label = format!("{host}  {visits}");
-                if ui.add(egui::Button::new(label).selected(chosen)).clicked() {
+                if crate::widgets::Controls::press_if(
+                    ui,
+                    true,
+                    egui::Button::new(label).selected(chosen),
+                )
+                .clicked()
+                {
                     chrome.browser.history_query = if chosen { String::new() } else { host };
                 }
             }
@@ -138,14 +144,7 @@ pub(crate) fn stat_tiles(ui: &mut Ui, palette: &Palette, tiles: &[(Icon, String,
                 pos2(row.left() + index as f32 * (tile + GAP), row.top()),
                 vec2(tile, HEIGHT),
             );
-            let card = builtin_card(palette);
-            ui.painter().rect(
-                rect,
-                palette.corner(Tier::Card),
-                card.fill,
-                card.stroke,
-                StrokeKind::Inside,
-            );
+            super::paint_card(ui, rect, palette.corner(Tier::Card), palette);
             let badge = pos2(rect.left() + 26.0, rect.center().y);
             ui.painter()
                 .circle_filled(badge, 15.0, palette.accent.gamma_multiply(0.15));
@@ -201,7 +200,7 @@ pub(crate) fn history_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mu
     let origin = ui.max_rect().top();
     let duration = palette.material.animation;
     for (bucket, rows) in groups {
-        builtin_card(palette).show(ui, |ui| {
+        super::show_card(ui, palette, builtin_card(palette), |ui| {
             ui.set_width(ui.available_width());
             ui.label(
                 RichText::new(bucket.label())

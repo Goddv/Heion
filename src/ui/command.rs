@@ -302,6 +302,10 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                     });
                 chosen
             });
+            if !surface.is_native() {
+                let radius = f32::from(palette.radius(Tier::Panel)) + 8.0 * eased;
+                crate::rim::touch(ui.painter(), card.response.rect, radius, palette.dark);
+            }
             surface.finish(ui, card.response.rect, crate::overlay_glass::Role::Dialog);
             card.inner
         });

@@ -263,7 +263,10 @@ impl RunningApp {
             .borrow()
             .active_tab()
             .map(|tab| (tab.id, tab.kind));
-        let new_tab = matches!(showing, Some((_, TabKind::NewTab)));
+        // First run stands in front of the start page's backdrop, whatever tab
+        // is waiting behind it, so the window has that backdrop's glass.
+        let new_tab = !self.settings.seen_setup || matches!(showing, Some((_, TabKind::NewTab)));
+        let start_page = self.settings.new_tab_background;
         let photo_tab = showing
             .filter(|(_, kind)| *kind == TabKind::NewTab && self.settings.new_tab_show_widgets)
             .map(|(id, _)| id);
@@ -291,7 +294,7 @@ impl RunningApp {
             }
             let native_available = self._vibrancy.is_some() && !reduce_transparency;
             let material = if new_tab {
-                self.settings.new_tab_background.material()
+                start_page.material()
             } else {
                 palette.translucency
             };
@@ -326,7 +329,7 @@ impl RunningApp {
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         let (native_available, reduce_transparency, window_glass) = (false, false, false);
         let new_tab_native_backdrop =
-            new_tab && native_available && self.settings.new_tab_background.uses_window_backdrop();
+            new_tab && native_available && start_page.uses_window_backdrop();
         #[cfg(target_os = "macos")]
         let (window_controls, fullscreen) =
             self._vibrancy.as_ref().map_or((None, false), |backdrop| {
@@ -379,7 +382,14 @@ impl RunningApp {
         #[cfg(target_os = "macos")]
         let native_overlays = self.glass_overlays.as_ref().is_some_and(|overlays| {
             let size = state.window.inner_size();
-            let enabled = palette.translucency == theme::Translucency::LiquidGlass;
+            // Over a start page made of glass everything is: what egui paints
+            // is under the system's glass, so a menu of another material
+            // would come out beneath the page's own cards.
+            let enabled = palette.translucency == theme::Translucency::LiquidGlass
+                || (new_tab
+                    && native_available
+                    && start_page.material() == theme::Translucency::LiquidGlass);
+            let enabled = enabled && !shot::draws_glass();
             overlays.prepare(&self.egui_glow.egui_ctx, [size.width, size.height], enabled)
         });
         #[cfg(not(target_os = "macos"))]
@@ -396,7 +406,8 @@ impl RunningApp {
         // copy still supplies portable overlays and the new-tab materials.
         let frosting = !native_overlays
             && !new_tab_native_backdrop
-            && palette.translucency.is_translucent()
+            && (palette.translucency.is_translucent()
+                || (new_tab && !reduce_transparency && start_page.material().is_translucent()))
             && matches!(showing, Some((_, TabKind::NewTab | TabKind::Web)));
         let page_changed = self.frosted_for != showing;
         self.frosted_for = showing;
@@ -478,6 +489,10 @@ impl RunningApp {
         state.sync_accessibility();
         let mut grafted = None;
         let preview_ids = self.tab_previews.ids().clone();
+        if let Some(shot) = &self.shot {
+            let input = self.egui_glow.egui_winit.egui_input_mut();
+            input.events.extend(shot.hand());
+        }
         self.egui_glow.run(&state.window, |root| {
             #[cfg(servo_tooltip)]
             let page_pointer = page_cursor

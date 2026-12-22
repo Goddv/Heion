@@ -1281,13 +1281,14 @@ impl ApplicationHandler<WakerEvent> for App {
             .unwrap_or_default();
         #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
         let update_snapshot = updates::Snapshot::default();
-        let mut wallpaper = newtab_wallpaper::State::default();
+        #[cfg_attr(
+            not(all(target_os = "macos", target_arch = "aarch64")),
+            expect(unused_mut)
+        )]
+        let mut wallpaper = pictures::State::open(&waker.0);
         #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
         {
             wallpaper.can_generate = macos_sheet::wallpaper_available();
-        }
-        if let Some(path) = newtab_wallpaper::saved_path().filter(|path| path.is_file()) {
-            wallpaper.load(newtab_wallpaper::Input::Restore(path), waker.0.clone());
         }
         *self = Self::Running(RunningApp {
             state,
@@ -1484,18 +1485,10 @@ impl ApplicationHandler<WakerEvent> for App {
                     app.state.window.request_redraw();
                 }
             },
-            WakerEvent::WallpaperLoaded { result, select } => {
-                app.wallpaper.busy = false;
-                match result {
-                    Ok(image) => {
-                        app.wallpaper.upload(&app.egui_glow.egui_ctx, image);
-                        if select {
-                            app.settings.new_tab_background =
-                                settings::NewTabBackground::CustomImage;
-                            app.settings.save();
-                        }
-                    },
-                    Err(error) => app.wallpaper.error = Some(error),
+            WakerEvent::WallpaperLoaded(result) => {
+                if app.wallpaper.loaded(&app.egui_glow.egui_ctx, result) {
+                    app.settings.new_tab_background = settings::NewTabBackground::CustomImage;
+                    app.settings.save();
                 }
                 app.state.window.request_redraw();
             },
@@ -1513,7 +1506,8 @@ impl ApplicationHandler<WakerEvent> for App {
                 app.wallpaper.busy = false;
                 match result {
                     Ok(Some(bytes)) => app.wallpaper.load(
-                        newtab_wallpaper::Input::Generated(bytes),
+                        pictures::Input::Generated(bytes),
+                        None,
                         app.animation_waker.0.clone(),
                     ),
                     Ok(None) => {},

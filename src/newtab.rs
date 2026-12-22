@@ -9,6 +9,7 @@ use egui::{
 };
 
 use crate::glass::{self, Glass};
+use crate::grain;
 use crate::grid::{Cell, Metrics};
 use crate::icons::{self, Icon};
 use crate::l10n::text as tr;
@@ -18,10 +19,12 @@ use crate::newtab_widgets::{self as widgets, Kind, Widget};
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 use crate::overlay_glass::ComboBoxGlassExt as _;
 use crate::overlay_glass::{self, Role, Surface};
+use crate::rim::{self, Light};
 use crate::scene::{self, Look, Moment, Scene};
 use crate::settings::{NewTabBackground, SearchEngine};
 use crate::theme::{self, Palette, Tier, Translucency};
 use crate::ui::{ChromeContext, UiAction};
+use crate::widgets::Controls as _;
 
 const GAP: f32 = 16.0;
 
@@ -49,13 +52,13 @@ pub fn draw(
     actions: &mut Vec<UiAction>,
 ) {
     let background = if chrome.settings.new_tab_background == NewTabBackground::CustomImage
-        && chrome.wallpaper.texture.is_none()
+        && chrome.wallpaper.photo().is_none()
     {
         NewTabBackground::Grid
     } else {
         chrome.settings.new_tab_background
     };
-    let has_wallpaper = background.animated() || background == NewTabBackground::CustomImage;
+    let has_wallpaper = background.pictured();
     let palette = page_palette(chrome, background);
 
     let viewport = content.shrink2(vec2(0.0, 12.0));
@@ -81,6 +84,7 @@ pub fn draw(
     // Keep the gutters available for paint. The column controls layout, while
     // the wider clip allows the outer cards' shadows to fade out into the page.
     dashboard.set_clip_rect(root.clip_rect().intersect(viewport));
+    *dashboard.visuals_mut() = theme::visuals(&palette);
     egui::ScrollArea::vertical()
         .id_salt("newtab_scroll")
         .max_height(area.height())
@@ -129,10 +133,10 @@ pub fn draw(
 /// The palette a page over `background` is drawn in: its surfaces are made of
 /// what suits the background, whatever the rest of the browser's are made of.
 pub(crate) fn page_palette(chrome: &ChromeContext, background: NewTabBackground) -> Palette {
-    let material = match background.material() {
-        _ if chrome.native_glass.reduce_transparency => Translucency::Solid,
-        Translucency::LiquidGlass if !chrome.native_glass.window_backdrop => Translucency::Frosted,
-        material => material,
+    let material = if chrome.native_glass.reduce_transparency {
+        Translucency::Solid
+    } else {
+        background.material()
     };
     let mut palette = chrome.palette.with_translucency(material);
     palette.material.animation = chrome.palette.material.animation;
@@ -151,14 +155,14 @@ fn foot(palette: &Palette) -> f32 {
 /// drawn: the scene is painted first and has to know where the rest will go.
 struct Stage {
     moment: Moment,
+    light: Light,
     plan: Plan,
     /// Over the wave, set from the left in a heavy face.
     wave: bool,
     split: Option<Split>,
     stand: Stand,
     columns: u8,
-    /// The scene behind the page, and the colours of its light, which the page
-    /// takes over the other backgrounds too.
+    /// The scene behind the page.
     look: Look,
     page: egui::Vec2,
 }
@@ -251,6 +255,7 @@ impl Stage {
         look.sun = part("sun", 0.0, 2.2);
         Self {
             moment,
+            light: Light::follow(ui, palette, palette.accent),
             plan,
             wave,
             split,
@@ -749,11 +754,12 @@ impl Background<'_> {
                 page,
                 corners,
                 self.choice,
-                chrome.wallpaper.texture.as_ref(),
+                chrome.wallpaper.photo().as_ref(),
                 animation,
             );
         } else if !chrome.native_glass.new_tab_backdrop {
             painter.rect_filled(page, corners, theme::page_base(palette));
+            grain::paint(&painter, page, corners, palette, 1.0);
         }
         if self.choice == NewTabBackground::Grid {
             crate::dot_grid::paint(&painter, page, corners, palette, palette.accent, self.glow);
@@ -830,7 +836,9 @@ fn header(
     crate::ui::paint_application_icon(ui, badge, palette.dark);
     let settings = Rect::from_center_size(rect.right_center() - vec2(19.0, 0.0), vec2(38.0, 38.0));
     let label = tr("newtab-customize-page");
+    inset(ui.painter(), settings, 19.0, palette, 0.0);
     let response = button(ui, settings, "newtab_settings", label, palette).on_hover_text(label);
+    stage.light.over(ui.painter(), settings, 19.0, 0.0);
     let name = rect.shrink2(vec2(46.0, 0.0));
     let draw_labels = |offset, ink| {
         text(ui, name.translate(offset), heion_core::APP_NAME, 20.0, ink);
@@ -857,15 +865,34 @@ fn header(
     let popup = egui::Popup::menu(&response)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .gap(6.0)
-        .width((width - 20.0).min(330.0));
-    let max_height = (ui.ctx().content_rect().height() - 90.0).max(140.0);
+        .width((width - 20.0).min(346.0));
+    let max_height = (ui.ctx().content_rect().height() - 106.0).max(140.0);
+    if !popup.is_open() && chrome.wallpaper.draft().is_some() {
+        // The menu was closed on a picture that was still being changed.
+        actions.push(UiAction::Backdrop(crate::pictures::Change::Cancel));
+    }
     overlay_glass::popup(popup, ui.ctx(), |ui| {
-        egui::ScrollArea::vertical()
-            .max_height(max_height)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                wallpaper_settings(ui, chrome, palette, label, actions);
-            });
+        // The room on the right is inside what scrolls, for its bar to be in.
+        let around = egui::Margin {
+            right: 0,
+            ..egui::Margin::same(8)
+        };
+        let gutter = egui::Margin {
+            right: 8,
+            ..egui::Margin::ZERO
+        };
+        egui::Frame::new().inner_margin(around).show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(max_height)
+                // A new menu is first laid out in less room than the window has.
+                .min_scrolled_height(max_height)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    egui::Frame::new().inner_margin(gutter).show(ui, |ui| {
+                        wallpaper_settings(ui, chrome, palette, label, actions);
+                    });
+                });
+        });
     });
 }
 
@@ -876,73 +903,10 @@ fn wallpaper_settings(
     label: &str,
     actions: &mut Vec<UiAction>,
 ) {
-    let available = ui.available_width();
-    let columns = if available >= 265.0 { 3 } else { 2 };
-    let preview_width = (available - (columns - 1) as f32 * 8.0) / columns as f32;
     ui.label(egui::RichText::new(label).strong().color(palette.text));
-    ui.add_space(6.0);
-    let mut chosen = chrome.settings.new_tab_background;
-    for row in NewTabBackground::offered().chunks(columns) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            for &background in row {
-                if wallpaper_preview(ui, palette, background, chosen == background, preview_width) {
-                    chosen = background;
-                }
-            }
-        });
-    }
-
-    if chrome.wallpaper.texture.is_some()
-        && ui
-            .selectable_label(
-                chosen == NewTabBackground::CustomImage,
-                NewTabBackground::CustomImage.label(),
-            )
-            .clicked()
-    {
-        chosen = NewTabBackground::CustomImage;
-    }
     ui.add_space(4.0);
-    if ui
-        .add_enabled(
-            !chrome.wallpaper.busy,
-            egui::Button::new(
-                egui::RichText::new(tr("newtab-wallpaper-choose-file")).color(palette.text),
-            ),
-        )
-        .clicked()
-    {
-        actions.push(UiAction::ImportWallpaper);
-    }
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    if chrome.wallpaper.can_generate {
-        if ui
-            .add_enabled(
-                !chrome.wallpaper.busy,
-                egui::Button::new(
-                    egui::RichText::new(tr("newtab-wallpaper-generate")).color(palette.text),
-                ),
-            )
-            .clicked()
-        {
-            actions.push(UiAction::GenerateWallpaper);
-        }
-    } else {
-        ui.label(
-            egui::RichText::new(tr("newtab-playground-unavailable"))
-                .small()
-                .color(palette.text_muted),
-        );
-    }
-    if chrome.wallpaper.busy {
-        ui.horizontal(|ui| {
-            ui.spinner();
-            ui.label(tr("newtab-wallpaper-loading"));
-        });
-    } else if let Some(error) = chrome.wallpaper.error {
-        ui.label(egui::RichText::new(error.label()).color(palette.text));
-    }
+    crate::ui::backdrops::gallery(ui, chrome, palette, actions);
+    ui.add_space(4.0);
     ui.separator();
     let motion_changed = crate::widgets::toggle(
         ui,
@@ -959,15 +923,16 @@ fn wallpaper_settings(
     if widgets_changed && !chrome.settings.new_tab_show_widgets {
         ui.ctx().data_mut(|data| data.remove::<bool>(editing_id()));
     }
-    if ui.button(tr("newtab-edit-widgets")).clicked() {
+    ui.add_space(4.0);
+    let edit = tr("newtab-edit-widgets");
+    if crate::widgets::label_button(ui, palette, edit, 28.0, 22.0, false).clicked() {
         chrome.settings.new_tab_show_widgets = true;
         ui.ctx()
             .data_mut(|data| data.insert_temp(editing_id(), true));
         actions.push(UiAction::PersistSettings);
         ui.close();
     }
-    if chosen != chrome.settings.new_tab_background || motion_changed || widgets_changed {
-        chrome.settings.new_tab_background = chosen;
+    if motion_changed || widgets_changed {
         actions.push(UiAction::PersistSettings);
         ui.ctx().request_repaint();
     }
@@ -980,7 +945,7 @@ pub(crate) fn paint_thumbnail(
     radius: egui::CornerRadius,
     palette: &Palette,
     background: NewTabBackground,
-    photo: Option<&egui::TextureHandle>,
+    photo: Option<&crate::pictures::Photo>,
 ) {
     if let Some(scene) = background.scene() {
         let rim = rect.height() * 0.62;
@@ -991,6 +956,7 @@ pub(crate) fn paint_thumbnail(
     } else if background == NewTabBackground::Grid {
         const SPACING: f32 = 11.0;
         painter.rect_filled(rect, radius, theme::page_base(palette));
+        grain::paint(painter, rect, radius, palette, 1.0);
         let count = (rect.size() / SPACING).floor();
         let first = rect.center() - (count - vec2(1.0, 1.0)) * SPACING * 0.5;
         for column in 0..count.x as usize {
@@ -1005,59 +971,6 @@ pub(crate) fn paint_thumbnail(
     } else {
         crate::newtab_wallpaper::paint_glass(painter, rect, radius, background, palette);
     }
-}
-
-fn wallpaper_preview(
-    ui: &mut Ui,
-    palette: &Palette,
-    background: NewTabBackground,
-    selected: bool,
-    width: f32,
-) -> bool {
-    let (bounds, response) = ui.allocate_exact_size(vec2(width, 68.0), Sense::click());
-    let radius = egui::CornerRadius::same(8);
-    let thumbnail = bounds.with_max_y(bounds.top() + 43.0).shrink(2.0);
-    paint_thumbnail(ui.painter(), thumbnail, radius, palette, background, None);
-    if selected || response.has_focus() || response.hovered() {
-        ui.painter().rect_stroke(
-            thumbnail.expand(1.0),
-            radius,
-            Stroke::new(
-                if selected { 2.0 } else { 1.0 },
-                if selected || response.has_focus() {
-                    palette.accent
-                } else {
-                    palette.border
-                },
-            ),
-            StrokeKind::Inside,
-        );
-    }
-    if selected {
-        let center = thumbnail.right_top() + vec2(-10.0, 10.0);
-        ui.painter().circle_filled(center, 7.5, palette.accent);
-        icons::draw_icon(
-            ui.painter(),
-            Rect::from_center_size(center, vec2(11.0, 11.0)),
-            Icon::Check,
-            Color32::WHITE,
-        );
-    }
-    let label = background.label();
-    text(
-        ui,
-        bounds
-            .with_min_y(thumbnail.bottom())
-            .shrink2(vec2(3.0, 0.0)),
-        label,
-        12.0,
-        palette.text,
-    );
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
-    response
-        .on_hover_cursor(CursorIcon::PointingHand)
-        .on_hover_text(label)
-        .clicked()
 }
 
 fn search(
@@ -1088,11 +1001,15 @@ fn search(
         return;
     }
 
+    let round = bounds.height() * 0.5;
+    let light = stage.light.on(entered);
+    light.under(ui.painter(), bounds, round, 0.0);
     let surface = glass_surface_at(ui, bounds, palette, Role::SearchPill, entered);
     let ui = &mut ui.new_child(UiBuilder::new().id_salt("newtab_field").max_rect(bounds));
     if !surface.is_native() {
         ui.multiply_opacity(entered);
     }
+    light.fill(ui.painter(), bounds, round);
     let engine = chrome.settings.search_engine;
     let compact = bounds.width() < 300.0;
     let chip_width = if compact { 51.0 } else { 140.0 };
@@ -1100,12 +1017,10 @@ fn search(
     ui.painter().rect(
         chip,
         20,
-        theme::mix(
-            palette.surface,
-            palette.accent,
-            if palette.dark { 0.28 } else { 0.16 },
-        ),
-        Stroke::new(1.0, palette.accent.gamma_multiply(0.35)),
+        palette
+            .accent
+            .gamma_multiply(if palette.dark { 0.20 } else { 0.14 }),
+        Stroke::new(1.0, palette.accent.gamma_multiply(0.38)),
         StrokeKind::Inside,
     );
     let engine_label = format!("{}: {}", tr("settings-search-engine"), engine.label());
@@ -1150,12 +1065,7 @@ fn search(
             pos2(input.right() - 12.0 - badge_width * 0.5, input.center().y),
             vec2(badge_width, 27.0),
         );
-        ui.painter().rect_stroke(
-            badge,
-            8,
-            Stroke::new(1.0, palette.border),
-            StrokeKind::Inside,
-        );
+        inset(ui.painter(), badge, 9.0, palette, 0.0);
         ui.painter().text(
             badge.center(),
             egui::Align2::CENTER_CENTER,
@@ -1166,16 +1076,18 @@ fn search(
         title.set_right(badge.left() - 11.0);
     }
     text(ui, title, hint, 15.0, palette.text);
-    if stage.moment.time != Moment::STILL.time {
-        hero::travelling(
-            ui.painter(),
-            bounds,
-            bounds.height() * 0.5,
-            stage.look.tint,
-            stage.moment.time,
-            if palette.dark { 0.95 } else { 0.75 } * entered,
-        );
-    }
+    light.over(ui.painter(), bounds, round, 0.0);
+    // Over a scene a light goes round the field for as long as the scene
+    // moves. Over anything that keeps still it goes round once, as the page
+    // opens, and then lets the page rest.
+    let (turn, strength) = if stage.moment.time != Moment::STILL.time {
+        (stage.moment.time / 6.0, 1.0)
+    } else {
+        let part = ((stage.moment.intro - 0.7) / (scene::OPENING - 0.7)).clamp(0.0, 1.0);
+        (part - 0.4, (part * std::f32::consts::PI).sin())
+    };
+    let strength = strength * if palette.dark { 0.95 } else { 0.8 } * entered;
+    light.travelling(ui.painter(), bounds, round, turn, strength);
     surface.finish(ui, bounds, Role::SearchPill);
 
     if response.clicked() {
@@ -1220,13 +1132,13 @@ fn cards(
     let editing = ui.ctx().data(|data| data.get_temp::<bool>(editing_id())) == Some(true);
     if editing {
         ui.horizontal_wrapped(|ui| {
-            let add = ui.button(tr("newtab-add-card"));
+            let add = ui.press(tr("newtab-add-card"));
             overlay_glass::popup(egui::Popup::menu(&add), ui.ctx(), |ui| {
                 for kind in Kind::ALL {
                     let available = placed.iter().all(|widget| widget.kind != kind);
                     let before = placed.clone();
                     if ui
-                        .add_enabled(available, egui::Button::new(kind.label()))
+                        .press_if(available, egui::Button::new(kind.label()))
                         .clicked()
                         && widgets::add(&mut placed, kind, columns)
                     {
@@ -1235,7 +1147,7 @@ fn cards(
                     }
                 }
             });
-            if ui.button(tr("common-done")).clicked() {
+            if ui.press(tr("common-done")).clicked() {
                 ui.ctx().data_mut(|data| data.remove::<bool>(editing_id()));
             }
         });
@@ -1289,7 +1201,6 @@ fn cards(
         ..Metrics::new(board, columns, cell, GAP)
     };
     let lean = stage.moment.lean(stage.page);
-    let hover = ui.input(|input| input.pointer.hover_pos());
     let scale = ui.ctx().pixels_per_point();
     let snap = |points: f32| (points * scale).round() / scale;
     let mut change = None;
@@ -1332,8 +1243,12 @@ fn cards(
         } else {
             Role::DashboardCard
         };
+        let round = f32::from(role.radius()).min(rect.size().min_elem() * 0.5);
+        let light = stage.light.on(entered);
+        light.under(ui.painter(), rect, round, 0.0);
         let surface = glass_surface_at(ui, rect, palette, role, entered);
         let ink = if surface.is_native() { 1.0 } else { entered };
+        light.fill(ui.painter(), rect, round);
         let compact = control || rect.width() < 126.0 || rect.height() < 108.0;
         let options_open = egui::Popup::is_id_open(ui.ctx(), widget_options_id(ui, widget.kind));
         let edit_controls = (editing || dragging || options_open || ui.rect_contains_pointer(rect))
@@ -1405,21 +1320,7 @@ fn cards(
             };
             change = edit_widget(ui, palette, grid, &placed, index, controls, fit).or(change);
         }
-        // The edge takes the light from the pointer as it passes.
-        if let Some(at) = hover
-            && palette.material.animation > 0.0
-            && rect.expand(110.0).contains(at)
-        {
-            let radius = f32::from(role.radius()).min(rect.size().min_elem() * 0.5);
-            hero::pointed(
-                ui.painter(),
-                rect,
-                radius,
-                stage.look.tint[0],
-                at,
-                0.8 * entered,
-            );
-        }
+        light.over(ui.painter(), rect, round, 0.0);
         surface.finish(ui, rect, role);
     }
     match change {
@@ -1598,14 +1499,19 @@ fn custom_widget_controls(
                 Block::Note { label, text } => {
                     ui.strong(label.as_str());
                     if interactive {
-                        changed = ui
-                            .add(
-                                egui::TextEdit::multiline(text)
-                                    .desired_rows(2)
-                                    .desired_width(f32::INFINITY)
-                                    .hint_text(tr("newtab-write-note")),
-                            )
-                            .changed();
+                        let place =
+                            Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), 46.0));
+                        changed = line_edit(
+                            ui,
+                            place,
+                            palette,
+                            egui::TextEdit::multiline(text)
+                                .desired_rows(2)
+                                .desired_width(place.width())
+                                .hint_text(tr("newtab-write-note")),
+                            0,
+                        )
+                        .changed();
                         if changed {
                             Block::limit_note(text);
                         }
@@ -1645,7 +1551,7 @@ fn custom_widget_controls(
                     ui.horizontal_wrapped(|ui| {
                         let (limit, delta) = (custom::COUNTER_LIMIT, *step);
                         if ui
-                            .add_enabled(interactive && *value > -limit, egui::Button::new("−"))
+                            .press_if(interactive && *value > -limit, egui::Button::new("−"))
                             .on_hover_text(tr("newtab-decrease-counter"))
                             .clicked()
                         {
@@ -1658,7 +1564,7 @@ fn custom_widget_controls(
                                 .size(17.0),
                         );
                         if ui
-                            .add_enabled(interactive && *value < limit, egui::Button::new("+"))
+                            .press_if(interactive && *value < limit, egui::Button::new("+"))
                             .on_hover_text(tr("newtab-increase-counter"))
                             .clicked()
                         {
@@ -1688,14 +1594,14 @@ fn custom_widget_controls(
                         );
                         if interactive
                             && ends_at.is_none_or(|end| end <= now)
-                            && ui.button(tr("newtab-start-countdown")).clicked()
+                            && ui.press(tr("newtab-start-countdown")).clicked()
                         {
                             *ends_at = Some(now + i64::from(*minutes) * 60);
                             changed = true;
                         }
                         if interactive
                             && ends_at.is_some()
-                            && ui.button(tr("newtab-reset-countdown")).clicked()
+                            && ui.press(tr("newtab-reset-countdown")).clicked()
                         {
                             *ends_at = None;
                             changed = true;
@@ -1954,7 +1860,7 @@ fn edit_widget(
                 };
                 let next = widgets::reposition(placed, index, candidate, grid.columns, grid.rows);
                 if ui
-                    .add_enabled(next.is_some(), egui::Button::new(tr(label)))
+                    .press_if(next.is_some(), egui::Button::new(tr(label)))
                     .clicked()
                 {
                     change = next.map(WidgetEdit::Commit);
@@ -2045,7 +1951,7 @@ fn paint_widget_preview(ui: &Ui, palette: &Palette, grid: Metrics, widget: Widge
     }
     // Capture after every card so the native glass compositor places this
     // ink above the old card, including when the target fits inside it.
-    let preview = Surface::begin_if(ui, palette.translucency == Translucency::LiquidGlass);
+    let preview = Surface::begin_page(ui, palette.translucency == Translucency::LiquidGlass);
     let role = if widget.span.h == 1 {
         Role::DashboardControl
     } else {
@@ -2366,42 +2272,46 @@ fn pinned(
         .iter()
         .flat_map(|space| &space.tabs)
         .filter(|tab| tab.pinned);
+    const DISC: f32 = 42.0;
+    const APART: f32 = 11.0;
     let mut count = 0;
-    let columns = ((rect.width() + 8.0) / 72.0).floor().max(1.0) as usize;
-    let rows = ((rect.height() - 31.0) / 55.0).floor().max(1.0) as usize;
-    let width = (rect.width() - 8.0 * (columns - 1) as f32) / columns as f32;
-    for tab in tabs.take(columns * rows) {
-        let x = count % columns;
-        let y = count / columns;
-        let tile = Rect::from_min_size(
-            rect.min + vec2((width + 8.0) * x as f32, 37.0 + 55.0 * y as f32),
-            vec2(width, 49.0),
-        );
-        ui.painter().rect_filled(
-            tile,
-            palette.corner(Tier::Card),
-            palette.surface_hover.gamma_multiply(0.45),
+    let columns = ((rect.width() + APART) / (DISC + APART)).floor().max(1.0) as usize;
+    let rows = ((rect.height() - 30.0 + APART) / (DISC + APART))
+        .floor()
+        .max(1.0) as usize;
+    let tabs: Vec<_> = tabs.take(columns * rows).collect();
+    let used = tabs.len().div_ceil(columns) as f32;
+    // In the middle of what the name leaves of the card.
+    let spare = rect.height() - 30.0 - used * (DISC + APART) + APART;
+    let light = Light::of(ui.painter(), palette.dark);
+    for tab in tabs {
+        let place = vec2((count % columns) as f32, (count / columns) as f32) * (DISC + APART);
+        let disc = Rect::from_min_size(
+            rect.min + vec2(0.0, 30.0 + (spare * 0.5).max(0.0)) + place,
+            vec2(DISC, DISC),
         );
         let title = crate::ui::display_name(&tab.title, &tab.url);
-        if button(ui, tile, ("newtab_pinned", tab.id), title, palette)
-            .on_hover_text(title)
-            .clicked()
-        {
+        let response = ui
+            .interact(disc, Id::unique(("newtab_pinned", tab.id)), Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand);
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+        let lit = glass::ease_out(ui.ctx().animate_bool_with_time(
+            response.id.with("lit"),
+            response.hovered() || response.has_focus(),
+            0.16 * palette.material.animation.min(1.0),
+        ));
+        let shown = disc.expand(1.5 * lit);
+        inset(ui.painter(), shown, shown.height() * 0.5, palette, lit);
+        light.over(ui.painter(), shown, shown.height() * 0.5, 0.0);
+        let mark = Rect::from_center_size(disc.center(), vec2(18.0, 18.0));
+        if let Some(icon) = chrome.tab_icon(ui.ctx(), tab) {
+            icon.paint(ui.painter(), mark, palette.dark, 1.0);
+        } else {
+            icons::draw_icon(ui.painter(), mark, Icon::Globe, palette.text_muted);
+        }
+        if response.on_hover_text(title).clicked() {
             actions.push(UiAction::SelectTab(tab.id));
         }
-        let mark = tile.center_top() + vec2(0.0, 15.0);
-        if let Some(icon) = chrome.tab_icon(ui.ctx(), tab) {
-            icon.paint(
-                ui.painter(),
-                Rect::from_center_size(mark, vec2(16.0, 16.0)),
-                palette.dark,
-                1.0,
-            );
-        } else {
-            draw_icon(ui, mark, Icon::Globe, palette.text_muted);
-        }
-        let label = band(tile.shrink2(vec2(5.0, 0.0)), 25.0, 16.0);
-        centered_text(ui, label, title, 10.5, palette.text);
         count += 1;
     }
     if count == 0 {
@@ -2450,30 +2360,46 @@ fn checklist(ui: &mut Ui, chrome: &mut ChromeContext, palette: &Palette, rect: R
                 if response.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                     edit = Some((index, false));
                 }
-                draw_icon(
-                    ui,
-                    check.left_center() + vec2(10.0, 0.0),
-                    if task.done {
-                        Icon::CheckSquare
-                    } else {
-                        Icon::Square
-                    },
-                    if task.done {
-                        palette.accent
-                    } else {
-                        palette.text_muted
-                    },
+                let done = glass::ease_out(ui.ctx().animate_bool_with_time(
+                    Id::unique(("newtab_task_done", index)),
+                    task.done,
+                    0.2 * palette.material.animation.min(1.0),
+                ));
+                let tick =
+                    Rect::from_center_size(check.left_center() + vec2(8.5, 0.0), vec2(16.0, 16.0));
+                ui.painter().rect(
+                    tick,
+                    5.0,
+                    palette.accent.gamma_multiply(done),
+                    Stroke::new(
+                        1.2,
+                        theme::mix(palette.text.gamma_multiply(0.38), palette.accent, done),
+                    ),
+                    StrokeKind::Inside,
                 );
-                text(
-                    ui,
-                    check.with_min_x(check.left() + 25.0),
-                    &task.text,
-                    12.5,
-                    if task.done {
-                        palette.text_muted
-                    } else {
-                        palette.text
-                    },
+                if done > 0.0 {
+                    icons::draw_icon(
+                        ui.painter(),
+                        Rect::from_center_size(tick.center(), vec2(11.0, 11.0) * done),
+                        Icon::Check,
+                        palette.ink_on(palette.accent).0,
+                    );
+                }
+                let ink = theme::mix(palette.text, palette.text_muted, done);
+                let mut job = egui::text::LayoutJob::simple_singleline(
+                    task.text.clone(),
+                    FontId::proportional(12.5),
+                    ink,
+                );
+                job.sections[0].format.strikethrough = Stroke::new(done, ink);
+                let from = check.left() + 25.0;
+                job.wrap =
+                    egui::text::TextWrapping::truncate_at_width((check.right() - from).max(0.0));
+                let words = ui.painter().layout_job(job);
+                ui.painter().galley(
+                    pos2(from, check.center().y - words.size().y * 0.5),
+                    words,
+                    ink,
                 );
                 if button(
                     ui,
@@ -2501,21 +2427,24 @@ fn checklist(ui: &mut Ui, chrome: &mut ChromeContext, palette: &Palette, rect: R
         .ctx()
         .data(|data| data.get_temp::<String>(id))
         .unwrap_or_default();
-    let add = input.with_min_x(input.right() - 35.0);
-    let editor = input.with_max_x(add.left() - 5.0);
-    let response = ui.put(
-        editor,
+    // The sign is in front, clear of the card's own handle in the corner.
+    let add = Rect::from_center_size(input.left_center() + vec2(17.0, 0.0), vec2(24.0, 24.0));
+    let response = line_edit(
+        ui,
+        input,
+        palette,
         egui::TextEdit::singleline(&mut draft)
             .hint_text(tr("newtab-add-something"))
             .align(egui::Align2::LEFT_CENTER)
-            .margin(egui::Margin::symmetric(8, 5)),
+            .clip_text(true),
+        20,
     );
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::Role::TextInput, true, tr("newtab-add-task"))
     });
     let enter = response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
     let clicked = button(ui, add, "newtab_add_task", tr("newtab-add-task"), palette).clicked();
-    draw_icon(ui, add.center(), Icon::Plus, palette.text);
+    draw_icon(ui, add.center(), Icon::Plus, palette.accent);
     if (enter || clicked) && chrome.library.add_task(&draft) {
         draft.clear();
         response.request_focus();
@@ -2564,11 +2493,7 @@ fn pulse(ui: &Ui, chrome: &ChromeContext, palette: &Palette, rect: Rect) {
             rect.min + vec2((width + 7.0) * index as f32, 52.0),
             vec2(width, height),
         );
-        ui.painter().rect_filled(
-            box_rect,
-            palette.corner(Tier::Panel),
-            palette.surface_hover.gamma_multiply(0.44),
-        );
+        inset(ui.painter(), box_rect, 12.0, palette, 0.0);
         let body = box_rect.shrink2(vec2(8.0, 0.0));
         text(
             ui,
@@ -2599,41 +2524,155 @@ pub(crate) fn glass_surface_at(
     role: Role,
     there: f32,
 ) -> Surface {
-    let native =
-        Surface::begin_if(ui, palette.translucency == Translucency::LiquidGlass).fade(there);
+    let clear = palette.translucency == Translucency::LiquidGlass;
+    let native = Surface::begin_page(ui, clear).fade(there);
     if !native.is_native() {
         let mut painter = ui.painter().clone();
         painter.multiply_opacity(there);
+        let radius = f32::from(role.radius()).min(rect.size().min_elem() * 0.5);
+        let solid = palette.translucency == Translucency::Solid;
+        let edge = if solid {
+            palette.border
+        } else {
+            Color32::TRANSPARENT
+        };
+        // Clear glass over a light page is white, not the grey of a surface.
+        let tint = if clear && !palette.dark {
+            Color32::WHITE
+        } else {
+            palette.surface
+        };
         glass::paint(
             &painter,
             rect,
             palette,
             Glass::tier(Tier::Card)
-                .radius_exact(
-                    role.radius()
-                        .min((rect.width().min(rect.height()) * 0.5) as u8),
-                )
-                .border(palette.border)
-                .opaque(palette.surface),
+                .tint(tint)
+                .radius_exact(radius as u8)
+                .strength(match (clear, palette.dark) {
+                    (false, _) => 1.0,
+                    (true, true) => 0.62,
+                    (true, false) => 0.9,
+                })
+                .border(edge)
+                .opaque(palette.surface)
+                .unlit(),
         );
+        if !solid {
+            if !clear {
+                grain::frost(&painter, rect, radius.into(), palette.dark);
+            }
+            rim::rest(&painter, rect, radius, palette.dark, clear);
+        }
     }
     native
 }
 
-fn heading(ui: &Ui, rect: Rect, palette: &Palette, glyph: Icon, label: &str) {
-    draw_icon(
-        ui,
-        band(rect, 0.0, 20.0).left_center() + vec2(8.0, 0.0),
-        glyph,
-        palette.accent,
+/// A part set into a card or a field: a key, a figure, somewhere to type.
+/// `lit` is how much of the accent it has.
+fn inset(painter: &egui::Painter, rect: Rect, radius: f32, palette: &Palette, lit: f32) {
+    let (fill, edge) = if palette.dark {
+        (0.055, 0.11)
+    } else {
+        (0.045, 0.12)
+    };
+    let part = |plain: f32, chosen: f32| {
+        theme::mix(palette.text, palette.accent, lit)
+            .gamma_multiply(egui::lerp(plain..=chosen, lit))
+    };
+    painter.rect(
+        rect,
+        radius,
+        part(fill, 0.16),
+        Stroke::new(1.0, part(edge, 0.50)),
+        StrokeKind::Inside,
     );
-    text(
-        ui,
-        band(rect, 0.0, 20.0).with_min_x(rect.left() + 23.0),
-        label,
-        13.0,
+}
+
+/// `label` in small capitals, as the names of cards and groups are set.
+pub(crate) fn small_capitals(label: &str, ink: Color32) -> egui::text::LayoutJob {
+    egui::text::LayoutJob::single_section(
+        label.to_uppercase(),
+        egui::TextFormat {
+            font_id: FontId::proportional(11.0),
+            color: ink,
+            extra_letter_spacing: 0.9,
+            ..Default::default()
+        },
+    )
+}
+
+/// A card's name in small capitals, and its sign on the other side. The sign
+/// makes way for the card's controls, which come up in its place.
+fn heading(ui: &Ui, rect: Rect, palette: &Palette, glyph: Icon, label: &str) {
+    let line = band(rect, 0.0, 20.0);
+    let ink = theme::mix(palette.text_muted, palette.text, 0.35);
+    let mut job = small_capitals(label, ink);
+    job.wrap = egui::text::TextWrapping::truncate_at_width((line.width() - 26.0).max(0.0));
+    let name = ui.painter().layout_job(job);
+    ui.painter().galley(
+        line.left_center() - vec2(0.0, name.size().y * 0.5),
+        name,
         palette.text,
     );
+    let away = ui.ctx().animate_bool_with_time(
+        Id::unique("newtab_heading").with(label),
+        ui.rect_contains_pointer(rect.expand(15.0)),
+        0.14 * palette.material.animation.min(1.0),
+    );
+    draw_icon(
+        ui,
+        line.right_center() - vec2(8.0, 0.0),
+        glyph,
+        palette.accent.gamma_multiply(1.0 - away),
+    );
+}
+
+/// A line to type in, set into a card. The edge takes the pointer's light as
+/// a card's does, and keeps it while the field has the keyboard. `lead` is the
+/// room kept before the words, for a sign.
+fn line_edit(
+    ui: &mut Ui,
+    rect: Rect,
+    palette: &Palette,
+    edit: egui::TextEdit<'_>,
+    lead: i8,
+) -> egui::Response {
+    let light = Light::of(ui.painter(), palette.dark);
+    let radius = (rect.height() * 0.5).min(12.0);
+    let under = ui.painter().add(egui::Shape::Noop);
+    let response = ui.put(
+        rect,
+        edit.frame(egui::Frame::NONE.inner_margin(egui::Margin {
+            left: 11 + lead,
+            ..egui::Margin::symmetric(11, 5)
+        }))
+        .background_color(Color32::TRANSPARENT)
+        .text_color(palette.text),
+    );
+    let lit = ui.ctx().animate_bool_with_time(
+        response.id.with("lit"),
+        response.has_focus(),
+        0.18 * palette.material.animation.min(1.0),
+    );
+    let rect = response.rect.union(rect);
+    let (fill, edge) = if palette.dark {
+        (Color32::WHITE.gamma_multiply(0.055), 0.11)
+    } else {
+        (Color32::WHITE.gamma_multiply(0.50), 0.13)
+    };
+    ui.painter().set(
+        under,
+        egui::epaint::RectShape::new(
+            rect,
+            radius,
+            fill,
+            Stroke::new(1.0, palette.text.gamma_multiply(edge)),
+            StrokeKind::Inside,
+        ),
+    );
+    light.over(ui.painter(), rect, radius, lit);
+    response
 }
 
 fn button(
@@ -2648,7 +2687,7 @@ fn button(
     let radius = (rect.height() * 0.5).min(27.0) as u8;
     if response.hovered() || response.is_pointer_button_down_on() {
         ui.painter()
-            .rect_filled(rect, radius, palette.surface_hover.gamma_multiply(0.62));
+            .rect_filled(rect, radius, palette.accent.gamma_multiply(0.13));
     }
     if response.has_focus() {
         ui.painter().rect_stroke(

@@ -133,9 +133,7 @@ pub fn open_wallpaper(window: &Window, proxy: Proxy) -> bool {
             proxy,
             byte_limit: 33_554_432,
             event: |result| {
-                WakerEvent::WallpaperGenerated(
-                    result.map_err(|()| crate::newtab_wallpaper::Error::Format),
-                )
+                WakerEvent::WallpaperGenerated(result.map_err(|()| crate::pictures::Error::Format))
             },
         },
     )

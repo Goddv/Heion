@@ -59,6 +59,10 @@ pub(super) fn draw_address_pill(
             StrokeKind::Inside,
         );
     }
+    // The system's own glass is lit as it is finished.
+    if material.as_ref().is_none_or(|surface| !surface.is_native()) {
+        crate::rim::touch(ui.painter(), pill_rect, radius, palette.dark);
+    }
     let radius = radius as u8;
 
     let mut inner = ui.new_child(

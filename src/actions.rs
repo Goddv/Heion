@@ -31,10 +31,11 @@ impl RunningApp {
     pub(super) fn file_picked(&mut self, picked: Picked, path: std::path::PathBuf) {
         let state = &self.state;
         match picked {
-            Picked::Wallpaper => {
+            Picked::Wallpaper { replacing } => {
                 if !self.wallpaper.busy {
                     self.wallpaper.load(
-                        newtab_wallpaper::Input::File(path),
+                        pictures::Input::File(path),
+                        replacing,
                         self.animation_waker.0.clone(),
                     );
                 }
@@ -452,9 +453,38 @@ impl RunningApp {
             UiAction::ExportPasswords => {
                 self.pick_save_path(Picked::PasswordExport, "heion-passwords.json");
             },
+            UiAction::Backdrop(change) => {
+                use pictures::Change;
+                use settings::NewTabBackground;
+                match change {
+                    Change::Replace(id) => {
+                        if !self.wallpaper.busy {
+                            self.pick_file(Picked::Wallpaper {
+                                replacing: Some(id),
+                            });
+                        }
+                    },
+                    Change::Show(_) | Change::Edit(_) => {
+                        self.settings.new_tab_background = NewTabBackground::CustomImage;
+                        self.settings.save();
+                    },
+                    _ => {},
+                }
+                let ctx = &self.egui_glow.egui_ctx;
+                self.wallpaper.apply(change, ctx, &self.animation_waker.0);
+                // The one behind new tabs may have been the one deleted.
+                if self.settings.new_tab_background == NewTabBackground::CustomImage
+                    && self.wallpaper.shown().is_none()
+                {
+                    self.settings.new_tab_background =
+                        settings::Settings::default().new_tab_background;
+                    self.settings.save();
+                }
+                state.window.request_redraw();
+            },
             UiAction::ImportWallpaper => {
                 if !self.wallpaper.busy {
-                    self.pick_file(Picked::Wallpaper);
+                    self.pick_file(Picked::Wallpaper { replacing: None });
                 }
             },
             #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -464,7 +494,7 @@ impl RunningApp {
                     self.wallpaper.busy =
                         macos_sheet::open_wallpaper(&state.window, self.animation_waker.0.clone());
                     if !self.wallpaper.busy {
-                        self.wallpaper.error = Some(newtab_wallpaper::Error::Unavailable);
+                        self.wallpaper.error = Some(pictures::Error::Unavailable);
                     }
                 }
                 state.window.request_redraw();
@@ -1319,7 +1349,10 @@ pub(super) fn import_bookmarks(state: &app::AppState, path: &std::path::Path) ->
 /// What a file is being chosen for.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Picked {
-    Wallpaper,
+    Wallpaper {
+        /// The picture it takes the place of.
+        replacing: Option<u64>,
+    },
     ProfilePhoto,
     Passwords,
     PasswordExport,

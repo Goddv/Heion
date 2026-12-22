@@ -100,9 +100,14 @@ pub fn settings_section() -> Option<usize> {
 /// The system puts its own glass, and what is on it, over the window once the
 /// window is done, so a picture the window takes of itself would have holes
 /// where they go. While one is being taken, they are drawn. Debug builds only.
+///
+/// `HEION_SHOT_NATIVE=1` leaves it to the system, for a window that is looked
+/// at from outside while `HEION_SHOT_HAND` works it.
 pub fn draws_glass() -> bool {
     static ASKED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-        cfg!(debug_assertions) && std::env::var_os("HEION_SHOT").is_some()
+        cfg!(debug_assertions)
+            && std::env::var_os("HEION_SHOT").is_some()
+            && std::env::var_os("HEION_SHOT_NATIVE").is_none()
     });
     *ASKED
 }
@@ -175,6 +180,47 @@ impl Shot {
             .ok()
             .and_then(|frame| frame.parse::<u32>().ok())
             .is_some_and(|frame| self.frame == frame)
+    }
+
+    /// What the pointer does this frame.
+    ///
+    /// `HEION_SHOT_HAND=<frame>:<x>,<y>` moves it there, in points, on that
+    /// frame, and a `!` after that presses it as well. Several, one after
+    /// another, are parted by semicolons. So what lights up under the pointer
+    /// can be photographed, and so can a menu that a press opens.
+    pub fn hand(&self) -> Vec<egui::Event> {
+        let Ok(moves) = std::env::var("HEION_SHOT_HAND") else {
+            return Vec::new();
+        };
+        let mut events = Vec::new();
+        for each in moves.split(';') {
+            let press = each.ends_with('!');
+            let Some((frame, at)) = each.trim_end_matches('!').split_once(':') else {
+                continue;
+            };
+            let (Ok(frame), Some((x, y))) = (frame.parse::<u32>(), at.split_once(',')) else {
+                continue;
+            };
+            let (Ok(x), Ok(y)) = (x.parse(), y.parse()) else {
+                continue;
+            };
+            let pos = egui::pos2(x, y);
+            if self.frame == frame {
+                events.push(egui::Event::PointerMoved(pos));
+            }
+            // Pressed once what is there knows the pointer is over it.
+            for (after, pressed) in [(3, true), (5, false)] {
+                if press && self.frame == frame + after {
+                    events.push(egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                }
+            }
+        }
+        events
     }
 
     /// Where to go this frame, if this is the frame to go.

@@ -234,6 +234,9 @@ than waiting to catch one. Debug builds only.
 - `HEION_SHOT_CYCLE=<n>` presses ⌘S every `n` frames.
 - `HEION_SHOT_NAV=<url>` navigates `HEION_SHOT_NAV_BEFORE` frames before the
   picture, for the page transitions.
+- `HEION_SHOT_HAND=<frame>:<x>,<y>` moves the pointer there on that frame, in
+  points, and `<frame>:<x>,<y>!` presses it as well. Several are parted by
+  semicolons. It shows what lights up under the pointer, and opens menus.
 - `HEION_SHOT_SETUP=<n>` opens the first run on that step. Every step after the
   first is reached by pressing a button, so without it only the welcome card
   can be photographed.
@@ -399,10 +402,20 @@ other screens still need failure reporting from the engine. See
       outline. Repeat in the dark theme.
 - [ ] First-run setup goes Welcome, Space, Base, Backdrop, Layout, Search,
       Heads-up, Ready on every platform. A backdrop fades in behind the page
-      as it is picked, and the first new tab carries on from it. The engine
-      picked in Search is the one the new tab page and Settings show. Return
-      goes on, Escape goes back, and every step fits a small window; Appearance has no preset row and no "This
-      arrangement" section.
+      as it is picked, and the first new tab carries on from it. Frosted and
+      Liquid Glass show the desktop through the window at once. The engine
+      picked in Search is the one the new tab page and Settings show. Each step
+      is a title and its controls, with no paragraphs; pointing at a dot on the
+      progress line names its step. Return goes on, Escape goes back, and every
+      step fits a small window.
+- [ ] Settings > Appearance > Base: each base has its own option, and Graphite,
+      Paper and Sand also have a texture strength and "Tint with your colour".
+      With the switch on, the window and its texture take the accent, by the
+      strength picked under it; with it off they do not move when the accent
+      changes. Try each in light and dark.
+- [ ] Move the pointer past cards, fields, buttons, the sidebar and open menus:
+      the nearest edges light up in the accent colour and fade behind it. With
+      the pointer still, Heion stops drawing frames.
 - [ ] "Open folder" on the Downloads page and in Settings › Downloads shows
       the folder; the Tabs page's memory figure updates while it is open;
       switching Spaces still slides the tab list.

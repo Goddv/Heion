@@ -1,6 +1,7 @@
 //! Settings › About, the build and its engine, and Settings › Updates.
 
 use super::*;
+use crate::widgets::Controls as _;
 
 pub(super) fn settings_about(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
     settings_section(ui, palette, tr("settings-build-and-engine"), |ui| {
@@ -40,7 +41,7 @@ pub(super) fn settings_about(ui: &mut Ui, palette: &Palette, actions: &mut Vec<U
         };
         about_detail(ui, palette, tr("settings-ui-toolkit"), &toolkit);
         ui.add_space(8.0);
-        if ui.button(tr("settings-open-updates")).clicked() {
+        if ui.press(tr("settings-open-updates")).clicked() {
             actions.push(UiAction::OpenSettingsSection(
                 crate::state::SettingsSection::Updates,
             ));
@@ -100,12 +101,12 @@ pub(super) fn settings_updates(
         ui.add_space(10.0);
         ui.horizontal_wrapped(|ui| {
             if ui
-                .add_enabled(updates.can_check, egui::Button::new(tr("updates-check")))
+                .press_if(updates.can_check, egui::Button::new(tr("updates-check")))
                 .clicked()
             {
                 actions.push(UiAction::CheckForUpdates);
             }
-            if ui.button(tr("updates-release-notes")).clicked() {
+            if ui.press(tr("updates-release-notes")).clicked() {
                 actions.push(UiAction::OpenUpdates);
             }
         });

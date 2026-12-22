@@ -248,6 +248,7 @@ pub(super) fn sidebar_body(
                         Stroke::new(1.0, palette.border),
                         StrokeKind::Inside,
                     );
+                    crate::rim::touch(ui.painter(), rect, radius, palette.dark);
                 }
                 let mut row = ui.new_child(
                     egui::UiBuilder::new()

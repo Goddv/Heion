@@ -143,13 +143,6 @@ impl Layout {
         }
     }
 
-    pub fn note(self) -> &'static str {
-        match self {
-            Layout::Sidebar => tr("options-everything-in-one-column"),
-            Layout::FullPage => tr("options-nothing-but-the-page-hover-the-edge"),
-        }
-    }
-
     pub fn is_sidebar(self) -> bool {
         self == Layout::Sidebar
     }
@@ -254,37 +247,32 @@ pub enum NewTabBackground {
 }
 
 impl NewTabBackground {
-    pub const ALL: [Self; 8] = [
+    /// The ones that move.
+    pub const MOVING: [Self; 5] = [
         Self::Horizon,
         Self::Wave,
-        Self::Grid,
-        Self::Frosted,
-        Self::LiquidGlass,
         Self::Aurora,
         Self::Tidelight,
         Self::Afterglow,
     ];
 
-    /// The backgrounds this platform can draw. Liquid Glass is the Mac's own
-    /// window glass; elsewhere it would only be Frosted under another name.
-    pub fn offered() -> &'static [Self] {
+    /// The ones that keep still. Liquid Glass is the Mac's own window glass;
+    /// elsewhere it would only be Frosted under another name.
+    pub fn still() -> &'static [Self] {
         if cfg!(target_os = "macos") {
-            &Self::ALL
+            &[Self::Grid, Self::Frosted, Self::LiquidGlass]
         } else {
-            &[
-                Self::Horizon,
-                Self::Wave,
-                Self::Grid,
-                Self::Frosted,
-                Self::Aurora,
-                Self::Tidelight,
-                Self::Afterglow,
-            ]
+            &[Self::Grid, Self::Frosted]
         }
     }
 
     pub fn animated(self) -> bool {
         matches!(self, Self::Aurora | Self::Tidelight | Self::Afterglow)
+    }
+
+    /// Whether it is a picture that takes no notice of light and dark.
+    pub fn pictured(self) -> bool {
+        self.animated() || self == Self::CustomImage
     }
 
     /// The moving scene behind the page, for the backgrounds that are one.
@@ -485,10 +473,10 @@ fn sidebar_default_appearance() -> crate::theme::Appearance {
             0.8
         },
         candy: DEFAULT_ACCENT_STRENGTH,
-        // The greys Heion has always opened on. A ground is a choice on the
+        // The grey Heion has always opened on. A base is a choice on the
         // Appearance page, not something a new install should spring on
         // anyone.
-        ground: crate::theme::Ground::NEUTRAL,
+        base: crate::theme::Base::NORMAL,
         // Each Space tints the chrome its own colour, so changing Space is
         // seen as well as read.
         workspace_accent: true,
@@ -511,9 +499,9 @@ fn use_native_material(appearance: &mut crate::theme::Appearance) {
         motion: appearance.motion,
         pill_progress: appearance.pill_progress,
         candy: appearance.candy,
-        // The reader's own ground, not Liquid Glass's: this runs on every
+        // The reader's own base, not Liquid Glass's: this runs on every
         // launch, and a choice made on the Appearance page has to survive it.
-        ground: appearance.ground,
+        base: appearance.base,
         workspace_accent: appearance.workspace_accent,
         spine: appearance.spine,
         align_nav: appearance.align_nav,
@@ -522,7 +510,7 @@ fn use_native_material(appearance: &mut crate::theme::Appearance) {
 }
 
 /// Linux and Windows share the Heion that ships: the Appearance page there
-/// offers only the frame, ground, accent and motion, so whatever an older page
+/// offers only the frame, base, accent and motion, so whatever an older page
 /// set beyond those (a preset, the material, edge, corners or another frame)
 /// goes back to what a new install has, and every install looks the same.
 #[cfg(not(target_os = "macos"))]
@@ -539,7 +527,7 @@ fn use_shipped_material(appearance: &mut crate::theme::Appearance) {
         motion: appearance.motion,
         pill_progress: appearance.pill_progress,
         candy: appearance.candy,
-        ground: appearance.ground,
+        base: appearance.base,
         workspace_accent: appearance.workspace_accent,
         spine: appearance.spine,
         align_nav: appearance.align_nav,

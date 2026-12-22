@@ -12,7 +12,19 @@
   Grid backdrop becomes Horizon once; you can pick Grid again.
 - Setting up Heion for the first time is a new experience too. You choose
   your new tab backdrop and see it come up behind the page straight away,
-  and you choose your search engine.
+  and you choose your search engine. Each step is short, with very little
+  to read.
+- Choose what Heion is made of in Settings, under Appearance: Normal,
+  Graphite, Paper, Sand or Tinted, in light and dark. Graphite, Paper and
+  Sand have a texture you can change and make stronger or fainter, and a
+  switch to tint them with your own colour. If you had picked a base colour
+  before, Heion moves you to the closest of these.
+- Backdrops are sorted into animated, static and your own. You can keep
+  several pictures, and rename, adjust, replace or delete each one.
+- Edges light up in your colour as the pointer comes near them, all through
+  Heion: on cards, fields, buttons, menus and the sidebar.
+- Cards and fields on the new tab page match the backdrop: frosted on
+  Frosted, clear Liquid Glass on the others.
 - The background of GitHub's home page no longer flashes black and white
   when you move the pointer over it. Other drawings that change as you use
   a page stay steady too, and more of them show their right colours.

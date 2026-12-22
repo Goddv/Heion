@@ -10,6 +10,8 @@ use egui::epaint::Mesh;
 use egui::{Color32, CornerRadius, Frame, Margin, Rect, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use crate::glass::{self};
+use crate::grain;
+use crate::rim::{self, Light};
 use crate::theme::{self, Palette, Tier};
 
 /// The built-in pages' column on an ordinary window.
@@ -35,22 +37,68 @@ pub(crate) fn paint_builtin_page(root: &Ui, rect: Rect, palette: &Palette) {
     } else {
         theme::mix(Color32::WHITE, palette.bg, 0.28)
     };
-    root.ctx()
-        .layer_painter(egui::LayerId::background())
-        .rect_filled(rect, theme::content_corners(palette), colour);
+    let painter = root.ctx().layer_painter(egui::LayerId::background());
+    let corners = theme::content_corners(palette);
+    painter.rect_filled(rect, corners, colour);
+    grain::paint(&painter, rect, corners, palette, 1.0);
 }
 
+/// How much of the pointer's light falls into a card of a built-in page,
+/// which is there to be read.
+const INTO_CARD: f32 = 0.5;
+
+/// A card of a built-in page: a pane of the page's glass, with the base and
+/// its texture just showing through, or a flat one under Solid.
 pub(crate) fn builtin_card(palette: &Palette) -> Frame {
-    let colour = if palette.dark {
-        theme::mix(palette.bg, Color32::WHITE, 0.055)
-    } else {
-        Color32::WHITE
+    let colour = match (palette.dark, palette.translucency.is_translucent()) {
+        (true, true) => Color32::WHITE.gamma_multiply(0.055),
+        (true, false) => theme::mix(palette.bg, Color32::WHITE, 0.055),
+        (false, true) => Color32::WHITE.gamma_multiply(0.74),
+        (false, false) => Color32::WHITE,
     };
     Frame::NONE
         .fill(colour)
-        .stroke(Stroke::new(1.0, palette.border.gamma_multiply(0.72)))
+        .stroke(Stroke::new(1.0, palette.hairline()))
         .corner_radius(palette.corner(Tier::Panel))
         .inner_margin(Margin::same(18))
+}
+
+/// Show `add` on a card, under the pointer's light.
+pub(crate) fn show_card<R>(
+    ui: &mut Ui,
+    palette: &Palette,
+    card: Frame,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> egui::InnerResponse<R> {
+    // The light that falls into the card is under what stands on it, and how
+    // large the card is comes out only once it has been filled.
+    let mut below = None;
+    let shown = card.show(ui, |ui| {
+        below = Some(ui.painter().add(Shape::Noop));
+        add(ui)
+    });
+    let rect = shown.response.rect;
+    let radius = f32::from(card.corner_radius.nw);
+    let light = Light::of(ui.painter(), palette.dark);
+    if let Some(below) = below
+        && let Some(mesh) = light.on(INTO_CARD).falling(ui.painter(), rect, radius)
+    {
+        ui.painter().set(below, mesh);
+    }
+    light.over(ui.painter(), rect, radius, 0.0);
+    shown
+}
+
+/// A card that is all drawn by hand, at `rect`.
+pub(crate) fn paint_card(ui: &Ui, rect: Rect, radius: CornerRadius, palette: &Palette) {
+    let card = builtin_card(palette);
+    ui.painter()
+        .rect(rect, radius, card.fill, card.stroke, StrokeKind::Inside);
+    let light = Light::of(ui.painter(), palette.dark);
+    light
+        .on(INTO_CARD)
+        .fill(ui.painter(), rect, f32::from(radius.nw));
+    light.over(ui.painter(), rect, f32::from(radius.nw), 0.0);
 }
 
 pub(crate) fn builtin_page_rect(content: Rect, controls_room: f32) -> Rect {
@@ -147,6 +195,21 @@ pub(crate) fn paint_chrome_base(
         CornerRadius::ZERO,
         palette.bg.gamma_multiply(opacity),
     );
+    grain::paint(
+        &painter,
+        window,
+        CornerRadius::ZERO,
+        palette,
+        textured(opacity),
+    );
+}
+
+/// How much of the base's texture there is over a chrome that is only
+/// `opacity` of its colour. Over clear glass there is still some of it, or
+/// the base would be nowhere to be seen, but not so much that it competes with
+/// the names of the tabs, which stand on it with nothing in between.
+fn textured(opacity: f32) -> f32 {
+    0.26 + 0.74 * opacity
 }
 
 /// Compute the inset card rect. Full Page mode leaves the top edge clear.
@@ -399,7 +462,13 @@ pub fn finish_content_frame(
 
             arc_edges.push((true_arc, fill));
         }
-        fan_painter.add(Shape::mesh(mesh));
+        let there = if corners_style == Corners::Cut {
+            textured(backdrop_tint)
+        } else {
+            1.0
+        };
+        fan_painter.add(Shape::mesh(mesh.clone()));
+        grain::paint_mesh(&fan_painter, &mesh, palette, there);
         // Feather just the arc edge. A wider stroke clips into the page.
         let hairline = 1.0 / root.pixels_per_point();
         for (arc, colour) in arc_edges {
@@ -429,5 +498,6 @@ pub fn finish_content_frame(
             stroke,
             StrokeKind::Middle,
         );
+        rim::touch(&painter, content_rect, ring_radius, palette.dark);
     }
 }

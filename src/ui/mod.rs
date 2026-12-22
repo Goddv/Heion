@@ -32,6 +32,7 @@ mod tabs_page;
 pub(crate) use spaces::{animate_folder_creation, animate_workspace_switch};
 mod address_pill;
 mod art;
+pub(crate) mod backdrops;
 mod downloads_card;
 mod downloads_page;
 mod favourites_card;
@@ -69,7 +70,9 @@ use text::*;
 
 pub use command::{CommandBar, CommandMode};
 pub use frame::{CardFrame, Corners, PANEL_REACH, finish_content_frame, window_chrome_tint};
-pub(crate) use frame::{builtin_card, new_tab_fills_native_window, paint_builtin_page};
+pub(crate) use frame::{
+    builtin_card, new_tab_fills_native_window, paint_builtin_page, paint_card, show_card,
+};
 pub use text::{
     anchored_popup, clamp_into, display_name, ellipsize, host_of, initial, normalize_url,
 };
@@ -227,6 +230,7 @@ pub enum UiAction {
     ForgetVisit(usize),
     ClearHistory,
     ImportWallpaper,
+    Backdrop(crate::pictures::Change),
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     GenerateWallpaper,
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -398,7 +402,7 @@ pub struct ChromeContext<'a> {
     pub native_glass: NativeGlass,
     pub favicons: &'a HashMap<TabId, crate::favicons::LiveIcon>,
     pub saved_favicons: &'a crate::favicons::Store,
-    pub wallpaper: &'a crate::newtab_wallpaper::State,
+    pub wallpaper: &'a crate::pictures::State,
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     pub widget_composer: &'a mut crate::widget_composer::Composer,
     pub downloads: &'a crate::downloads::DownloadManager,
@@ -541,14 +545,25 @@ fn title_bar(ui: &Ui, rect: Rect, id: Id, actions: &mut Vec<UiAction>) {
 /// Draw the chrome into the root `Ui` handed to us by `EguiGlow::run`. The
 /// caller registers the webview blit at `content_rect` (unless an internal
 /// page is open), then calls [`finish_content_frame`].
-fn language_picker(ui: &mut Ui, settings: &mut Settings, actions: &mut Vec<UiAction>) {
+/// The language of the interface. Without its `label` it shows the language
+/// that is in use by its own name, which needs none.
+fn language_picker(ui: &mut Ui, settings: &mut Settings, label: bool, actions: &mut Vec<UiAction>) {
     let languages = crate::l10n::languages();
     let selected = languages
         .iter()
         .find(|(locale, _)| *locale == settings.language)
-        .map_or_else(|| tr("language-system"), |(_, name)| *name);
+        .map_or_else(
+            || {
+                if label {
+                    tr("language-system")
+                } else {
+                    crate::l10n::language()
+                }
+            },
+            |(_, name)| *name,
+        );
     let mut chosen = None;
-    let label = ui.label(tr("ui-language"));
+    let label = label.then(|| ui.label(tr("ui-language")));
     let picker = egui::ComboBox::from_id_salt("interface-language")
         .selected_text(selected)
         .show_glass(ui, |ui| {
@@ -567,7 +582,13 @@ fn language_picker(ui: &mut Ui, settings: &mut Settings, actions: &mut Vec<UiAct
                 }
             }
         });
-    picker.response.labelled_by(label.id);
+    if let Some(label) = label {
+        picker.response.labelled_by(label.id);
+    } else {
+        ui.ctx().accesskit_node_builder(picker.response.id, |node| {
+            node.set_label(tr("ui-language"));
+        });
+    }
     if let Some(locale) = chosen
         && locale != settings.language
     {
@@ -578,6 +599,7 @@ fn language_picker(ui: &mut Ui, settings: &mut Settings, actions: &mut Vec<UiAct
 
 pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     let mut actions = Vec::new();
+    crate::rim::Light::follow(root, &chrome.palette, chrome.palette.accent);
 
     // First run takes the whole frame, chrome and page both. There is nothing
     // behind it worth clicking on by accident, and a half-configured browser

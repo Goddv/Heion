@@ -86,6 +86,9 @@ pub struct Glass {
     /// cannot express it because it replaces the first with the second, and a
     /// bevelled surface then loses its bevel to gain a ring.
     pub ring: Option<Color32>,
+    /// Whether the pointer's light falls on the edge. Not for a surface that
+    /// is lit by whoever draws it, or for the moving part of a control.
+    pub lit: bool,
 }
 
 impl Glass {
@@ -143,6 +146,7 @@ impl Glass {
             opaque: None,
             border: None,
             ring: None,
+            lit: true,
         }
     }
 
@@ -169,6 +173,11 @@ impl Glass {
         self
     }
 
+    pub fn unlit(mut self) -> Self {
+        self.lit = false;
+        self
+    }
+
     pub fn no_shadow(mut self) -> Self {
         self.shadow = false;
         self
@@ -190,8 +199,14 @@ impl Glass {
     }
 }
 
+/// Paint a surface, with the pointer's light on its edge.
 pub fn paint(painter: &Painter, rect: Rect, palette: &Palette, glass: Glass) {
+    let (lit, radius) = (glass.lit, glass.radius.resolve(&palette.material));
     painter.extend(shapes(rect, palette, glass));
+    if lit {
+        let radius = f32::from(radius);
+        crate::rim::touch(painter, rect, radius, palette.dark);
+    }
 }
 
 /// Build the material as a shape list, so callers can also backfill a

@@ -1,6 +1,7 @@
 //! The Downloads page.
 
 use super::*;
+use crate::widgets::Controls as _;
 
 /// A soft radial light blob: a triangle-fan mesh fading from `color` at the
 /// center to transparent at the edge — the ambient light of the aurora page.
@@ -69,16 +70,16 @@ pub(super) fn draw_downloads_page(
 /// Where downloads go, with a way to look in the folder and to change it.
 pub(super) fn downloads_folder_row(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
     let folder = crate::downloads::downloads_dir();
-    builtin_card(palette).show(ui, |ui| {
+    super::show_card(ui, palette, builtin_card(palette), |ui| {
         ui.set_width(ui.available_width());
         ui.allocate_ui_with_layout(
             vec2(ui.available_width(), 30.0),
             egui::Layout::right_to_left(egui::Align::Center),
             |ui| {
-                if ui.button(tr("settings-download-folder-change")).clicked() {
+                if ui.press(tr("settings-download-folder-change")).clicked() {
                     actions.push(UiAction::ChooseDownloadsFolder);
                 }
-                if ui.button(tr("downloads-open-folder")).clicked() {
+                if ui.press(tr("downloads-open-folder")).clicked() {
                     actions.push(UiAction::OpenDownloadsFolder);
                 }
                 ui.add_space(8.0);
@@ -285,14 +286,7 @@ pub(crate) fn downloads_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &
         {
             actions.push(UiAction::DragDownloadOut(item.id));
         }
-        let card = builtin_card(&palette);
-        ui.painter().rect(
-            rect,
-            card.corner_radius,
-            card.fill,
-            card.stroke,
-            StrokeKind::Inside,
-        );
+        super::paint_card(ui, rect, palette.corner(Tier::Panel), &palette);
 
         let icon_rect =
             Rect::from_center_size(pos2(rect.min.x + 26.0, rect.center().y), vec2(20.0, 20.0));

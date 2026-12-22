@@ -35,10 +35,12 @@ use crate::morphicons;
 use crate::newtab;
 use crate::newtab_hero as hero;
 use crate::overlay_glass::Role;
+use crate::rim::Light;
 use crate::scene::{self, Look, Scene};
 use crate::settings::{Layout, NewTabBackground, SearchEngine};
 use crate::theme::{self, Palette, Tier};
 
+use super::backdrops::{Choice, Group};
 use super::{ChromeContext, UiAction};
 
 /// The welcome screen, the questions, and the final screen.
@@ -265,6 +267,8 @@ struct View {
     palette: Palette,
     /// The first Space's colour, as it is this frame.
     colour: Color32,
+    /// The pointer's light, in that colour.
+    light: Light,
     motion: bool,
     /// The part of the window a step has.
     body: Rect,
@@ -474,6 +478,9 @@ pub(crate) fn draw(root: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<
     // quiet than they are elsewhere.
     palette.text_muted = theme::mix(palette.text_muted, palette.text, 0.45);
 
+    // Setup's controls are the ones in Settings, on this page's glass.
+    *root.visuals_mut() = theme::visuals(&palette);
+
     // Registered before the steps, so what is on them wins over it.
     let empty = root.interact(window, grid_id().with("click"), Sense::click());
     if motion
@@ -494,6 +501,7 @@ pub(crate) fn draw(root: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<
     }
 
     let view = View {
+        light: Light::follow(root, &palette, colour),
         palette,
         colour,
         motion,
@@ -610,19 +618,15 @@ fn panel(
     }
 }
 
-/// The title and subtitle every question shares.
-fn heading(ui: &mut Ui, view: &View, title: &str, sub: &str) {
+/// The question a step asks. What there is to answer it with says the rest.
+fn heading(ui: &mut Ui, view: &View, title: &str) {
     let palette = &view.palette;
     let size = (ui.available_width() * 0.052).clamp(27.0, if view.short { 32.0 } else { 44.0 });
     let weight = if palette.dark { 250.0 } else { 330.0 };
     staged(ui, 0, view.motion, |ui| {
         ui.label(hero::set_thin(title, size, weight, palette.text));
     });
-    ui.add_space(if view.short { 6.0 } else { 12.0 });
-    staged(ui, 1, view.motion, |ui| {
-        paragraph(ui, sub, 14.5, 560.0, palette.text_muted);
-    });
-    ui.add_space(if view.short { 16.0 } else { 32.0 });
+    ui.add_space(if view.short { 20.0 } else { 40.0 });
 }
 
 /// Centred words, no wider than reads well.
@@ -643,13 +647,18 @@ fn on_glass<R>(
     add: impl FnOnce(&mut Ui) -> R,
 ) -> R {
     let there = ui.opacity();
+    let light = Light::of(ui.painter(), palette.dark);
+    let round = f32::from(role.radius()).min(rect.size().min_elem() * 0.5);
+    light.under(ui.painter(), rect, round, 0.0);
     let surface = newtab::glass_surface_at(ui, rect, palette, role, 1.0).fade(there);
     let mut on = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     if surface.is_native() {
         // The system fades the glass and what is on it as one.
         on.set_opacity(1.0);
     }
+    light.fill(on.painter(), rect, round);
     let result = add(&mut on);
+    light.over(on.painter(), rect, round, 0.0);
     surface.finish(ui, rect, role);
     result
 }
@@ -723,47 +732,15 @@ fn welcome(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>,
             }
         },
     );
-    ui.add_space(if view.short { 8.0 } else { 20.0 });
-    staged(ui, 7, motion, |ui| {
-        paragraph(
-            ui,
-            tr("setup-welcome-description"),
-            17.0,
-            520.0,
-            palette.text,
-        );
-    });
-    if chrome.native_glass.window_backdrop && !view.short {
-        ui.add_space(8.0);
-        staged(ui, 9, motion, |ui| {
-            let line = if cfg!(target_os = "windows") {
-                tr("setup-system-glass-windows")
-            } else {
-                tr("setup-system-glass")
-            };
-            paragraph(ui, line, 13.5, 520.0, palette.text_muted);
-        });
-    }
-    ui.add_space(if view.short { 14.0 } else { 26.0 });
-    staged(ui, 11, motion, |ui| {
-        if palette.dark != chrome.palette.dark {
-            *ui.visuals_mut() = egui::Visuals {
-                override_text_color: Some(palette.text),
-                ..egui::Visuals::dark()
-            };
-        }
-        super::language_picker(ui, chrome.settings, actions);
+    ui.add_space(if view.short { 14.0 } else { 30.0 });
+    staged(ui, 9, motion, |ui| {
+        super::language_picker(ui, chrome.settings, false, actions);
     });
 }
 
 fn space(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, view: &View) {
     let palette = &view.palette;
-    heading(
-        ui,
-        view,
-        tr("setup-name-your-first-space"),
-        tr("setup-spaces-description"),
-    );
+    heading(ui, view, tr("setup-name-your-first-space"));
     staged(ui, 2, view.motion, |ui| {
         space_name(ui, chrome, actions, view);
     });
@@ -776,7 +753,7 @@ fn space(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, v
             |ui| {
                 let current = chosen_colour(chrome);
                 let id = Id::unique("heion_setup_tone");
-                if let Some(colour) = tone_picker(ui, palette, current, width, id, false) {
+                if let Some(colour) = tone_picker(ui, palette, current, width, id) {
                     choose_colour(chrome, actions, colour);
                     // The light changes from where it was changed.
                     if view.motion
@@ -788,49 +765,50 @@ fn space(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, v
             },
         );
     });
-    ui.add_space(12.0);
-    staged(ui, 4, view.motion, |ui| {
-        paragraph(
-            ui,
-            tr("setup-spaces-color-note"),
-            12.5,
-            480.0,
-            palette.text_muted,
-        );
-    });
 }
 
-/// The Space's name, written large, on a line of its colour.
+/// The Space's name, written large in a field of the page's glass.
 fn space_name(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, view: &View) {
     let palette = &view.palette;
-    let size = if view.short { 34.0 } else { 50.0 };
-    let width = ui.available_width().min(560.0);
-    let (field, _) = ui.allocate_exact_size(vec2(width, size * 1.5), Sense::hover());
-    let weight = if palette.dark { 220.0 } else { 320.0 };
-    let mut set = |ui: &Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
-        hero::thin(ui.painter(), text.as_str(), size, weight, palette.text)
-    };
-    let mut editor = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(field)
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
-    );
+    let size = if view.short { 26.0 } else { 34.0 };
+    let width = ui.available_width().min(460.0);
+    let (field, _) = ui.allocate_exact_size(vec2(width, size + 32.0), Sense::hover());
+    let weight = if palette.dark { 250.0 } else { 330.0 };
     let id = Id::unique("heion_setup_space_name");
-    let edit = editor.add(
-        TextEdit::singleline(&mut chrome.settings.first_space)
-            .id(id)
-            .frame(Frame::NONE)
-            .layouter(&mut set)
-            .align(egui::Align2::CENTER_CENTER)
-            .hint_text(hero::set_thin(
-                tr("common-home"),
-                size,
-                weight,
-                palette.text.gamma_multiply(0.38),
-            ))
-            .char_limit(40)
-            .desired_width(width),
-    );
+    let round = f32::from(Role::SearchPill.radius()).min(field.height() * 0.5);
+    let lit = glass::ease_out(ui.ctx().animate_bool_with_time(
+        id.with("lit"),
+        ui.ctx().memory(|memory| memory.has_focus(id)),
+        if view.motion { 0.4 } else { 0.0 },
+    ));
+    view.light.under(ui.painter(), field, round, 0.8 * lit);
+    let edit = on_glass(ui, field, palette, Role::SearchPill, |ui| {
+        let mut set = |ui: &Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
+            hero::thin(ui.painter(), text.as_str(), size, weight, palette.text)
+        };
+        let mut editor = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(field.shrink2(vec2(24.0, 0.0)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        let edit = editor.add(
+            TextEdit::singleline(&mut chrome.settings.first_space)
+                .id(id)
+                .frame(Frame::NONE)
+                .layouter(&mut set)
+                .align(egui::Align2::CENTER_CENTER)
+                .hint_text(hero::set_thin(
+                    tr("common-home"),
+                    size,
+                    weight,
+                    palette.text.gamma_multiply(0.42),
+                ))
+                .char_limit(40)
+                .desired_width(field.width() - 48.0),
+        );
+        view.light.over(ui.painter(), field, round, lit);
+        edit
+    });
     // Typing can start as soon as the step is there.
     let ready = Id::unique("heion_setup_space_ready");
     let here = Step::at(target(ui.ctx())) == Step::Space;
@@ -842,36 +820,6 @@ fn space_name(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiActio
     }
     if edit.lost_focus() {
         actions.push(UiAction::SettingsChanged);
-    }
-    // The line runs out from the middle while the name is being written.
-    let lit = glass::ease_out(ui.ctx().animate_bool_with_time(
-        id.with("line"),
-        edit.has_focus(),
-        if view.motion { 0.5 } else { 0.0 },
-    ));
-    let y = field.max.y - 2.0;
-    let half = width * 0.5;
-    let line = |reach: f32, thick: f32, ink: Color32| {
-        const PARTS: usize = 24;
-        let mut mesh = egui::Mesh::default();
-        for part in 0..=PARTS {
-            let t = part as f32 / PARTS as f32 * 2.0 - 1.0;
-            let x = field.center().x + t * reach;
-            let ink = ink.gamma_multiply(1.0 - t.abs().powi(3));
-            mesh.colored_vertex(pos2(x, y - thick * 0.5), ink);
-            mesh.colored_vertex(pos2(x, y + thick * 0.5), ink);
-            if part > 0 {
-                let at = part as u32 * 2;
-                mesh.add_triangle(at - 2, at - 1, at);
-                mesh.add_triangle(at - 1, at, at + 1);
-            }
-        }
-        ui.painter().add(mesh);
-    };
-    line(half, 1.0, palette.text.gamma_multiply(0.35));
-    if lit > 0.0 {
-        line(half * lit, 9.0, view.colour.gamma_multiply(0.16));
-        line(half * lit, 2.0, view.colour);
     }
 }
 
@@ -888,17 +836,12 @@ fn chosen_colour(chrome: &ChromeContext) -> Color32 {
     chrome.browser.space_colour(0, chrome.settings.space_colour)
 }
 
-/// Make `colour` the first Space's and the browser's accent, and keep a
-/// tinted ground in step with it.
+/// Make `colour` the first Space's and the browser's accent.
 fn choose_colour(chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, colour: Color32) {
-    let was = theme::Ground::tinted(chrome.palette.accent);
     chrome
         .browser
         .set_space_colour(0, Some([colour.r(), colour.g(), colour.b()]));
     chrome.settings.accent = theme::AccentColor::Custom(colour.r(), colour.g(), colour.b());
-    if chrome.settings.appearance.ground == was {
-        chrome.settings.appearance.ground = theme::Ground::tinted(colour);
-    }
     actions.push(UiAction::SettingsChanged);
 }
 
@@ -913,7 +856,6 @@ pub(super) fn tone_picker(
     current: Color32,
     width: f32,
     tone_id: Id,
-    tabs: bool,
 ) -> Option<Color32> {
     let palette = *palette;
     let mut picked = None;
@@ -924,99 +866,26 @@ pub(super) fn tone_picker(
         .or(found.map(|(tone, _)| tone))
         .unwrap_or_default();
 
-    if tabs {
-        // The same tab slider every other choice in Settings uses.
-        let labels: Vec<&str> = theme::Tone::ALL.iter().map(|each| each.label()).collect();
-        let selected = theme::Tone::ALL
-            .iter()
-            .position(|&each| each == tone)
-            .unwrap_or(1);
-        let chosen = ui
-            .allocate_ui_with_layout(
-                vec2(width, 0.0),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| crate::widgets::segmented(ui, selected, &labels, &palette),
-            )
-            .inner;
-        if let Some(index) = chosen
-            && index != selected
-        {
-            let each = theme::Tone::ALL[index];
-            ui.ctx().data_mut(|data| data.insert_temp(tone_id, each));
-            let hue = found.map_or(0, |(_, hue)| hue);
-            picked = Some(each.colours()[hue]);
-        }
-    } else {
-        // The tone, as a segmented control whose thumb slides between them.
-        let (track, _) = ui.allocate_exact_size(vec2(width, 30.0), Sense::hover());
-        ui.painter().rect_filled(
-            track,
-            palette.corner(Tier::Pill),
-            palette.text.gamma_multiply(0.06),
-        );
-        let third = track.width() / 3.0;
-        let at = ui.ctx().animate_value_with_time(
-            tone_id.with("thumb"),
-            theme::Tone::ALL
-                .iter()
-                .position(|&each| each == tone)
-                .unwrap_or(1) as f32,
-            palette.material.animation,
-        );
-        let thumb = Rect::from_min_size(
-            pos2(track.min.x + 2.0 + at * third, track.min.y + 2.0),
-            vec2(third - 4.0, track.height() - 4.0),
-        );
-        glass::paint(
-            ui.painter(),
-            thumb,
-            &palette,
-            Glass::tier(Tier::Pill).strength(0.9),
-        );
-        for (index, each) in theme::Tone::ALL.into_iter().enumerate() {
-            let segment = Rect::from_min_size(
-                pos2(track.min.x + index as f32 * third, track.min.y),
-                vec2(third, track.height()),
-            );
-            let response = ui
-                .interact(segment, tone_id.with(index), Sense::click())
-                .on_hover_cursor(CursorIcon::PointingHand);
-            // A strip of the tone's own colours under its name, so the choice
-            // shows what it means.
-            let sample = each.colours();
-            for (dot, colour) in sample.iter().step_by(3).enumerate() {
-                ui.painter().circle_filled(
-                    pos2(segment.min.x + 16.0 + dot as f32 * 7.0, segment.center().y),
-                    3.0,
-                    *colour,
-                );
-            }
-            let ink = if each == tone || response.hovered() {
-                palette.text
-            } else {
-                palette.text_muted
-            };
-            ui.painter().text(
-                pos2(segment.min.x + 46.0, segment.center().y),
-                Align2::LEFT_CENTER,
-                each.label(),
-                FontId::proportional(12.0),
-                ink,
-            );
-            response.widget_info(|| {
-                egui::WidgetInfo::selected(
-                    egui::Role::RadioButton,
-                    true,
-                    each == tone,
-                    each.label(),
-                )
-            });
-            if response.clicked() && each != tone {
-                ui.ctx().data_mut(|data| data.insert_temp(tone_id, each));
-                let hue = found.map_or(0, |(_, hue)| hue);
-                picked = Some(each.colours()[hue]);
-            }
-        }
+    // The same tab slider every other choice in Heion uses.
+    let labels: Vec<&str> = theme::Tone::ALL.iter().map(|each| each.label()).collect();
+    let selected = theme::Tone::ALL
+        .iter()
+        .position(|&each| each == tone)
+        .unwrap_or(1);
+    let chosen = ui
+        .allocate_ui_with_layout(
+            vec2(width, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| crate::widgets::segmented(ui, selected, &labels, &palette),
+        )
+        .inner;
+    if let Some(index) = chosen
+        && index != selected
+    {
+        let each = theme::Tone::ALL[index];
+        ui.ctx().data_mut(|data| data.insert_temp(tone_id, each));
+        let hue = found.map_or(0, |(_, hue)| hue);
+        picked = Some(each.colours()[hue]);
     }
     ui.add_space(14.0);
 
@@ -1078,20 +947,14 @@ pub(super) fn tone_picker(
     picked
 }
 
-/// The ground the window is built from, as small windows to choose between.
+/// What the window is built from, as small windows to choose between.
 /// Where they fit in a row they stand along the planet's curve.
 fn base(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, view: &View) {
     const GAP: f32 = 14.0;
     let palette = &view.palette;
-    heading(
-        ui,
-        view,
-        tr("setup-pick-a-base"),
-        tr("setup-base-description"),
-    );
-    let families =
-        super::settings_page::ground_families(palette, chrome.settings.appearance.ground);
-    let count = families.len();
+    heading(ui, view, tr("setup-pick-a-base"));
+    let kinds = theme::BaseKind::ALL;
+    let count = kinds.len();
     let room = ui.available_width();
     let fits = |card: f32| (((room + GAP) / (card + GAP)).floor() as usize).clamp(1, count);
     let card = if fits(96.0) == count {
@@ -1108,16 +971,16 @@ fn base(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, vi
         if curved { 26.0 * aside * aside } else { 0.0 }
     };
     let mut order = 2;
-    for chunk in families.chunks(per_row) {
+    for chunk in kinds.chunks(per_row) {
         let width = chunk.len() as f32 * card + (chunk.len() - 1) as f32 * GAP;
         let high = HIGH + drop(0) + 6.0;
         let (row, _) = ui.allocate_exact_size(vec2(width, high), Sense::hover());
-        for (column, family) in chunk.iter().enumerate() {
+        for (column, &kind) in chunk.iter().enumerate() {
             let at = Rect::from_min_size(
                 row.min + vec2(column as f32 * (card + GAP), 6.0 + drop(column)),
                 vec2(card, HIGH),
             );
-            let selected = family.holds(chrome.settings.appearance.ground);
+            let selected = chrome.settings.appearance.base.kind == kind;
             let clicked = staged(ui, order, view.motion, |ui| {
                 let mut slot = ui.new_child(egui::UiBuilder::new().id_salt(order).max_rect(at));
                 let glow = slot.ctx().animate_bool_with_time(
@@ -1132,12 +995,11 @@ fn base(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, vi
                     palette,
                     Glass::tier(Tier::Card).strength(0.8).no_shadow(),
                 );
-                let response = super::settings_page::ground_card(
+                let response = super::settings_page::base_card(
                     &mut slot,
                     palette,
                     &chrome.settings.appearance,
-                    family.shown,
-                    family.label,
+                    kind,
                     selected,
                     card,
                 );
@@ -1151,102 +1013,179 @@ fn base(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, vi
             });
             order += 1;
             if clicked && !selected {
-                chrome.settings.appearance.ground = family.shown;
+                chrome.settings.appearance.base.kind = kind;
                 actions.push(UiAction::SettingsChanged);
             }
         }
         ui.add_space(GAP);
     }
-    // The chosen family's other shades, centred under the cards.
-    let variants = staged(ui, order, view.motion, |ui| {
-        let ground = chrome.settings.appearance.ground;
-        super::settings_page::ground_variants(ui, palette, &families, ground, true)
+    // What there is to choose about it, centred under the cards.
+    let changed = staged(ui, order, view.motion, |ui| {
+        let base = &mut chrome.settings.appearance.base;
+        let width = ui.available_width().min(380.0);
+        ui.allocate_ui(vec2(width, 0.0), |ui| {
+            super::settings_page::base_choice(ui, palette, base, false)
+        })
+        .inner
     });
-    if let Some(ground) = variants {
-        chrome.settings.appearance.ground = ground;
+    if changed {
         actions.push(UiAction::SettingsChanged);
     }
-    ui.add_space(8.0);
-    staged(ui, order + 1, view.motion, |ui| {
-        paragraph(ui, tr("setup-base-note"), 12.5, 520.0, palette.text_muted);
-    });
 }
 
 /// What new tabs open on. Setup is standing in front of it, so choosing one
 /// shows it at full size.
 fn backdrops(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, view: &View) {
     const GAP: f32 = 16.0;
+    const CAPTION: f32 = 24.0;
     const LABEL: f32 = 26.0;
+    const WIDEST_ROW: usize = 5;
     let palette = &view.palette;
-    heading(
-        ui,
-        view,
-        tr("setup-pick-a-backdrop"),
-        tr("setup-backdrop-description"),
-    );
-    let photo = chrome.wallpaper.texture.clone();
-    let choices: Vec<NewTabBackground> = NewTabBackground::offered()
-        .iter()
-        .copied()
-        .chain(photo.is_some().then_some(NewTabBackground::CustomImage))
-        .collect();
+    heading(ui, view, tr("setup-pick-a-backdrop"));
     let room = ui.available_width();
-    let columns = ((room + GAP) / (124.0 + GAP)).floor().clamp(2.0, 4.0);
-    let widest = if view.short { 168.0 } else { 212.0 };
-    let width = ((room - GAP * (columns - 1.0)) / columns).min(widest);
+    let columns = ((room + GAP) / (124.0 + GAP))
+        .floor()
+        .clamp(2.0, WIDEST_ROW as f32) as usize;
+    let widest = if view.short { 168.0 } else { 204.0 };
+    let width = ((room - GAP * (columns - 1) as f32) / columns as f32).min(widest);
     let picture = vec2(width, (width * 0.57).round());
+
+    let [animated, still, mut custom] = Group::ALL.map(|group| group.choices(chrome.wallpaper));
+    // The latest pictures, as many as there is room for beside the way to add
+    // one. The rest are in the start page's own menu.
+    let places = if columns == WIDEST_ROW {
+        columns - still.len()
+    } else {
+        columns
+    };
+    // The chosen one is always among them.
+    custom.sort_by_key(|choice| (matches!(choice, Choice::Add), choice.chosen(chrome)));
+    custom.drain(..custom.len().saturating_sub(places));
+    // Each row is one group, or two that fit side by side.
+    let mut rows: Vec<Vec<(Option<Group>, Vec<Choice>)>> = Vec::new();
+    let mut rest = animated;
+    let mut name = Some(Group::Animated);
+    while !rest.is_empty() {
+        let after = rest.split_off(columns.min(rest.len()));
+        rows.push(vec![(name.take(), rest)]);
+        rest = after;
+    }
+    if columns == WIDEST_ROW {
+        rows.push(vec![
+            (Some(Group::Static), still),
+            (Some(Group::Custom), custom),
+        ]);
+    } else {
+        let mut rest = still;
+        let mut name = Some(Group::Static);
+        while !rest.is_empty() {
+            let after = rest.split_off(columns.min(rest.len()));
+            rows.push(vec![(name.take(), rest)]);
+            rest = after;
+        }
+        rows.push(vec![(Some(Group::Custom), custom)]);
+    }
+
     let mut order = 2;
-    for chunk in choices.chunks(columns as usize) {
-        let across = chunk.len() as f32 * width + (chunk.len() - 1) as f32 * GAP;
-        let (row, _) = ui.allocate_exact_size(vec2(across, picture.y + LABEL), Sense::hover());
-        for (column, &choice) in chunk.iter().enumerate() {
-            let at =
-                Rect::from_min_size(row.min + vec2(column as f32 * (width + GAP), 0.0), picture);
-            let chosen = chrome.settings.new_tab_background == choice;
-            let id = Id::unique("heion_setup_backdrop").with(choice.label());
-            let response = ui
-                .interact(at.with_max_y(at.max.y + LABEL), id, Sense::click())
-                .on_hover_cursor(CursorIcon::PointingHand);
-            response.widget_info(|| {
-                egui::WidgetInfo::selected(egui::Role::RadioButton, true, chosen, choice.label())
-            });
-            staged(ui, order, view.motion, |ui| {
-                let (lit, pointed) = lights(ui, &response, chosen, palette);
-                let at = at.translate(vec2(0.0, -4.0 * pointed.max(lit)));
-                let radius = CornerRadius::same(14);
-                halo(ui.painter(), at.shrink(4.0), 14.0, view.colour, lit);
-                let shadow = Color32::BLACK.gamma_multiply(0.35);
-                ui.painter()
-                    .add(glass::shadow(at, 14.0, shadow, 16.0, glass::Inner::Under));
-                newtab::paint_thumbnail(ui.painter(), at, radius, palette, choice, photo.as_ref());
-                let edge = theme::mix(palette.text, palette.accent, lit)
-                    .gamma_multiply(egui::lerp(0.18 + 0.30 * pointed..=1.0, lit));
-                ui.painter().rect_stroke(
-                    at,
-                    radius,
-                    Stroke::new(1.0 + 1.5 * lit, edge),
-                    egui::StrokeKind::Inside,
-                );
-                let badge = at.right_top() + vec2(-BADGE_INSET, BADGE_INSET);
-                check_badge(ui.painter(), palette, badge, lit);
-                ui.painter().text(
-                    pos2(at.center().x, at.max.y + 15.0),
-                    Align2::CENTER_CENTER,
-                    choice.label(),
-                    FontId::proportional(13.0),
-                    theme::mix(palette.text_muted, palette.text, lit.max(pointed)),
-                );
-            });
-            order += 1;
-            if response.clicked() && !chosen {
-                chrome.settings.new_tab_background = choice;
-                actions.push(UiAction::SettingsChanged);
-                if view.motion {
-                    ripple(ui, choice, at.center());
-                }
+    let across = columns as f32 * (width + GAP) - GAP;
+    for row in rows {
+        let above = if row.iter().any(|(name, _)| name.is_some()) {
+            CAPTION
+        } else {
+            0.0
+        };
+        let (space, _) =
+            ui.allocate_exact_size(vec2(across, above + picture.y + LABEL), Sense::hover());
+        let mut from = space.min;
+        for (name, choices) in row {
+            if let Some(name) = name {
+                staged(ui, order, view.motion, |ui| {
+                    let ink = theme::mix(palette.text_muted, palette.text, 0.35);
+                    let words = newtab::small_capitals(name.label(), ink);
+                    let words = ui.painter().layout_job(words);
+                    ui.painter().galley(from + vec2(2.0, 2.0), words, ink);
+                });
+            }
+            for choice in choices {
+                let at = Rect::from_min_size(from + vec2(0.0, above), picture);
+                from.x += width + GAP;
+                backdrop_tile(ui, chrome, actions, view, &choice, at, LABEL, order);
+                order += 1;
             }
         }
-        ui.add_space(12.0);
+        ui.add_space(8.0);
+    }
+}
+
+/// One backdrop to choose, at `at`, with its name in the `below` under it.
+#[expect(clippy::too_many_arguments)]
+fn backdrop_tile(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    actions: &mut Vec<UiAction>,
+    view: &View,
+    choice: &Choice,
+    at: Rect,
+    below: f32,
+    order: usize,
+) {
+    let palette = &view.palette;
+    let chosen = choice.chosen(chrome);
+    let key = match choice {
+        Choice::Kept(picture) => Id::unique("heion_setup_picture").with(picture.id),
+        choice => Id::unique("heion_setup_backdrop").with(choice.label()),
+    };
+    let response = ui
+        .interact(at.with_max_y(at.max.y + below), key, Sense::click())
+        .on_hover_cursor(CursorIcon::PointingHand);
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::RadioButton, true, chosen, choice.label())
+    });
+    let wallpaper = chrome.wallpaper;
+    staged(ui, order, view.motion, |ui| {
+        let (lit, pointed) = lights(ui, &response, chosen, palette);
+        let at = at.translate(vec2(0.0, -4.0 * pointed.max(lit)));
+        let radius = CornerRadius::same(14);
+        halo(ui.painter(), at.shrink(4.0), 14.0, view.colour, lit);
+        if !matches!(choice, Choice::Add) {
+            let shadow = Color32::BLACK.gamma_multiply(0.35);
+            ui.painter()
+                .add(glass::shadow(at, 14.0, shadow, 16.0, glass::Inner::Under));
+        }
+        view.light.under(ui.painter(), at, 14.0, 0.0);
+        choice.paint(ui, at, radius, palette, wallpaper);
+        let edge = theme::mix(palette.text, palette.accent, lit)
+            .gamma_multiply(egui::lerp(0.18 + 0.30 * pointed..=1.0, lit));
+        ui.painter().rect_stroke(
+            at,
+            radius,
+            Stroke::new(1.0 + 1.5 * lit, edge),
+            egui::StrokeKind::Inside,
+        );
+        view.light.over(ui.painter(), at, 14.0, 0.0);
+        let badge = at.right_top() + vec2(-BADGE_INSET, BADGE_INSET);
+        check_badge(ui.painter(), palette, badge, lit);
+        let ink = theme::mix(palette.text_muted, palette.text, lit.max(pointed));
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            choice.label().to_owned(),
+            FontId::proportional(13.0),
+            ink,
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(at.width());
+        let words = ui.painter().layout_job(job);
+        ui.painter().galley(
+            pos2(at.center().x, at.max.y + 15.0) - words.size() * 0.5,
+            words,
+            ink,
+        );
+    });
+    if response.clicked() && !chosen {
+        choice.choose(chrome, actions);
+        if view.motion
+            && let Choice::Drawn(background) = choice
+        {
+            ripple(ui, *background, at.center());
+        }
     }
 }
 
@@ -1254,12 +1193,7 @@ fn layout(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
     const GAP: f32 = 22.0;
     const INSET: f32 = 14.0;
     let palette = &view.palette;
-    heading(
-        ui,
-        view,
-        tr("setup-choose-a-layout"),
-        tr("setup-switch-between-layouts"),
-    );
+    heading(ui, view, tr("setup-choose-a-layout"));
     let room = ui.available_width();
     let count = Layout::ALL.len() as f32;
     // Side by side while there is room for that, and one above the other where
@@ -1272,7 +1206,7 @@ fn layout(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
         room.min(300.0)
     };
     let picture = vec2(width - 2.0 * INSET, ((width - 2.0 * INSET) * 0.52).round());
-    let card = vec2(width, picture.y + INSET + 74.0);
+    let card = vec2(width, picture.y + INSET + 46.0);
     let total = if across {
         vec2(width * count + GAP * (count - 1.0), card.y)
     } else {
@@ -1280,7 +1214,7 @@ fn layout(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
     };
     let (board, _) = ui.allocate_exact_size(total, Sense::hover());
     let background = chrome.settings.new_tab_background;
-    let photo = chrome.wallpaper.texture.clone();
+    let photo = chrome.wallpaper.photo();
     for (order, option) in Layout::ALL.into_iter().enumerate() {
         let step = if across {
             vec2(width + GAP, 0.0)
@@ -1315,6 +1249,7 @@ fn layout(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
                     Rect::from_min_size(rect.min + vec2(INSET, INSET), picture),
                     option,
                     acting,
+                    hero::bare_ink(palette, background.pictured()),
                     |painter, page, corners| {
                         newtab::paint_thumbnail(
                             painter,
@@ -1326,26 +1261,16 @@ fn layout(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
                         );
                     },
                 );
-                let top = rect.min.y + INSET + picture.y;
+                let under =
+                    Rect::from_min_max(pos2(rect.min.x, rect.min.y + INSET + picture.y), rect.max);
                 ui.painter().text(
-                    pos2(rect.min.x + INSET + 2.0, top + 19.0),
-                    Align2::LEFT_CENTER,
+                    under.center(),
+                    Align2::CENTER_CENTER,
                     option.label(),
                     FontId::proportional(15.0),
                     palette.text,
                 );
-                let note = ui.painter().layout(
-                    option.note().to_owned(),
-                    FontId::proportional(12.0),
-                    palette.text_muted,
-                    width - 2.0 * INSET - 30.0,
-                );
-                ui.painter().galley(
-                    pos2(rect.min.x + INSET + 2.0, top + 31.0),
-                    note,
-                    palette.text_muted,
-                );
-                let badge = rect.max - vec2(BADGE_INSET + 4.0, BADGE_INSET + 4.0);
+                let badge = rect.right_top() + vec2(-BADGE_INSET, BADGE_INSET);
                 check_badge(ui.painter(), palette, badge, lit);
                 selected_edge(ui.painter(), palette, rect, Role::DashboardCard, lit);
             });
@@ -1384,12 +1309,7 @@ fn engine_mark(engine: SearchEngine) -> (&'static str, Color32) {
 fn search(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, view: &View) {
     const GAP: f32 = 14.0;
     let palette = &view.palette;
-    heading(
-        ui,
-        view,
-        tr("setup-choose-a-search-engine"),
-        tr("setup-search-description"),
-    );
+    heading(ui, view, tr("setup-choose-a-search-engine"));
     let room = ui.available_width();
     let (field, _) = ui.allocate_exact_size(vec2(room.min(600.0), 58.0), Sense::hover());
     staged(ui, 2, view.motion, |ui| {
@@ -1426,10 +1346,10 @@ fn search(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
                 let rect = rect.translate(vec2(0.0, -4.0 * pointed));
                 halo(ui.painter(), rect.shrink(4.0), 20.0, view.colour, lit);
                 on_glass(ui, rect, palette, Role::DashboardCard, |ui| {
-                    let (host, mark) = engine_mark(engine);
+                    let (_, mark) = engine_mark(engine);
                     let painter = ui.painter();
                     let tall = rect.height();
-                    let disc = pos2(rect.center().x, rect.min.y + tall * 0.33);
+                    let disc = pos2(rect.center().x, rect.min.y + tall * 0.38);
                     let radius = tall * 0.165 * (1.0 + 0.08 * pointed);
                     painter.circle_filled(disc, radius, mark);
                     let first: String = label.chars().take(1).collect();
@@ -1441,18 +1361,11 @@ fn search(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
                         Color32::WHITE,
                     );
                     painter.text(
-                        pos2(rect.center().x, rect.min.y + tall * 0.65),
+                        pos2(rect.center().x, rect.min.y + tall * 0.76),
                         Align2::CENTER_CENTER,
                         label,
                         FontId::proportional(14.5),
                         palette.text,
-                    );
-                    painter.text(
-                        pos2(rect.center().x, rect.min.y + tall * 0.82),
-                        Align2::CENTER_CENTER,
-                        host,
-                        FontId::proportional(11.5),
-                        palette.text_muted,
                     );
                     let badge = rect.right_top() + vec2(-BADGE_INSET, BADGE_INSET);
                     check_badge(painter, palette, badge, lit);
@@ -1470,10 +1383,6 @@ fn search(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
         }
         ui.add_space(GAP);
     }
-    ui.add_space(4.0);
-    staged(ui, order, view.motion, |ui| {
-        paragraph(ui, tr("setup-search-note"), 12.5, 480.0, palette.text_muted);
-    });
 }
 
 /// A search being typed, over and over, and where it goes.
@@ -1529,14 +1438,8 @@ fn search_demonstration(ui: &mut Ui, field: Rect, engine: SearchEngine, view: &V
             );
         }
         if view.motion {
-            hero::travelling(
-                painter,
-                field,
-                field.height() * 0.5,
-                [view.colour, view.colour, palette.accent],
-                time as f32,
-                0.9,
-            );
+            view.light
+                .travelling(painter, field, field.height() * 0.5, time as f32 / 6.0, 0.9);
         }
     });
 }
@@ -1544,42 +1447,16 @@ fn search_demonstration(ui: &mut Ui, field: Rect, engine: SearchEngine, view: &V
 /// What Heion cannot do yet, as four stars of one constellation.
 fn limits(ui: &mut Ui, view: &View) {
     let palette = &view.palette;
-    heading(
-        ui,
-        view,
-        tr("setup-before-you-start"),
-        tr("setup-platform-compatibility"),
-    );
-    let notes: [(Icon, &str, &str); 4] = [
-        (
-            Icon::Play,
-            tr("setup-streaming-compatibility"),
-            tr("setup-streaming-compatibility-note"),
-        ),
-        (
-            Icon::Extensions,
-            tr("setup-no-extensions"),
-            tr("setup-the-engine-has-none-so-neither-does"),
-        ),
-        (
-            Icon::Lock,
-            tr("setup-fill-saved-logins"),
-            tr("setup-fill-saved-logins-note"),
-        ),
-        (
-            Icon::Warning,
-            tr("setup-some-sites-just-break"),
-            tr("setup-missing-apis-or-a-refused-user-agent"),
-        ),
+    heading(ui, view, tr("setup-before-you-start"));
+    let notes: [(Icon, &str); 3] = [
+        (Icon::Play, tr("setup-streaming-compatibility")),
+        (Icon::Extensions, tr("setup-no-extensions")),
+        (Icon::Warning, tr("setup-some-sites-just-break")),
     ];
     const NODE: f32 = 21.0;
     let room = ui.available_width();
-    let across = room >= 780.0;
-    let width = if across {
-        room.min(1000.0)
-    } else {
-        room.min(520.0)
-    };
+    let across = room >= 600.0;
+    let width = room.min(if across { 780.0 } else { 420.0 });
     let column = width / notes.len() as f32;
     let words = if across { column - 26.0 } else { width - 66.0 };
     let align = if across {
@@ -1587,30 +1464,22 @@ fn limits(ui: &mut Ui, view: &View) {
     } else {
         egui::Align::Min
     };
-    let set = |text: &str, size: f32, ink: Color32| {
-        let mut job =
-            egui::text::LayoutJob::simple(text.to_owned(), FontId::proportional(size), ink, words);
-        job.halign = align;
-        ui.painter().layout_job(job)
-    };
     let written: Vec<_> = notes
         .iter()
-        .map(|(_, title, note)| {
-            (
-                set(title, 15.0, palette.text),
-                set(note, 12.5, palette.text_muted),
-            )
+        .map(|(_, note)| {
+            let font = FontId::proportional(15.0);
+            let mut job =
+                egui::text::LayoutJob::simple((*note).to_owned(), font, palette.text, words);
+            job.halign = align;
+            ui.painter().layout_job(job)
         })
         .collect();
-    let tall = |index: usize| {
-        let (title, note): &(_, _) = &written[index];
-        title.size().y + 5.0 + note.size().y
-    };
+    let tall = |index: usize| written[index].size().y;
     // Where each star is, from the corner of the board.
-    let mut stars = [Vec2::ZERO; 4];
+    let mut stars = [Vec2::ZERO; 3];
     let mut height = 0.0_f32;
     if across {
-        for (index, down) in [34.0, 4.0, 26.0, 0.0].into_iter().enumerate() {
+        for (index, down) in [26.0, 0.0, 26.0].into_iter().enumerate() {
             stars[index] = vec2(column * (index as f32 + 0.5), NODE + 8.0 + down);
             height = height.max(stars[index].y + NODE + 14.0 + tall(index));
         }
@@ -1645,7 +1514,7 @@ fn limits(ui: &mut Ui, view: &View) {
             ui.painter().circle_filled(glint, 1.6, palette.text);
         }
     }
-    for (index, ((icon, ..), (title, note))) in notes.iter().zip(written).enumerate() {
+    for (index, ((icon, words), note)) in notes.iter().zip(written).enumerate() {
         let star = at(index);
         let whole = if across {
             Rect::from_min_size(
@@ -1653,15 +1522,11 @@ fn limits(ui: &mut Ui, view: &View) {
                 vec2(column, board.max.y - star.y + NODE),
             )
         } else {
-            Rect::from_min_size(
-                pos2(board.min.x, star.y - NODE),
-                vec2(width, title.size().y + 5.0 + note.size().y),
-            )
+            Rect::from_min_size(pos2(board.min.x, star.y - NODE), vec2(width, 2.0 * NODE))
         };
         let id = Id::unique("heion_setup_note").with(index);
         let response = ui.interact(whole, id, Sense::hover());
-        let spoken = format!("{}. {}", notes[index].1, notes[index].2);
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &spoken));
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, *words));
         let pointed = glass::ease_out(ui.ctx().animate_bool_with_time(
             id,
             response.hovered(),
@@ -1690,26 +1555,14 @@ fn limits(ui: &mut Ui, view: &View) {
                 *icon,
                 theme::mix(palette.text_muted, palette.text, pointed),
             );
-            let (x, y) = if across {
-                (star.x, star.y + NODE + 14.0)
+            let at = if across {
+                star + vec2(0.0, NODE + 14.0)
             } else {
-                (star.x + NODE + 18.0, star.y - NODE)
+                star + vec2(NODE + 18.0, -note.size().y * 0.5)
             };
-            let under = y + title.size().y + 5.0;
-            painter.galley(pos2(x, y), title, palette.text);
-            painter.galley(pos2(x, under), note, palette.text_muted);
+            painter.galley(at, note, palette.text);
         });
     }
-    ui.add_space(if view.short { 10.0 } else { 26.0 });
-    staged(ui, 7, view.motion, |ui| {
-        paragraph(
-            ui,
-            tr("setup-open-page-elsewhere"),
-            12.5,
-            560.0,
-            palette.text_muted,
-        );
-    });
 }
 
 fn ready(ui: &mut Ui, chrome: &ChromeContext, view: &View) {
@@ -1833,12 +1686,8 @@ fn summary(ui: &mut Ui, chrome: &ChromeContext, view: &View) {
     let palette = &view.palette;
     let mut chips: Vec<(Icon, &str, Step)> = Vec::new();
     chips.push((Icon::Folder, space_called(chrome), Step::Space));
-    if let Some((_, ground)) = super::settings_page::grounds(palette)
-        .into_iter()
-        .find(|(ground, _)| *ground == chrome.settings.appearance.ground)
-    {
-        chips.push((Icon::Stack, ground, Step::Base));
-    }
+    let base = chrome.settings.appearance.base.kind;
+    chips.push((Icon::Stack, tr(base.name()), Step::Base));
     chips.push((
         Icon::Mountains,
         chrome.settings.new_tab_background.label(),
@@ -1922,28 +1771,20 @@ fn summary(ui: &mut Ui, chrome: &ChromeContext, view: &View) {
     }
 }
 
-/// A word along the top that does something.
+/// A button along the top.
 fn text_button(ui: &Ui, right: Pos2, label: &str, id: &str, palette: &Palette) -> bool {
-    let ink = palette.text_muted;
-    let text = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), FontId::proportional(13.0), ink);
-    let size = vec2(text.size().x + 24.0, 30.0);
-    let rect = Rect::from_min_size(pos2(right.x - size.x + 12.0, right.y - 15.0), size);
+    let text =
+        ui.painter()
+            .layout_no_wrap(label.to_owned(), FontId::proportional(13.0), palette.text);
+    let size = vec2(text.size().x + 28.0, 30.0);
+    let rect = Rect::from_min_size(pos2(right.x - size.x, right.y - 15.0), size);
     let response = ui
         .interact(rect, Id::unique(id), Sense::click())
         .on_hover_cursor(CursorIcon::PointingHand);
-    let lit = response.hovered() || response.has_focus();
-    if lit {
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::same(15),
-            palette.text.gamma_multiply(0.10),
-        );
-    }
-    let ink = if lit { palette.text } else { ink };
+    let (_, raised) = lights(ui, &response, false, palette);
+    crate::widgets::paint_control(ui, rect, 15.0, palette, 1.6 * raised, 0.0);
     ui.painter()
-        .galley_with_override_text_color(rect.center() - text.size() * 0.5, text, ink);
+        .galley(rect.center() - text.size() * 0.5, text, palette.text);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, label));
     response.clicked()
 }
@@ -2047,16 +1888,14 @@ fn progress(ui: &Ui, window: Rect, at: f32, now: u8, view: &View) {
         };
         let radius = 3.2 + 1.8 * near + 1.2 * pointed;
         ui.painter().circle_filled(centre, radius, ink);
-        // The step it is on is named, and any other when it is pointed at.
-        let named = near.powi(2).max(pointed);
-        let crowded = index != now && pointed == 0.0;
-        if named > 0.0 && !crowded {
+        // A step is named while it is pointed at.
+        if pointed > 0.0 {
             ui.painter().text(
                 centre + vec2(0.0, 17.0),
                 Align2::CENTER_CENTER,
                 label,
                 FontId::proportional(11.5),
-                palette.text.gamma_multiply(named),
+                palette.text.gamma_multiply(pointed),
             );
         }
         response.widget_info(|| {
@@ -2068,7 +1907,7 @@ fn progress(ui: &Ui, window: Rect, at: f32, now: u8, view: &View) {
     }
 }
 
-/// The way forward in the middle, Back beside it, and a hint.
+/// The way forward in the middle and Back beside it.
 fn footer(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
@@ -2130,23 +1969,6 @@ fn footer(
         if response.clicked() && now > 0 {
             go(&ui.ctx().clone(), now - 1);
         }
-    }
-
-    // On the first step, a word about what is behind it instead: the keys are
-    // easy to find, the sky answering the pointer less so.
-    if window.width() >= 1000.0 {
-        let hint = if now == 0 && view.motion {
-            tr("setup-grid-hint")
-        } else {
-            tr("setup-return-hint")
-        };
-        ui.painter().text(
-            pos2(window.max.x - MARGIN, window.max.y - 26.0),
-            Align2::RIGHT_CENTER,
-            hint,
-            FontId::proportional(12.0),
-            palette.text_muted.gamma_multiply(0.75),
-        );
     }
 }
 
@@ -2245,6 +2067,8 @@ fn layout_sketch(
     rect: Rect,
     option: Layout,
     acting: f32,
+    // What the page's own words are written in.
+    words: Color32,
     page_of: impl Fn(&egui::Painter, Rect, CornerRadius),
 ) {
     let painter = ui.painter();
@@ -2311,14 +2135,14 @@ fn layout_sketch(
     };
     page_of(painter, page, CornerRadius::same((3.0 * k) as u8));
     // The new tab page in it: the time, and the field under it.
-    let light = Color32::from_white_alpha(210);
+    let light = words.gamma_multiply(0.82);
     let middle = page.center();
     let text = painter.layout_no_wrap("10:09".into(), FontId::proportional(13.0 * k), light);
     painter.galley(middle - text.size() * 0.5 - vec2(0.0, 13.0), text, light);
     painter.rect_filled(
         Rect::from_center_size(middle + vec2(0.0, 4.0), vec2(58.0, 7.0)),
         CornerRadius::same((3.5 * k) as u8),
-        Color32::from_white_alpha(70),
+        words.gamma_multiply(0.27),
     );
     if option == Layout::FullPage && acting > 0.0 {
         // The controls, floating over the page from the edge.
@@ -2393,11 +2217,7 @@ fn primary_pill(ui: &Ui, centre: Pos2, label: &str, ending: f32, view: &View) ->
         response.hovered(),
         palette.material.animation.min(0.12),
     );
-    let mut fill = theme::mix(palette.accent, Color32::WHITE, 0.10 * lift);
-    if response.is_pointer_button_down_on() {
-        fill = theme::mix(palette.accent, Color32::BLACK, 0.12);
-    }
-    let radius = CornerRadius::same((HIGH * 0.5) as u8);
+    let pressed = response.is_pointer_button_down_on();
     halo(
         ui.painter(),
         rect,
@@ -2405,7 +2225,8 @@ fn primary_pill(ui: &Ui, centre: Pos2, label: &str, ending: f32, view: &View) ->
         view.colour,
         0.7 + 0.5 * lift,
     );
-    ui.painter().rect_filled(rect, radius, fill);
+    let raised = if pressed { -0.6 } else { lift };
+    crate::widgets::paint_control(ui, rect, HIGH * 0.5, palette, raised, 1.0);
     if response.has_focus() {
         ui.painter().rect_stroke(
             rect.expand(3.0),
@@ -2414,7 +2235,7 @@ fn primary_pill(ui: &Ui, centre: Pos2, label: &str, ending: f32, view: &View) ->
             egui::StrokeKind::Outside,
         );
     }
-    let ink = palette.ink_on(fill).0;
+    let ink = crate::widgets::control_ink(palette, 1.0);
     let left = rect.center().x - content * 0.5;
     let after = left + text.size().x + 8.0 + 2.5 * lift * (1.0 - ending);
     let glyph = Rect::from_min_size(

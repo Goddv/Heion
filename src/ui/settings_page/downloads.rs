@@ -1,6 +1,7 @@
 //! Settings › Downloads.
 
 use super::*;
+use crate::widgets::Controls as _;
 
 /// Downloads in Settings: where files go, and the files themselves.
 pub(super) fn settings_downloads(
@@ -32,15 +33,15 @@ pub(super) fn settings_downloads(
             tr("settings-download-folder"),
             Some(&location),
             |ui| {
-                if ui.button(tr("settings-download-folder-change")).clicked() {
+                if ui.press(tr("settings-download-folder-change")).clicked() {
                     actions.push(UiAction::ChooseDownloadsFolder);
                 }
                 if chrome.settings.downloads_folder.is_some()
-                    && ui.button(tr("settings-download-folder-reset")).clicked()
+                    && ui.press(tr("settings-download-folder-reset")).clicked()
                 {
                     actions.push(UiAction::ResetDownloadsFolder);
                 }
-                if ui.button(tr("downloads-open-folder")).clicked() {
+                if ui.press(tr("downloads-open-folder")).clicked() {
                     actions.push(UiAction::OpenDownloadsFolder);
                 }
             },

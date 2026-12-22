@@ -9,11 +9,131 @@ use egui::{
 };
 
 use crate::glass;
-use crate::theme::{self, Palette, Tier};
+use crate::rim::{self, Light};
+use crate::theme::{self, Palette};
 
 /// Row height shared by every control, so stacked settings line up. The
 /// material's, so a theme that wants roomier controls says so once.
 const ROW_HEIGHT: f32 = crate::theme::Material::HEION.row_height;
+
+/// How round a control of this height is: the field's corner, or a capsule
+/// where the control is too low for it.
+pub(crate) fn control_radius(rect: Rect) -> f32 {
+    f32::from(theme::FIELD_RADIUS).min(rect.height() * 0.5)
+}
+
+/// The edge of a control: a gloss along the top of it on dark glass, and the
+/// pointer's light. `lit` is how much it shines by itself, for one that has
+/// the keyboard.
+pub(crate) fn outline(ui: &Ui, rect: Rect, radius: f32, lit: f32) {
+    let visuals = ui.visuals();
+    let dark = visuals.dark_mode;
+    if dark && !visuals.extreme_bg_color.is_opaque() {
+        rim::rest(ui.painter(), rect, radius, dark, false);
+    }
+    let lit = lit * if ui.is_enabled() { 1.0 } else { 0.0 };
+    Light::of(ui.painter(), dark)
+        .on(if ui.is_enabled() { 1.0 } else { 0.4 })
+        .close()
+        .over(ui.painter(), rect, radius, lit);
+}
+
+/// The edge of a text field, which shines while it has the keyboard.
+pub(crate) fn outline_field(ui: &Ui, response: &Response, rect: Rect) {
+    let lit = glass::ease_out(ui.ctx().animate_bool_with_time(
+        response.id.with("lit"),
+        response.has_focus(),
+        ui.style().animation_time,
+    ));
+    outline(ui, rect, control_radius(rect), lit);
+}
+
+/// The surface of everything that is pressed: a field's film, or the accent
+/// as a piece of coloured glass, `accent` of the way to it. `raised` is how
+/// much the pointer has brought it up.
+pub(crate) fn paint_control(
+    ui: &Ui,
+    rect: Rect,
+    radius: f32,
+    palette: &Palette,
+    raised: f32,
+    accent: f32,
+) {
+    let painter = ui.painter();
+    if accent < 1.0 {
+        let fill = palette
+            .field_fill()
+            .blend(palette.text.gamma_multiply(0.06 * raised));
+        painter.rect(
+            rect,
+            radius,
+            fill,
+            Stroke::new(1.0, palette.hairline()),
+            StrokeKind::Inside,
+        );
+    }
+    if accent > 0.0 {
+        paint_accent(painter, rect, radius, palette, raised, accent);
+    }
+    outline(ui, rect, radius, 0.0);
+}
+
+/// The knob of a switch or a slider.
+fn paint_knob(painter: &egui::Painter, centre: egui::Pos2, palette: &Palette, hover: f32) {
+    painter.circle_filled(centre, 9.0 + hover, palette.shadow.gamma_multiply(0.5));
+    painter.circle(
+        centre,
+        8.0 + hover * 0.5,
+        Color32::WHITE,
+        Stroke::new(1.0, Color32::from_black_alpha(36)),
+    );
+}
+
+/// The chosen part of a control and the button that goes ahead.
+pub(crate) fn paint_accent(
+    painter: &egui::Painter,
+    rect: Rect,
+    radius: f32,
+    palette: &Palette,
+    raised: f32,
+    there: f32,
+) {
+    let towards = if raised < 0.0 {
+        Color32::BLACK
+    } else {
+        Color32::WHITE
+    };
+    let fill = theme::mix(palette.accent, towards, 0.10 * raised.abs());
+    painter.rect_filled(rect, radius, fill.gamma_multiply(there));
+    if there > 0.99 && palette.translucency.is_translucent() {
+        rim::rest(painter, rect, radius, palette.dark, palette.dark);
+    }
+}
+
+/// The ink on [`paint_control`]'s surface.
+pub(crate) fn control_ink(palette: &Palette, accent: f32) -> Color32 {
+    theme::mix(palette.text, palette.ink_on(palette.accent).0, accent)
+}
+
+/// egui's own buttons with the edge every other control of Heion's has.
+pub(crate) trait Controls {
+    fn press<'a>(&mut self, text: impl egui::IntoAtoms<'a>) -> Response;
+    fn press_if(&mut self, enabled: bool, button: egui::Button<'_>) -> Response;
+}
+
+impl Controls for Ui {
+    fn press<'a>(&mut self, text: impl egui::IntoAtoms<'a>) -> Response {
+        self.press_if(true, egui::Button::new(text))
+    }
+
+    fn press_if(&mut self, enabled: bool, button: egui::Button<'_>) -> Response {
+        let response = self.add_enabled(enabled, button);
+        if enabled {
+            outline(self, response.rect, control_radius(response.rect), 0.0);
+        }
+        response.on_hover_cursor(CursorIcon::PointingHand)
+    }
+}
 
 pub(crate) fn button_ink(
     ui: &Ui,
@@ -23,28 +143,23 @@ pub(crate) fn button_ink(
     selected: bool,
 ) -> Color32 {
     let enabled = response.enabled() && response.sense.senses_click();
-    let fill = if selected || (enabled && response.is_pointer_button_down_on()) {
-        palette.button_pressed_fill()
-    } else if enabled && response.hovered() {
-        palette.active
-    } else {
-        palette.button_fill()
+    let time = palette.material.animation.min(0.12);
+    let ease = |name: &str, on: bool| {
+        glass::ease_out(
+            ui.ctx()
+                .animate_bool_with_time(response.id.with(name), on, time),
+        )
     };
-    let ink = if palette.dark && palette.text == Color32::WHITE {
-        palette.text
-    } else {
-        palette.ink_on(fill).0
-    };
-    let corner = palette.corner(Tier::Control);
-    ui.painter().rect_filled(
-        rect,
-        corner,
-        fill.gamma_multiply(if enabled { 1.0 } else { 0.45 }),
-    );
+    let pressed = enabled && response.is_pointer_button_down_on();
+    let accent = ease("accent", selected || pressed);
+    let raised = ease("raised", enabled && response.hovered());
+    let radius = control_radius(rect);
+    let ink = control_ink(palette, accent);
+    paint_control(ui, rect, radius, palette, raised, accent);
     if enabled && response.has_focus() {
         ui.painter().rect_stroke(
             rect.shrink(1.0),
-            corner,
+            radius,
             Stroke::new(1.5, ink),
             StrokeKind::Inside,
         );
@@ -158,32 +273,17 @@ pub fn toggle_row(
 
     // Track.
     let track = Rect::from_center_size(pos2(rect.max.x - 20.0, rect.center().y), vec2(38.0, 22.0));
-    let track_color = theme::mix(
-        palette.surface_hover.gamma_multiply(0.9),
-        palette.accent,
-        on,
-    );
-    // Half the track's own height, which is what makes a capsule a capsule —
-    // not a rung of the material's ladder, and it must not follow one. A
-    // switch rounded to Flat's corner scale is a rectangle with a circle
-    // sliding inside it.
-    let capsule = CornerRadius::same((track.height() * 0.5) as u8);
-    painter.rect_filled(track, capsule, track_color);
-    if on < 1.0 {
-        painter.rect_stroke(
-            track,
-            capsule,
-            Stroke::new(1.0_f32, palette.border.gamma_multiply(1.0 - on)),
-            StrokeKind::Inside,
-        );
-    }
+    // Half the track's own height, which is what makes a capsule a capsule.
+    // It must not follow the material: a switch rounded to a smaller corner is
+    // a rectangle with a circle sliding inside it.
+    // By day the track is white glass, and its knob would be white on white: it
+    // is sunk into the page while it is off.
+    let sunk = if palette.dark { 0.0 } else { 1.6 * (1.0 - on) };
+    let round = track.height() * 0.5;
+    paint_control(ui, track, round, palette, hover + sunk, on);
     // Knob slides across as the value animates.
     let knob_x = track.min.x + 11.0 + on * (track.width() - 22.0);
-    painter.circle_filled(
-        pos2(knob_x, track.center().y),
-        8.0 + hover * 0.5,
-        Color32::WHITE.gamma_multiply(if palette.dark { 0.94 } else { 1.0 }),
-    );
+    paint_knob(painter, pos2(knob_x, track.center().y), palette, hover);
 
     response.on_hover_cursor(CursorIcon::PointingHand);
     changed
@@ -281,7 +381,17 @@ pub fn slider(
     let painter = ui.painter();
     // Half the track's height again: a slider's groove is a capsule.
     let groove = CornerRadius::same((track.height() * 0.5) as u8);
-    painter.rect_filled(track, groove, palette.surface_hover);
+    painter.rect_filled(
+        track,
+        groove,
+        palette
+            .field_fill()
+            .blend(
+                palette
+                    .text
+                    .gamma_multiply(if palette.dark { 0.10 } else { 0.12 }),
+            ),
+    );
     let filled = Rect::from_min_max(
         track.min,
         pos2(track.min.x + track.width() * t, track.max.y),
@@ -290,8 +400,7 @@ pub fn slider(
         painter.rect_filled(filled, groove, palette.accent);
     }
     let knob = pos2(track.min.x + track.width() * t, track.center().y);
-    painter.circle_filled(knob, 9.0 + hover, palette.shadow.gamma_multiply(0.5));
-    painter.circle_filled(knob, 8.0 + hover * 0.5, Color32::WHITE);
+    paint_knob(painter, knob, palette, hover);
 
     response.on_hover_cursor(CursorIcon::ResizeHorizontal);
     SliderOut { settled }
@@ -310,45 +419,59 @@ pub fn segmented(
     }
     let height = 32.0;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    ui.painter().rect_filled(
-        rect,
-        palette.corner(Tier::Row),
-        palette.surface_hover.gamma_multiply(0.7),
-    );
+    let radius = control_radius(rect);
+    paint_control(ui, rect, radius, palette, 0.0, 0.0);
 
     let slot = rect.width() / options.len() as f32;
+    let slot_at = |index: f32| {
+        Rect::from_min_size(
+            pos2(rect.min.x + slot * index, rect.min.y),
+            vec2(slot, height),
+        )
+        .shrink(3.0)
+    };
+    // The thumb slides from one choice to the next.
+    let thumb = ui.ctx().animate_value_with_time(
+        ui.scope_id()
+            .with(("segment_thumb", options[0], options.len())),
+        selected as f32,
+        palette.material.animation.min(0.2),
+    );
+    paint_accent(
+        ui.painter(),
+        slot_at(thumb),
+        radius - 3.0,
+        palette,
+        0.0,
+        1.0,
+    );
     let mut changed = None;
     for (index, option) in options.iter().enumerate() {
-        let slot_rect = Rect::from_min_size(
-            pos2(rect.min.x + slot * index as f32, rect.min.y),
-            vec2(slot, height),
-        );
+        let slot_rect = slot_at(index as f32);
         let response = ui.interact(
-            slot_rect,
+            slot_rect.expand(3.0),
             ui.scope_id().with(("segment", index, *option)),
             Sense::click(),
         );
-        let on = glass::ease_out(ui.ctx().animate_bool_with_time(
-            ui.scope_id().with(("segment_on", index, *option)),
-            index == selected,
-            0.16,
-        ));
+        let on = (1.0 - (thumb - index as f32).abs()).max(0.0);
         let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
             ui.scope_id().with(("segment_hover", index, *option)),
             response.hovered() && index != selected,
             0.12,
         ));
-        if on > 0.0 {
+        if hover > 0.0 {
             ui.painter().rect_filled(
-                slot_rect.shrink(3.0),
-                palette.corner(Tier::Control),
-                palette.accent.gamma_multiply(0.85 * on),
+                slot_rect,
+                radius - 3.0,
+                palette.text.gamma_multiply(0.07 * hover),
             );
-        } else if hover > 0.0 {
-            ui.painter().rect_filled(
-                slot_rect.shrink(3.0),
-                palette.corner(Tier::Control),
-                palette.surface.gamma_multiply(hover),
+        }
+        if response.has_focus() {
+            ui.painter().rect_stroke(
+                slot_rect,
+                radius - 3.0,
+                Stroke::new(1.5, palette.text.gamma_multiply(0.7)),
+                StrokeKind::Inside,
             );
         }
         ui.painter().text(
@@ -356,11 +479,11 @@ pub fn segmented(
             Align2::CENTER_CENTER,
             *option,
             FontId::proportional(12.5),
-            if on > 0.5 {
-                Color32::WHITE
-            } else {
-                theme::mix(palette.text_muted, palette.text, hover)
-            },
+            theme::mix(
+                theme::mix(palette.text_muted, palette.text, hover),
+                palette.ink_on(palette.accent).0,
+                on,
+            ),
         );
         let mut response = response.on_hover_cursor(CursorIcon::PointingHand);
         response.widget_info(|| {

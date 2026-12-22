@@ -34,26 +34,7 @@ pub(super) fn settings_new_tab(
                 .size(12.0)
                 .color(palette.text_muted),
         );
-        egui::ComboBox::from_id_salt("layout-new-tab-background")
-            .selected_text(chrome.settings.new_tab_background.label())
-            .show_glass(ui, |ui| {
-                let photo = chrome
-                    .wallpaper
-                    .texture
-                    .is_some()
-                    .then_some(NewTabBackground::CustomImage);
-                for choice in NewTabBackground::offered().iter().copied().chain(photo) {
-                    if ui
-                        .selectable_value(
-                            &mut chrome.settings.new_tab_background,
-                            choice,
-                            choice.label(),
-                        )
-                        .changed()
-                    {
-                        actions.push(UiAction::PersistSettings);
-                    }
-                }
-            });
+        ui.add_space(6.0);
+        crate::ui::backdrops::gallery(ui, chrome, palette, actions);
     });
 }
