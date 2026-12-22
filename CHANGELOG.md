@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.9 — 22 December 2026
 
 - The new tab page has two scenes the GPU draws, Horizon and Wave, beside
   the backdrops it had. Horizon is a planet's rim under an aurora, with
@@ -36,6 +36,28 @@
   as the base decides this now: a saved strength of nought opens on Basic, and
   any other goes to the default. Of the saved ground colours only Crisp is
   kept; the rest open on Neutral.
+- Search engines show their own icons (`src/engines.rs`): in the address pill
+  on a new tab, the address bar while what is typed would be a search, the new
+  tab page's field and its menu, first run, and Settings. An address gets a
+  globe instead. The icons ship in `assets/engines`, so no engine is contacted
+  to show one.
+- The light theme is reworked. `Look::new` builds a scene's daytime colours
+  from the accent and its neighbours on the colour wheel, where it used to mix
+  the accent into teal, and Horizon's sky, aurora and sea and Wave's ground and
+  points are painted from them at a strength that shows. Aurora, Tidelight and
+  Afterglow (`newtab_wallpaper::stops`) get pale versions with some of the
+  accent, so `NewTabBackground::pictured` is true of them only at night and the
+  text on them is dark by day. Grid's dots are darker.
+- Light pages have a ground of `mix(white, bg, 0.80)` under white cards, where
+  it was 0.28 and nearly white itself, and hairlines are a step darker.
+- `Palette::accent_ink` is the accent for words, icons and marks: by day it is
+  deepened until it reads at 4.5:1 on the chrome. `Palette::ink_on` picks
+  whichever ink reads better by day, so a button in a deep accent has white
+  text rather than black.
+- The Mac's glass gets a wash of the window's colour by day
+  (`frame::day_wash`), in the sidebar and on the Frosted and Liquid Glass new
+  tab pages. Over a dark desktop the glass was nearly as dark as the text on
+  it. (macOS)
 - Backdrops are grouped as animated, static and yours. Pictures are a library
   (`src/pictures.rs`): each can be renamed, dimmed, blurred, refocused,
   replaced or deleted. The one picture an older profile had becomes the first.
@@ -65,6 +87,10 @@
   pointer moves, hit all of these and flashed between black and white. CSS
   `opacity` and CSS animations on elements inside an inline SVG are still not
   applied.
+- The Servo fork merges upstream `875075355c1`: `Document.parseHTMLUnsafe()`
+  and its relatives take `TrustedHTMLParserOptions`, attribute changes no
+  longer copy the old value, and `_self` targets are told apart from the
+  current navigable. The merge needed no changes to the fork's patches.
 - Elements inside an inline SVG can take focus, and `innerText` includes the
   SVG's text. Never-rendered elements such as `<defs>`, `<mask>` and
   `<title>`, and everything in them, stay out of focus, `innerText` and the

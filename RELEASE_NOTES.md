@@ -1,12 +1,12 @@
 # What's new in Heion
 
-## Unreleased
+## 0.2.9 — 22 December 2026
 
 - The new tab page is new. It opens on Horizon, a planet's edge under a
   moving aurora, with a large clock, a greeting and your cards along the
   curve. Move the pointer and the sky moves with it; click it for a ripple.
 - There is a second moving backdrop, Wave, a rolling sheet of light. All the
-  backdrops you had are still there, and both new ones have a light version.
+  backdrops you had are still there.
 - If you never changed your new tab page, it switches to the new look. If you
   arranged your own cards or chose another backdrop, those stay. The plain
   Grid backdrop becomes Horizon once; you can pick Grid again.
@@ -19,6 +19,14 @@
   does too with more contrast. This replaces the accent strength slider. If
   you had picked another base colour, Heion moves you to Neutral, and if your
   slider was all the way down, to Basic.
+- Your search engine now shows its own icon: in the address bar, on the new
+  tab page, in Settings and while you set Heion up. In the address bar it
+  tells you when what you type will be searched for. Addresses show a globe.
+- Light mode is clearer and more colourful. Every backdrop is easy to see in
+  it and takes on your accent colour, and Aurora, Tidelight and Afterglow
+  have daytime versions of their own. Cards stand out from the page in
+  Settings and elsewhere, and coloured buttons, links, icons and the
+  see-through sidebar are easier to read, even over a dark desktop.
 - Backdrops are sorted into animated, static and your own. You can keep
   several pictures, and rename, adjust, replace or delete each one.
 - Edges light up in your colour as the pointer comes near them, all through
@@ -28,6 +36,7 @@
 - The background of GitHub's home page no longer flashes black and white
   when you move the pointer over it. Other drawings that change as you use
   a page stay steady too, and more of them show their right colours.
+- Built on the newest Servo engine.
 
 ## 0.2.8.2 — 21 December 2026
 
