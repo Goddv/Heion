@@ -87,10 +87,12 @@
   pointer moves, hit all of these and flashed between black and white. CSS
   `opacity` and CSS animations on elements inside an inline SVG are still not
   applied.
-- The Servo fork merges upstream `875075355c1`: `Document.parseHTMLUnsafe()`
+- The Servo fork merges upstream `cf784611a8f`: `Document.parseHTMLUnsafe()`
   and its relatives take `TrustedHTMLParserOptions`, attribute changes no
   longer copy the old value, and `_self` targets are told apart from the
-  current navigable. The merge needed no changes to the fork's patches.
+  current navigable. `touch-action` follows the chain of elements under the
+  finger, and `opacity`, `filter` and their like apply once to a table rather
+  than twice. The merge needed no changes to the fork's patches.
 - Elements inside an inline SVG can take focus, and `innerText` includes the
   SVG's text. Never-rendered elements such as `<defs>`, `<mask>` and
   `<title>`, and everything in them, stay out of focus, `innerText` and the
