@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- (Windows, Linux) A double click on the top strip of the window maximises it
+  and a right click there opens the window menu. The strip that moves the
+  window took drags only, and egui gives no click to what lies under such a
+  widget, so the title bar below never heard them.
+
 ## 0.2.9.1 — 23 December 2026
 
 - (Windows) The window follows the pointer however long a frame takes. A drag

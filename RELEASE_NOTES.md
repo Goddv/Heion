@@ -1,5 +1,10 @@
 # What's new in Heion
 
+## Unreleased
+
+- On Windows and Linux, double-click the top of the window to maximise it, or
+  right-click there for the window menu.
+
 ## 0.2.9.1 — 23 December 2026
 
 - On Windows the window follows the mouse again when you drag it. On slower

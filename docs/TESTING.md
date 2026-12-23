@@ -583,6 +583,9 @@ holds permission. Any local file with a few buttons on it does.
       empty part of the sidebar, and by an edge. It moves and resizes every
       time, and the point you pressed stays under the pointer. Do the same
       with quick flicks, and in a virtual machine, where frames are slow.
+- [ ] On Windows and Linux, double-click the top few points of a new tab and
+      of a web page: the window maximises, and goes back the second time. A
+      right click there opens the window menu.
 
 ## Performance
 - [ ] Drag a window corner around for a few seconds on a web page and on

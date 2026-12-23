@@ -860,8 +860,10 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     // with the sidebar pinned or hidden, on every platform. The event loop
     // keeps presses there from the website (`pointer_hits_page`), and this is
     // registered after the page so its drags come before a scrolling page's.
-    // Drags only, so a click there still reaches a button under it; the
-    // window buttons are drawn later still. Not while a page is fullscreen.
+    // It takes clicks as well as drags: egui gives none to what lies under a
+    // widget that only drags, so the title bar below would not hear a double
+    // click. The window buttons are drawn later still. Not while a page is
+    // fullscreen.
     if !chrome.page_fullscreen {
         let strip = Rect::from_min_max(
             outer.min,
@@ -870,12 +872,12 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
                 content_rect.min.y.max(outer.min.y) + WINDOW_DRAG_EDGE,
             ),
         );
-        let response = root.interact(strip, Id::unique("heion_window_top_edge"), Sense::drag());
-        #[cfg(any(target_os = "windows", test))]
-        mark_title_bar(root.ctx(), response.id);
-        if response.drag_started() {
-            actions.push(UiAction::DragWindow);
-        }
+        title_bar(
+            root,
+            strip,
+            Id::unique("heion_window_top_edge"),
+            &mut actions,
+        );
     }
     // ── The page that is leaving, over the one that has arrived.
     //
@@ -1164,6 +1166,53 @@ mod tests {
             dragged |= pass(0.3, vec![egui::Event::PointerMoved(at + vec2(8.0, 0.0))]);
             assert_eq!(dragged, moves, "a drag from {at:?}, as egui has it");
         }
+    }
+
+    /// The strip along the top lies over the title bar of the page below it.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn the_top_strip_takes_double_and_right_clicks() {
+        let ctx = egui::Context::default();
+        let at = pos2(300.0, 20.0);
+        let mut time = 0.0;
+        let mut click = |button: egui::PointerButton, wait: f64| {
+            time += wait;
+            let mut found = Vec::new();
+            for pressed in [true, false] {
+                time += 0.05;
+                let press = egui::Event::PointerButton {
+                    pos: at,
+                    button,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(600.0, 200.0))),
+                    time: Some(time),
+                    events: vec![egui::Event::PointerMoved(at), press],
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    let window = ui.ctx().content_rect();
+                    let strip = Rect::from_min_max(window.min, pos2(window.max.x, 54.0));
+                    title_bar(ui, window, Id::unique("page"), &mut found);
+                    title_bar(ui, strip, Id::unique("strip"), &mut found);
+                });
+                output.textures_delta.clear();
+            }
+            found
+        };
+        // The first of these draws the strip; a press lands on what was drawn.
+        assert!(click(egui::PointerButton::Middle, 0.0).is_empty());
+        assert!(click(egui::PointerButton::Primary, 1.0).is_empty());
+        assert!(matches!(
+            click(egui::PointerButton::Primary, 0.0)[..],
+            [UiAction::ToggleMaximize]
+        ));
+        assert!(matches!(
+            click(egui::PointerButton::Secondary, 1.0)[..],
+            [UiAction::WindowMenu(point)] if point == at
+        ));
     }
 
     #[test]
