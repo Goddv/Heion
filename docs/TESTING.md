@@ -581,7 +581,8 @@ holds permission. Any local file with a few buttons on it does.
 - [ ] On Windows, click quickly ten times in the top few points of a new tab
       on Horizon and of a web page, then drag the window from there, from an
       empty part of the sidebar, and by an edge. It moves and resizes every
-      time.
+      time, and the point you pressed stays under the pointer. Do the same
+      with quick flicks, and in a virtual machine, where frames are slow.
 
 ## Performance
 - [ ] Drag a window corner around for a few seconds on a web page and on

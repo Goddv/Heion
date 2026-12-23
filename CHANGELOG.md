@@ -2,13 +2,22 @@
 
 ## Unreleased
 
-- (Windows) The window can be moved and resized for as long as Heion runs. A
-  drag handed to winit once the button was already up started no move loop,
-  so winit's `dragging` flag was never cleared and it ignored every drag and
-  resize after that one. A click on the window's top edge that ended before
-  its frame was drawn was enough, and the moving backdrops of 0.2.9 made such
-  frames common. `src/window_drag.rs` hands a drag over only while the button
-  is held, and ends one that never began.
+- (Windows) The window follows the pointer however long a frame takes. A drag
+  was only found once egui had drawn a frame with the press and another with
+  the movement, so with frames of 80 to 160 ms, as in a virtual machine, a
+  quick drag was over before it began and a longer one started late. The
+  event loop now goes by the last frame's layout (`ui::moves_window`) and
+  hands the drag to the system as soon as the pointer has moved, with the
+  window put back under the point that was pressed. The backdrop holds still
+  while the window moves if frames are slow.
+- (Windows) A click can no longer stop the window from moving. A drag handed
+  to winit once the button was already up started no move loop, so winit's
+  `dragging` flag was never cleared and it ignored every drag and resize
+  until a restart. A click on the top edge that ended before its frame was
+  drawn was enough. `src/window_drag.rs` hands a drag over only while the
+  button is held, and ends one that never began.
+- (Windows) A drag that crosses the window's edge goes on, where it used to
+  be taken for the start of a resize and dropped.
 
 ## 0.2.9 — 22 December 2026
 

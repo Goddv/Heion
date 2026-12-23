@@ -1195,7 +1195,7 @@ impl RunningApp {
             },
             UiAction::DragWindow => {
                 #[cfg(target_os = "windows")]
-                window_drag::move_window(&state.window);
+                window_drag::move_window(&state.window, (0, 0));
                 #[cfg(not(target_os = "windows"))]
                 let _ = state.window.drag_window();
             },

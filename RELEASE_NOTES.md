@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- On Windows you can move and resize the window again. After a quick click
-  near the top of the window it could stop following the mouse until Heion
-  was restarted.
+- On Windows the window follows the mouse again when you drag it. On slower
+  computers it could start late or not move at all, and after a quick click
+  near the top it could stop moving until Heion was restarted.
 
 ## 0.2.9 — 22 December 2026
 

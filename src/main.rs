@@ -368,6 +368,13 @@ struct RunningApp {
     /// Linux only: the window has no frame of the desktop's to resize by.
     #[cfg(not(target_os = "macos"))]
     resize_edge: Option<winit::window::ResizeDirection>,
+    /// Where the button went down on something that moves the window, in
+    /// points, until the pointer has dragged it or let go.
+    #[cfg(target_os = "windows")]
+    title_press: Option<egui::Pos2>,
+    /// How long the last frame took to draw and present.
+    #[cfg(target_os = "windows")]
+    frame_cost: std::time::Duration,
     /// What `apply_theme` was last run for. Reapplying the theme
     /// means restyling egui, retuning the window's appearance and the frosted
     /// material, and telling every webview its prefers-color-scheme changed —

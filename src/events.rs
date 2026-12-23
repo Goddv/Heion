@@ -46,7 +46,13 @@ impl RunningApp {
                 return;
             },
             WindowEvent::RedrawRequested => {
+                #[cfg(target_os = "windows")]
+                let started = std::time::Instant::now();
                 self.redraw();
+                #[cfg(target_os = "windows")]
+                {
+                    self.frame_cost = started.elapsed();
+                }
                 return;
             },
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
@@ -82,6 +88,11 @@ impl RunningApp {
         // resize to the compositor rather than to the chrome or the page.
         #[cfg(not(target_os = "macos"))]
         match &event {
+            // A drag that began further in may cross the frame, as one does
+            // that takes the window up by its top. On Linux the release after
+            // a window drag is the compositor's, so the owner says nothing.
+            WindowEvent::CursorMoved { .. }
+                if cfg!(target_os = "windows") && self.pointer_owner != PointerOwner::Free => {},
             WindowEvent::CursorMoved { position, .. } => {
                 let edge = window_buttons::edge(&state.window, *position);
                 if edge != self.resize_edge {
@@ -379,6 +390,8 @@ impl RunningApp {
                 };
             },
         }
+        #[cfg(target_os = "windows")]
+        self.follow_title_bar(&event, over_content, cursor_points);
         if consumed {
             return;
         }
@@ -532,6 +545,46 @@ impl RunningApp {
         #[cfg(not(target_os = "macos"))]
         let reduce_motion = false;
         self.settings.smooth_scrolling && self.settings.appearance.motion > 0.001 && !reduce_motion
+    }
+
+    /// Move the window as soon as the pointer drags it.
+    ///
+    /// egui knows of a drag once it has drawn a frame with the press in it and
+    /// another with the movement, and the one it started may be over by then
+    /// where frames are slow. This goes by the frame that is on the screen. It
+    /// waits for as much movement as takes a click to be a drag, so that egui,
+    /// which has had the same events, does not take the release for a click.
+    #[cfg(target_os = "windows")]
+    fn follow_title_bar(
+        &mut self,
+        event: &WindowEvent,
+        over_content: bool,
+        cursor: Option<egui::Pos2>,
+    ) {
+        let ctx = &self.egui_glow.egui_ctx;
+        match event {
+            WindowEvent::MouseInput { state, button, .. } => {
+                self.title_press = cursor.filter(|at| {
+                    *state == ElementState::Pressed
+                        && *button == MouseButton::Left
+                        && !over_content
+                        && ui::moves_window(ctx, *at)
+                });
+            },
+            WindowEvent::CursorMoved { .. } => {
+                let reach = ctx.options(|options| options.input_options.max_click_dist);
+                if let (Some(from), Some(at)) = (self.title_press, cursor)
+                    && from.distance(at) > reach
+                {
+                    self.title_press = None;
+                    let ahead = (at - from) * ctx.pixels_per_point();
+                    let ahead = (ahead.x.round() as i32, ahead.y.round() as i32);
+                    window_drag::move_window(&self.state.window, ahead);
+                }
+            },
+            WindowEvent::Focused(false) => self.title_press = None,
+            _ => {},
+        }
     }
 
     pub(super) fn cursor_points(&self, scale: f32) -> Option<egui::Pos2> {
@@ -1346,6 +1399,10 @@ impl ApplicationHandler<WakerEvent> for App {
             window_shadow,
             #[cfg(not(target_os = "macos"))]
             resize_edge: None,
+            #[cfg(target_os = "windows")]
+            title_press: None,
+            #[cfg(target_os = "windows")]
+            frame_cost: std::time::Duration::ZERO,
             applied_theme,
             applied_appearance,
             shot: shot::Shot::from_env(),
@@ -1386,7 +1443,10 @@ impl ApplicationHandler<WakerEvent> for App {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if let Self::Running(app) = self {
             #[cfg(target_os = "windows")]
-            window_drag::settle(&app.state.window);
+            if window_drag::settle(&app.state.window) {
+                // Whatever stood still while the window moved goes on.
+                app.state.window.request_redraw();
+            }
             app.state.make_pending_cursor(event_loop);
             match app.pending_repaint_at {
                 Some(deadline) => {
@@ -1614,6 +1674,13 @@ impl ApplicationHandler<WakerEvent> for App {
             },
             WakerEvent::AnimationFrame => {
                 app.animation_pending = false;
+                // The system moves the window between frames, so one that
+                // takes long to draw would have it trail the pointer. The end
+                // of the move asks for the next.
+                #[cfg(target_os = "windows")]
+                if window_drag::is_moving() && app.frame_cost > window_drag::SLOW_FRAME {
+                    return;
+                }
                 app.state.window.request_redraw();
             },
             WakerEvent::Accessibility(event) => {

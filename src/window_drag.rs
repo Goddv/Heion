@@ -23,29 +23,60 @@ const SM_SWAPBUTTON: i32 = 23;
 const VK_LBUTTON: i32 = 0x01;
 const VK_RBUTTON: i32 = 0x02;
 const WM_EXITSIZEMOVE: u32 = 0x0232;
+const SWP_NOSIZE: u32 = 0x0001;
+const SWP_NOZORDER: u32 = 0x0004;
+const SWP_NOACTIVATE: u32 = 0x0010;
 
 #[link(name = "user32")]
 unsafe extern "system" {
     fn GetAsyncKeyState(key: i32) -> i16;
     fn GetSystemMetrics(index: i32) -> i32;
     fn SendMessageW(window: isize, message: u32, wparam: usize, lparam: isize) -> isize;
+    fn SetWindowPos(
+        window: isize,
+        after: isize,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        flags: u32,
+    ) -> i32;
 }
+
+/// A frame that takes longer than this holds the window back while it moves.
+/// Presenting waits for the display, so on a quick one a frame is about 17 ms.
+pub const SLOW_FRAME: std::time::Duration = std::time::Duration::from_millis(25);
 
 /// Whether a drag was handed over that has not been seen to end.
 static HANDED_OVER: AtomicBool = AtomicBool::new(false);
+/// Whether that drag moves the window, rather than resizing it.
+static MOVING: AtomicBool = AtomicBool::new(false);
 
-/// Let the pointer move the window until its button is let go.
-pub fn move_window(window: &Window) {
+/// Let the pointer move the window until its button is let go. It has already
+/// gone `ahead` by so many pixels since it took hold, which the window makes
+/// up for first, so what was pressed is under the pointer again.
+pub fn move_window(window: &Window, ahead: (i32, i32)) {
     if button_is_down() {
         HANDED_OVER.store(true, Ordering::Relaxed);
+        MOVING.store(true, Ordering::Relaxed);
+        // A maximised window is put under the pointer by the system.
+        if ahead != (0, 0) && !window.is_maximized() {
+            shift(window, ahead);
+        }
         let _ = window.drag_window();
     }
+}
+
+/// Whether the pointer has hold of the window to move it.
+pub fn is_moving() -> bool {
+    MOVING.load(Ordering::Relaxed)
 }
 
 /// Let the pointer resize the window that way until its button is let go.
 pub fn resize_window(window: &Window, direction: ResizeDirection) {
     if button_is_down() {
         HANDED_OVER.store(true, Ordering::Relaxed);
+        MOVING.store(false, Ordering::Relaxed);
         let _ = window.drag_resize_window(direction);
     }
 }
@@ -53,19 +84,44 @@ pub fn resize_window(window: &Window, direction: ResizeDirection) {
 /// Call whenever the event loop has run dry. The system's move loop runs
 /// inside the event loop, so a drag that is still marked here with the button
 /// up is over, whether or not it ever began. Telling winit so again does
-/// nothing.
-pub fn settle(window: &Window) {
+/// nothing. Returns whether a drag ended.
+pub fn settle(window: &Window) -> bool {
     if !HANDED_OVER.load(Ordering::Relaxed) || button_is_down() {
-        return;
+        return false;
     }
     HANDED_OVER.store(false, Ordering::Relaxed);
-    let Ok(handle) = window.window_handle() else {
-        return;
-    };
-    if let RawWindowHandle::Win32(handle) = handle.as_raw() {
+    MOVING.store(false, Ordering::Relaxed);
+    if let Some(hwnd) = hwnd(window) {
         // SAFETY: the handle is this live window's own, on its own thread,
         // and the message carries no pointers.
-        unsafe { SendMessageW(handle.hwnd.get(), WM_EXITSIZEMOVE, 0, 0) };
+        unsafe { SendMessageW(hwnd, WM_EXITSIZEMOVE, 0, 0) };
+    }
+    true
+}
+
+/// Move the window by so many pixels, without drawing it again.
+fn shift(window: &Window, (x, y): (i32, i32)) {
+    let (Some(hwnd), Ok(at)) = (hwnd(window), window.outer_position()) else {
+        return;
+    };
+    // SAFETY: the handle is this live window's own.
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            0,
+            at.x + x,
+            at.y + y,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+
+fn hwnd(window: &Window) -> Option<isize> {
+    match window.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
+        _ => None,
     }
 }
 

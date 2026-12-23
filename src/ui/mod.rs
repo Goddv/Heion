@@ -526,6 +526,8 @@ fn title_bar(ui: &Ui, rect: Rect, id: Id, actions: &mut Vec<UiAction>) {
     #[cfg(target_os = "macos")]
     let sense = Sense::drag();
     let response = ui.interact(rect, id, sense);
+    #[cfg(any(target_os = "windows", test))]
+    mark_title_bar(ui.ctx(), id);
     if response.drag_started() {
         actions.push(UiAction::DragWindow);
     }
@@ -540,6 +542,45 @@ fn title_bar(ui: &Ui, rect: Rect, id: Id, actions: &mut Vec<UiAction>) {
             actions.push(UiAction::WindowMenu(point));
         }
     }
+}
+
+/// Remember that dragging `id` moves the window, for [`moves_window`].
+#[cfg(any(target_os = "windows", test))]
+fn mark_title_bar(ctx: &egui::Context, id: Id) {
+    ctx.data_mut(|data| data.insert_temp(id.with("moves_window"), true));
+}
+
+/// Whether a drag from `at` would move the window, going by the last frame:
+/// what egui would answer once it had drawn another. It gives a title bar up
+/// for a handle close to the pointer, so with one there this says no and
+/// leaves it to egui.
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn moves_window(ctx: &egui::Context, at: egui::Pos2) -> bool {
+    let layer = ctx
+        .layer_id_at(at)
+        .unwrap_or_else(egui::LayerId::background);
+    let reach = ctx.global_style().interaction.interact_radius;
+    let near: Vec<_> = ctx.viewport(|viewport| {
+        viewport
+            .prev_pass
+            .widgets
+            .get_layer(layer)
+            .filter(|widget| widget.enabled && widget.sense.senses_drag())
+            .filter(|widget| widget.interact_rect.distance_to_pos(at) <= reach)
+            .map(|widget| (widget.id, widget.interact_rect.contains(at)))
+            .collect()
+    });
+    let mut moves = false;
+    for (id, under) in near {
+        let title_bar = ctx.data(|data| data.get_temp::<bool>(id.with("moves_window")).is_some());
+        match (title_bar, under) {
+            (true, true) => moves = true,
+            (false, true) => moves = false,
+            (false, false) => return false,
+            (true, false) => {},
+        }
+    }
+    moves
 }
 
 /// Draw the chrome into the root `Ui` handed to us by `EguiGlow::run`. The
@@ -830,6 +871,8 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             ),
         );
         let response = root.interact(strip, Id::unique("heion_window_top_edge"), Sense::drag());
+        #[cfg(any(target_os = "windows", test))]
+        mark_title_bar(root.ctx(), response.id);
         if response.drag_started() {
             actions.push(UiAction::DragWindow);
         }
@@ -1061,6 +1104,79 @@ mod tests {
         assert_eq!(peek.update(true, 10.3), None);
         assert!(peek.open);
         assert!(peek.close_at.is_none());
+    }
+
+    /// What a press can land on: a title bar over everything, with a button, a
+    /// handle and a menu on it.
+    fn title_bar_with_things_on_it(ui: &mut Ui, actions: &mut Vec<UiAction>) {
+        let at = |x: f32| Rect::from_min_size(pos2(x, 40.0), vec2(60.0, 30.0));
+        title_bar(ui, ui.ctx().content_rect(), Id::unique("bar"), actions);
+        ui.interact(at(100.0), Id::unique("button"), Sense::click());
+        ui.interact(at(200.0), Id::unique("handle"), Sense::drag());
+        egui::Area::new(Id::unique("menu"))
+            .fixed_pos(at(300.0).min)
+            .show(ui.ctx(), |ui| {
+                ui.allocate_exact_size(at(300.0).size(), Sense::click());
+            });
+    }
+
+    #[test]
+    fn the_window_moves_from_where_egui_would_move_it() {
+        let input = |time: f64, events: Vec<egui::Event>| egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(600.0, 200.0))),
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        for (at, moves) in [
+            (pos2(30.0, 150.0), true),
+            // A button there still has its click; dragging it moves the window.
+            (pos2(130.0, 55.0), true),
+            (pos2(230.0, 55.0), false),
+            (pos2(330.0, 55.0), false),
+            (pos2(700.0, 55.0), false),
+        ] {
+            let ctx = egui::Context::default();
+            assert!(!moves_window(&ctx, at), "nothing has been drawn yet");
+            let mut actions = Vec::new();
+            let mut pass = |time: f64, events: Vec<egui::Event>| {
+                actions.clear();
+                let mut output = ctx.run_ui(input(time, events), |ui| {
+                    title_bar_with_things_on_it(ui, &mut actions);
+                });
+                output.textures_delta.clear();
+                actions
+                    .iter()
+                    .any(|action| matches!(action, UiAction::DragWindow))
+            };
+            pass(0.0, Vec::new());
+            pass(0.1, vec![egui::Event::PointerMoved(at)]);
+            assert_eq!(moves_window(&ctx, at), moves, "a press at {at:?}");
+            let press = egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            };
+            // The Mac's title bar takes hold at the press, the others' once
+            // the pointer has moved.
+            let mut dragged = pass(0.2, vec![press]);
+            dragged |= pass(0.3, vec![egui::Event::PointerMoved(at + vec2(8.0, 0.0))]);
+            assert_eq!(dragged, moves, "a drag from {at:?}, as egui has it");
+        }
+    }
+
+    #[test]
+    fn a_handle_close_by_keeps_the_window_still() {
+        let ctx = egui::Context::default();
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                title_bar_with_things_on_it(ui, &mut Vec::new());
+            });
+            output.textures_delta.clear();
+        }
+        assert!(!moves_window(&ctx, pos2(197.0, 55.0)));
+        assert!(moves_window(&ctx, pos2(190.0, 55.0)));
     }
 
     #[test]
