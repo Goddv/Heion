@@ -434,10 +434,29 @@ it does not start at all. The script picks the *newest* copy under
 machine without the redistributable gets *"vcruntime140.dll was not found"* and
 nothing else.
 
-**GStreamer**, when `-GStreamerRoot` is given. Everything in the installation's
-`bin/` and everything in `lib/gstreamer-1.0/` is copied *flat* beside the exe —
-flat because the engine looks for plugins next to the binary, and a tidier
-layout means media silently stops working with no error to point at.
+**GStreamer**, when `-GStreamerRoot` is given. The plugins in Servo's
+`gstreamer_plugin_lists/` and every library they and the exe import are copied
+*flat* beside the exe — flat because the engine looks for plugins next to the
+binary, and a tidier layout means media silently stops working with no error to
+point at. The engine gives up on all of them when one is missing, so the script
+stops if the SDK lacks one, and `smoke-windows-package.ps1 -Media` checks that
+the package streams H.264 and VP9.
+
+The release builds with `media-source` and GStreamer 1.28.10, newer than the
+1.22.8 Servo's own Windows builds use, because MSE needs 1.26. Two scripts get
+it ready, on CI and in `vm-build.ps1 -Media` alike:
+
+```powershell
+scripts/windows/install-gstreamer.ps1 -Destination C:\gst
+scripts/windows/build-gstreamer-mse.ps1 -GStreamerRoot C:\gst -Output C:\gst-mse
+scripts/package-windows.ps1 -Features engine-downloads,media-source `
+  -GStreamerRoot C:\gst -MseLibrary C:\gst-mse\gstmse-1.0-0.dll
+```
+
+The first unpacks the official SDK and changes nothing else on the machine. The
+second builds its MSE library again with
+[Heion's patch](../patches/gstreamer/1.28.10-media-source.patch). For the build
+itself, put the SDK's `bin` first on `PATH`: its `pkg-config` finds the rest.
 
 ### The installer
 

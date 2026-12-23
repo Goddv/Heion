@@ -42,7 +42,8 @@
     Cargo features, comma separated. Default engine-downloads, as CI builds.
 
 .PARAMETER Media
-    Also install GStreamer and build with media.
+    Also install GStreamer and build with audio, video and streaming, as CI
+    does.
 
 .PARAMETER Installer
     Also build the NSIS installer (installs NSIS).
@@ -87,7 +88,6 @@ $ProgressPreference = 'SilentlyContinue'
 $LlvmVersion = '22.1.8'
 $LlvmSha256 = '16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c'
 $MoztoolsVersion = '4.0'
-$GStreamerVersion = '1.22.8'
 $BuildDeps = 'https://github.com/servo/servo-build-deps/releases/download/msvc-deps'
 
 function Say { param($m) Write-Host "==> $m" -ForegroundColor Cyan }
@@ -198,23 +198,6 @@ if (-not (Test-Path "$moztools\$MoztoolsVersion")) {
     }
 }
 
-$gstreamer = $null
-if ($Media) {
-    $deps = Join-Path $env:CARGO_TARGET_DIR 'dependencies'
-    $gstreamer = "$deps\gstreamer\1.0\msvc_x86_64"
-    if (-not (Test-Path "$gstreamer\bin")) {
-        Say "Installing GStreamer $GStreamerVersion"
-        foreach ($pkg in @('gstreamer-1.0-msvc-x86_64', 'gstreamer-1.0-devel-msvc-x86_64')) {
-            $msi = Join-Path $env:TEMP "$pkg.msi"
-            Invoke-WebRequest "$BuildDeps/$pkg-$GStreamerVersion.msi" -OutFile $msi
-            Start-Process msiexec.exe -Wait -ArgumentList "/a `"$msi`" /qn TARGETDIR=`"$deps`""
-        }
-    }
-    $env:GSTREAMER_1_0_ROOT_MSVC_X86_64 = $gstreamer
-    $env:Path = "$gstreamer\bin;$env:Path"
-    if ($Features) { $Features += ',media' } else { $Features = 'media' }
-}
-
 $checkout = Join-Path $Root 'heion'
 if (-not (Test-Path "$checkout\.git")) {
     Say "Cloning $Source"
@@ -270,6 +253,18 @@ try {
     Write-Host "    Python: $($python.Source)"
     $env:HEION_PREPARE_LOG = Join-Path $Root 'prepare-servo.log'
 
+    $gstreamer = $null
+    if ($Media) {
+        Say 'Installing GStreamer, and building its streaming library'
+        $gstreamer = Join-Path $env:CARGO_TARGET_DIR 'dependencies\gstreamer-sdk'
+        $mse = Join-Path $env:CARGO_TARGET_DIR 'dependencies\gstreamer-mse'
+        & scripts\windows\install-gstreamer.ps1 -Destination $gstreamer
+        & scripts\windows\build-gstreamer-mse.ps1 -GStreamerRoot $gstreamer -Output $mse
+        $env:GSTREAMER_1_0_ROOT_MSVC_X86_64 = $gstreamer
+        $env:Path = "$gstreamer\bin;$env:Path"
+        if ($Features) { $Features += ',media-source' } else { $Features = 'media-source' }
+    }
+
     $prepare = @'
 set -euo pipefail
 # Every line of this step, and which command failed, in prepare-servo.log.
@@ -300,7 +295,9 @@ heion_resolve_servo ../servo x86_64-pc-windows-msvc
     $packageArgs = @('-CargoProfile', $CargoProfile, '-Output', $dist, '-Target', $Triple)
     if ($Features) { $packageArgs += @('-Features', $Features) }
     if ($Installer) { $packageArgs += '-Installer' }
-    if ($gstreamer) { $packageArgs += @('-GStreamerRoot', $gstreamer) }
+    if ($gstreamer) {
+        $packageArgs += @('-GStreamerRoot', $gstreamer, '-MseLibrary', "$mse\gstmse-1.0-0.dll")
+    }
     & pwsh -NoProfile -File scripts\package-windows.ps1 @packageArgs
     if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
 
@@ -309,7 +306,9 @@ heion_resolve_servo ../servo x86_64-pc-windows-msvc
     $exe = Join-Path $stage.FullName 'Heion.exe'
     if (-not $NoSmoke) {
         Say 'Launching the package'
-        & pwsh -NoProfile -File scripts\smoke-windows-package.ps1 -Exe $exe -Screenshot (Join-Path $dist 'smoke.png')
+        $smokeArgs = @('-Exe', $exe, '-Screenshot', (Join-Path $dist 'smoke.png'))
+        if ($Media) { $smokeArgs += '-Media' }
+        & pwsh -NoProfile -File scripts\smoke-windows-package.ps1 @smokeArgs
         if ($LASTEXITCODE -ne 0) { throw "The smoke test failed; see $dist\smoke.png" }
     }
     if ($Run) {

@@ -33,6 +33,7 @@ cargo tree --format '{p} {l}' --prefix none | sort -u
 | --- | --- | --- |
 | [GStreamer](https://gstreamer.freedesktop.org) and its plugins | Audio and video, on every platform | LGPL-2.1-or-later |
 | [FFmpeg](https://ffmpeg.org), through gst-libav | Video decoding on macOS and Windows; on Linux it comes from your distribution | LGPL-2.1-or-later |
+| [dav1d](https://code.videolan.org/videolan/dav1d) | AV1 decoding on Windows | BSD-2-Clause |
 | [Sparkle](https://sparkle-project.org) | Updates on macOS | MIT |
 | [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP) | Japanese text in the interface | SIL Open Font License 1.1 |
 | [Phosphor Icons](https://phosphoricons.com) | Interface icons | MIT |
@@ -42,8 +43,9 @@ GStreamer and FFmpeg are dynamically linked libraries, kept as separate files
 inside the app, so they can be replaced with other builds of the same version.
 Their source code is available from the projects linked above; Heion builds
 GStreamer from the release tarballs named, with checksums, in
-`scripts/build-gstreamer-linux.sh`, and applies one patch,
-[`patches/gstreamer/`](patches/gstreamer/), for Media Source Extensions.
+`scripts/build-gstreamer-linux.sh`, takes the official builds on macOS and
+Windows, and applies one patch, [`patches/gstreamer/`](patches/gstreamer/), for
+Media Source Extensions.
 
 The licence texts are in [`assets/licenses/`](assets/licenses/). Every
 package carries them, with Heion's own licence and this file: in the app's

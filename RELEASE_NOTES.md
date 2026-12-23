@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Video works properly on Windows. YouTube and other sites that stream their
+  video now play, in HD too, and AV1 videos show their picture.
 - On Windows and Linux, double-click the top of the window to maximise it, or
   right-click there for the window menu.
 

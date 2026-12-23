@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- (Windows) Adaptive video plays: Media Source Extensions, which YouTube and
+  most video sites stream through, are on. Windows builds were held at
+  GStreamer 1.22.8, Servo's own pin, and MSE needs 1.26. They now build with
+  the official 1.28.10 (`scripts/windows/install-gstreamer.ps1`), the version
+  macOS and Linux use, and ship its MSE library built with Heion's patch
+  (`scripts/windows/build-gstreamer-mse.ps1`).
+- (Windows) The engine also loads the Opus parser and the dav1d decoder.
+  Without the parser `canPlayType` turned down WebM with Opus sound, though it
+  played; without a decoder an AV1 file played its sound over an empty
+  picture. AV1 through MSE stays off, as on macOS.
+- (Windows) A package carries the GStreamer plugins the engine loads and the
+  libraries they import, found with `dumpbin`, instead of the whole SDK. The
+  launch check also fails a build that does not stream H.264 and VP9.
 - (Windows, Linux) A double click on the top strip of the window maximises it
   and a right click there opens the window menu. The strip that moves the
   window took drags only, and egui gives no click to what lies under such a

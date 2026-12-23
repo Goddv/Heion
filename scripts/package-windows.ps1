@@ -54,7 +54,12 @@
     Root of an MSVC GStreamer installation, e.g.
     C:\gstreamer\1.0\msvc_x86_64. When given, its libraries and plugins are
     copied beside the exe so audio and video work on a machine that has never
-    heard of GStreamer. Pair it with -Features media.
+    heard of GStreamer. Pair it with -Features media or media-source.
+    scripts/windows/install-gstreamer.ps1 unpacks one.
+
+.PARAMETER MseLibrary
+    The patched gstmse-1.0-0.dll from scripts/windows/build-gstreamer-mse.ps1,
+    shipped in place of GStreamer's own. Needed with -Features media-source.
 
 .EXAMPLE
     pwsh scripts/package-windows.ps1 -Features engine-downloads -Installer
@@ -70,7 +75,8 @@ param(
     [switch] $Msix,
     [string] $CertificatePfx = '',
     [string] $Publisher = 'CN=Heion Development',
-    [string] $GStreamerRoot = ''
+    [string] $GStreamerRoot = '',
+    [string] $MseLibrary = ''
 )
 
 Set-StrictMode -Version Latest
@@ -233,6 +239,8 @@ Copy-Item assets/licenses/web-animations-APACHE-2.0.txt $Stage
 Copy-Item assets/licenses/Phosphor-MIT.txt $Stage
 # GStreamer and FFmpeg, bundled below, are LGPL-2.1-or-later.
 Copy-Item assets/licenses/LGPL-2.1.txt $Stage
+# dav1d, the AV1 decoder that comes with them.
+Copy-Item assets/licenses/dav1d-BSD-2-Clause.txt $Stage
 Copy-Item THIRD_PARTY_NOTICES.md $Stage
 Copy-Item README.md (Join-Path $Stage 'README.md')
 
@@ -302,11 +310,11 @@ if ($redistRoot) {
 # looks for them next to the binary, and a tidier layout means media silently
 # stops working with no error to point at.
 #
-# Everything in bin/ and everything in lib/gstreamer-1.0/ is copied, rather
-# than the curated fifty-odd names Servo maintains by hand. That list is
-# smaller and rots: a plugin is loaded by name at runtime and never appears in
-# any dependency scan, so a missing one is a feature that quietly does not
-# work. Disk is the cheaper thing to spend here.
+# The plugins are the ones the engine loads by name, read from the lists of the
+# very Servo this build links: it loads those and no others, and gives up on
+# all of them when one is missing. The libraries are what those plugins and
+# Heion.exe import, followed all the way down. The SDK holds several times as
+# much, which nothing would ever load.
 if ($GStreamerRoot) {
     if (-not (Test-Path $GStreamerRoot)) { Die "no GStreamer at $GStreamerRoot" }
     Say "bundling GStreamer from $GStreamerRoot"
@@ -314,19 +322,64 @@ if ($GStreamerRoot) {
     $gstBin = Join-Path $GStreamerRoot 'bin'
     $gstPlugins = Join-Path $GStreamerRoot 'lib\gstreamer-1.0'
     if (-not (Test-Path $gstBin)) { Die "no bin directory under $GStreamerRoot" }
+    if (-not (Test-Path $gstPlugins)) { Die "no lib\gstreamer-1.0 under $GStreamerRoot" }
 
-    $n = 0
-    Get-ChildItem $gstBin -Filter *.dll | ForEach-Object {
-        Copy-Item $_.FullName $Stage -Force; $n++
+    $streaming = ($Features -split ',') -contains 'media-source'
+    if ($streaming -and -not $MseLibrary) {
+        Die 'media-source needs -MseLibrary, from scripts\windows\build-gstreamer-mse.ps1'
     }
-    if (Test-Path $gstPlugins) {
-        Get-ChildItem $gstPlugins -Filter *.dll | ForEach-Object {
-            Copy-Item $_.FullName $Stage -Force; $n++
+
+    $metadata = & cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-msvc |
+        ConvertFrom-Json -Depth 100
+    $servo = @($metadata.packages | Where-Object name -eq 'servo')
+    if ($servo.Count -ne 1) { Die "expected one servo package in the dependency graph, found $($servo.Count)" }
+    $lists = Join-Path (Split-Path -Parent $servo[0].manifest_path) 'gstreamer_plugin_lists'
+    $plugins = @(foreach ($list in 'common', 'windows') {
+            Get-Content (Join-Path $lists "$list.rs.in") |
+                ForEach-Object { if ($_ -match '^\s*"(\w+)"') { $Matches[1] } }
+        })
+    if ($plugins.Count -lt 20) { Die "only $($plugins.Count) plugins named in $lists" }
+    if ($streaming) { $plugins += 'gstmse' }
+
+    $dumpbin = $null
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    if (Test-Path $vswhere) {
+        $dumpbin = & $vswhere -latest -products '*' -find 'VC\Tools\MSVC\**\Hostx64\x64\dumpbin.exe' |
+            Select-Object -Last 1
+    }
+    if (-not $dumpbin) { Die 'dumpbin.exe not found; it comes with the Visual C++ tools' }
+
+    $queue = [Collections.Generic.Queue[string]]::new()
+    $queue.Enqueue((Join-Path $Stage 'Heion.exe'))
+    $libraries = 0
+    foreach ($plugin in $plugins) {
+        $file = Join-Path $gstPlugins "$plugin.dll"
+        if (-not (Test-Path $file)) { Die "$plugin.dll, which the engine loads, is not in $gstPlugins" }
+        Copy-Item $file $Stage -Force
+        $queue.Enqueue((Join-Path $Stage "$plugin.dll"))
+    }
+    while ($queue.Count) {
+        $imports = & $dumpbin /nologo /dependents $queue.Dequeue() |
+            ForEach-Object { if ($_ -match '^\s+(\S+\.dll)\s*$') { $Matches[1] } }
+        foreach ($import in $imports) {
+            # Whatever is staged already stays: ANGLE and the C runtime. What
+            # GStreamer does not have is Windows' own.
+            if (Test-Path (Join-Path $Stage $import)) { continue }
+            $file = Join-Path $gstBin $import
+            if (-not (Test-Path $file)) { continue }
+            Copy-Item $file $Stage
+            $queue.Enqueue((Join-Path $Stage $import))
+            $libraries++
         }
-    } else {
-        Write-Warning "no lib\gstreamer-1.0 under $GStreamerRoot; media will not play"
     }
-    Note "GStreamer: $n DLLs"
+    if ($streaming) {
+        # In place of the SDK's: the same exports, with Heion's patch.
+        $mse = Join-Path $Stage 'gstmse-1.0-0.dll'
+        if (-not (Test-Path $mse)) { Die 'nothing staged links to gstmse-1.0-0.dll' }
+        Copy-Item $MseLibrary $mse -Force
+    }
+    $size = (Get-ChildItem $Stage -Filter *.dll | Measure-Object Length -Sum).Sum / 1MB
+    Note ("GStreamer: {0} plugins, {1} libraries; {2:N0} MB of DLLs in all" -f $plugins.Count, $libraries, $size)
 }
 
 # ── Signing ───────────────────────────────────────────────────────────────

@@ -89,9 +89,6 @@ env:
   # it itself. Normally unused — mozjs downloads a prebuilt SpiderMonkey — but
   # it is what stands between a failed archive download and a failed build.
   MOZTOOLS_VERSION: "4.0"
-  # Servo pins this, and it is the only GStreamer build for Windows that Servo
-  # supports. There is no arm64 equivalent published anywhere.
-  GSTREAMER_VERSION: "1.22.8"
   LLVM_VERSION: "22.1.8"
   # Cargo's own git implementation ignores core.longpaths; the command line git
   # honours it.
@@ -197,23 +194,17 @@ jobs:
 
       - name: Install GStreamer
         if: inputs.media
-        # Servo's own pinned MSIs, unpacked administratively rather than
-        # installed, which is what `mach bootstrap` does. There is no arm64
-        # build published, which is one of the reasons the arm64 leg is off.
+        # The official build, newer than the one Servo's own Windows builds
+        # use: Media Source Extensions need 1.26. Its streaming library is
+        # built again with Heion's patch, as on macOS and Linux.
         shell: pwsh
         run: |
-          $base = "https://github.com/servo/servo-build-deps/releases/download/msvc-deps"
-          $dest = "$env:CARGO_TARGET_DIR\dependencies"
-          New-Item -ItemType Directory -Force -Path $dest | Out-Null
-          foreach ($pkg in @("gstreamer-1.0-msvc-x86_64", "gstreamer-1.0-devel-msvc-x86_64")) {
-            $msi = "$env:RUNNER_TEMP\$pkg.msi"
-            Invoke-WebRequest -Uri "$base/$pkg-$env:GSTREAMER_VERSION.msi" -OutFile $msi
-            Start-Process msiexec.exe -Wait -ArgumentList "/a `"$msi`" /qn TARGETDIR=`"$dest`""
-          }
-          # Servo looks here first, then at the env var, then at C:\gstreamer.
-          $root = "$dest\gstreamer\1.0\msvc_x86_64"
-          if (-not (Test-Path "$root\bin\ffi-7.dll")) { throw "GStreamer did not unpack to $root" }
+          $root = "$env:CARGO_TARGET_DIR\dependencies\gstreamer\1.0\msvc_x86_64"
+          $mse = "$env:CARGO_TARGET_DIR\dependencies\gstreamer-mse"
+          & scripts/windows/install-gstreamer.ps1 -Destination $root
+          & scripts/windows/build-gstreamer-mse.ps1 -GStreamerRoot $root -Output $mse
           "GSTREAMER_1_0_ROOT_MSVC_X86_64=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "HEION_MSE_LIBRARY=$mse\gstmse-1.0-0.dll" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "$root\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
 
       - uses: ./.github/actions/setup-build
@@ -270,7 +261,7 @@ jobs:
         run: |
           $features = @()
           if ($env:FEATURES_ENGINE_DOWNLOADS -eq 'true') { $features += 'engine-downloads' }
-          if ($env:FEATURES_MEDIA -eq 'true') { $features += 'media' }
+          if ($env:FEATURES_MEDIA -eq 'true') { $features += 'media-source' }
 
           # Not $args: that is a PowerShell automatic variable.
           $packageArgs = @(
@@ -286,7 +277,7 @@ jobs:
           }
           if ($features) { $packageArgs += @('-Features', ($features -join ',')) }
           if ($env:GSTREAMER_1_0_ROOT_MSVC_X86_64) {
-            $packageArgs += @('-GStreamerRoot', $env:GSTREAMER_1_0_ROOT_MSVC_X86_64)
+            $packageArgs += @('-GStreamerRoot', $env:GSTREAMER_1_0_ROOT_MSVC_X86_64, '-MseLibrary', $env:HEION_MSE_LIBRARY)
           }
           & pwsh -NoProfile -File scripts/package-windows.ps1 @packageArgs
 
@@ -358,13 +349,19 @@ jobs:
         # From the staged package, not the target directory, so a DLL the
         # package forgot is a failure here rather than on a user's machine.
         # The runner has no GPU; ANGLE draws through Direct3D 11 on the
-        # Microsoft Basic Render Driver.
+        # Microsoft Basic Render Driver. A build with media must also say that
+        # it streams video: a plugin the package forgot leaves no other sign.
         shell: pwsh
+        env:
+          FEATURES_MEDIA: ${{ inputs.media }}
         run: |
           New-Item -ItemType Directory -Force -Path smoke | Out-Null
-          & pwsh -NoProfile -File scripts/smoke-windows-package.ps1 `
-            -Exe (Join-Path $env:HEION_STAGE 'Heion.exe') `
-            -Screenshot "$env:GITHUB_WORKSPACE\smoke\heion-windows-x86_64.png"
+          $smokeArgs = @(
+            '-Exe', (Join-Path $env:HEION_STAGE 'Heion.exe')
+            '-Screenshot', "$env:GITHUB_WORKSPACE\smoke\heion-windows-x86_64.png"
+          )
+          if ($env:FEATURES_MEDIA -eq 'true') { $smokeArgs += '-Media' }
+          & pwsh -NoProfile -File scripts/smoke-windows-package.ps1 @smokeArgs
 
       - name: Install the MSIX and launch it from Start
         # The way a user gets it: through the -install.exe that trusts the

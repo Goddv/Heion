@@ -20,6 +20,10 @@
     PackageFamilyName!App: started through shell:AppsFolder, as the Start
     menu starts it.
 
+.PARAMETER Media
+    With -Exe: also check that the engine streams H.264 and VP9, which it does
+    only when every GStreamer plugin it asks for came with the package.
+
 .PARAMETER Screenshot
     Where to save a PNG of the screen once the window is up.
 
@@ -30,6 +34,7 @@
 param(
     [string] $Exe = '',
     [string] $AppId = '',
+    [switch] $Media,
     [string] $Screenshot = ''
 )
 
@@ -37,6 +42,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 if (-not $Exe -and -not $AppId) { throw 'pass -Exe or -AppId' }
+if ($Media -and -not $Exe) { throw '-Media needs -Exe: an app started from Start is given no page' }
 if ($Exe) {
     if (-not (Test-Path $Exe)) { throw "no Heion at $Exe" }
     $Exe = (Resolve-Path $Exe).Path
@@ -48,6 +54,12 @@ $page = Join-Path $work 'test.html'
 @'
 <!doctype html><meta charset="utf-8"><title>Heion package smoke test</title>
 <p>Servo loaded the packaged browser.</p>
+<script>
+const video = document.createElement('video');
+const streams = ['video/mp4; codecs="avc1.64001e, mp4a.40.2"', 'video/webm; codecs="vp9, opus"'].every(type =>
+  video.canPlayType(type) && 'MediaSource' in window && MediaSource.isTypeSupported(type));
+document.title += streams ? ' with streaming' : ' without streaming';
+</script>
 '@ | Set-Content -Encoding utf8 $page
 $url = ([Uri] $page).AbsoluteUri
 
@@ -176,6 +188,20 @@ try {
     $app.Refresh()
     if ($app.HasExited) {
         throw "Heion opened its window and then exited with $($app.ExitCode)"
+    }
+
+    if ($Media) {
+        $titles = @()
+        for ($attempt = 0; $attempt -lt 60; $attempt++) {
+            $titles = @(Get-ProcessWindows $app.Id | Where-Object Visible | ForEach-Object Title)
+            if ($titles -match ' with(out)? streaming') { break }
+            Start-Sleep -Seconds 1
+        }
+        if (-not ($titles -match ' with streaming')) {
+            Save-Screenshot $Screenshot
+            throw "the packaged Heion does not stream video; its windows: $($titles -join ', ')"
+        }
+        Write-Host '    streams H.264 and VP9'
     }
 
     Save-Screenshot $Screenshot

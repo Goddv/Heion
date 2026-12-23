@@ -111,9 +111,9 @@ Done in code, waiting on a manual check in packaged Heion:
 
 ## 6. Maintenance
 
-- **Dependencies held back.** Windows GStreamer stays at 1.22.8 while Servo
-  pins it; LLVM 23 on Windows once it has an x64 installer; zbus 6 (a major
-  API change); glow 0.18 once `egui_glow` moves to it.
+- **Dependencies held back.** LLVM 23 on Windows once it has an x64
+  installer; zbus 6 (a major API change); glow 0.18 once `egui_glow` moves to
+  it.
 - **Engine tests in CI.** "Test the engine build" is `continue-on-error`, so
   a failing test does not fail a build. Make it blocking once it is green.
   If the nightly is too slow to catch drift, try sccache's GitHub Actions

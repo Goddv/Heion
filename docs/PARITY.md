@@ -74,8 +74,7 @@ the site and username.
 ## Media and downloads
 
 - **Adaptive playback.** The opt-in `media-source` feature is selected by the
-  macOS and Linux release builds; Windows builds go without it while Servo
-  pins GStreamer 1.22 there. The [changelog](../CHANGELOG.md) records HD YouTube playback.
+  release builds for macOS, Linux and Windows. The [changelog](../CHANGELOG.md) records HD YouTube playback.
   [SERVO.md](SERVO.md#build-the-macos-streaming-package) documents window-based
   fragmented MP4 and WebM support, codec detection, and the current limits
   around workers, `ManagedMediaSource`, `changeType` and AV1. DRM/Encrypted

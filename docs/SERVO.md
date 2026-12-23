@@ -314,6 +314,6 @@ export CARGO_TARGET_DIR="/absolute/path/to/existing/heion-target"
 
 This build targets window-based MSE with fragmented MP4 and WebM. Worker MSE,
 `ManagedMediaSource`, and switching the MIME type of an existing source buffer
-remain outside the implementation. On macOS, the MSE capability check
-reports H.264 and VP9 when supported by the runtime. AV1 via MSE remains
+remain outside the implementation. On macOS and Windows, the MSE capability
+check reports H.264 and VP9 when supported by the runtime. AV1 via MSE remains
 disabled while the decoder path is unstable.
