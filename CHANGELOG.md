@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.9.1 — 23 December 2026
 
 - (Windows) The window follows the pointer however long a frame takes. A drag
   was only found once egui had drawn a frame with the press and another with
@@ -18,6 +18,15 @@
   button is held, and ends one that never began.
 - (Windows) A drag that crosses the window's edge goes on, where it used to
   be taken for the start of a resize and dropped.
+- The Servo fork merges upstream at f953ea50250. It ships CSS
+  `field-sizing`, takes link colours from the system palette, lines buttons
+  up by their text, honours `align` inside tables, adds `Cache.put()` and
+  makes WebGL 1 vertex array objects work on macOS. The merge needed small
+  conflicts resolved and no change to the fork's patches.
+- A page whose load is given up counts as loaded. Servo now reports such a
+  load as `Stopped`, as when a link turns out to be a download, and Heion
+  took anything but `Complete` for still loading, which would have left the
+  tab's spinner turning.
 
 ## 0.2.9 — 22 December 2026
 

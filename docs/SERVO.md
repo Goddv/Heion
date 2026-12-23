@@ -13,10 +13,10 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The fork last [merged upstream](https://github.com/Goddv/servo/commit/f9069c79f2e)
-on 22 December 2026, at upstream's
-[cf784611a8f](https://github.com/servo/servo/commit/cf784611a8f), for Heion
-0.2.9. The merge needed no changes to the fork's patches.
+The fork last [merged upstream](https://github.com/Goddv/servo/commit/922e79bccce)
+on 23 December 2026, at upstream's
+[f953ea50250](https://github.com/servo/servo/commit/f953ea50250), for Heion
+0.2.9.1. The merge needed no changes to the fork's patches.
 Earlier merges are in the
 [fork's history](https://github.com/Goddv/servo/commits/main), and
 [CHANGELOG.md](../CHANGELOG.md) says what each Heion release brought.

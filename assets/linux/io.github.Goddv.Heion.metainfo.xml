@@ -107,6 +107,14 @@
     plain words of RELEASE_NOTES.md; a test checks the newest is listed.
   -->
   <releases>
+    <release version="0.2.9.1" date="2026-12-23">
+      <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.9.1</url>
+      <description>
+        <p>Dragging the window works reliably on Windows again. Built on the
+        newest Servo engine, which shows some forms, buttons and tables more
+        as their authors meant them.</p>
+      </description>
+    </release>
     <release version="0.2.9" date="2026-12-22">
       <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.9</url>
       <description>

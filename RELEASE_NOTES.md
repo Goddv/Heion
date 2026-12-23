@@ -1,10 +1,12 @@
 # What's new in Heion
 
-## Unreleased
+## 0.2.9.1 — 23 December 2026
 
 - On Windows the window follows the mouse again when you drag it. On slower
   computers it could start late or not move at all, and after a quick click
   near the top it could stop moving until Heion was restarted.
+- Heion runs on the newest Servo engine, which shows some forms, buttons and
+  tables more as their authors meant them.
 
 ## 0.2.9 — 22 December 2026
 
