@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.9.2 — 24 December 2026
+
 - (Windows) Adaptive video plays: Media Source Extensions, which YouTube and
   most video sites stream through, are on. Windows builds were held at
   GStreamer 1.22.8, Servo's own pin, and MSE needs 1.26. They now build with
@@ -28,11 +30,23 @@
   both. A desktop that puts its buttons on the left gets the row only while
   the sidebar is away. Windows' buttons are as tall as the row, 40 points
   instead of 32, which puts their glyphs in line with the sidebar's. Heion's
-  own pages still run to the top of the window
-  in Full Page, and in a card they start 40 points higher than on Windows
-  before, where they kept clear of the buttons twice.
+  own pages still run to the top of the window in Full Page, and in a card
+  they start 40 points higher than on Windows before, where they kept clear
+  of the buttons twice. All of it is compiled for the two systems only
+  (`cfg(not(target_os = "macos"))`); the Mac's page and corners are as they
+  were.
 - (Windows, Linux) The first 14 points of a website take its drags again:
   the row above is there to move the window by.
+- Known issue. YouTube often stops loading after about a minute of video, and
+  a jump further on ends in an error: 10 of 13 runs on Windows, and one of
+  seven on the Mac with the Opus parser added. Not tried on Linux. Every
+  request in the logged runs succeeded, and Edge plays the same page. The
+  likely cause is YouTube's own check of the player, which is not proven.
+- Merged Servo upstream at b00fa71e9e4. SVG images are read with usvg 0.51,
+  which follows `pathLength` on more shapes and fixes several filters. A very
+  large value in a month field no longer crashes the page, nor does loading
+  `about:srcdoc`, and a sandboxed frame's limits are checked when it
+  navigates.
 
 ## 0.2.9.1 — 23 December 2026
 

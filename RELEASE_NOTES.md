@@ -2,13 +2,18 @@
 
 ## Unreleased
 
-- Video works properly on Windows. YouTube and other sites that stream their
-  video now play, in HD too, and AV1 videos show their picture.
+## 0.2.9.2 — 24 December 2026
+
+- Sites that stream their video now play on Windows, in HD too, and AV1
+  videos show their picture. YouTube plays as well, but it often stops
+  loading after about a minute, and jumping further ahead then fails.
 - On Windows and Linux, double-click the top of the window to maximise it, or
   right-click there for the window menu.
 - On Windows and Linux the minimise, maximise and close buttons no longer
   cover websites. They have a slim row of their own at the top of the window,
   and every page starts below it.
+- Heion runs on the newest Servo engine, which draws some SVG pictures more
+  exactly.
 
 ## 0.2.9.1 — 23 December 2026
 
