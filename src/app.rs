@@ -31,6 +31,15 @@ pub fn now() -> i64 {
         .unwrap_or_default()
 }
 
+/// Whether nothing more is coming: the page has loaded, or its load was given
+/// up, as when a link turns out to be a download.
+pub(crate) fn load_settled(status: LoadStatus) -> bool {
+    match status {
+        LoadStatus::Complete | LoadStatus::Stopped => true,
+        LoadStatus::Started | LoadStatus::HeadParsed => false,
+    }
+}
+
 fn engine_theme(dark: bool) -> servo::Theme {
     if dark {
         servo::Theme::Dark
@@ -760,7 +769,7 @@ impl AppState {
                     tab.title = title;
                     changed = true;
                 }
-                tab.loading = webview.load_status() != LoadStatus::Complete;
+                tab.loading = !load_settled(webview.load_status());
                 tab.can_go_back = webview.can_go_back();
                 tab.can_go_forward = webview.can_go_forward();
             }
@@ -1413,7 +1422,7 @@ impl servo::WebViewDelegate for AppState {
                 browser.mark_session_dirty();
             }
         }
-        if status == LoadStatus::Complete {
+        if load_settled(status) {
             let vault = self.vault.borrow();
             self.controls
                 .borrow_mut()

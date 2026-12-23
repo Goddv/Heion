@@ -1081,8 +1081,7 @@ impl RunningApp {
                 .find_map(|tab| tab.webview.clone().filter(|webview| webview.id() == id))
         };
         let due = state.controls.borrow_mut().offer_due_form_login(|id| {
-            webview_of(id)
-                .is_some_and(|webview| webview.load_status() != servo::LoadStatus::Complete)
+            webview_of(id).is_some_and(|webview| !crate::app::load_settled(webview.load_status()))
         });
         match due {
             Some(crate::controls::FormLoginDue::Wait(wait)) => {

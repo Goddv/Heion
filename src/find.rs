@@ -10,8 +10,9 @@ use egui::{
     Align2, Area, Color32, FontId, Frame, Id, Key, Margin, Modifiers, Order, Rect, Sense, TextEdit,
     Ui, pos2, vec2,
 };
-use servo::{JSValue, LoadStatus, WebViewId};
+use servo::{JSValue, WebViewId};
 
+use crate::app::load_settled;
 use crate::glass::{self, Glass};
 use crate::icons::{self, Icon};
 use crate::l10n::text as tr;
@@ -123,7 +124,7 @@ impl RunningApp {
             find.page = Some(webview.id());
             find.found = None;
             find.url = webview.url();
-            find.loaded = webview.load_status() == LoadStatus::Complete;
+            find.loaded = load_settled(webview.load_status());
             if !find.query.is_empty() {
                 self.search_find(-1);
             }
@@ -235,7 +236,7 @@ impl RunningApp {
             return;
         };
         let url = webview.url();
-        let loaded = webview.load_status() == LoadStatus::Complete;
+        let loaded = load_settled(webview.load_status());
         let arrived = loaded && (url != self.find.url || !self.find.loaded);
         self.find.loaded = loaded;
         if arrived {
