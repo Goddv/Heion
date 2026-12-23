@@ -321,11 +321,9 @@ pub struct UiOutput {
     pub content_rect: egui::Rect,
     /// Layout size of the engine page. The moving sidebar clips this viewport.
     pub webview_size: egui::Vec2,
-    /// How deep a strip along the card's top belongs to the window's own
-    /// buttons, in points. The site is drawn on under it, but the strip
-    /// moves the window and its clicks never reach the page. Zero everywhere
-    /// but Windows.
-    pub page_inset: f32,
+    /// How far the band that moves the window reaches into the page, in
+    /// points. Zero under the window's top row, which is title bar enough.
+    pub drag_band: f32,
     /// The surface the page is painted on.
     ///
     /// The same rectangle, except at the last step of the seam, where the
@@ -395,7 +393,7 @@ pub struct ChromeContext<'a> {
     pub palette: Palette,
     pub window_controls: Option<Rect>,
     /// The window buttons at the top right, where the desktop puts them
-    /// there. They sit over the page whatever the sidebar does.
+    /// there. The sidebar never takes these over.
     pub end_window_controls: Option<Rect>,
     pub sidebar_presence: f32,
     pub device_pixels_per_css_pixel: f32,
@@ -469,18 +467,27 @@ impl ChromeContext<'_> {
             && (self.native_glass.window_backdrop || self.settings.sidebar_material.is_glass())
     }
 
-    /// How far a page's own content starts below the window's top edge, to
-    /// stay clear of the window buttons. A docked sidebar takes over the
-    /// start-side ones, as it does the Mac's traffic lights; end-side ones,
-    /// as on Windows, stay over the page.
-    pub(crate) fn window_controls_room(&self) -> f32 {
+    /// How far the content of one of Heion's own pages starts below the top
+    /// of its card, to stay clear of the window buttons. A docked sidebar
+    /// takes over the start-side ones, as it does the Mac's traffic lights,
+    /// and a card that starts below the window's top row is clear of them all.
+    pub(crate) fn window_controls_room(&self, card: Rect) -> f32 {
         let start = self.window_controls.map_or(0.0, |controls| {
             (controls.bottom() + 8.0) * (1.0 - self.sidebar_presence)
         });
         let end = self
             .end_window_controls
             .map_or(0.0, |controls| controls.bottom() + 8.0);
-        start.max(end)
+        (start.max(end) - card.top()).max(0.0)
+    }
+
+    /// The window's top row as it stands with the sidebar this far out.
+    fn window_row(&self, sidebar_presence: f32) -> f32 {
+        window_row(
+            self.window_controls.is_some(),
+            self.end_window_controls.is_some(),
+            sidebar_presence,
+        )
     }
 }
 
@@ -489,27 +496,54 @@ impl ChromeContext<'_> {
 /// on Linux and Windows.
 pub(crate) const WINDOW_DRAG_EDGE: f32 = 14.0;
 
-/// The card's distance from the window's top edge.
+/// How deep the window's top row is on Linux and Windows, in points.
 ///
-/// On Windows the card starts the same gap below the caption buttons as it
-/// keeps from the window's other edges, the way a Windows 11 window's
-/// content starts below its title bar, so their hover fill never touches it.
-/// Everywhere else it is the gap.
-fn card_top_margin(chrome: &ChromeContext) -> f32 {
-    let gap = theme::content_margin(&chrome.palette);
-    if cfg!(target_os = "windows") && gap > 0.0 {
-        chrome
-            .end_window_controls
-            .map_or(gap, |controls| controls.bottom() + gap)
+/// The window's buttons stand in it, level with the sidebar's own, and it is
+/// made of the window's material, like the sidebar. A website always starts
+/// below it, whatever the layout and the page frame, so a button never covers
+/// one. The same on both systems: Windows' caption buttons with the 8 points
+/// Windows 11 leaves between surfaces under them, and Linux's round ones with
+/// 8 points above and below.
+pub(crate) const WINDOW_ROW: f32 = 40.0;
+
+/// How much of [`WINDOW_ROW`] the page's column keeps. Buttons at the end
+/// always need it. Those at the start need it only while no sidebar is there
+/// to take them in, so it opens as the sidebar leaves. A fullscreen window
+/// has no buttons and no row, and the Mac's traffic lights float.
+pub(crate) fn window_row(start: bool, end: bool, sidebar_presence: f32) -> f32 {
+    if cfg!(target_os = "macos") {
+        0.0
+    } else if end {
+        WINDOW_ROW
+    } else if start {
+        WINDOW_ROW * (1.0 - sidebar_presence)
     } else {
-        gap
+        0.0
+    }
+}
+
+/// The card's distance from the window's top edge, for a gap of `gap` round
+/// it and a top row of `row`.
+///
+/// A website starts below the row in every layout. So does every page while
+/// it is a card, so the card stays where it is from one tab to the next. One
+/// of Heion's own pages that reaches the window's edges runs up to the top
+/// behind the buttons, where its backdrop goes on and its content keeps clear
+/// of them by itself.
+fn card_top(gap: f32, row: f32, sidebar_presence: f32, website: bool) -> f32 {
+    if website {
+        row.max(gap * sidebar_presence)
+    } else if gap > 0.0 {
+        row.max(gap) * sidebar_presence
+    } else {
+        0.0
     }
 }
 
 /// How much of the card's top the window's end-side buttons cover, in
-/// points: the strip a website starts below. Zero where the card already
-/// sits clear of them, and where there are none.
-pub(crate) fn caption_inset(controls: Option<Rect>, card: Rect) -> f32 {
+/// points. Zero where the card already sits clear of them, and where there
+/// are none.
+fn covered_by_buttons(controls: Option<Rect>, card: Rect) -> f32 {
     controls
         .filter(|controls| controls.left() < card.right() && controls.right() > card.left())
         .map_or(0.0, |controls| {
@@ -654,7 +688,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             native_glass: std::mem::take(&mut chrome.native_glass),
             content_rect: window,
             webview_size: window.size(),
-            page_inset: 0.0,
+            drag_band: 0.0,
             page_rect: window,
             settings_open: true,
             sidebar_overlay: None,
@@ -676,7 +710,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             native_glass: std::mem::take(&mut chrome.native_glass),
             content_rect: window,
             webview_size: window.size(),
-            page_inset: 0.0,
+            drag_band: 0.0,
             page_rect: window,
             settings_open: false,
             sidebar_overlay: None,
@@ -771,17 +805,18 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             chrome.native_glass.sidebar.map(|sidebar| sidebar.right()),
         );
     }
-    let top_margin = card_top_margin(chrome) * present;
+    let row = chrome.window_row(present);
+    let top_margin = card_top(
+        theme::content_margin(&chrome.palette),
+        row,
+        present,
+        active_kind == Some(TabKind::Web),
+    );
     let content_rect = paint_content_backdrop(root, outer, &chrome.palette, top_margin);
-    let page_inset = if active_kind == Some(TabKind::Web) {
-        caption_inset(chrome.end_window_controls, content_rect)
-    } else {
-        0.0
-    };
     // Lay out the wide endpoint once. While docking or undocking, reveal a
     // top-left crop at native scale so text and pointer coordinates stay aligned.
     let webview_size = if present != f32::from(layout.is_sidebar()) {
-        window.size()
+        window.size() - vec2(0.0, chrome.window_row(0.0))
     } else {
         content_rect.size()
     };
@@ -815,10 +850,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         if active_kind.is_some_and(|kind| kind != TabKind::Web) {
             title_bar(root, outer, id, &mut actions);
         } else {
-            // The caption strip over a website is title bar too: the site
-            // shows through it, and the window takes its clicks.
-            let mut page = content_rect.intersect(outer);
-            page.min.y += page_inset;
+            let page = content_rect.intersect(outer);
             let frame = [
                 Rect::from_min_max(outer.min, pos2(outer.max.x, page.min.y)),
                 Rect::from_min_max(pos2(outer.min.x, page.max.y), outer.max),
@@ -863,15 +895,12 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     // It takes clicks as well as drags: egui gives none to what lies under a
     // widget that only drags, so the title bar below would not hear a double
     // click. The window buttons are drawn later still. Not while a page is
-    // fullscreen.
+    // fullscreen. Under the window's top row the page keeps its own top edge:
+    // the row is there to drag.
+    let drag_band = if row > 0.0 { 0.0 } else { WINDOW_DRAG_EDGE };
     if !chrome.page_fullscreen {
-        let strip = Rect::from_min_max(
-            outer.min,
-            pos2(
-                outer.max.x,
-                content_rect.min.y.max(outer.min.y) + WINDOW_DRAG_EDGE,
-            ),
-        );
+        let bottom = content_rect.min.y.max(outer.min.y + row) + drag_band;
+        let strip = Rect::from_min_max(outer.min, pos2(outer.max.x, bottom));
         title_bar(
             root,
             strip,
@@ -1039,7 +1068,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     // Stacked below the window's own buttons wherever they reach into the
     // card, on Heion's pages as well as over websites.
     let mut toast_area = content_rect;
-    toast_area.min.y += caption_inset(chrome.end_window_controls, content_rect);
+    toast_area.min.y += covered_by_buttons(chrome.end_window_controls, content_rect);
     draw_toasts(
         root,
         &chrome.palette,
@@ -1061,7 +1090,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         native_glass: std::mem::take(&mut chrome.native_glass),
         content_rect,
         webview_size,
-        page_inset,
+        drag_band,
         page_rect,
         settings_open,
         sidebar_overlay,
@@ -1074,6 +1103,41 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_website_never_runs_under_the_window_buttons() {
+        let docked = [0.0, 0.3, 1.0];
+        for gap in [0.0, 8.0, 20.0] {
+            for presence in docked {
+                // At the end of the row, whatever the sidebar does.
+                let row = window_row(false, true, presence);
+                assert!(card_top(gap, row, presence, true) >= WINDOW_ROW);
+            }
+            // At the start, once no sidebar is there to take them in.
+            let row = window_row(true, false, 0.0);
+            assert!(card_top(gap, row, 0.0, true) >= WINDOW_ROW);
+            // Docked, it does, and the page has the height back.
+            let row = window_row(true, false, 1.0);
+            assert_eq!(card_top(gap, row, 1.0, true), gap);
+            // Fullscreen has no buttons, so no row.
+            let row = window_row(false, false, 0.0);
+            assert_eq!(card_top(gap, row, 0.0, true), 0.0);
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_card_stays_put_between_websites_and_heions_own_pages() {
+        let row = window_row(false, true, 1.0);
+        assert_eq!(
+            card_top(8.0, row, 1.0, true),
+            card_top(8.0, row, 1.0, false)
+        );
+        // At the window's edge Heion's own page goes on behind the buttons.
+        assert_eq!(card_top(0.0, row, 1.0, false), 0.0);
+        assert_eq!(card_top(8.0, row, 0.0, false), 0.0);
+    }
 
     #[test]
     fn tells_local_and_internal_pages_from_insecure_ones() {

@@ -45,7 +45,7 @@ pub(crate) fn draw_settings_page(
     let palette = chrome.palette;
     let ctx = root.ctx().clone();
     paint_builtin_page(root, content_rect, &palette);
-    let page = builtin_page_rect(content_rect, chrome.window_controls_room());
+    let page = builtin_page_rect(content_rect, chrome.window_controls_room(content_rect));
     let wide = page.width() >= 680.0;
     let mut area = root.new_child(egui::UiBuilder::new().max_rect(page));
     area.set_clip_rect(page.intersect(root.clip_rect()));

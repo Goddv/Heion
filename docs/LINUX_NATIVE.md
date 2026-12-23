@@ -22,8 +22,13 @@ it does on the Mac, and `window_buttons` draws the window's buttons where the
 Mac shows its traffic lights. Which buttons, and in what order, follows the
 desktop's `button-layout`, GNOME's setting, where the portal publishes it.
 Where it does not, GNOME gets a close button and every other desktop gets
-minimise, maximise and close. Over a page the buttons fade out until the
-pointer comes near.
+minimise, maximise and close.
+
+The buttons never cover a website. They stand in the window's top row, 40
+points of its own material level with the sidebar's buttons, and a website
+starts below it whatever the layout and page frame (`ui::WINDOW_ROW`). With
+the buttons on the left a docked sidebar takes them in, and the page has that
+height back. Windows has the same row.
 
 With no title bar the window also has no frame from the desktop, so Heion
 keeps one itself: the outermost six points of the window resize it, and the

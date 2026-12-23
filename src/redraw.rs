@@ -352,6 +352,15 @@ impl RunningApp {
         #[cfg(not(target_os = "macos"))]
         let end_controls =
             window_buttons::rect(&state.window, end_buttons.len(), true, window_width_points);
+        #[cfg(not(target_os = "macos"))]
+        let palette = palette.below_row(
+            matches!(showing, Some((_, TabKind::Web)))
+                && ui::window_row(
+                    window_controls.is_some(),
+                    end_controls.is_some(),
+                    f32::from(self.settings.layout.is_sidebar()),
+                ) > 0.0,
+        );
         if self.theme_fade.is_some() {
             // egui's own style has to follow the crossfade frame by frame:
             // stock widgets take their colors from there rather than from the
@@ -671,8 +680,7 @@ impl RunningApp {
                         &state.quit_requested,
                     );
                 }
-                // Always shown, over the page as well: GNOME keeps its close
-                // button in sight.
+                // Always shown, as GNOME keeps its close button in sight.
                 if let Some(rect) = end_controls {
                     window_buttons::show(
                         root.ctx(),
@@ -895,7 +903,8 @@ impl RunningApp {
             // Where the card's round corners are the window's own, a rounded
             // Linux window erases them itself. An opaque mask there first
             // leaves its colour in the erase's antialiasing, a grey rim
-            // round every corner.
+            // round every corner. Below the window's top row that leaves the
+            // upper ones to mask.
             #[cfg(all(unix, not(target_os = "macos")))]
             let window_cuts_corners =
                 window_rounded && (palette.fills_window || palette.appearance.seam.closes_gap());
@@ -908,7 +917,7 @@ impl RunningApp {
                     root,
                     pane,
                     &palette,
-                    if !blitted || page_fullscreen || window_cuts_corners {
+                    if !blitted || page_fullscreen || (window_cuts_corners && !palette.below_row) {
                         ui::Corners::NoMask
                     } else if translucent_window {
                         ui::Corners::Cut
@@ -916,6 +925,7 @@ impl RunningApp {
                         ui::Corners::Masked
                     },
                     ui::CardFrame {
+                        window_cuts_lower: window_cuts_corners,
                         backdrop_tint: ui::window_chrome_tint(
                             &palette,
                             window_glass,
@@ -1185,13 +1195,7 @@ impl RunningApp {
         let mut native_geometry = None;
         if let Some(output) = ui_output {
             self.content_rect_points = output.content_rect;
-            // The site runs on under the window's buttons, but the strip
-            // they sit in is the window's: its clicks never reach the page.
-            self.window_drag_band = if page_fullscreen {
-                0.0
-            } else {
-                ui::WINDOW_DRAG_EDGE.max(output.page_inset)
-            };
+            self.window_drag_band = output.drag_band;
             self.page_rect_points = output.page_rect;
             self.sidebar_overlay = output.sidebar_overlay;
             self.login_offer_rect = output.login_offer;

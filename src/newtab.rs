@@ -93,7 +93,7 @@ pub fn draw(
         .show(&mut dashboard, |ui| {
             let width = ui.available_width();
             ui.spacing_mut().item_spacing.y = 0.0;
-            ui.add_space(chrome.window_controls_room());
+            ui.add_space(chrome.window_controls_room(content));
             header(ui, chrome, &palette, width, has_wallpaper, &stage, actions);
             let style = hero::Style {
                 ink: hero::bare_ink(&palette, has_wallpaper),
@@ -204,7 +204,7 @@ impl Stage {
             // The page still comes together over a background that is still.
             None => scene::arrive(ui, scene_id(), key, motion),
         };
-        let head = chrome.window_controls_room() + HEADER;
+        let head = chrome.window_controls_room(page) + HEADER;
         let shown = chrome.settings.new_tab_show_widgets;
         let split = (wave && shown && area.width() >= 860.0).then(|| {
             let right = (area.width() * 0.44).clamp(390.0, 540.0);

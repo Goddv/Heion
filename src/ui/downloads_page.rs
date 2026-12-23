@@ -16,7 +16,7 @@ pub(super) fn draw_downloads_page(
     paint_builtin_page(root, content_rect, &palette);
     let page = centre_builtin_column(builtin_page_rect(
         content_rect,
-        chrome.window_controls_room(),
+        chrome.window_controls_room(content_rect),
     ));
     let mut pane = root.new_child(
         egui::UiBuilder::new()

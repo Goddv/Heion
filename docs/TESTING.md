@@ -271,13 +271,21 @@ motions rather than one. Settings → Sidebar & Window → Page frame, then navi
 ## Corners and the window's edge
 
 - [ ] Full-page mode, every preset: the page reaches all four window edges with
-      no gap, and its corner is one arc — the platform's, not a second one
+      no gap (on Linux and Windows a website stops at the window's top row), and its corner is one arc — the platform's, not a second one
       beside it. Move the corner scale to both ends; the window's corner must
       not move with it, and every other surface must.
 - [ ] The framed layouts keep their gap: Heion's eight points, Flat's six.
 - [ ] Full-page mode, `heion://settings`, `heion://history` and
       `heion://downloads`: each page's heading clears the close, minimise and
-      zoom buttons. A web page is deliberately *not* inset.
+      zoom buttons. On the Mac a web page is deliberately *not* inset.
+- [ ] On Linux and Windows, a website with buttons in its top right corner:
+      minimise, maximise and close stand above it, never on it, with the
+      sidebar docked and hidden, in Card and Edge to Edge, in Split View and
+      with the sidebar out over the page. Its own buttons there all work. On a
+      new tab in full-page mode the backdrop runs to the top of the window.
+- [ ] On Linux with the buttons on the left (`gsettings set
+      org.gnome.desktop.wm.preferences button-layout close,minimize,maximize:`):
+      docked, the page starts at the gap; hidden, it starts below the row.
 - [ ] Appearance shows the same sections on macOS, Linux and Windows: theme,
       accent and motion, with Card and Edge to Edge the only page frames.
 

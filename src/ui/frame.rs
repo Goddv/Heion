@@ -297,6 +297,8 @@ pub enum Corners {
 /// them changed the render with nothing to complain about.
 #[derive(Clone, Copy)]
 pub struct CardFrame {
+    /// The window erases the card's lower corners itself, so they get no mask.
+    pub window_cuts_lower: bool,
     /// The same backing tint as the surround, for the cut webview corners.
     pub backdrop_tint: f32,
     pub border: bool,
@@ -312,6 +314,7 @@ pub fn finish_content_frame(
     frame: CardFrame,
 ) {
     let CardFrame {
+        window_cuts_lower,
         backdrop_tint,
         border,
         shadow,
@@ -397,7 +400,7 @@ pub fn finish_content_frame(
         let mut mesh = Mesh::default();
         let mut arc_edges: Vec<(Vec<egui::Pos2>, Color32)> = Vec::new();
         for (radius, corner, center, start_angle, outward) in corners {
-            if radius <= 0.5 {
+            if radius <= 0.5 || (window_cuts_lower && outward.y > 0.0) {
                 continue;
             }
             let corner_out = corner + outward * pad;

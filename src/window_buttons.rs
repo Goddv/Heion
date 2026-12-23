@@ -5,13 +5,16 @@
 //! macOS lends its traffic lights, here Heion draws the buttons itself: the
 //! ones the desktop's button layout asks for, in its order: its start side in
 //! the place the chrome keeps for window controls at the top left, its end
-//! side at the top right, over the page, as a GNOME header bar has them. The
+//! side at the top right, as a GNOME header bar has them. The
 //! shapes are the symbolic glyphs
 //! GNOME and Plasma both draw, on a round hover fill.
 //!
 //! Windows has no button layout to ask for: minimise, maximise and close sit
 //! flush in the top right corner, square, with close turning red under the
 //! pointer, as every Windows 11 title bar has them.
+//!
+//! On both, a website starts below the row they stand in (`ui::WINDOW_ROW`),
+//! so no button ever covers one.
 //!
 //! Without a title bar the window also has no frame to resize it by, so the
 //! outermost few points of the window are the frame: the pointer turns into
@@ -40,9 +43,10 @@ pub enum Button {
 const SIZE: Vec2 = vec2(24.0, 24.0);
 #[cfg(unix)]
 const GAP: f32 = 6.0;
-/// Where the row starts: the same inset the Mac's traffic lights take.
+/// Where the row starts: in line with the sidebar's own buttons, and in the
+/// middle of the window's top row.
 #[cfg(unix)]
-const INSET: Pos2 = pos2(12.0, 11.0);
+const INSET: Pos2 = pos2(12.0, 8.0);
 /// Windows' caption buttons: wider than tall, touching each other and the
 /// window's corner.
 #[cfg(windows)]

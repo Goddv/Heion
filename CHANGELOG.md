@@ -19,6 +19,18 @@
   and a right click there opens the window menu. The strip that moves the
   window took drags only, and egui gives no click to what lies under such a
   widget, so the title bar below never heard them.
+- (Windows, Linux) The minimise, maximise and close buttons never cover a
+  website. They stand in a top row of the window's own (`ui::WINDOW_ROW`, 40
+  points), level with the sidebar's buttons and made of the same material,
+  and a website starts below it in every layout and page frame. Before, that
+  held only for the Card frame on Windows: on Linux the buttons lay over the
+  page's top right corner, and Full Page and Edge to Edge put them there on
+  both. A desktop that puts its buttons on the left gets the row only while
+  the sidebar is away. Heion's own pages still run to the top of the window
+  in Full Page, and in a card they start 40 points higher than on Windows
+  before, where they kept clear of the buttons twice.
+- (Windows, Linux) The first 14 points of a website take its drags again:
+  the row above is there to move the window by.
 
 ## 0.2.9.1 — 23 December 2026
 

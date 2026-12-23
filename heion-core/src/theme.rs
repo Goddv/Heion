@@ -1252,6 +1252,7 @@ pub fn lerp(a: &Palette, b: &Palette, t: f32) -> Palette {
         // it is whatever the setting says, on both sides of the fade.
         translucency: b.translucency,
         fills_window: b.fills_window,
+        below_row: b.below_row,
         backdrop: b.backdrop,
         // Not a colour either. A crossfade between two *materials* would mean
         // interpolating corner radii and metrics, which is a different and
@@ -1270,6 +1271,13 @@ impl Palette {
     /// Say that the page has the window to itself — full-page mode.
     pub fn filling_window(mut self, fills: bool) -> Self {
         self.fills_window = fills;
+        self
+    }
+
+    /// Say that the page starts below the window's top row, which its own
+    /// buttons stand in on Linux and Windows.
+    pub fn below_row(mut self, below: bool) -> Self {
+        self.below_row = below;
         self
     }
 
@@ -1787,6 +1795,9 @@ pub struct Palette {
     /// function, and the alternative was a parameter on all of them.
     /// `resolve` leaves it false and main.rs stamps the layout on.
     pub fills_window: bool,
+    /// Whether the page starts below a row of the window's own, so that its
+    /// top corners are not the window's. Stamped on like `fills_window`.
+    pub below_row: bool,
     /// What surfaces are made of: corner radii, fills, edges, shadows, the
     /// lot. See [`Material`].
     pub material: Material,
@@ -1948,17 +1959,30 @@ pub fn content_margin(palette: &Palette) -> f32 {
 /// change that costs less than what it replaces.
 pub fn content_corners(palette: &Palette) -> CornerRadius {
     let radius = content_radius(palette) as u8;
+    // Below the window's top row the page's upper corners are the page's own.
+    // They round like a card's, so the row and the sidebar read as one frame
+    // the page is set into.
+    let upper = if palette.below_row {
+        palette.radius(Tier::Panel)
+    } else {
+        radius
+    };
     // In full-page mode all four of the page's corners *are* the window's, so
     // all four take the window's radius. The seam's own rule below is about a
     // page flush against a sidebar, and there is no sidebar here.
     if palette.fills_window {
-        return CornerRadius::same(radius);
+        return CornerRadius {
+            nw: upper,
+            ne: upper,
+            sw: radius,
+            se: radius,
+        };
     }
     if palette.appearance.seam.closes_gap() {
         CornerRadius {
-            nw: 0,
+            nw: if palette.below_row { upper } else { 0 },
             sw: 0,
-            ne: radius,
+            ne: upper,
             se: radius,
         }
     } else {
@@ -2146,6 +2170,7 @@ pub fn resolve(
             shadow: Color32::from_rgba_premultiplied(0, 0, 0, 90),
             translucency: appearance.translucency,
             fills_window: false,
+            below_row: false,
             material,
             appearance: *appearance,
             backdrop: None,
@@ -2177,6 +2202,7 @@ pub fn resolve(
             shadow: Color32::from_rgba_premultiplied(0, 0, 0, 50),
             translucency: appearance.translucency,
             fills_window: false,
+            below_row: false,
             material,
             appearance: *appearance,
             backdrop: None,
@@ -2865,6 +2891,24 @@ mod tests {
         // which combination is closest to the line is the useful part when
         // somebody moves a ratio.
         println!("closest to the line: {} at {:.2}", worst.1, worst.0);
+    }
+
+    /// Below the window's top row only the page's lower corners can be the
+    /// window's. The upper ones round like a card's, the one beside a flush
+    /// sidebar among them.
+    #[test]
+    fn a_page_below_the_top_row_rounds_its_own_upper_corners() {
+        let mut appearance = Preset::ALL[0].appearance();
+        appearance.seam = Seam::EdgeToEdge;
+        let flush = resolve(ThemeMode::Dark, true, AccentColor::Lavender, &appearance);
+        let card = flush.radius(Tier::Panel);
+        let window = window_radius(&flush) as u8;
+        let corners = content_corners(&flush.below_row(true));
+        assert_eq!((corners.nw, corners.ne), (card, card));
+        assert_eq!((corners.sw, corners.se), (0, window));
+        let corners = content_corners(&flush.filling_window(true).below_row(true));
+        assert_eq!((corners.nw, corners.ne), (card, card));
+        assert_eq!((corners.sw, corners.se), (window, window));
     }
 
     /// Full-page mode has no chrome to be apart from, so the page takes the

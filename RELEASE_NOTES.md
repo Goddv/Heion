@@ -6,6 +6,9 @@
   video now play, in HD too, and AV1 videos show their picture.
 - On Windows and Linux, double-click the top of the window to maximise it, or
   right-click there for the window menu.
+- On Windows and Linux the minimise, maximise and close buttons no longer
+  cover websites. They have a slim row of their own at the top of the window,
+  and every page starts below it.
 
 ## 0.2.9.1 — 23 December 2026
 

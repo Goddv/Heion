@@ -537,8 +537,8 @@ fn use_shipped_material(appearance: &mut crate::theme::Appearance) {
 }
 
 /// The card's gap on Windows, which has no slider for it: Windows 11's own
-/// spacing between surfaces. The card's top sits under the caption buttons
-/// instead (`ui::card_top_margin`).
+/// spacing between surfaces. The card's top sits under the window's top row
+/// instead (`ui::card_top`).
 const WINDOWS_CARD_GAP: f32 = 8.0;
 
 /// The material this platform always draws with: Liquid Glass on the Mac,

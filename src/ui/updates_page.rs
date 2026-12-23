@@ -38,7 +38,10 @@ pub(super) fn draw(
 ) {
     let palette = &chrome.palette;
     paint_builtin_page(root, content, palette);
-    let bounds = centre_builtin_column(builtin_page_rect(content, chrome.window_controls_room()));
+    let bounds = centre_builtin_column(builtin_page_rect(
+        content,
+        chrome.window_controls_room(content),
+    ));
     let mut pane = root.new_child(
         UiBuilder::new()
             .max_rect(bounds)
