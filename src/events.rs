@@ -19,7 +19,97 @@ pub(crate) fn opens_behind(button: MouseButton, held: ModifiersState) -> bool {
     new_tab && !held.contains(keyboard_types::Modifiers::SHIFT)
 }
 
+/// The modifier keys that change what a click does.
+const HELD_KEYS: [(keyboard_types::Modifiers, NamedKey, keyboard_types::Code); 4] = [
+    (
+        keyboard_types::Modifiers::META,
+        NamedKey::Meta,
+        keyboard_types::Code::MetaLeft,
+    ),
+    (
+        keyboard_types::Modifiers::CONTROL,
+        NamedKey::Control,
+        keyboard_types::Code::ControlLeft,
+    ),
+    (
+        keyboard_types::Modifiers::SHIFT,
+        NamedKey::Shift,
+        keyboard_types::Code::ShiftLeft,
+    ),
+    (
+        keyboard_types::Modifiers::ALT,
+        NamedKey::Alt,
+        keyboard_types::Code::AltLeft,
+    ),
+];
+
+/// The modifiers the engine counts as held once a page has had `event`: the
+/// ones the event carries, and the key itself if it is one of them.
+fn held_after(event: &keyboard_types::KeyboardEvent) -> keyboard_types::Modifiers {
+    let mut held = event.modifiers;
+    if let Some((modifier, ..)) = HELD_KEYS
+        .iter()
+        .find(|(_, name, _)| event.key == Key::Named(*name))
+    {
+        held.set(*modifier, event.state == keyboard_types::KeyState::Down);
+    }
+    held
+}
+
+/// The key events that bring an engine which counts `believed` as held to
+/// what is really `held`.
+fn keys_to_match(
+    mut believed: keyboard_types::Modifiers,
+    held: keyboard_types::Modifiers,
+) -> Vec<servo::KeyboardEvent> {
+    let mut events = Vec::new();
+    for (modifier, name, code) in HELD_KEYS {
+        if held.contains(modifier) == believed.contains(modifier) {
+            continue;
+        }
+        let event = servo::KeyboardEvent::new_without_event(
+            if held.contains(modifier) {
+                keyboard_types::KeyState::Down
+            } else {
+                keyboard_types::KeyState::Up
+            },
+            Key::Named(name),
+            code,
+            keyboard_types::Location::Left,
+            believed,
+            false,
+            false,
+        );
+        believed = held_after(&event.event);
+        events.push(event);
+    }
+    events
+}
+
 impl RunningApp {
+    /// Hand a key to the page, and note what the engine now counts as held.
+    pub(super) fn send_key_to_page(
+        &mut self,
+        webview: &WebView,
+        event: servo::KeyboardEvent,
+    ) -> servo::InputEventId {
+        self.page_modifiers = held_after(&event.event);
+        webview.notify_input_event(InputEvent::Keyboard(event))
+    }
+
+    /// Tell the engine which modifiers are really held.
+    ///
+    /// It knows them only from the keys a page gets, and a page does not get
+    /// them all. ⌘ goes down in the page and comes up in another app after
+    /// ⌘Tab, or in the command bar after ⌘L, and the engine would take the
+    /// next click for a ⌘-click and open its link in a new tab.
+    fn match_page_modifiers(&mut self, webview: &WebView) {
+        let held = keyboard::keyboard_modifiers_from_winit_modifiers(self.modifiers);
+        for event in keys_to_match(self.page_modifiers, held) {
+            self.send_key_to_page(webview, event);
+        }
+    }
+
     pub(super) fn handle_window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
         let state = self.state.clone();
 
@@ -233,6 +323,9 @@ impl RunningApp {
                 self.cancel_pull_refresh();
             }
             if let Some(webview) = state.active_webview() {
+                if !focused {
+                    self.match_page_modifiers(&webview);
+                }
                 webview.set_focused(*focused);
             }
         }
@@ -519,6 +612,7 @@ impl RunningApp {
                             ElementState::Pressed => MouseButtonAction::Down,
                             ElementState::Released => MouseButtonAction::Up,
                         };
+                        self.match_page_modifiers(&webview);
                         state.opens_behind.set(opens_behind(button, self.modifiers));
                         webview.notify_input_event(InputEvent::MouseButton(MouseButtonEvent::new(
                             action,
@@ -712,7 +806,7 @@ impl RunningApp {
                 .opens_behind
                 .set(button.is_some_and(|button| opens_behind(button, self.modifiers)));
         }
-        let id = webview.notify_input_event(InputEvent::Keyboard(keyboard_event.clone()));
+        let id = self.send_key_to_page(&webview, keyboard_event.clone());
         self.state
             .pending_keyboard_events
             .borrow_mut()
@@ -1448,6 +1542,7 @@ impl ApplicationHandler<WakerEvent> for App {
             widget_composer: widget_composer::Composer::default(),
             settings_open: false,
             modifiers: ModifiersState::default(),
+            page_modifiers: keyboard_types::Modifiers::empty(),
             cursor: None,
             hovered_webview: None,
             content_rect_points: egui::Rect::ZERO,
@@ -1852,5 +1947,29 @@ mod tests {
         assert!(opens_behind(MouseButton::Middle, none));
         assert!(!opens_behind(MouseButton::Middle, ModifiersState::SHIFT));
         assert!(opens_behind(MouseButton::Right, none));
+    }
+
+    #[test]
+    fn the_engine_is_told_of_a_modifier_released_out_of_its_sight() {
+        use keyboard_types::{KeyState, Modifiers};
+
+        // ⌘ goes down in the page, and up in another app.
+        let down = keys_to_match(Modifiers::empty(), Modifiers::META);
+        assert_eq!(down.len(), 1);
+        let believed = held_after(&down[0].event);
+        assert_eq!(believed, Modifiers::META);
+        let up = keys_to_match(believed, Modifiers::empty());
+        assert_eq!(up.len(), 1);
+        assert_eq!(up[0].event.state, KeyState::Up);
+        assert_eq!(up[0].event.key, Key::Named(NamedKey::Meta));
+        assert_eq!(held_after(&up[0].event), Modifiers::empty());
+
+        // Two at once end up right as well, and nothing is sent when the
+        // engine already knows.
+        let both = Modifiers::META | Modifiers::SHIFT;
+        let events = keys_to_match(Modifiers::CONTROL, both);
+        assert_eq!(events.len(), 3);
+        assert_eq!(held_after(&events[2].event), both);
+        assert!(keys_to_match(both, both).is_empty());
     }
 }

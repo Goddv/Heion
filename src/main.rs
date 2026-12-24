@@ -294,6 +294,9 @@ struct RunningApp {
     /// Whether the settings page currently covers the content area.
     settings_open: bool,
     modifiers: ModifiersState,
+    /// The modifiers the engine believes are held (see
+    /// [`RunningApp::send_key_to_page`]).
+    page_modifiers: keyboard_types::Modifiers,
     /// Last cursor position in window physical pixels.
     cursor: Option<PhysicalPosition<f64>>,
     /// The webview that last received a pointer move and may still show a hover.

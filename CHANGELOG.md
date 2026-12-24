@@ -62,6 +62,12 @@
   right-click menu loads behind the page in front; with Shift it comes to the
   front. Every new view came to the front before. Such a tab counts as just
   seen, so it is not put to sleep before it has loaded.
+- A plain click no longer opens a link in a new tab after ⌘Tab or ⌘L. The
+  engine counts a modifier as held from the keys a page gets, and never saw
+  one released in another app or in the command bar. Choosing Undo, Redo or
+  Select All from the Edit menu left ⌘ held the same way, and a ⌘ pressed
+  outside the page was missed. Heion now corrects the engine before a click
+  and when the window loses focus.
 - Page zoom is kept per site (`src/site_zoom.rs`, `site-zoom.json`) and
   applied when a page's address changes, in every tab of that site. Zoom
   belonged to the tab before, so it followed the tab to other sites and was

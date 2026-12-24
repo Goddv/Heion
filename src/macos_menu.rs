@@ -625,7 +625,7 @@ impl RunningApp {
                     false,
                     false,
                 );
-                webview.notify_input_event(InputEvent::Keyboard(event));
+                self.send_key_to_page(&webview, event);
             }
             return;
         }

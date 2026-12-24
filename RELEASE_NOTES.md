@@ -22,6 +22,8 @@
 - Links you Command-click, middle-click or open from the right-click menu now
   load in the background. Hold Shift as well to go straight to them. On
   Windows and Linux, use Control.
+- Clicking a link no longer opens a new tab by mistake after you switch to
+  another app and back, or after you use the address bar's shortcut.
 - Heion remembers how far you zoomed in on each site.
 - The back and forward buttons on your mouse work, and a middle click on a tab
   closes it. On the Mac, Shift-Command and the bracket keys switch tabs.
