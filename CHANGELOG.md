@@ -129,11 +129,11 @@
   seven on the Mac with the Opus parser added. Not tried on Linux. Every
   request in the logged runs succeeded, and Edge plays the same page. The
   likely cause is YouTube's own check of the player, which is not proven.
-- Merged Servo upstream at b00fa71e9e4. SVG images are read with usvg 0.51,
+- Merged Servo upstream at 4b9731fef1d. SVG images are read with usvg 0.51,
   which follows `pathLength` on more shapes and fixes several filters. A very
   large value in a month field no longer crashes the page, nor does loading
   `about:srcdoc`, and a sandboxed frame's limits are checked when it
-  navigates.
+  navigates. Site storage uses rusqlite 0.44.
 - (macOS) Sparkle 2.11.1. It hardens the code that applies a delta update and
   decodes signatures against damaged input
   ([GHSA-gp69-q8j4-86h7](https://github.com/sparkle-project/Sparkle/security/advisories/GHSA-gp69-q8j4-86h7)).

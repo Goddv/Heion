@@ -3504,11 +3504,11 @@ dependencies = [
 
 [[package]]
 name = "hashlink"
-version = "0.11.1"
+version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "824e001ac4f3012dd16a264bec811403a67ca9deb6c102fc5049b32c4574b35f"
+checksum = "8fe4badf6aa94b0c8888a01da97c6c5b5757556ca683880f3bc77ff3ca3d2aae"
 dependencies = [
- "hashbrown 0.16.1",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
@@ -4425,6 +4425,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "itertools"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de7aab33a5f321dcd218eee5771b2b5fab21fcc09c39b40b7e2adb8fd882bfe8"
+dependencies = [
+ "either",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4769,12 +4778,13 @@ dependencies = [
 
 [[package]]
 name = "libsqlite3-sys"
-version = "0.36.0"
+version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95b4103cffefa72eb8428cb6b47d6627161e51c2739fc5e3b734584157bc642a"
+checksum = "7afda52a0fe64b054cb7027592478e1121f85e3a81cb767e9920eeb4578572aa"
 dependencies = [
  "cc",
  "pkg-config",
+ "sqlite-wasm-rs",
  "vcpkg",
 ]
 
@@ -7096,11 +7106,10 @@ dependencies = [
 
 [[package]]
 name = "rsqlite-vfs"
-version = "0.1.1"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c51c9ae4df8a7fba42103df5c621fa3c37eccf3a3c650879e90fc48b11cc192c"
+checksum = "353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7"
 dependencies = [
- "hashbrown 0.16.1",
  "thiserror 2.0.24",
 ]
 
@@ -7136,9 +7145,9 @@ dependencies = [
 
 [[package]]
 name = "rusqlite"
-version = "0.38.0"
+version = "0.44.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1c93dd1c9683b438c392c492109cb702b8090b2bfc8fed6f6e4eb4523f17af3"
+checksum = "18c59678a9392184cbb205d0b162dd5a96950101ed44679c7afbe676dd6e2cb9"
 dependencies = [
  "bitflags 2.13.2",
  "fallible-iterator",
@@ -7146,7 +7155,6 @@ dependencies = [
  "hashlink",
  "libsqlite3-sys",
  "smallvec",
- "sqlite-wasm-rs",
 ]
 
 [[package]]
@@ -7388,16 +7396,6 @@ dependencies = [
  "quote",
  "syn 2.0.119",
  "thiserror 2.0.24",
-]
-
-[[package]]
-name = "sea-query-rusqlite"
-version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ec6038023c8517c623e5bf9606b3c54d40bc8296bb6b2986040428dd84deddd"
-dependencies = [
- "rusqlite",
- "sea-query",
 ]
 
 [[package]]
@@ -8005,7 +8003,7 @@ dependencies = [
  "hashlink",
  "icu_locale_core",
  "icu_properties",
- "itertools 0.15.0",
+ "itertools 0.16.0",
  "libc",
  "log",
  "malloc_size_of_derive",
@@ -8124,7 +8122,7 @@ dependencies = [
  "icu_locale_core",
  "icu_properties",
  "icu_segmenter",
- "itertools 0.15.0",
+ "itertools 0.16.0",
  "kurbo",
  "log",
  "malloc_size_of_derive",
@@ -8514,7 +8512,7 @@ dependencies = [
  "hyper-util",
  "imsz",
  "ipc-channel",
- "itertools 0.15.0",
+ "itertools 0.16.0",
  "jiff 1.1.1",
  "log",
  "malloc_size_of_derive",
@@ -8533,7 +8531,6 @@ dependencies = [
  "rustls-pki-types",
  "rustls-platform-verifier",
  "sea-query",
- "sea-query-rusqlite",
  "serde",
  "servo-base",
  "servo-config",
@@ -8546,6 +8543,7 @@ dependencies = [
  "servo-paint-api",
  "servo-pixels",
  "servo-profile-traits",
+ "servo-sea-query-rusqlite",
  "servo-tracing",
  "servo-url",
  "servo_arc",
@@ -8762,7 +8760,7 @@ dependencies = [
  "icu_locale_core",
  "indexmap 2.15.0",
  "ipc-channel",
- "itertools 0.15.0",
+ "itertools 0.16.0",
  "jiff 1.1.1",
  "keyboard-types",
  "libc",
@@ -8949,7 +8947,7 @@ dependencies = [
  "ed448-goldilocks",
  "elliptic-curve",
  "hkdf",
- "itertools 0.15.0",
+ "itertools 0.16.0",
  "k12",
  "keccak",
  "malloc_size_of_derive",
@@ -9014,6 +9012,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "servo-sea-query-rusqlite"
+version = "0.9.0"
+dependencies = [
+ "rusqlite",
+ "sea-query",
+]
+
+[[package]]
 name = "servo-speech-traits"
 version = "0.9.0"
 dependencies = [
@@ -9035,13 +9041,13 @@ dependencies = [
  "rusqlite",
  "rustc-hash 2.1.5",
  "sea-query",
- "sea-query-rusqlite",
  "serde",
  "servo-base",
  "servo-config",
  "servo-malloc-size-of",
  "servo-net-traits",
  "servo-profile-traits",
+ "servo-sea-query-rusqlite",
  "servo-storage-traits",
  "servo-url",
  "tempfile",
@@ -9114,7 +9120,7 @@ dependencies = [
  "euclid",
  "glow 0.17.0",
  "half",
- "itertools 0.15.0",
+ "itertools 0.16.0",
  "log",
  "num-traits",
  "parking_lot",
@@ -9552,14 +9558,12 @@ dependencies = [
 
 [[package]]
 name = "sqlite-wasm-rs"
-version = "0.5.5"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc3efc0da82635d7e1ced0053bbbfa8c7ab9645d0bf36ceb4f7127bb85315d75"
+checksum = "96a699020b511fe064f00451f05c8730f19da4d06a1c979e601737569e8ab468"
 dependencies = [
  "cc",
- "js-sys",
  "rsqlite-vfs",
- "wasm-bindgen",
 ]
 
 [[package]]
