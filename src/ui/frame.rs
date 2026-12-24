@@ -298,6 +298,7 @@ pub enum Corners {
 #[derive(Clone, Copy)]
 pub struct CardFrame {
     /// The window erases the card's lower corners itself, so they get no mask.
+    #[cfg(all(unix, not(target_os = "macos")))]
     pub window_cuts_lower: bool,
     /// The same backing tint as the surround, for the cut webview corners.
     pub backdrop_tint: f32,
@@ -314,6 +315,7 @@ pub fn finish_content_frame(
     frame: CardFrame,
 ) {
     let CardFrame {
+        #[cfg(all(unix, not(target_os = "macos")))]
         window_cuts_lower,
         backdrop_tint,
         border,
@@ -400,7 +402,11 @@ pub fn finish_content_frame(
         let mut mesh = Mesh::default();
         let mut arc_edges: Vec<(Vec<egui::Pos2>, Color32)> = Vec::new();
         for (radius, corner, center, start_angle, outward) in corners {
-            if radius <= 0.5 || (window_cuts_lower && outward.y > 0.0) {
+            if radius <= 0.5 {
+                continue;
+            }
+            #[cfg(all(unix, not(target_os = "macos")))]
+            if window_cuts_lower && outward.y > 0.0 {
                 continue;
             }
             let corner_out = corner + outward * pad;

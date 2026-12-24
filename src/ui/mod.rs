@@ -478,16 +478,28 @@ impl ChromeContext<'_> {
         let end = self
             .end_window_controls
             .map_or(0.0, |controls| controls.bottom() + 8.0);
-        (start.max(end) - card.top()).max(0.0)
+        let room = start.max(end);
+        #[cfg(not(target_os = "macos"))]
+        let room = (room - card.top()).max(0.0);
+        #[cfg(target_os = "macos")]
+        let _ = card;
+        room
     }
 
     /// The window's top row as it stands with the sidebar this far out.
+    #[cfg(not(target_os = "macos"))]
     fn window_row(&self, sidebar_presence: f32) -> f32 {
         window_row(
             self.window_controls.is_some(),
             self.end_window_controls.is_some(),
             sidebar_presence,
         )
+    }
+
+    /// The Mac has no such row: its traffic lights float.
+    #[cfg(target_os = "macos")]
+    fn window_row(&self, _: f32) -> f32 {
+        0.0
     }
 }
 
@@ -503,16 +515,16 @@ pub(crate) const WINDOW_DRAG_EDGE: f32 = 14.0;
 /// below it, whatever the layout and the page frame, so a button never covers
 /// one. The same on both systems: Windows' caption buttons fill it, and
 /// Linux's round ones have 8 points above and below.
+#[cfg(not(target_os = "macos"))]
 pub(crate) const WINDOW_ROW: f32 = 40.0;
 
 /// How much of [`WINDOW_ROW`] the page's column keeps. Buttons at the end
 /// always need it. Those at the start need it only while no sidebar is there
 /// to take them in, so it opens as the sidebar leaves. A fullscreen window
-/// has no buttons and no row, and the Mac's traffic lights float.
+/// has no buttons and no row.
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn window_row(start: bool, end: bool, sidebar_presence: f32) -> f32 {
-    if cfg!(target_os = "macos") {
-        0.0
-    } else if end {
+    if end {
         WINDOW_ROW
     } else if start {
         WINDOW_ROW * (1.0 - sidebar_presence)
@@ -529,6 +541,7 @@ pub(crate) fn window_row(start: bool, end: bool, sidebar_presence: f32) -> f32 {
 /// of Heion's own pages that reaches the window's edges runs up to the top
 /// behind the buttons, where its backdrop goes on and its content keeps clear
 /// of them by itself.
+#[cfg(not(target_os = "macos"))]
 fn card_top(gap: f32, row: f32, sidebar_presence: f32, website: bool) -> f32 {
     if website {
         row.max(gap * sidebar_presence)
@@ -805,6 +818,9 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         );
     }
     let row = chrome.window_row(present);
+    #[cfg(target_os = "macos")]
+    let top_margin = theme::content_margin(&chrome.palette) * present;
+    #[cfg(not(target_os = "macos"))]
     let top_margin = card_top(
         theme::content_margin(&chrome.palette),
         row,
@@ -896,7 +912,11 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     // click. The window buttons are drawn later still. Not while a page is
     // fullscreen. Under the window's top row the page keeps its own top edge:
     // the row is there to drag.
-    let drag_band = if row > 0.0 { 0.0 } else { WINDOW_DRAG_EDGE };
+    let drag_band = if chrome.page_fullscreen || row > 0.0 {
+        0.0
+    } else {
+        WINDOW_DRAG_EDGE
+    };
     if !chrome.page_fullscreen {
         let bottom = content_rect.min.y.max(outer.min.y + row) + drag_band;
         let strip = Rect::from_min_max(outer.min, pos2(outer.max.x, bottom));

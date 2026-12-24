@@ -903,13 +903,15 @@ impl RunningApp {
             // Where the card's round corners are the window's own, a rounded
             // Linux window erases them itself. An opaque mask there first
             // leaves its colour in the erase's antialiasing, a grey rim
-            // round every corner. Below the window's top row that leaves the
-            // upper ones to mask.
+            // round every corner. Below the window's top row that is only so
+            // for the lower ones, and the upper two are masked.
             #[cfg(all(unix, not(target_os = "macos")))]
             let window_cuts_corners =
                 window_rounded && (palette.fills_window || palette.appearance.seam.closes_gap());
+            #[cfg(all(unix, not(target_os = "macos")))]
+            let window_cuts_every_corner = window_cuts_corners && !palette.below_row;
             #[cfg(not(all(unix, not(target_os = "macos"))))]
-            let window_cuts_corners = false;
+            let window_cuts_every_corner = false;
             for pane in
                 std::iter::once(content_rect).chain(split.as_ref().map(|split| split.theirs))
             {
@@ -917,7 +919,7 @@ impl RunningApp {
                     root,
                     pane,
                     &palette,
-                    if !blitted || page_fullscreen || (window_cuts_corners && !palette.below_row) {
+                    if !blitted || page_fullscreen || window_cuts_every_corner {
                         ui::Corners::NoMask
                     } else if translucent_window {
                         ui::Corners::Cut
@@ -925,6 +927,7 @@ impl RunningApp {
                         ui::Corners::Masked
                     },
                     ui::CardFrame {
+                        #[cfg(all(unix, not(target_os = "macos")))]
                         window_cuts_lower: window_cuts_corners,
                         backdrop_tint: ui::window_chrome_tint(
                             &palette,

@@ -1252,6 +1252,7 @@ pub fn lerp(a: &Palette, b: &Palette, t: f32) -> Palette {
         // it is whatever the setting says, on both sides of the fade.
         translucency: b.translucency,
         fills_window: b.fills_window,
+        #[cfg(not(target_os = "macos"))]
         below_row: b.below_row,
         backdrop: b.backdrop,
         // Not a colour either. A crossfade between two *materials* would mean
@@ -1276,6 +1277,7 @@ impl Palette {
 
     /// Say that the page starts below the window's top row, which its own
     /// buttons stand in on Linux and Windows.
+    #[cfg(not(target_os = "macos"))]
     pub fn below_row(mut self, below: bool) -> Self {
         self.below_row = below;
         self
@@ -1796,7 +1798,9 @@ pub struct Palette {
     /// `resolve` leaves it false and main.rs stamps the layout on.
     pub fills_window: bool,
     /// Whether the page starts below a row of the window's own, so that its
-    /// top corners are not the window's. Stamped on like `fills_window`.
+    /// top corners are not the window's. Stamped on like `fills_window`. The
+    /// Mac has no such row.
+    #[cfg(not(target_os = "macos"))]
     pub below_row: bool,
     /// What surfaces are made of: corner radii, fills, edges, shadows, the
     /// lot. See [`Material`].
@@ -1959,34 +1963,40 @@ pub fn content_margin(palette: &Palette) -> f32 {
 /// change that costs less than what it replaces.
 pub fn content_corners(palette: &Palette) -> CornerRadius {
     let radius = content_radius(palette) as u8;
-    // Below the window's top row the page's upper corners are the page's own.
-    // They round like a card's, so the row and the sidebar read as one frame
-    // the page is set into.
-    let upper = if palette.below_row {
-        palette.radius(Tier::Panel)
-    } else {
-        radius
-    };
+    #[cfg(not(target_os = "macos"))]
+    if palette.below_row {
+        return corners_below_row(palette, radius);
+    }
     // In full-page mode all four of the page's corners *are* the window's, so
     // all four take the window's radius. The seam's own rule below is about a
     // page flush against a sidebar, and there is no sidebar here.
     if palette.fills_window {
-        return CornerRadius {
-            nw: upper,
-            ne: upper,
-            sw: radius,
-            se: radius,
-        };
+        return CornerRadius::same(radius);
     }
     if palette.appearance.seam.closes_gap() {
         CornerRadius {
-            nw: if palette.below_row { upper } else { 0 },
+            nw: 0,
             sw: 0,
-            ne: upper,
+            ne: radius,
             se: radius,
         }
     } else {
         CornerRadius::same(radius)
+    }
+}
+
+/// [`content_corners`] below the window's top row, where the page's upper
+/// corners are the page's own. They round like a card's, so the row and the
+/// sidebar read as one frame the page is set into.
+#[cfg(not(target_os = "macos"))]
+fn corners_below_row(palette: &Palette, radius: u8) -> CornerRadius {
+    let upper = palette.radius(Tier::Panel);
+    let flush = palette.appearance.seam.closes_gap() && !palette.fills_window;
+    CornerRadius {
+        nw: upper,
+        ne: upper,
+        sw: if flush { 0 } else { radius },
+        se: radius,
     }
 }
 
@@ -2170,6 +2180,7 @@ pub fn resolve(
             shadow: Color32::from_rgba_premultiplied(0, 0, 0, 90),
             translucency: appearance.translucency,
             fills_window: false,
+            #[cfg(not(target_os = "macos"))]
             below_row: false,
             material,
             appearance: *appearance,
@@ -2202,6 +2213,7 @@ pub fn resolve(
             shadow: Color32::from_rgba_premultiplied(0, 0, 0, 50),
             translucency: appearance.translucency,
             fills_window: false,
+            #[cfg(not(target_os = "macos"))]
             below_row: false,
             material,
             appearance: *appearance,
@@ -2896,6 +2908,7 @@ mod tests {
     /// Below the window's top row only the page's lower corners can be the
     /// window's. The upper ones round like a card's, the one beside a flush
     /// sidebar among them.
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_page_below_the_top_row_rounds_its_own_upper_corners() {
         let mut appearance = Preset::ALL[0].appearance();
