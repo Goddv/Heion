@@ -34,6 +34,8 @@
   instead of writing over it.
 - Both pages in Split View stay loaded, and a fullscreen video no longer
   shares the screen with the page beside it.
+- You can choose a folder for each download by turning off Save files
+  without asking where in Settings.
 - Downloads and History are easier to read in a narrow window and work better
   with VoiceOver and the keyboard.
 - Deleting a profile named Photos no longer deletes the other profiles'

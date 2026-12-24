@@ -458,6 +458,7 @@ dialog-open-elsewhere-in = Open this { $scheme } link in { $app }?
 dialog-open-elsewhere-asked = { $host } wants to open:
 dialog-open-elsewhere-no-app = No app on this computer opens { $scheme } links.
 dialog-it-goes-to-your-downloads-folder = It goes to your Downloads folder.
+dialog-choose-download-folder = Choose a folder after clicking Save.
 dialog-the-page-asked-for-this-not-heion = The page asked for this, not Heion.
 dialog-sign-in = Sign in
 dialog-not-now = Not now

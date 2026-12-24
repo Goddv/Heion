@@ -326,12 +326,12 @@ impl DownloadManager {
         &mut self,
         response: &mut servo::UnsupportedResponse,
         filename: &str,
+        directory: PathBuf,
         proxy: winit::event_loop::EventLoopProxy<crate::WakerEvent>,
         private: bool,
     ) {
         let id = self.next_id;
         self.next_id.0 += 1;
-        let directory = downloads_dir();
         let mut item = Download {
             id,
             url: response.url.to_string(),

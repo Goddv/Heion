@@ -413,6 +413,7 @@ dialog-open-elsewhere-in = Ouvrir ce lien { $scheme } dans { $app } ?
 dialog-open-elsewhere-asked = { $host } veut ouvrir :
 dialog-open-elsewhere-no-app = Aucune app de cet ordinateur n’ouvre les liens { $scheme }.
 dialog-it-goes-to-your-downloads-folder = Le fichier sera placé dans votre dossier Téléchargements.
+dialog-choose-download-folder = Cliquez sur Enregistrer pour choisir un dossier.
 dialog-the-page-asked-for-this-not-heion = Cette demande vient de la page elle-même.
 dialog-sign-in = Se connecter
 dialog-not-now = Pas maintenant

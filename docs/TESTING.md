@@ -71,6 +71,10 @@ clear site data or terminate the app.
       its filename and contents. Return to the original tab and follow
       another link. Cancel an attachment and check that the original page
       stays open.
+- [ ] Turn off Save files without asking where. Accept an attachment and
+      cancel the folder chooser. Check for stray files and download entries.
+      Try again and choose a different folder containing a file with the same
+      name. The original must survive and the next download must ask again.
 - [ ] Follow a same-origin link with a `download` attribute and check the
       suggested filename.
 - [ ] Allow notifications from a test page. A notification with only a title

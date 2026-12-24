@@ -122,6 +122,8 @@ struct Offer {
 /// An offer the user accepted, waiting for the download manager to pick it up.
 #[cfg(feature = "engine-downloads")]
 pub struct Accepted {
+    /// None while a one-off destination still needs to be chosen.
+    pub directory: Option<std::path::PathBuf>,
     pub private: bool,
     pub response: servo::UnsupportedResponse,
     pub filename: String,
@@ -924,6 +926,13 @@ impl Controls {
         std::mem::take(&mut self.accepted)
     }
 
+    /// Return a download from the native folder picker to the event loop.
+    #[cfg(feature = "engine-downloads")]
+    pub fn chose_folder(&mut self, mut accepted: Accepted, directory: std::path::PathBuf) {
+        accepted.directory = Some(directory);
+        self.accepted.push(accepted);
+    }
+
     /// Queue a `beforeunload` confirmation.
     pub fn push_unload(&mut self, webview: WebViewId, request: AllowOrDenyRequest) {
         // A second one from the same tab while its first is up is dropped,
@@ -1388,7 +1397,13 @@ impl Controls {
 
     /// The download prompt: who is offering, what it is called, two buttons.
     #[cfg(feature = "engine-downloads")]
-    fn draw_offer(&mut self, root: &mut Ui, palette: &Palette, content_rect: Rect) {
+    fn draw_offer(
+        &mut self,
+        root: &mut Ui,
+        palette: &Palette,
+        content_rect: Rect,
+        automatic: bool,
+    ) {
         let Some(index) = self.first_shown(&self.offer, |offer| offer.webview) else {
             return;
         };
@@ -1427,7 +1442,11 @@ impl Controls {
                 ui.painter().text(
                     top + vec2(0.0, 50.0),
                     Align2::LEFT_TOP,
-                    tr("dialog-it-goes-to-your-downloads-folder"),
+                    if automatic {
+                        tr("dialog-it-goes-to-your-downloads-folder")
+                    } else {
+                        tr("dialog-choose-download-folder")
+                    },
                     FontId::proportional(11.5),
                     palette.text_muted,
                 );
@@ -1457,6 +1476,7 @@ impl Controls {
             return;
         }
         self.accepted.push(Accepted {
+            directory: automatic.then(crate::downloads::downloads_dir),
             response,
             private: offer.private,
             filename: offer.filename,
@@ -1799,6 +1819,7 @@ impl Controls {
         page: PageCoordinates,
         origin: &str,
         vault: &crate::passwords::Vault,
+        #[cfg(feature = "engine-downloads")] automatic_download_folder: bool,
     ) {
         let content_rect = page.bounds;
         // An authentication challenge takes the screen on its own: it is the
@@ -1817,7 +1838,7 @@ impl Controls {
         }
         #[cfg(feature = "engine-downloads")]
         if self.offer.iter().any(|offer| self.shows(offer.webview)) {
-            self.draw_offer(root, palette, content_rect);
+            self.draw_offer(root, palette, content_rect, automatic_download_folder);
             return;
         }
         if self

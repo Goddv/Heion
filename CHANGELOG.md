@@ -94,6 +94,9 @@
   updates every tab.
 - Tab pictures are taken only for tabs that show one, include a page that has
   stopped changing, and are let go after the frame that last used them.
+- Turning off Save files without asking where now opens a folder chooser
+  after you approve a download. Cancelling leaves the file unsaved. A
+  one-time folder choice leaves the configured download folder unchanged.
 - Downloads and History shorten long names to the room there is instead of
   letting them run under the buttons, say so when a filter or search finds
   nothing, and give every row and button a name for VoiceOver and the

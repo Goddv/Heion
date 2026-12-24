@@ -415,6 +415,7 @@ dialog-open-elsewhere-in = Открыть эту ссылку { $scheme } в { $
 dialog-open-elsewhere-asked = { $host } хочет открыть:
 dialog-open-elsewhere-no-app = На этом компьютере нет приложения для ссылок { $scheme }.
 dialog-it-goes-to-your-downloads-folder = Файл будет сохранён в папке «Загрузки».
+dialog-choose-download-folder = Нажмите «Сохранить», чтобы выбрать папку.
 dialog-the-page-asked-for-this-not-heion = Этот запрос поступил от самой страницы.
 dialog-sign-in = Войти
 dialog-not-now = Не сейчас

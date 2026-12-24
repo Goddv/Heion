@@ -1090,6 +1090,8 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         },
         &origin,
         chrome.vault,
+        #[cfg(feature = "engine-downloads")]
+        chrome.settings.downloads_auto,
     );
     // Stacked below the window's own buttons wherever they reach into the
     // card, on Heion's pages as well as over websites.

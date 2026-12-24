@@ -1038,15 +1038,47 @@ impl RunningApp {
         #[cfg(feature = "engine-downloads")]
         {
             let accepted = state.controls.borrow_mut().take_accepted();
-            if !accepted.is_empty() {
-                for mut offer in accepted {
-                    self.downloads.accept_from_engine(
-                        &mut offer.response,
-                        &offer.filename,
-                        self.animation_waker.0.clone(),
-                        offer.private,
-                    );
+            let mut show_downloads = false;
+            for mut offer in accepted {
+                let Some(directory) = offer.directory.take() else {
+                    // The picker can outlive the page. A late reply must not
+                    // restart a transfer after its private Space was closed.
+                    let weak = Rc::downgrade(&state);
+                    state.pick_folder(move |path| {
+                        if let (Some(state), Some(path)) = (weak.upgrade(), path) {
+                            state.controls.borrow_mut().chose_folder(offer, path);
+                            state.window.request_redraw();
+                        } else {
+                            offer.response.decline();
+                        }
+                    });
+                    continue;
+                };
+                let source = offer.response.webview_id;
+                let still_open = state
+                    .browser
+                    .borrow()
+                    .workspaces
+                    .iter()
+                    .filter(|space| space.private == offer.private)
+                    .flat_map(|space| &space.tabs)
+                    .any(|tab| tab.webview.as_ref().is_some_and(|view| view.id() == source));
+                if !still_open || !offer.response.is_pending() {
+                    offer.response.decline();
+                    continue;
                 }
+                show_downloads |= state
+                    .active_webview()
+                    .is_some_and(|view| view.id() == source);
+                self.downloads.accept_from_engine(
+                    &mut offer.response,
+                    &offer.filename,
+                    directory,
+                    self.animation_waker.0.clone(),
+                    offer.private,
+                );
+            }
+            if show_downloads {
                 let tab_id = state.browser.borrow_mut().find_or_create_downloads_tab();
                 state.activate_tab(tab_id);
             }

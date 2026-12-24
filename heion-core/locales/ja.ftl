@@ -328,6 +328,7 @@ dialog-open-elsewhere-in = この { $scheme } リンクを { $app } で開きま
 dialog-open-elsewhere-asked = { $host } が次を開こうとしています:
 dialog-open-elsewhere-no-app = このコンピュータには { $scheme } リンクを開くアプリがありません。
 dialog-it-goes-to-your-downloads-folder = ダウンロードフォルダーに保存されます。
+dialog-choose-download-folder = 「保存」をクリックしてフォルダーを選択します。
 dialog-sign-in = ログイン
 dialog-not-now = 今はしない
 dialog-site-download = { $host } がファイルを保存しようとしています
