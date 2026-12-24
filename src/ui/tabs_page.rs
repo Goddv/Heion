@@ -1,4 +1,4 @@
-//! heion://tabs — every tab in every Space in one place: which are awake
+//! heion://tabs — tabs in Spaces of the same privacy mode: which are awake
 //! and which asleep, what Heion is using, and the means to put tabs to
 //! sleep, wake them, pin them, send them to another Space or close them.
 //!
@@ -20,7 +20,7 @@ use super::{
 use crate::glass;
 use crate::icons::{self, Icon};
 use crate::l10n::text as tr;
-use crate::state::{Tab, TabKind};
+use crate::state::{BrowserState, Tab, TabKind, Workspace};
 use crate::theme::{Palette, Tier};
 
 /// The choices for putting background tabs to sleep, in minutes.
@@ -107,6 +107,16 @@ impl State {
     }
 }
 
+/// Keep the original indices for Space colours, filters and move actions.
+fn visible_spaces(browser: &BrowserState) -> impl Iterator<Item = (usize, &Workspace)> + Clone {
+    let private = browser.workspaces[browser.active_workspace].private;
+    browser
+        .workspaces
+        .iter()
+        .enumerate()
+        .filter(move |(_, space)| space.private == private)
+}
+
 pub(super) fn draw(
     root: &mut Ui,
     chrome: &mut ChromeContext,
@@ -121,15 +131,14 @@ pub(super) fn draw(
     ));
     let mut ui = root.new_child(
         egui::UiBuilder::new()
+            // Each manager owns its editor undo history, scroll and popups.
+            .id_salt(("tabs_page", chrome.browser.active_tab))
             .max_rect(page)
             .layout(Layout::top_down(Align::Min)),
     );
     ui.shrink_clip_rect(page);
 
-    let awake_in_back = chrome
-        .browser
-        .idle_tabs(Duration::ZERO, Duration::ZERO)
-        .len();
+    let awake_in_back = !chrome.browser.suspendable_tabs().is_empty();
     page_heading(
         &mut ui,
         &palette,
@@ -141,7 +150,7 @@ pub(super) fn draw(
                 actions.push(UiAction::NewTab { workspace });
             }
             ui.add_space(6.0);
-            let sleep = ui.add_enabled_ui(awake_in_back > 0, |ui| {
+            let sleep = ui.add_enabled_ui(awake_in_back, |ui| {
                 action_button(ui, &palette, Icon::Moon, tr("tabs-suspend-idle"), false)
             });
             if sleep.inner.clicked() {
@@ -167,11 +176,8 @@ pub(super) fn draw(
 /// Open tabs, asleep, and the memory Heion is using.
 fn overview(ui: &mut Ui, chrome: &ChromeContext) {
     let palette = chrome.palette;
-    let tabs = chrome
-        .browser
-        .workspaces
-        .iter()
-        .flat_map(|space| &space.tabs)
+    let tabs = visible_spaces(chrome.browser)
+        .flat_map(|(_, space)| &space.tabs)
         .filter(|tab| tab.kind != TabKind::Tabs);
     let open = tabs.clone().count();
     let asleep = tabs.filter(|tab| tab.is_asleep()).count();
@@ -231,17 +237,21 @@ fn sleep_settings(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiA
     });
 }
 
+fn clear_stale_filter(browser: &mut BrowserState) {
+    if browser
+        .tabs_space
+        .is_some_and(|chosen| !visible_spaces(browser).any(|(index, _)| index == chosen))
+    {
+        browser.tabs_space = None;
+        browser.tabs_query.clear();
+    }
+}
+
 /// The Space chips and the search field.
 fn filters(ui: &mut Ui, chrome: &mut ChromeContext) {
     let palette = chrome.palette;
-    if chrome
-        .browser
-        .tabs_space
-        .is_some_and(|space| space >= chrome.browser.workspaces.len())
-    {
-        chrome.browser.tabs_space = None;
-    }
-    if chrome.browser.workspaces.len() > 1 {
+    clear_stale_filter(chrome.browser);
+    if visible_spaces(chrome.browser).nth(1).is_some() {
         let first = chrome.settings.space_colour;
         let mut chosen = chrome.browser.tabs_space;
         ui.horizontal_wrapped(|ui| {
@@ -249,7 +259,7 @@ fn filters(ui: &mut Ui, chrome: &mut ChromeContext) {
             if chip(ui, &palette, None, tr("tabs-all-spaces"), chosen.is_none()).clicked() {
                 chosen = None;
             }
-            for (index, space) in chrome.browser.workspaces.iter().enumerate() {
+            for (index, space) in visible_spaces(chrome.browser) {
                 let colour = chrome.browser.space_colour(index, first);
                 let count = space
                     .tabs
@@ -274,19 +284,12 @@ fn filters(ui: &mut Ui, chrome: &mut ChromeContext) {
     );
 }
 
-/// Pinned tabs and those in folders as rows, then the open tabs as cards.
-fn lists(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<UiAction>) {
-    let palette = chrome.palette;
-    let query = chrome.browser.tabs_query.trim().to_lowercase();
-    let first = chrome.settings.space_colour;
-    let entries: Vec<Entry> = chrome
-        .browser
-        .workspaces
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| chrome.browser.tabs_space.is_none_or(|only| only == *index))
+fn matching_tabs(browser: &BrowserState, first: usize) -> Vec<Entry<'_>> {
+    let query = browser.tabs_query.trim().to_lowercase();
+    visible_spaces(browser)
+        .filter(|(index, _)| browser.tabs_space.is_none_or(|only| only == *index))
         .flat_map(|(index, space)| {
-            let colour = chrome.browser.space_colour(index, first);
+            let colour = browser.space_colour(index, first);
             space
                 .tabs
                 .iter()
@@ -311,13 +314,18 @@ fn lists(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<UiAction>) {
                 || entry.tab.url.to_lowercase().contains(&query)
                 || entry.space_name.to_lowercase().contains(&query)
         })
-        .collect();
+        .collect()
+}
 
+/// Pinned tabs and those in folders as rows, then the open tabs as cards.
+fn lists(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<UiAction>) {
+    let palette = chrome.palette;
+    let entries = matching_tabs(chrome.browser, chrome.settings.space_colour);
     if entries.is_empty() {
         ui.add_space(24.0);
         ui.vertical_centered(|ui| {
             ui.label(
-                RichText::new(if query.is_empty() {
+                RichText::new(if chrome.browser.tabs_query.trim().is_empty() {
                     tr("chrome-nothing-here-yet")
                 } else {
                     tr("tabs-no-match")
@@ -517,7 +525,9 @@ fn tab_controls(
     }
     let sleep = match state {
         State::Asleep => Some((Icon::Sun, tr("tabs-wake"), UiAction::WakeTab(tab.id))),
-        State::Awake => Some((Icon::Moon, tr("tabs-suspend"), UiAction::SuspendTab(tab.id))),
+        State::Awake if !chrome.browser.protected_from_sleep(tab.id) => {
+            Some((Icon::Moon, tr("tabs-suspend"), UiAction::SuspendTab(tab.id)))
+        },
         _ => None,
     };
     if let Some((icon, label, action)) = sleep
@@ -535,19 +545,17 @@ fn tab_controls(
             actions.push(UiAction::TogglePin(tab.id));
         }
     }
-    let spaces = &chrome.browser.workspaces;
+    let mut targets =
+        crate::state::tab_move_targets(&chrome.browser.workspaces, entry.space).peekable();
     // Heion's own pages stay put: each Space keeps one of each.
-    if spaces.len() > 1 && state != State::Front && tab.kind == TabKind::Web {
+    if state != State::Front && tab.kind == TabKind::Web && targets.peek().is_some() {
         let button = icons::labelled_button(ui, Icon::Stack, 15.0, &palette, true, tr("tabs-move"));
         let popup =
             egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClick);
         crate::overlay_glass::popup(popup, ui.ctx(), |ui| {
             ui.set_width(200.0);
             let first = chrome.settings.space_colour;
-            for (index, space) in spaces.iter().enumerate() {
-                if index == entry.space {
-                    continue;
-                }
+            for (index, space) in targets {
                 if space_row(
                     ui,
                     &palette,
@@ -800,5 +808,68 @@ fn action_button(
         response.on_hover_cursor(CursorIcon::PointingHand)
     } else {
         response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tab_manager_only_searches_spaces_of_its_own_privacy_mode() {
+        let mut browser = BrowserState::new("https://regular.test/");
+        let private = browser.add_private_workspace("Private");
+        let secret = browser.add_tab(private, "https://secret.test/");
+        let work = browser.add_workspace("Work");
+        let business = browser.add_tab(work, "https://work.test/");
+        let manager = browser.find_or_create_tab_manager();
+        assert!(browser.select_tab(manager));
+        assert!(
+            visible_spaces(&browser)
+                .map(|(index, _)| index)
+                .eq([0, work])
+        );
+        assert_eq!(matching_tabs(&browser, 0).len(), 2);
+        browser.tabs_space = Some(work);
+        browser.tabs_query = "work".into();
+        clear_stale_filter(&mut browser);
+        assert_eq!(matching_tabs(&browser, 0)[0].tab.id, business);
+        browser.tabs_space = None;
+        browser.tabs_query = "secret".into();
+        assert!(matching_tabs(&browser, 0).is_empty());
+
+        assert!(browser.select_tab(secret));
+        let manager = browser.find_or_create_tab_manager();
+        assert!(browser.select_tab(manager));
+        assert!(browser.tabs_query.is_empty());
+        assert!(
+            visible_spaces(&browser)
+                .map(|(index, _)| index)
+                .eq([private])
+        );
+        assert!(
+            matching_tabs(&browser, 0)
+                .iter()
+                .map(|entry| entry.tab.id)
+                .eq([secret])
+        );
+        browser.tabs_query = "regular".into();
+        assert!(matching_tabs(&browser, 0).is_empty());
+    }
+
+    #[test]
+    fn stale_space_filters_cannot_reveal_or_hide_tabs() {
+        let mut browser = BrowserState::new("https://regular.test/");
+        let private = browser.add_private_workspace("Private");
+        browser.add_tab(private, "https://secret.test/");
+        for stale in [private, usize::MAX] {
+            browser.tabs_space = Some(stale);
+            browser.tabs_query = "secret".into();
+            assert!(matching_tabs(&browser, 0).is_empty());
+            clear_stale_filter(&mut browser);
+            assert_eq!(browser.tabs_space, None);
+            assert!(browser.tabs_query.is_empty());
+            assert_eq!(matching_tabs(&browser, 0).len(), 1);
+        }
     }
 }

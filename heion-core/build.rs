@@ -16,8 +16,12 @@ fn main() {
             .file_stem()
             .and_then(|stem| stem.to_str())
             .expect("UTF-8 locale");
-        let path = path.to_str().expect("UTF-8 path");
-        catalogues.push_str(&format!("    ({locale:?}, include_str!({path:?})),\n"));
+        // A shared Cargo target can reuse this list from a different
+        // worktree. Resolve each file in the crate being compiled now.
+        let relative = format!("/locales/{locale}.ftl");
+        catalogues.push_str(&format!(
+            "    ({locale:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), {relative:?}))),\n"
+        ));
     }
     catalogues.push_str("]\n");
     let output = PathBuf::from(env::var_os("OUT_DIR").expect("build output directory"));

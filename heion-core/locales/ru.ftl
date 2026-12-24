@@ -819,7 +819,7 @@ bookmarks-loose-folder = Импортированные закладки
 
 ## Tab management (heion://tabs)
 tabs-title = Управление вкладками
-tabs-description = Все вкладки во всех Пространствах: какие активны, какие спят и сколько памяти занимает Heion.
+tabs-description = Активные и спящие вкладки и объём памяти, который использует Heion.
 tabs-suspend-idle = Усыпить фоновые вкладки
 tabs-stat-open = Открыто вкладок
 tabs-stat-asleep = Спят

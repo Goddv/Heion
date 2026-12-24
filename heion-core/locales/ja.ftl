@@ -424,7 +424,7 @@ bookmarks-loose-folder = 読み込んだブックマーク
 
 ## Tab management (heion://tabs)
 tabs-title = タブ管理
-tabs-description = すべてのスペースのすべてのタブ：起きているもの、スリープ中のもの、Heion が使っているメモリ。
+tabs-description = アクティブなタブ、スリープ中のタブ、Heion のメモリ使用量を確認できます。
 tabs-suspend-idle = 背景タブをスリープ
 tabs-stat-open = 開いているタブ
 tabs-stat-asleep = スリープ中

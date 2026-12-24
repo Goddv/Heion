@@ -889,7 +889,7 @@ newtab-wallpaper-save-error = Heion couldn’t save the wallpaper.
 
 ## Tab management (heion://tabs)
 tabs-title = Tab Management
-tabs-description = Every tab in every Space: which are awake, which asleep, and what Heion is using.
+tabs-description = See which tabs are awake or asleep and how much memory Heion is using.
 tabs-suspend-idle = Sleep Background Tabs
 tabs-stat-open = Open tabs
 tabs-stat-asleep = Asleep

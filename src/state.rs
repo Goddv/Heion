@@ -771,6 +771,7 @@ impl BrowserState {
         self.workspaces.remove(index);
         self.tabs_space = None;
         if self.active_workspace == index {
+            self.tabs_query.clear();
             self.command_bar = None;
             self.active_tab = None;
         } else if self.active_workspace > index {

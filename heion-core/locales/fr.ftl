@@ -802,7 +802,7 @@ bookmarks-loose-folder = Signets importés
 
 ## Tab management (heion://tabs)
 tabs-title = Gestion des onglets
-tabs-description = Tous les onglets de tous les Espaces : lesquels sont actifs, lesquels en veille, et ce qu’utilise Heion.
+tabs-description = Consultez les onglets actifs ou en veille et la mémoire utilisée par Heion.
 tabs-suspend-idle = Mettre en veille l’arrière-plan
 tabs-stat-open = Onglets ouverts
 tabs-stat-asleep = En veille
