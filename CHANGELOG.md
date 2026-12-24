@@ -26,7 +26,9 @@
   held only for the Card frame on Windows: on Linux the buttons lay over the
   page's top right corner, and Full Page and Edge to Edge put them there on
   both. A desktop that puts its buttons on the left gets the row only while
-  the sidebar is away. Heion's own pages still run to the top of the window
+  the sidebar is away. Windows' buttons are as tall as the row, 40 points
+  instead of 32, which puts their glyphs in line with the sidebar's. Heion's
+  own pages still run to the top of the window
   in Full Page, and in a card they start 40 points higher than on Windows
   before, where they kept clear of the buttons twice.
 - (Windows, Linux) The first 14 points of a website take its drags again:

@@ -27,6 +27,7 @@ use winit::window::{ResizeDirection, Window};
 use crate::freedesktop::{self, Button};
 use crate::l10n::text as tr;
 use crate::theme::Palette;
+use crate::ui::WINDOW_ROW;
 
 /// One of the window's buttons. On Linux it is the desktop's, from its
 /// button layout.
@@ -48,13 +49,18 @@ const GAP: f32 = 6.0;
 #[cfg(unix)]
 const INSET: Pos2 = pos2(12.0, 8.0);
 /// Windows' caption buttons: wider than tall, touching each other and the
-/// window's corner.
+/// window's corner. As tall as the row, like those of a Windows 11 title bar
+/// with controls in it, so their glyphs are level with the sidebar's buttons.
 #[cfg(windows)]
-const SIZE: Vec2 = vec2(46.0, 32.0);
+const SIZE: Vec2 = vec2(46.0, WINDOW_ROW);
 #[cfg(windows)]
 const GAP: f32 = 0.0;
 #[cfg(windows)]
 const INSET: Pos2 = pos2(0.0, 0.0);
+const _: () = assert!(
+    2.0 * INSET.y + SIZE.y == WINDOW_ROW,
+    "the buttons stand in the middle of their row"
+);
 /// Windows 11's close button red, under the pointer and pressed.
 #[cfg(windows)]
 const CLOSE_RED: Color32 = Color32::from_rgb(0xC4, 0x2B, 0x1C);

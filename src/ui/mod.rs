@@ -501,9 +501,8 @@ pub(crate) const WINDOW_DRAG_EDGE: f32 = 14.0;
 /// The window's buttons stand in it, level with the sidebar's own, and it is
 /// made of the window's material, like the sidebar. A website always starts
 /// below it, whatever the layout and the page frame, so a button never covers
-/// one. The same on both systems: Windows' caption buttons with the 8 points
-/// Windows 11 leaves between surfaces under them, and Linux's round ones with
-/// 8 points above and below.
+/// one. The same on both systems: Windows' caption buttons fill it, and
+/// Linux's round ones have 8 points above and below.
 pub(crate) const WINDOW_ROW: f32 = 40.0;
 
 /// How much of [`WINDOW_ROW`] the page's column keeps. Buttons at the end
