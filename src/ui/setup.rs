@@ -1437,8 +1437,13 @@ fn search_demonstration(ui: &mut Ui, field: Rect, engine: SearchEngine, view: &V
             );
         }
         if view.motion {
-            view.light
-                .travelling(painter, field, field.height() * 0.5, time as f32 / 6.0, 0.9);
+            view.light.travelling(
+                painter,
+                field,
+                palette.rounding(Tier::Hero, field),
+                time as f32 / 6.0,
+                0.9,
+            );
         }
     });
 }

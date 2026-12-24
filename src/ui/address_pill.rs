@@ -158,8 +158,12 @@ pub(super) fn draw_address_pill(
     if !hint.is_empty() {
         let response = lead.interact(badge.expand(5.0), pill_id.with("security"), Sense::click());
         if response.hovered() {
-            lead.painter()
-                .circle_filled(badge.center(), 12.0, palette.surface_hover);
+            let under = badge.expand(4.5);
+            lead.painter().rect_filled(
+                under,
+                palette.rounding(Tier::Pill, under),
+                palette.surface_hover,
+            );
             icons::draw_icon(lead.painter(), badge, icon, tint);
         }
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, hint));
@@ -985,8 +989,11 @@ fn site_permissions_rows(
             Sense::click(),
         );
         if response.hovered() {
-            ui.painter()
-                .circle_filled(forget.center(), 9.0, palette.surface_hover);
+            ui.painter().rect_filled(
+                forget,
+                palette.rounding(Tier::Pill, forget),
+                palette.surface_hover,
+            );
         }
         icons::draw_icon(
             ui.painter(),

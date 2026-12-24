@@ -112,8 +112,9 @@
       <description>
         <p>The window buttons have a slim row of their own and no longer
         cover websites. Double-click the top of the window to maximise it, or
-        right-click there for the window menu. Built on the newest Servo
-        engine, which draws some SVG pictures more exactly.</p>
+        right-click there for the window menu. Buttons, fields, cards and
+        menus have the corners of the rest of the desktop. Built on the newest
+        Servo engine, which draws some SVG pictures more exactly.</p>
       </description>
     </release>
     <release version="0.2.9.1" date="2026-12-23">

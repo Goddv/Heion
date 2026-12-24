@@ -23,8 +23,8 @@ A theme decides two things and they are kept apart.
 border, shadow. It comes out of [`theme::resolve`](../heion-core/src/theme.rs), which takes
 the mode (Auto/Light/Dark), what the system says, and the accent.
 
-**A `Material` is how things are built.** Corner radii, how opaque a surface is,
-whether it has a sheen, how far a shadow reaches, whether it frosts what is
+**A `Material` is how things are built.** How opaque a surface is, whether it
+has a sheen, how far a shadow reaches, whether it frosts what is
 behind it and by how much, row heights, control padding, animation time. One
 constant — `Material::HEION` — carries all of it.
 
@@ -52,26 +52,49 @@ the values rather than the call site.
 | `Surface::Menu` | A floating panel: menu, popup, tray | Never heavier than a card, or it stops reading as the same glass |
 | `Surface::Input` | Anything you type into | Heaviest — what is behind a text field competes with what you are reading |
 
-Corner radii are named too, so a call site asks for a role and the material
-answers with a number:
+## Corners
 
-`Tier::{Hairline, Control, Row, Card, Panel, Pill, Window}` → `Radii::of(tier)`.
+Everything rounds the way its own system does. An element says what it *is*, a
+`Tier`, and `theme::CORNERS` says how round that is where Heion was built:
 
-`Window` is the newest rung and the reason the others hold together at the top
-end: the content card used to borrow `Panel`, so at the one point where the
-card's corner *is* the window's corner the two disagreed by four points.
-`Radii::scaled` multiplies the whole ladder at once, which is what the
-corner-scale control does — the tiers keep their relationship, so a ladder
-tuned against itself does not have to be tuned again to be made rounder.
+| `Tier` | What it is | macOS | Windows | Linux |
+| --- | --- | --- | --- | --- |
+| `Hairline` | Bars and marks a few points thick | 2 | 2 | 2 |
+| `Control` | Small hit targets, up to about 24 points | 8 | 4 | 6 |
+| `Row` | List rows, menu rows, ordinary buttons | 10 | 4 | 9 |
+| `Field` | Anything you type into | 12 | 4 | 9 |
+| `Tooltip` | Tooltips | 10 | 4 | 9 |
+| `Card` | Cards and groups | 12 | 8 | 12 |
+| `Panel` | The page's card and other large panels | 14 | 8 | 12 |
+| `Menu` | Menus and popups | 14 | 8 | 15 |
+| `Floating` | Panels out over the page | 18 | 8 | 15 |
+| `Dialog` | Dialogs | 20 | 8 | 15 |
+| `Tile` | The new tab page's cards | 23 | 8 | 12 |
+| `Hero` | The new tab page's search field | 27 | 8 | 27 |
+| `Pill` | Buttons that stand alone | capsule | 4 | capsule |
+| `Window` | The window itself | 16 | 8 | 15 |
 
-**The window's own corner is not on the ladder at all.** `theme::window_radius`
-asks the platform: ten points on macOS, eight on Windows, and the `Window` rung
-where the compositor rounds nothing. The window server draws that arc and the
-chrome cannot argue with it — painting a different radius at the same corner
-does not replace it, it puts a second one beside it, which is what a page
-rounded to twenty-nine against a macOS window rounded to ten looked like. It is
-therefore the one corner the corner scale does not move, which is exactly true
-of the real window as well.
+Windows' numbers are WinUI's `ControlCornerRadius` and `OverlayCornerRadius`,
+and Linux's are libadwaita's button, card and popover corners. The Mac has no
+published numbers; its column is Heion's own, but for the window.
+
+- `palette.radius(tier)` is the number and `palette.corner(tier)` the same as a
+  `CornerRadius`.
+- `palette.rounding(tier, rect)` is for an element whose size varies: the
+  tier's corner, and at most a capsule. Use it instead of half the height,
+  which is a capsule on Windows too.
+- Numbers of its own are only for a true circle, such as a colour swatch or a
+  switch's thumb, and for hairlines and drawn glyphs.
+
+What holds something is at least as round as what it holds; a test keeps the
+three columns to that.
+
+**The window's own corner is the system's to draw.** The chrome cannot argue
+with it: painting a different radius at the same corner does not replace it,
+it puts a second arc beside it. `theme::window_radius` is what the page takes
+where it meets the window: 16 points on macOS, 10 before macOS 26, 8 on
+Windows, and 15 on Wayland, where Heion rounds the window itself. On X11, and
+on Linux while the window is maximised or full screen, it is square.
 
 A page in full-page mode takes that corner on all four sides and no gap at all,
 whatever the seam says: `Palette::fills_window` is stamped from the layout the
@@ -396,6 +419,6 @@ arrangement is most likely to break without meaning to:
   anybody's greys moving: `candy` is the only field the colours depend on.
 - `every_preset_can_be_frosted` pins the Solid/Frosted control to doing
   something on every arrangement.
-- `the_corner_scale_keeps_the_ladder_in_order` pins the radius ladder to
-  staying a ladder at every scale, so a pill never ends up rounder than the
-  window it is in.
+- `what_holds_something_is_at_least_as_round_as_what_it_holds` keeps each
+  system's column of corners in order, so a field never ends up rounder than
+  the menu it is in.

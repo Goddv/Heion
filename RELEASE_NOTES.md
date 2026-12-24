@@ -12,6 +12,8 @@
 - On Windows and Linux the minimise, maximise and close buttons no longer
   cover websites. They have a slim row of their own at the top of the window,
   and every page starts below it.
+- Buttons, fields, cards and menus now have the corners of the system you are
+  on: crisp on Windows 11, softer on Linux, and round on the Mac.
 - Heion runs on the newest Servo engine, which draws some SVG pictures more
   exactly.
 

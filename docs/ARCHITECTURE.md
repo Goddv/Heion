@@ -128,18 +128,18 @@ covered part would slide the chrome with it.
 
 `theme.rs` resolves a `Palette` — what colour things are — and carries a
 `Material`, which is how they are built: fill, sheen, edge, lift, shadow reach,
-glow, whether surfaces frost, and the corner-radius tier along with the row
-height, control padding and animation time. `glass::shapes` reads all of it
+glow, whether surfaces frost, and the row height, control padding and
+animation time. `glass::shapes` reads all of it
 from the palette it is already handed, so a material reaches every surface in
 the application without a signature changing anywhere.
 
 Surfaces have a class — `Surface::{Card, Menu, Input}` — the way an element has
 one in CSS, and the class carries the weight rather than the call site. Corner
-radii are named on the same principle: `Tier::{Hairline, Control, Row, Card,
-Panel, Pill}`, with the material saying what each comes to. `Glass::of(surface)`
-and `Glass::tier(tier)` are how to ask; `Glass::new(10)` is still there for the
-few radii derived from something else — a pill whose corners are half its
-height. `theme::apply` feeds egui's own widget styling from the same material,
+radii are named on the same principle, by `Tier`, and `theme::CORNERS` says how
+round each is on the system Heion was built for: Windows has WinUI's corners,
+Linux libadwaita's and the Mac its own. `Glass::of(surface)` and
+`Glass::tier(tier)` are how to ask, and `palette.rounding(tier, rect)` where an
+element may be too low for the tier's corner. `theme::apply` feeds egui's own widget styling from the same material,
 so its popups and dropdowns are the same glass as everything drawn by hand.
 
 This is the seam a theme for another platform is written against, and

@@ -33,8 +33,18 @@
   own pages still run to the top of the window in Full Page, and in a card
   they start 40 points higher than on Windows before, where they kept clear
   of the buttons twice. All of it is compiled for the two systems only
-  (`cfg(not(target_os = "macos"))`); the Mac's page and corners are as they
-  were.
+  (`cfg(not(target_os = "macos"))`); the Mac's page is as it was.
+- Every element rounds the way its system does. An element says what it is (a
+  `Tier`) and one table per system, `theme::CORNERS`, says how round that is:
+  WinUI's 4 and 8 points on Windows, where nothing is a capsule any more,
+  libadwaita's 9, 12 and 15 on Linux, and the Mac's own. Before, buttons,
+  fields, cards, menus and tooltips on all three had the Mac's corners, many
+  of them as numbers in the drawing code. The highlight under the pointer and
+  the moving outline take the element's own corner.
+- (macOS) A page flush with the window's edge rounds at 16 points, as windows
+  have since macOS 26, and at 10 on older ones. It took 10 everywhere.
+- Removed the corner scale (`Appearance.corners`, `Radii::scaled`), which no
+  setting reached any more.
 - (Windows, Linux) The first 14 points of a website take its drags again:
   the row above is there to move the window by.
 - Known issue. YouTube often stops loading after about a minute of video, and

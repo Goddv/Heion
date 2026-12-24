@@ -593,7 +593,7 @@ pub const CORNERS: Radii = Radii {
     tile: 23,
     hero: 27,
     pill: CAPSULE,
-    window: 10,
+    window: 16,
 };
 
 /// How round Windows 11 draws things. WinUI has two corners:
@@ -1933,10 +1933,12 @@ fn rung(candy: f32, shipped: f32, study: f32) -> f32 {
 /// platform's, it puts a second arc beside it, which is what "double corners"
 /// looks like.
 ///
-/// There is no API for it on any of the three. macOS has masked windows at
-/// 10pt since Big Sur; Windows 11 rounds at 8 device-independent pixels and
-/// Windows 10 does not round at all, so the smaller of the two is the safe
-/// answer where a square corner is the failure that shows. On Wayland nothing
+/// There is no API for it on any of the three. macOS masks a window that has
+/// a title bar and no toolbar at 16pt since Liquid Glass came with macOS 26,
+/// and did at 10pt from Big Sur until then; Windows 11 rounds at 8
+/// device-independent pixels and Windows 10 does not round at all, so the
+/// smaller of the two is the safe answer where a square corner is the failure
+/// that shows. On Wayland nothing
 /// decorates a window without a title bar, so Heion rounds its own the way
 /// GNOME's windows are rounded — [`LINUX_WINDOW_RADIUS`] while the window
 /// floats, square when it is maximized or fullscreen — and says which through
@@ -1947,6 +1949,10 @@ pub fn platform_window_radius() -> f32 {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     if !LINUX_WINDOW_ROUNDED.load(std::sync::atomic::Ordering::Relaxed) {
         return 0.0;
+    }
+    #[cfg(target_os = "macos")]
+    if !objc2::available!(macos = 26.0) {
+        return 10.0;
     }
     f32::from(CORNERS.window)
 }
@@ -1977,7 +1983,7 @@ pub fn window_radius() -> f32 {
 /// Two tiers rather than one. While the card is inset it is a panel among
 /// panels and rounds like one; once it reaches the window's edge its corner
 /// *is* the window's corner, and it has to be the window's radius or the two
-/// disagree by four points in the one place where nobody can miss it.
+/// disagree in the one place where nobody can miss it.
 pub fn content_radius(palette: &Palette) -> f32 {
     if palette.fills_window || palette.appearance.seam.closes_gap() {
         window_radius()

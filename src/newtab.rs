@@ -1421,7 +1421,7 @@ fn draw_custom_widget(
             },
             _ => card.title.clone(),
         };
-        let response = button(ui, rect, ("custom_widget", card.id), &card.title, palette)
+        let response = card_button(ui, rect, ("custom_widget", card.id), &card.title, palette)
             .on_hover_text(&card.title);
         centered_text(ui, rect.shrink2(vec2(5.0, 0.0)), &title, 12.0, palette.text);
         overlay_glass::popup(egui::Popup::menu(&response).width(260.0), ui.ctx(), |ui| {
@@ -2156,7 +2156,7 @@ fn compact_widget(
     };
     let checklist = widget.kind == Kind::Checklist;
     if action.is_some() || checklist {
-        let response = button(ui, rect, ("newtab_compact", widget.kind), &label, palette)
+        let response = card_button(ui, rect, ("newtab_compact", widget.kind), &label, palette)
             .on_hover_text(&label);
         if let Some(action) = action
             && response.clicked()
@@ -2662,7 +2662,7 @@ fn line_edit(
     lead: i8,
 ) -> egui::Response {
     let light = Light::of(ui.painter(), palette.dark);
-    let radius = (rect.height() * 0.5).min(12.0);
+    let radius = palette.rounding(Tier::Field, rect);
     let under = ui.painter().add(egui::Shape::Noop);
     let response = ui.put(
         rect,
@@ -2705,9 +2705,38 @@ fn button(
     label: &str,
     palette: &Palette,
 ) -> egui::Response {
+    button_as(
+        ui,
+        rect,
+        palette.rounding(Tier::Pill, rect),
+        id,
+        label,
+        palette,
+    )
+}
+
+/// A whole card one row high, to press.
+fn card_button(
+    ui: &Ui,
+    rect: Rect,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    label: &str,
+    palette: &Palette,
+) -> egui::Response {
+    let radius = f32::from(Role::DashboardControl.radius()).min(rect.size().min_elem() * 0.5);
+    button_as(ui, rect, radius, id, label, palette)
+}
+
+fn button_as(
+    ui: &Ui,
+    rect: Rect,
+    radius: f32,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    label: &str,
+    palette: &Palette,
+) -> egui::Response {
     let response = ui.interact(rect, Id::unique(id), Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    let radius = (rect.height() * 0.5).min(27.0) as u8;
     if response.hovered() || response.is_pointer_button_down_on() {
         ui.painter()
             .rect_filled(rect, radius, palette.accent.gamma_multiply(0.13));

@@ -271,9 +271,15 @@ motions rather than one. Settings → Sidebar & Window → Page frame, then navi
 ## Corners and the window's edge
 
 - [ ] Full-page mode, every preset: the page reaches all four window edges with
-      no gap (on Linux and Windows a website stops at the window's top row), and its corner is one arc — the platform's, not a second one
-      beside it. Move the corner scale to both ends; the window's corner must
-      not move with it, and every other surface must.
+      no gap (on Linux and Windows a website stops at the window's top row),
+      and its corner is one arc, the system's, not a second one beside it. On
+      the Mac check macOS 26 or newer and an older one, whose windows are less
+      round.
+- [ ] Buttons, fields, list rows, cards, menus, dialogs and tooltips round as
+      the system's own do: next to an app of the system, on the new tab page,
+      in Settings, in the first-run pages and in the sidebar's menus. On
+      Windows nothing is a capsule but switches and round swatches. Hover and
+      focus each one: the highlight has the same corner as the element.
 - [ ] The framed layouts keep their gap: Heion's eight points, Flat's six.
 - [ ] Full-page mode, `heion://settings`, `heion://history` and
       `heion://downloads`: each page's heading clears the close, minimise and

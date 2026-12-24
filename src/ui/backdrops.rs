@@ -301,7 +301,9 @@ fn pencil(ui: &Ui, palette: &Palette, tile: Rect, picture: &Picture) -> bool {
     } else {
         Color32::from_black_alpha(150)
     };
-    ui.painter().circle_filled(at.center(), 11.0, fill);
+    let under = Rect::from_center_size(at.center(), vec2(22.0, 22.0));
+    ui.painter()
+        .rect_filled(under, palette.rounding(Tier::Pill, under), fill);
     icons::draw_icon(
         ui.painter(),
         Rect::from_center_size(at.center(), vec2(12.0, 12.0)),

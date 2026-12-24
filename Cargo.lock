@@ -3598,6 +3598,7 @@ dependencies = [
  "fluent-bundle",
  "fluent-syntax",
  "log",
+ "objc2 0.6.5",
  "rustls",
  "serde",
  "serde_json",
