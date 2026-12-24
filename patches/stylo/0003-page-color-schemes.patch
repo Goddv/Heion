@@ -1,0 +1,76 @@
+diff --git a/style/device/servo.rs b/style/device/servo.rs
+index 8b0f7652e..6784a76b2 100644
+--- a/style/device/servo.rs
++++ b/style/device/servo.rs
+@@ -66,6 +66,8 @@ pub(super) struct ExtraDeviceData {
+     font_metrics_provider: Box<dyn FontMetricsProvider>,
+     /// Document-scoped key for hashing the inputs of CSS `random()` functions.
+     document_random_hasher_key: (u64, u64),
++    /// The color schemes that the page supports, empty if it does not say.
++    page_color_schemes: ColorSchemeFlags,
+ }
+ 
+ #[derive(Debug, MallocSizeOf, Clone, PartialEq)]
+@@ -134,6 +136,7 @@ impl Device {
+                 media_data,
+                 font_metrics_provider,
+                 document_random_hasher_key,
++                page_color_schemes: ColorSchemeFlags::empty(),
+             },
+         }
+     }
+@@ -422,20 +425,43 @@ impl Device {
+         self.extra.media_data.all_pointer_capabilities
+     }
+ 
+-    pub(crate) fn is_dark_color_scheme(&self, color_scheme_flags: ColorSchemeFlags) -> bool {
+-        // Inspired by
+-        // https://searchfox.org/firefox-main/rev/0a7f146ccac85b8f413264042dcd764028d419ec/widget/nsXPLookAndFeel.cpp#1296
+-        let supports_dark_mode = color_scheme_flags.contains(ColorSchemeFlags::DARK);
+-        let supports_light_mode = color_scheme_flags.contains(ColorSchemeFlags::LIGHT);
++    /// Set the color schemes that the page supports, for example with
++    /// `<meta name="color-scheme">`. Empty if the page does not say.
++    ///
++    /// Note that this does not restyle anything that already used them.
++    pub fn set_page_color_schemes(&mut self, page_color_schemes: ColorSchemeFlags) {
++        self.extra.page_color_schemes = page_color_schemes;
++    }
++
++    /// Returns the color schemes that the page supports.
++    pub fn page_color_schemes(&self) -> ColorSchemeFlags {
++        self.extra.page_color_schemes
++    }
+ 
+-        // If only one is supported, then use dark mode if it was the supported one.
+-        if supports_dark_mode != supports_light_mode {
+-            return supports_dark_mode;
++    /// Whether an element with the given `color-scheme` uses the dark color scheme.
++    ///
++    /// <https://drafts.csswg.org/css-color-adjust/#color-scheme-effect>
++    pub fn is_dark_color_scheme(&self, color_scheme_flags: ColorSchemeFlags) -> bool {
++        let known = ColorSchemeFlags::LIGHT | ColorSchemeFlags::DARK;
++        // > normal: Indicates that the element supports the page's supported color schemes,
++        // > if they are set, or that it supports no color schemes at all otherwise.
++        let supported = if color_scheme_flags.intersects(known) {
++            color_scheme_flags
++        } else {
++            self.page_color_schemes()
++        };
++        if !supported.contains(ColorSchemeFlags::DARK) {
++            // Without any supported color scheme, this is the browser's default, which is
++            // light: authors who never mention dark mode have only tried their page in light.
++            return false;
+         }
++        !supported.contains(ColorSchemeFlags::LIGHT)
++            || self.color_scheme() == PrefersColorScheme::Dark
++    }
+ 
+-        // If either both or none are supported, then use the preferred color scheme
+-        // to determine whether the user wants dark mode.
+-        return self.color_scheme() == PrefersColorScheme::Dark;
++    /// Returns the color of a canvas whose root element has the given `color-scheme`.
++    pub fn canvas_color(&self, color_scheme_flags: ColorSchemeFlags) -> AbsoluteColor {
++        self.system_color(SystemColor::Canvas, color_scheme_flags)
+     }
+ 
+     pub(crate) fn system_color(

@@ -73,6 +73,21 @@
   belonged to the tab before, so it followed the tab to other sites and was
   lost with it. Clearing the history or a site's data forgets it, and a
   private Space's changes go with the last private Space.
+- In dark mode a page that declares no `color-scheme` is light. Servo gave it
+  the user's preferred scheme, so its default text, links and form controls
+  were made for dark whatever background it had, and a white page without a
+  text colour showed `rgb(232, 232, 232)` on white. `<meta
+  name="color-scheme">` now counts for the page's colours, with any value the
+  property takes; only `dark` or `light` alone did anything before.
+- A page without a background is painted on its scheme's `Canvas` colour, as
+  the specification asks, not on Heion's own. So is a frame whose scheme
+  differs from its `<iframe>`; other frames stay see-through. Until a page has
+  something to show it keeps Heion's colour, so loading does not flash white.
+  Plain text, pictures and the engine's own pages follow the chosen scheme.
+- A tab no longer goes back to loading for good when a loaded page replaces its
+  `<body>` or parses HTML with `DOMParser`.
+- An image or frame is repainted with its element's new style when only colours
+  or visibility changed; it kept the old one until the next layout.
 - The mouse's Back and Forward buttons go back and forward anywhere in the
   window, and a middle click on a tab closes it.
 - (macOS) ⇧⌘[ and ⇧⌘] select the previous and the next tab, matched by the

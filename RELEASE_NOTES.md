@@ -30,6 +30,11 @@
 - Private Spaces are more private: their downloads are listed separately and
   forgotten when you close the last one, the address bar there suggests
   nothing from your history, and tabs cannot be moved in or out.
+- In dark mode, sites that were only made for light mode are readable again.
+  Some showed pale text on white. Pages with no background of their own are
+  now white, as in other browsers, and pages with a dark mode stay dark.
+- Some pages that had finished loading kept showing the loading sign. They no
+  longer do.
 - If the file with your open tabs is ever damaged, Heion keeps a copy of it
   instead of writing over it.
 - Both pages in Split View stay loaded, and a fullscreen video no longer

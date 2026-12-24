@@ -118,8 +118,9 @@
         <p>The address bar finishes the addresses of sites you have visited. A
         page that is loading can be stopped, links opened with Control or the
         middle button load in the background, and Heion remembers the zoom of
-        each site. The back and forward buttons of a mouse work, and private
-        Spaces keep their downloads to themselves.</p>
+        each site. The back and forward buttons of a mouse work, private
+        Spaces keep their downloads to themselves, and sites made only for
+        light mode are readable in dark mode.</p>
       </description>
     </release>
     <release version="0.2.9.1" date="2026-12-23">

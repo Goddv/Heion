@@ -218,6 +218,16 @@ either.
   `EmbedderControlId::document` names a control's document. Evaluation
   callbacks run after the evaluator is released, so one can start another.
   Heion fills, offers and checks logins in the frame that holds the form.
+- [Page color schemes](https://github.com/Goddv/servo/commit/6e2a84f27f2) gives
+  a page only the schemes it says it supports, through `color-scheme` or
+  `<meta name="color-scheme">`, and light when it says nothing. Upstream uses
+  the preferred scheme for those pages, which put pale default text on white in
+  dark mode. The canvas is painted in the root's `Canvas` color; a frame's only
+  when its scheme differs from its `<iframe>`'s, which `ViewportDetails` now
+  carries. It needs the Stylo patch below.
+- [Bodies inserted later](https://github.com/Goddv/servo/commit/101166093f2) no
+  longer put a loaded page back to `LoadStatus::HeadParsed`, from which it never
+  completed again. `DOMParser` and script that replaces the body did that.
 
 ## Stylo patches
 
@@ -242,6 +252,9 @@ CI uses, and the build scripts pass the same override for
   `-webkit-box`, since Servo lays it out as a flex container. Servo's
   `ComputedValues` grows by one pointer for the style struct these
   properties live in.
+- [Page color schemes](../patches/stylo/0003-page-color-schemes.patch) keeps the
+  schemes a page supports on the `Device`, so `color-scheme: normal` uses them
+  and falls back to light. The fork sets them from the page.
 
 ## surfman patches
 

@@ -203,6 +203,10 @@ clear site data or terminate the app.
       than on it.
 - [ ] Compare light and dark mode over both light and dark web pages. Chrome
       controls and text stay readable.
+- [ ] In dark mode a page that declares no `color-scheme` is light: black text,
+      blue links, and white where it sets no background. One with
+      `<meta name="color-scheme" content="light dark">` is dark, and follows
+      when the theme changes while it is open. A slow page does not flash white.
 - [ ] Content card corners: with outline, shadow and halo all off, no seam,
       notch or pale patch at any of the four, on a web page and on an internal
       one. Worth a screen magnifier.
