@@ -104,17 +104,11 @@ impl Glass {
 
     /// A surface of this class, with the corners its class implies. The way to
     /// spell a menu, a card or a text field.
-    /// The corners each class rounds to.
-    ///
-    /// These are the study's own three: a card at 10, a menu at 12, an input
-    /// at 7 — the input being the *tightest*, not the loosest. They used to be
-    /// 10, 10 and 14, which put a text field's corners wider than a floating
-    /// panel's and made a card and a menu indistinguishable by shape.
     pub fn of(surface: Surface) -> Self {
         let tier = match surface {
             Surface::Card => Tier::Card,
-            Surface::Menu => Tier::Panel,
-            Surface::Input => Tier::Control,
+            Surface::Menu => Tier::Menu,
+            Surface::Input => Tier::Field,
         };
         Self {
             surface,

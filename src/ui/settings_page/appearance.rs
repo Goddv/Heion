@@ -183,6 +183,7 @@ pub(in crate::ui) fn base_card(
     };
     let preview = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(size.x - 16.0, 58.0));
     let clip = painter.with_clip_rect(preview);
+    let round = palette.radius(Tier::Control);
     for (half, dark) in [(0.0, false), (1.0, true)] {
         let mode = if dark {
             ThemeMode::Dark
@@ -195,21 +196,21 @@ pub(in crate::ui) fn base_card(
             vec2(preview.width() * 0.5, preview.height()),
         );
         let radius = CornerRadius {
-            nw: if dark { 0 } else { 6 },
-            sw: if dark { 0 } else { 6 },
-            ne: if dark { 6 } else { 0 },
-            se: if dark { 6 } else { 0 },
+            nw: if dark { 0 } else { round },
+            sw: if dark { 0 } else { round },
+            ne: if dark { round } else { 0 },
+            se: if dark { round } else { 0 },
         };
         clip.rect_filled(side, radius, shown.bg);
         // A surface on the base, and the accent marking a row on it.
         let surface = Rect::from_min_max(side.min + vec2(7.0, 27.0), side.max - vec2(7.0, 6.0));
-        clip.rect_filled(surface, CornerRadius::same(4), shown.surface);
+        clip.rect_filled(surface, CornerRadius::same(round / 2), shown.surface);
         clip.rect_filled(
             Rect::from_min_size(
                 surface.min + vec2(4.0, 5.0),
                 vec2(surface.width() - 8.0, 6.0),
             ),
-            CornerRadius::same(3),
+            palette.corner(Tier::Hairline),
             shown.active,
         );
         clip.rect_filled(
@@ -217,13 +218,13 @@ pub(in crate::ui) fn base_card(
                 surface.min + vec2(4.0, 16.0),
                 vec2((surface.width() - 8.0) * 0.7, 4.0),
             ),
-            CornerRadius::same(2),
+            palette.corner(Tier::Hairline),
             shown.text_muted.gamma_multiply(0.5),
         );
     }
     painter.rect_stroke(
         preview,
-        CornerRadius::same(6),
+        CornerRadius::same(round),
         Stroke::new(1.0_f32, palette.border),
         StrokeKind::Inside,
     );

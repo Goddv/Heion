@@ -502,7 +502,7 @@ pub(super) fn confirm_modal(id: Id, palette: &Palette) -> egui::Modal {
             Frame::NONE
                 .fill(fill)
                 .stroke(Stroke::new(1.0, palette.border))
-                .corner_radius(palette.corner(Tier::Panel))
+                .corner_radius(palette.corner(Tier::Dialog))
                 .inner_margin(Margin::same(20))
                 .shadow(egui::epaint::Shadow {
                     offset: [0, 14],

@@ -14,7 +14,7 @@ use crate::newtab;
 use crate::newtab_wallpaper::in_view;
 use crate::pictures::{Change, Photo, Picture, State};
 use crate::settings::NewTabBackground;
-use crate::theme::{self, Palette};
+use crate::theme::{self, Palette, Tier};
 use crate::widgets;
 
 /// What a group holds.
@@ -219,15 +219,16 @@ fn tile(
     let picture = vec2(width, (width * 0.58).round());
     let (bounds, response) = ui.allocate_exact_size(picture + vec2(0.0, 21.0), Sense::click());
     let at = Rect::from_min_size(bounds.min, picture).shrink(2.0);
-    let radius = CornerRadius::same(9);
+    let edge = palette.corner(Tier::Row);
+    let radius = edge - CornerRadius::same(1);
     let selected = choice.chosen(chrome);
     choice.paint(ui, at, radius, palette, chrome.wallpaper);
     let pointed = response.hovered() || response.has_focus();
-    widgets::outline(ui, at.expand(1.0), 10.0, 0.0);
+    widgets::outline(ui, at.expand(1.0), f32::from(edge.nw), 0.0);
     if selected || pointed {
         ui.painter().rect_stroke(
             at.expand(1.5),
-            CornerRadius::same(10),
+            edge,
             Stroke::new(
                 if selected { 2.0 } else { 1.2 },
                 palette
@@ -324,7 +325,7 @@ fn editor(
     egui::Frame::NONE
         .fill(palette.text.gamma_multiply(0.045))
         .stroke(Stroke::new(1.0, palette.text.gamma_multiply(0.10)))
-        .corner_radius(12)
+        .corner_radius(palette.corner(Tier::Field))
         .inner_margin(12)
         .show(ui, |ui| {
             if let Some(photo) = wallpaper.thumbnail(&picture) {
@@ -454,7 +455,7 @@ fn placing(ui: &mut Ui, palette: &Palette, photo: &Photo, focus: &mut [f32; 2]) 
         at.lerp_inside(view.min.to_vec2()),
         at.lerp_inside(view.max.to_vec2()),
     );
-    let radius = CornerRadius::same(8);
+    let radius = palette.corner(Tier::Control);
     let everything = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     ui.painter().add(
         egui::epaint::RectShape::filled(at, radius, Color32::from_gray(90))

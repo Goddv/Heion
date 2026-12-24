@@ -797,7 +797,11 @@ impl Controls {
         let min = (pointer + vec2(12.0, 18.0))
             .min(page.bounds.max - size)
             .max(page.bounds.min);
-        painter.rect_filled(Rect::from_min_size(min, size), 5.0, palette.surface);
+        painter.rect_filled(
+            Rect::from_min_size(min, size),
+            palette.corner(Tier::Tooltip),
+            palette.surface,
+        );
         painter.galley(min + inset, text, palette.text);
     }
 

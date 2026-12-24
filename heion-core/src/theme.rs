@@ -516,11 +516,9 @@ pub enum Surface {
 
 /// The corner-radius tier every rounded thing in Heion picks from.
 ///
-/// Sizes, not numbers. A card is a card whatever the material thinks a card's
-/// corners should look like, so a call site names the tier and the material
-/// decides — which is what makes a square-cornered Fluent theme or a heavily
-/// rounded Material 3 one a change to six values rather than to eighty call
-/// sites.
+/// Sizes, not numbers. A call site names what it draws and [`CORNERS`] says
+/// how round the system it runs on draws one, so a button, a field or a menu
+/// has the corner of every other button, field or menu on that desktop.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tier {
     /// Progress tracks, the bar's grabber — things a couple of points tall.
@@ -529,19 +527,29 @@ pub enum Tier {
     Control,
     /// Rows, ghost-button hovers, tab rows. The commonest by far.
     Row,
-    /// Ordinary cards: settings sections, widgets, menus, tiles.
+    /// Fields, drop-downs and buttons.
+    Field,
+    /// Ordinary cards: settings sections, list cards.
     Card,
     /// Page-sized surfaces, and the floating content card.
     Panel,
-    /// Search boxes and anything else that reads as a pill.
+    /// Menus and lists that drop down.
+    Menu,
+    /// The floating sidebar, and bars and previews that float like it.
+    Floating,
+    /// Dialogs and the command bar.
+    Dialog,
+    /// Tooltips and short notices.
+    Tooltip,
+    /// The start page's cards, and the choices on the first-run pages.
+    Tile,
+    /// The start page's search field, and fields as tall as it.
+    Hero,
+    /// Chips, round buttons and the button that goes ahead: a capsule on the
+    /// systems that have capsules.
     Pill,
     /// The window itself, and the content card once it reaches the window's
-    /// edge.
-    ///
-    /// The rung that was missing. The card borrowed `Panel` and the window was
-    /// whatever the platform happened to draw, so the two never agreed except
-    /// by luck — and at the point where the card's corner *is* the window's
-    /// corner, disagreeing is visible.
+    /// edge. See [`window_radius`], which also knows when it is square.
     Window,
 }
 
@@ -551,11 +559,94 @@ pub struct Radii {
     pub hairline: u8,
     pub control: u8,
     pub row: u8,
+    pub field: u8,
     pub card: u8,
     pub panel: u8,
+    pub menu: u8,
+    pub floating: u8,
+    pub dialog: u8,
+    pub tooltip: u8,
+    pub tile: u8,
+    pub hero: u8,
     pub pill: u8,
     pub window: u8,
 }
+
+/// More than half of any control, so its ends are round.
+#[cfg(not(target_os = "windows"))]
+const CAPSULE: u8 = 64;
+
+/// How round the Mac draws things: Liquid Glass, whose controls are capsules
+/// where they stand alone and whose panels round more the larger they are.
+#[cfg(target_os = "macos")]
+pub const CORNERS: Radii = Radii {
+    hairline: 2,
+    control: 8,
+    row: 10,
+    field: 12,
+    card: 12,
+    panel: 14,
+    menu: 14,
+    floating: 18,
+    dialog: 20,
+    tooltip: 10,
+    tile: 23,
+    hero: 27,
+    pill: CAPSULE,
+    window: 10,
+};
+
+/// How round Windows 11 draws things. WinUI has two corners:
+/// `ControlCornerRadius` for what is in the page, tooltips among it, and
+/// `OverlayCornerRadius` for what holds or covers it. It has no capsules.
+#[cfg(target_os = "windows")]
+pub const CORNERS: Radii = {
+    const CONTROL: u8 = 4;
+    const OVERLAY: u8 = 8;
+    Radii {
+        hairline: 2,
+        control: CONTROL,
+        row: CONTROL,
+        field: CONTROL,
+        card: OVERLAY,
+        panel: OVERLAY,
+        menu: OVERLAY,
+        floating: OVERLAY,
+        dialog: OVERLAY,
+        tooltip: CONTROL,
+        tile: OVERLAY,
+        hero: OVERLAY,
+        pill: CONTROL,
+        window: OVERLAY,
+    }
+};
+
+/// How round GNOME draws things, from libadwaita's stylesheet:
+/// `$button_radius`, which menu rows and tooltips share, `$card_radius`, and
+/// six points of padding more for the popovers, dialogs and windows round
+/// them. Its `.pill` and `.circular` buttons are capsules.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub const CORNERS: Radii = {
+    const BUTTON: u8 = 9;
+    const CARD: u8 = 12;
+    const AROUND: u8 = BUTTON + 6;
+    Radii {
+        hairline: 2,
+        control: 6,
+        row: BUTTON,
+        field: BUTTON,
+        card: CARD,
+        panel: CARD,
+        menu: AROUND,
+        floating: AROUND,
+        dialog: AROUND,
+        tooltip: BUTTON,
+        tile: CARD,
+        hero: 27,
+        pill: CAPSULE,
+        window: AROUND,
+    }
+};
 
 impl Radii {
     pub const fn of(&self, tier: Tier) -> u8 {
@@ -563,29 +654,17 @@ impl Radii {
             Tier::Hairline => self.hairline,
             Tier::Control => self.control,
             Tier::Row => self.row,
+            Tier::Field => self.field,
             Tier::Card => self.card,
             Tier::Panel => self.panel,
+            Tier::Menu => self.menu,
+            Tier::Floating => self.floating,
+            Tier::Dialog => self.dialog,
+            Tier::Tooltip => self.tooltip,
+            Tier::Tile => self.tile,
+            Tier::Hero => self.hero,
             Tier::Pill => self.pill,
             Tier::Window => self.window,
-        }
-    }
-
-    /// The whole ladder at once, multiplied.
-    ///
-    /// One number rather than seven, because seven is not a choice anybody
-    /// makes — square, a little round, or very round is. The tiers keep their
-    /// relationship, so a ladder tuned against itself does not have to be
-    /// tuned again to be made rounder.
-    pub fn scaled(self, factor: f32) -> Radii {
-        let rung = |value: u8| (f32::from(value) * factor).round().clamp(0.0, 255.0) as u8;
-        Radii {
-            hairline: rung(self.hairline),
-            control: rung(self.control),
-            row: rung(self.row),
-            card: rung(self.card),
-            panel: rung(self.panel),
-            pill: rung(self.pill),
-            window: rung(self.window),
         }
     }
 }
@@ -846,15 +925,7 @@ impl Material {
         glow_reach: 8.0,
         frosts: true,
         blur: 10.8,
-        radius: Radii {
-            hairline: 2,
-            control: 7,
-            row: 8,
-            card: 10,
-            panel: 12,
-            pill: 14,
-            window: 16,
-        },
+        radius: CORNERS,
         row_height: 30.0,
         control_padding: Vec2::new(9.0, 5.0),
         item_spacing: Vec2::new(8.0, 5.0),
@@ -949,7 +1020,6 @@ impl Preset {
                 fill: 0.55,
                 sheen: 9.0,
                 edge: Edge::Hairline,
-                corners: 1.0,
                 glow: 0.0,
                 motion: 0.14,
                 base: Base::Neutral,
@@ -968,7 +1038,6 @@ impl Preset {
                 fill: 0.42,
                 sheen: 30.0,
                 edge: Edge::Bevel,
-                corners: 1.35,
                 glow: 0.55,
                 motion: 0.18,
                 base: Base::Neutral,
@@ -991,7 +1060,6 @@ impl Preset {
                 fill: 1.0,
                 sheen: 0.0,
                 edge: Edge::Hairline,
-                corners: 0.3,
                 glow: 0.0,
                 motion: 0.06,
                 base: Base::Crisp,
@@ -1010,7 +1078,6 @@ impl Preset {
                 fill: 0.72,
                 sheen: 7.0,
                 edge: Edge::Hairline,
-                corners: 1.2,
                 glow: 0.0,
                 motion: 0.14,
                 base: Base::Neutral,
@@ -1029,7 +1096,6 @@ impl Preset {
                 fill: 1.0,
                 sheen: 0.0,
                 edge: Edge::None,
-                corners: 1.8,
                 glow: 0.3,
                 motion: 0.2,
                 base: Base::Neutral,
@@ -1083,8 +1149,6 @@ pub struct Appearance {
     /// keeps its ratio to it.
     pub sheen: f32,
     pub edge: Edge,
-    /// Multiplies the whole radius ladder at once.
-    pub corners: f32,
     /// The accent halo behind a focused surface.
     pub glow: f32,
 
@@ -1207,7 +1271,6 @@ impl Appearance {
             // nothing at all. `frosts` is what asks for the expensive half.
             frosts: self.translucency.is_translucent() && blur > 0.0,
             blur,
-            radius: Material::HEION.radius.scaled(self.corners.max(0.0)),
             animation: self.motion.max(0.0),
             ..Material::HEION
         }
@@ -1374,22 +1437,27 @@ impl Palette {
         )
     }
 
-    /// How round a surface of this size is, per the material.
+    /// How round a surface of this kind is on this system: see [`CORNERS`].
     ///
     /// The way to spell a corner radius. A number written at a call site is a
-    /// number a theme cannot change.
+    /// corner that is wrong on two systems out of three.
     pub fn radius(&self, tier: Tier) -> u8 {
         self.material.radius.of(tier)
     }
 
     /// The same, as the four corners egui wants.
     ///
-    /// Every `CornerRadius::same(<literal>)` in the application is a corner a
-    /// theme cannot reach, and there were enough of them that a row could be
-    /// drawn at eleven points with its own hover rectangle at eight. This is
-    /// the one-character-longer way to spell it that answers to the ladder.
+    /// Every `CornerRadius::same(<literal>)` in the application is a corner the
+    /// table cannot reach, and there were enough of them that a row could be
+    /// drawn at eleven points with its own hover rectangle at eight.
     pub fn corner(&self, tier: Tier) -> CornerRadius {
         CornerRadius::same(self.radius(tier))
+    }
+
+    /// The same for one element, `rect`: no more than a capsule, which is
+    /// where [`Tier::Pill`] and [`Tier::Hero`] stop.
+    pub fn rounding(&self, tier: Tier, rect: egui::Rect) -> f32 {
+        f32::from(self.radius(tier)).min(rect.size().min_elem() * 0.5)
     }
 
     /// Put a blurred backdrop behind every glass surface that sits on it.
@@ -1860,12 +1928,10 @@ fn rung(candy: f32, shipped: f32, study: f32) -> f32 {
 
 /// The radius the window's own corners are cut to by the platform, in points.
 ///
-/// Not a theme value, and deliberately not on the [`Radii`] ladder: the window
-/// server draws this one and the chrome cannot argue with it. Painting a
-/// different radius at the same corner does not replace the platform's, it
-/// puts a second arc beside it — which is what "double corners" looks like,
-/// and is exactly what a page rounded to `Tier::Window` did against a macOS
-/// window rounded to ten.
+/// The window server draws this one and the chrome cannot argue with it.
+/// Painting a different radius at the same corner does not replace the
+/// platform's, it puts a second arc beside it, which is what "double corners"
+/// looks like.
 ///
 /// There is no API for it on any of the three. macOS has masked windows at
 /// 10pt since Big Sur; Windows 11 rounds at 8 device-independent pixels and
@@ -1877,31 +1943,17 @@ fn rung(candy: f32, shipped: f32, study: f32) -> f32 {
 /// [`set_linux_window_rounded`]. On X11 it stays square, and a page flush
 /// against a square corner has to be square too, or its arc leaves a notch of
 /// window background in each corner.
-///
-/// `None` means "no platform opinion, use the ladder".
-pub fn platform_window_radius() -> Option<f32> {
-    #[cfg(target_os = "macos")]
-    {
-        Some(10.0)
-    }
-    #[cfg(target_os = "windows")]
-    {
-        Some(8.0)
-    }
+pub fn platform_window_radius() -> f32 {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        Some(
-            if LINUX_WINDOW_ROUNDED.load(std::sync::atomic::Ordering::Relaxed) {
-                LINUX_WINDOW_RADIUS
-            } else {
-                0.0
-            },
-        )
+    if !LINUX_WINDOW_ROUNDED.load(std::sync::atomic::Ordering::Relaxed) {
+        return 0.0;
     }
+    f32::from(CORNERS.window)
 }
 
 /// libadwaita's `--window-radius`, which every GNOME window has.
-pub const LINUX_WINDOW_RADIUS: f32 = 15.0;
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub const LINUX_WINDOW_RADIUS: f32 = CORNERS.window as f32;
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 static LINUX_WINDOW_ROUNDED: std::sync::atomic::AtomicBool =
@@ -1914,14 +1966,10 @@ pub fn set_linux_window_rounded(rounded: bool) {
     LINUX_WINDOW_ROUNDED.store(rounded, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// The radius a surface flush with the window's edge must take.
-///
-/// The platform's, where the platform has one — see
-/// [`platform_window_radius`]. It does not answer to the corner scale for the
-/// same reason: the reader can make every surface in the chrome rounder, and
-/// the window is not one of the chrome's surfaces.
-pub fn window_radius(palette: &Palette) -> f32 {
-    platform_window_radius().unwrap_or_else(|| f32::from(palette.radius(Tier::Window)))
+/// The radius a surface flush with the window's edge must take: the
+/// platform's, see [`platform_window_radius`].
+pub fn window_radius() -> f32 {
+    platform_window_radius()
 }
 
 /// Corner radius of the web-content card, in points.
@@ -1932,7 +1980,7 @@ pub fn window_radius(palette: &Palette) -> f32 {
 /// disagree by four points in the one place where nobody can miss it.
 pub fn content_radius(palette: &Palette) -> f32 {
     if palette.fills_window || palette.appearance.seam.closes_gap() {
-        window_radius(palette)
+        window_radius()
     } else {
         f32::from(palette.radius(Tier::Panel))
     }
@@ -2234,9 +2282,6 @@ pub fn resolve(
     palette
 }
 
-/// The corner of a field, a drop-down and a button.
-pub const FIELD_RADIUS: u8 = 12;
-
 pub fn apply(ctx: &Context, palette: &Palette) {
     // egui keeps a dark style and a light one, and `set_global_style` only
     // writes whichever is active at the time. At launch that is egui's dark
@@ -2269,7 +2314,7 @@ pub fn apply(ctx: &Context, palette: &Palette) {
         material.control_padding.y,
     );
     style.spacing.interact_size.y = style.spacing.interact_size.y.max(30.0);
-    style.spacing.window_margin = Margin::same(material.radius.row as i8);
+    style.spacing.window_margin = Margin::same(10);
     // egui's default 0.1s reads as flicker; a surface should settle, not pop.
     style.animation_time = material.animation;
 
@@ -2308,8 +2353,8 @@ pub fn visuals(palette: &Palette) -> egui::Visuals {
     // and ten down whose linear ramp bands. Beside Heion's own cards, which
     // are 10-12pt with an accent-tinted hairline and a symmetric halo, they
     // read as belonging to a different application.
-    visuals.window_corner_radius = CornerRadius::same(12);
-    visuals.menu_corner_radius = CornerRadius::same(10);
+    visuals.window_corner_radius = CornerRadius::same(material.radius.menu);
+    visuals.menu_corner_radius = CornerRadius::same(material.radius.menu);
     visuals.window_stroke = Stroke::new(1.0_f32, palette.border);
     visuals.window_shadow = Shadow {
         offset: [0, 2],
@@ -2338,7 +2383,7 @@ pub fn visuals(palette: &Palette) -> egui::Visuals {
         &mut visuals.widgets.active,
         &mut visuals.widgets.open,
     ] {
-        widget.corner_radius = CornerRadius::same(FIELD_RADIUS);
+        widget.corner_radius = CornerRadius::same(material.radius.field);
     }
     // Interactive stock widgets (checkboxes, radios, combo boxes) need a
     // visible outline or an unchecked box renders as nothing.
@@ -2915,7 +2960,7 @@ mod tests {
         appearance.seam = Seam::EdgeToEdge;
         let flush = resolve(ThemeMode::Dark, true, AccentColor::Lavender, &appearance);
         let card = flush.radius(Tier::Panel);
-        let window = window_radius(&flush) as u8;
+        let window = window_radius() as u8;
         let corners = content_corners(&flush.below_row(true));
         assert_eq!((corners.nw, corners.ne), (card, card));
         assert_eq!((corners.sw, corners.se), (0, window));
@@ -2945,7 +2990,7 @@ mod tests {
                 preset.label()
             );
             let corners = content_corners(&whole);
-            let radius = window_radius(&whole) as u8;
+            let radius = window_radius() as u8;
             assert_eq!(
                 corners,
                 CornerRadius::same(radius),
@@ -2963,29 +3008,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    /// The window's corner is the platform's, and does not answer to the corner
-    /// scale — painting a different radius at the same corner does not replace
-    /// the platform's arc, it puts a second one beside it.
-    #[test]
-    fn the_windows_corner_does_not_move_with_the_scale() {
-        let Some(native) = platform_window_radius() else {
-            // Nothing to hold it to; the ladder is the only answer here.
-            return;
-        };
-        let mut widest = f32::NEG_INFINITY;
-        let mut narrowest = f32::INFINITY;
-        for scale in [0.3_f32, 1.0, 1.8] {
-            let mut appearance = Preset::Heion.appearance();
-            appearance.corners = scale;
-            let palette = resolve(ThemeMode::Dark, true, AccentColor::Lavender, &appearance);
-            let radius = window_radius(&palette);
-            assert_eq!(radius, native, "the corner scale moved the window's corner");
-            widest = widest.max(radius);
-            narrowest = narrowest.min(radius);
-        }
-        assert_eq!(widest, narrowest);
     }
 
     /// Neutral and Crisp as they are at the strength every install has, and
@@ -3097,34 +3119,6 @@ mod tests {
         assert_eq!(appearance.base, Base::Crisp);
     }
 
-    /// The corner scale has to move the whole ladder and keep its order, or a
-    /// pill ends up rounder than the window it is in.
-    #[test]
-    fn the_corner_scale_keeps_the_ladder_in_order() {
-        for scale in [0.0_f32, 0.3, 1.0, 1.35, 1.8, 2.0] {
-            let radii = Material::HEION.radius.scaled(scale);
-            let rungs = [
-                radii.hairline,
-                radii.control,
-                radii.row,
-                radii.card,
-                radii.panel,
-                radii.pill,
-                radii.window,
-            ];
-            for pair in rungs.windows(2) {
-                assert!(
-                    pair[0] <= pair[1],
-                    "at x{scale} the ladder went backwards: {rungs:?}"
-                );
-            }
-        }
-        assert_eq!(
-            Material::HEION.radius.scaled(1.0).card,
-            Material::HEION.radius.card
-        );
-    }
-
     /// The point of the middle step is that you can see what is behind the
     /// window, in the colours it actually has. A tint heavy enough to mute
     /// them passes every ordering check and still fails at the only thing the
@@ -3202,21 +3196,67 @@ mod tests {
         }
     }
 
-    /// Every tier has to resolve to something; a material that forgot one
-    /// would give a surface square corners with no other sign.
+    /// What holds something is never tighter than what it holds, and nothing
+    /// is square: a corner that got lost would show no other sign.
     #[test]
-    fn every_radius_tier_resolves() {
-        let radii = Material::HEION.radius;
-        for tier in [
-            Tier::Hairline,
-            Tier::Control,
-            Tier::Row,
-            Tier::Card,
-            Tier::Panel,
-            Tier::Pill,
-            Tier::Window,
+    fn what_holds_something_is_at_least_as_round_as_what_it_holds() {
+        for (outer, inner) in [
+            (Tier::Control, Tier::Hairline),
+            (Tier::Row, Tier::Control),
+            (Tier::Field, Tier::Control),
+            (Tier::Card, Tier::Field),
+            (Tier::Card, Tier::Row),
+            (Tier::Panel, Tier::Card),
+            (Tier::Menu, Tier::Row),
+            (Tier::Floating, Tier::Field),
+            (Tier::Dialog, Tier::Field),
+            (Tier::Tile, Tier::Field),
         ] {
-            assert!(radii.of(tier) > 0, "{tier:?} resolved to nothing");
+            let (outside, inside) = (CORNERS.of(outer), CORNERS.of(inner));
+            assert!(
+                outside >= inside,
+                "{outer:?} is {outside}, {inner:?} in it {inside}"
+            );
         }
+        const { assert!(CORNERS.hairline > 0) };
+    }
+
+    /// WinUI's two corners and libadwaita's, as their stylesheets have them.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn controls_have_the_systems_own_corner() {
+        let (control, menu, card) = if cfg!(target_os = "windows") {
+            (4, 8, 8)
+        } else {
+            (9, 15, 12)
+        };
+        for tier in [Tier::Row, Tier::Field, Tier::Tooltip] {
+            assert_eq!(CORNERS.of(tier), control, "{tier:?}");
+        }
+        for tier in [Tier::Menu, Tier::Floating, Tier::Dialog, Tier::Window] {
+            assert_eq!(CORNERS.of(tier), menu, "{tier:?}");
+        }
+        for tier in [Tier::Card, Tier::Panel, Tier::Tile] {
+            assert_eq!(CORNERS.of(tier), card, "{tier:?}");
+        }
+    }
+
+    /// A capsule is as round as the element is high and no rounder.
+    #[test]
+    fn an_element_rounds_to_a_capsule_at_most() {
+        let palette = resolve(
+            ThemeMode::Dark,
+            true,
+            AccentColor::Lavender,
+            &Appearance::default(),
+        );
+        let low = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(200.0, 6.0));
+        assert!(palette.rounding(Tier::Pill, low) <= 3.0);
+        assert!(palette.rounding(Tier::Field, low) <= 3.0);
+        let high = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(200.0, 60.0));
+        assert_eq!(
+            palette.rounding(Tier::Field, high),
+            f32::from(CORNERS.field)
+        );
     }
 }

@@ -163,6 +163,7 @@ pub fn identifier(tab: TabId, tag: &str, fresh: u64) -> String {
 }
 
 /// The tab a notification identifier belongs to, if it is one of Heion's.
+#[cfg(any(target_os = "macos", test))]
 pub fn tab_of(identifier: &str) -> Option<TabId> {
     let rest = identifier.strip_prefix("heion-page-")?;
     let number = rest.split('-').next()?;

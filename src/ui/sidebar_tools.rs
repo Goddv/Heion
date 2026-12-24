@@ -261,7 +261,7 @@ pub(super) fn profile_switcher(
                     ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
                 if response.hovered() {
                     ui.painter()
-                        .rect_filled(row, CornerRadius::same(7), palette.surface_hover);
+                        .rect_filled(row, palette.corner(Tier::Row), palette.surface_hover);
                 }
                 (
                     row,
@@ -316,7 +316,7 @@ pub(crate) fn menu_row(ui: &mut Ui, palette: &Palette, icon: Icon, label: &str) 
     let (row, response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
     if response.hovered() {
         ui.painter()
-            .rect_filled(row, CornerRadius::same(7), palette.surface_hover);
+            .rect_filled(row, palette.corner(Tier::Row), palette.surface_hover);
     }
     icons::draw_icon(
         ui.painter(),

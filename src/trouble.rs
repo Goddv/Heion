@@ -1054,7 +1054,7 @@ fn draw_game(root: &mut Ui, palette: &Palette, panel: Rect, tab: crate::state::T
         root.painter(),
         panel,
         palette,
-        Glass::tier(Tier::Window)
+        Glass::tier(Tier::Dialog)
             .strength(0.75)
             .ring(palette.accent_ring(0.12))
             .opaque(palette.bg),

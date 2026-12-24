@@ -38,6 +38,7 @@ impl TabId {
 
     /// The id a system notification was keyed on. Only ever looked up, so a
     /// stale or made-up number finds no tab rather than a wrong one.
+    #[cfg(any(target_os = "macos", test))]
     pub fn from_raw(number: u64) -> Self {
         Self(number)
     }

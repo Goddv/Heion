@@ -86,7 +86,7 @@ pub(super) fn show(
         .constrain(false)
         .interactable(false)
         .show(ctx, |ui| {
-            ui.set_clip_rect(drawn.expand(glass::room(palette.radius(Tier::Panel))));
+            ui.set_clip_rect(drawn.expand(glass::room(palette.radius(Tier::Floating))));
             ui.multiply_opacity(reveal);
             let surface = crate::overlay_glass::Surface::begin(ui);
             let reach = palette.reaching(frame::PANEL_REACH);
@@ -96,7 +96,7 @@ pub(super) fn show(
                     drawn,
                     &reach,
                     Glass::of(Surface::Menu)
-                        .radius(Tier::Panel)
+                        .radius(Tier::Floating)
                         .opaque(palette.bg)
                         .border(palette.border),
                 );
@@ -196,7 +196,11 @@ fn paint_card(
         if chip.right() > card.right() - inset {
             break;
         }
-        painter.rect_filled(chip, CornerRadius::same(10), palette.surface_hover);
+        painter.rect_filled(
+            chip,
+            palette.rounding(Tier::Pill, chip),
+            palette.surface_hover,
+        );
         painter.circle_filled(pos2(chip.min.x + 9.0, chip.center().y), 3.0, tint);
         painter.galley(
             pos2(chip.min.x + 16.0, chip.center().y - text.size().y / 2.0),

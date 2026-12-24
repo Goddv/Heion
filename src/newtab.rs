@@ -577,7 +577,7 @@ fn draw_widget_composer(
             if enabled {
                 ui.painter().rect_filled(
                     submit,
-                    18,
+                    palette.rounding(Tier::Pill, submit),
                     theme::mix(
                         palette.surface,
                         palette.accent,
@@ -845,9 +845,10 @@ fn header(
     crate::ui::paint_application_icon(ui, badge, palette.dark);
     let settings = Rect::from_center_size(rect.right_center() - vec2(19.0, 0.0), vec2(38.0, 38.0));
     let label = tr("newtab-customize-page");
-    inset(ui.painter(), settings, 19.0, palette, 0.0);
+    let round = palette.rounding(Tier::Pill, settings);
+    inset(ui.painter(), settings, round, palette, 0.0);
     let response = button(ui, settings, "newtab_settings", label, palette).on_hover_text(label);
-    stage.light.over(ui.painter(), settings, 19.0, 0.0);
+    stage.light.over(ui.painter(), settings, round, 0.0);
     let name = rect.shrink2(vec2(46.0, 0.0));
     let draw_labels = |offset, ink| {
         text(ui, name.translate(offset), heion_core::APP_NAME, 20.0, ink);
@@ -1009,7 +1010,7 @@ fn search(
         return;
     }
 
-    let round = bounds.height() * 0.5;
+    let round = palette.rounding(Tier::Hero, bounds);
     let light = stage.light.on(entered);
     light.under(ui.painter(), bounds, round, 0.0);
     let surface = glass_surface_at(ui, bounds, palette, Role::SearchPill, entered);
@@ -1024,7 +1025,7 @@ fn search(
     let chip = Rect::from_min_size(bounds.min + vec2(7.0, 7.0), vec2(chip_width, 40.0));
     ui.painter().rect(
         chip,
-        20,
+        palette.rounding(Tier::Pill, chip),
         palette
             .accent
             .gamma_multiply(if palette.dark { 0.20 } else { 0.14 }),
@@ -1073,7 +1074,13 @@ fn search(
             pos2(input.right() - 12.0 - badge_width * 0.5, input.center().y),
             vec2(badge_width, 27.0),
         );
-        inset(ui.painter(), badge, 9.0, palette, 0.0);
+        inset(
+            ui.painter(),
+            badge,
+            palette.rounding(Tier::Row, badge),
+            palette,
+            0.0,
+        );
         ui.painter().text(
             badge.center(),
             egui::Align2::CENTER_CENTER,
@@ -2309,8 +2316,9 @@ fn pinned(
             0.16 * palette.material.animation.min(1.0),
         ));
         let shown = disc.expand(1.5 * lit);
-        inset(ui.painter(), shown, shown.height() * 0.5, palette, lit);
-        light.over(ui.painter(), shown, shown.height() * 0.5, 0.0);
+        let round = palette.rounding(Tier::Pill, shown);
+        inset(ui.painter(), shown, round, palette, lit);
+        light.over(ui.painter(), shown, round, 0.0);
         let mark = Rect::from_center_size(disc.center(), vec2(18.0, 18.0));
         if let Some(icon) = chrome.tab_icon(ui.ctx(), tab) {
             icon.paint(ui.painter(), mark, palette.dark, 1.0);
@@ -2377,7 +2385,7 @@ fn checklist(ui: &mut Ui, chrome: &mut ChromeContext, palette: &Palette, rect: R
                     Rect::from_center_size(check.left_center() + vec2(8.5, 0.0), vec2(16.0, 16.0));
                 ui.painter().rect(
                     tick,
-                    5.0,
+                    palette.rounding(Tier::Control, tick).min(5.0),
                     palette.accent.gamma_multiply(done),
                     Stroke::new(
                         1.2,
@@ -2501,7 +2509,13 @@ fn pulse(ui: &Ui, chrome: &ChromeContext, palette: &Palette, rect: Rect) {
             rect.min + vec2((width + 7.0) * index as f32, 52.0),
             vec2(width, height),
         );
-        inset(ui.painter(), box_rect, 12.0, palette, 0.0);
+        inset(
+            ui.painter(),
+            box_rect,
+            palette.rounding(Tier::Field, box_rect),
+            palette,
+            0.0,
+        );
         let body = box_rect.shrink2(vec2(8.0, 0.0));
         text(
             ui,

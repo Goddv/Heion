@@ -153,7 +153,7 @@ pub(super) fn draw_toasts(
                         rect,
                         palette,
                         Glass::of(Surface::Menu)
-                            .radius(Tier::Panel)
+                            .radius(Tier::Floating)
                             .opaque(palette.bg)
                             .border(palette.border),
                     );
@@ -218,7 +218,7 @@ pub(super) fn draw_toasts(
                             rect,
                             palette,
                             Glass::of(Surface::Menu)
-                                .radius(Tier::Panel)
+                                .radius(Tier::Tooltip)
                                 .opaque(palette.bg)
                                 .border(palette.border),
                         );

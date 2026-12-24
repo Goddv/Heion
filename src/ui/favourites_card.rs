@@ -126,7 +126,7 @@ pub(super) fn hover_card(
             // tight to the card scissors it off with a hard rectangle and
             // leaves a square-cornered wedge of shadow outside each rounded
             // corner — the second corner that kept showing up in screenshots.
-            ui.set_clip_rect(drawn.expand(glass::room(palette.radius(Tier::Panel))));
+            ui.set_clip_rect(drawn.expand(glass::room(palette.radius(Tier::Floating))));
             let painter = ui.painter();
             let surface = crate::overlay_glass::Surface::begin(ui);
             if !surface.is_native() {
@@ -135,7 +135,7 @@ pub(super) fn hover_card(
                     drawn,
                     &palette.reaching(PANEL_REACH),
                     Glass::of(Surface::Menu)
-                        .radius(Tier::Panel)
+                        .radius(Tier::Floating)
                         .opaque(palette.bg)
                         .border(palette.border),
                 );

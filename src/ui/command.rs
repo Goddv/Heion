@@ -80,6 +80,15 @@ struct ResultRow<'a> {
     action: UiAction,
 }
 
+/// The bar's corner while it opens, `open` of the way: a page card's at first,
+/// and a dialog's once it has settled.
+fn opening_radius(palette: &Palette, open: f32) -> f32 {
+    egui::lerp(
+        f32::from(palette.radius(Tier::Panel))..=f32::from(palette.radius(Tier::Dialog)),
+        open,
+    )
+}
+
 pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) -> bool {
     let Some(mut bar) = chrome.browser.command_bar.take() else {
         return false;
@@ -141,11 +150,7 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                     .fill(palette.surface)
                     .stroke(Stroke::new(1.0_f32, palette.border))
                     // Opens at a panel's corner and rounds out as it settles.
-                    .corner_radius(
-                        palette
-                            .radius(Tier::Panel)
-                            .saturating_add((8.0 * eased).round() as u8),
-                    )
+                    .corner_radius(opening_radius(&palette, eased).round() as u8)
                     .shadow(egui::epaint::Shadow {
                         offset: [0, 14],
                         blur: 38,
@@ -310,7 +315,7 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 chosen
             });
             if !surface.is_native() {
-                let radius = f32::from(palette.radius(Tier::Panel)) + 8.0 * eased;
+                let radius = opening_radius(&palette, eased);
                 crate::rim::touch(ui.painter(), card.response.rect, radius, palette.dark);
             }
             surface.finish(ui, card.response.rect, crate::overlay_glass::Role::Dialog);

@@ -11,6 +11,8 @@
 
 use egui::{Context, InnerResponse, Rect, Ui};
 
+use crate::theme::{CORNERS, Tier};
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Role {
     Menu,
@@ -22,6 +24,7 @@ pub(crate) enum Role {
     Tooltip,
     Field,
     Tab,
+    Pill,
     SearchPill,
     DashboardCard,
     DashboardControl,
@@ -30,19 +33,24 @@ pub(crate) enum Role {
 
 impl Role {
     pub(crate) fn radius(self) -> u8 {
-        match self {
-            Self::Menu => 14,
-            Self::Panel | Self::Sidebar => 18,
-            Self::DockedSidebar => 0,
-            Self::Dialog => 20,
-            Self::Status | Self::Tooltip => 10,
-            Self::Field => crate::theme::FIELD_RADIUS,
-            Self::Tab => 10,
-            Self::SearchPill => 27,
-            Self::DashboardCard => 23,
-            Self::DashboardControl => 64,
-            Self::DashboardDragPreview => 23,
-        }
+        let tier = match self {
+            Self::Menu => Tier::Menu,
+            Self::Panel | Self::Sidebar => Tier::Floating,
+            Self::DockedSidebar => return 0,
+            Self::Dialog => Tier::Dialog,
+            Self::Status | Self::Tooltip => Tier::Tooltip,
+            Self::Field => Tier::Field,
+            Self::Tab => Tier::Row,
+            Self::Pill => Tier::Pill,
+            Self::SearchPill => Tier::Hero,
+            Self::DashboardCard | Self::DashboardDragPreview => Tier::Tile,
+            // A card one row high, which is a capsule where there are any.
+            #[cfg(not(target_os = "windows"))]
+            Self::DashboardControl => Tier::Pill,
+            #[cfg(target_os = "windows")]
+            Self::DashboardControl => Tier::Tile,
+        };
+        CORNERS.of(tier)
     }
 
     #[cfg(target_os = "macos")]

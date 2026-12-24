@@ -238,7 +238,7 @@ pub(super) fn sidebar_body(
                 let height = super::sidebar_tools::SIDEBAR_ICON + 8.0 + 10.0;
                 let (rect, _) =
                     ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-                let radius = f32::from(palette.radius(Tier::Panel)).min(height * 0.5);
+                let radius = palette.rounding(Tier::Field, rect);
                 let surface = crate::overlay_glass::Surface::begin(ui);
                 if !surface.is_native() {
                     ui.painter().rect_filled(rect, radius, palette.surface);

@@ -667,6 +667,20 @@ fn on_glass<R>(
     result
 }
 
+/// A [`halo`] behind one of the choices, from just inside its edge.
+fn halo_behind(
+    painter: &egui::Painter,
+    palette: &Palette,
+    choice: Rect,
+    tier: Tier,
+    colour: Color32,
+    amount: f32,
+) {
+    const INSIDE: f32 = 4.0;
+    let round = (palette.rounding(tier, choice) - INSIDE).max(0.0);
+    halo(painter, choice.shrink(INSIDE), round, colour, amount);
+}
+
 /// How lit a choice is: chosen, and under the pointer.
 fn lights(ui: &Ui, response: &egui::Response, chosen: bool, palette: &Palette) -> (f32, f32) {
     let animation = palette.material.animation;
@@ -779,7 +793,7 @@ fn space_name(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiActio
     let (field, _) = ui.allocate_exact_size(vec2(width, size + 32.0), Sense::hover());
     let weight = if palette.dark { 250.0 } else { 330.0 };
     let id = Id::unique("heion_setup_space_name");
-    let round = f32::from(Role::SearchPill.radius()).min(field.height() * 0.5);
+    let round = palette.rounding(Tier::Hero, field);
     let lit = glass::ease_out(ui.ctx().animate_bool_with_time(
         id.with("lit"),
         ui.ctx().memory(|memory| memory.has_focus(id)),
@@ -992,7 +1006,7 @@ fn base(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, vi
                     selected,
                     palette.material.animation,
                 );
-                halo(slot.painter(), at.shrink(4.0), 14.0, view.colour, glow);
+                halo_behind(slot.painter(), palette, at, Tier::Card, view.colour, glow);
                 glass::paint(
                     slot.painter(),
                     at.translate(vec2(0.0, -3.0 * glow)),
@@ -1137,14 +1151,15 @@ fn backdrop_tile(
     staged(ui, order, view.motion, |ui| {
         let (lit, pointed) = lights(ui, &response, chosen, palette);
         let at = at.translate(vec2(0.0, -4.0 * pointed.max(lit)));
-        let radius = CornerRadius::same(14);
-        halo(ui.painter(), at.shrink(4.0), 14.0, view.colour, lit);
+        let radius = palette.corner(Tier::Panel);
+        let round = f32::from(radius.nw);
+        halo_behind(ui.painter(), palette, at, Tier::Panel, view.colour, lit);
         if !matches!(choice, Choice::Add) {
             let shadow = Color32::BLACK.gamma_multiply(0.35);
             ui.painter()
-                .add(glass::shadow(at, 14.0, shadow, 16.0, glass::Inner::Under));
+                .add(glass::shadow(at, round, shadow, 16.0, glass::Inner::Under));
         }
-        view.light.under(ui.painter(), at, 14.0, 0.0);
+        view.light.under(ui.painter(), at, round, 0.0);
         choice.paint(ui, at, radius, palette, wallpaper);
         let edge = theme::mix(palette.text, palette.accent, lit)
             .gamma_multiply(egui::lerp(0.18 + 0.30 * pointed..=1.0, lit));
@@ -1154,7 +1169,7 @@ fn backdrop_tile(
             Stroke::new(1.0 + 1.5 * lit, edge),
             egui::StrokeKind::Inside,
         );
-        view.light.over(ui.painter(), at, 14.0, 0.0);
+        view.light.over(ui.painter(), at, round, 0.0);
         let badge = at.right_top() + vec2(-BADGE_INSET, BADGE_INSET);
         check_badge(ui.painter(), palette, badge, lit);
         let ink = theme::mix(palette.text_muted, palette.text, lit.max(pointed));
@@ -1233,7 +1248,7 @@ fn layout(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
         staged(ui, 2 + order, view.motion, |ui| {
             let (lit, pointed) = lights(ui, &response, chosen, palette);
             let rect = rect.translate(vec2(0.0, -4.0 * pointed));
-            halo(ui.painter(), rect.shrink(4.0), 20.0, view.colour, lit);
+            halo_behind(ui.painter(), palette, rect, Tier::Tile, view.colour, lit);
             on_glass(ui, rect, palette, Role::DashboardCard, |ui| {
                 layout_sketch(
                     ui,
@@ -1336,7 +1351,7 @@ fn search(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
             staged(ui, order, view.motion, |ui| {
                 let (lit, pointed) = lights(ui, &response, chosen, palette);
                 let rect = rect.translate(vec2(0.0, -4.0 * pointed));
-                halo(ui.painter(), rect.shrink(4.0), 20.0, view.colour, lit);
+                halo_behind(ui.painter(), palette, rect, Tier::Tile, view.colour, lit);
                 on_glass(ui, rect, palette, Role::DashboardCard, |ui| {
                     let painter = ui.painter();
                     let tall = rect.height();
@@ -1732,7 +1747,7 @@ fn summary(ui: &mut Ui, chrome: &ChromeContext, view: &View) {
             staged(ui, order, view.motion, |ui| {
                 let (_, pointed) = lights(ui, &response, false, palette);
                 let rect = rect.translate(vec2(0.0, -2.0 * pointed));
-                on_glass(ui, rect, palette, Role::SearchPill, |ui| {
+                on_glass(ui, rect, palette, Role::Pill, |ui| {
                     let slot = pos2(rect.min.x + 21.0, rect.center().y);
                     mark.paint(
                         ui.painter(),
@@ -1769,7 +1784,14 @@ fn text_button(ui: &Ui, right: Pos2, label: &str, id: &str, palette: &Palette) -
         .interact(rect, Id::unique(id), Sense::click())
         .on_hover_cursor(CursorIcon::PointingHand);
     let (_, raised) = lights(ui, &response, false, palette);
-    crate::widgets::paint_control(ui, rect, 15.0, palette, 1.6 * raised, 0.0);
+    crate::widgets::paint_control(
+        ui,
+        rect,
+        palette.rounding(Tier::Pill, rect),
+        palette,
+        1.6 * raised,
+        0.0,
+    );
     ui.painter()
         .galley(rect.center() - text.size() * 0.5, text, palette.text);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, label));
@@ -1945,7 +1967,7 @@ fn footer(
         let (_, pointed) = lights(ui, &response, false, palette);
         ui.scope(|ui| {
             ui.multiply_opacity(there);
-            on_glass(ui, rect, palette, Role::SearchPill, |ui| {
+            on_glass(ui, rect, palette, Role::Pill, |ui| {
                 icons::draw_icon(
                     ui.painter(),
                     Rect::from_center_size(centre - vec2(2.0 * pointed, 0.0), vec2(17.0, 17.0)),
@@ -2063,10 +2085,14 @@ fn layout_sketch(
     // Drawn for a window this wide, and scaled from there.
     let k = rect.width() / 182.0;
     let vec2 = |x: f32, y: f32| vec2(x * k, y * k);
-    let radius = CornerRadius::same((6.0 * k) as u8);
+    // Its corners are this system's window's, as small as the rest of it.
+    let small = |tier: Tier| f32::from(palette.radius(tier)) * 0.6 * k;
+    let radius = CornerRadius::same(small(Tier::Window) as u8);
     let window = palette.bg;
     let ink = palette.text_muted.gamma_multiply(0.35);
-    let bar = |rect: Rect, color: Color32| painter.rect_filled(rect, CornerRadius::same(2), color);
+    let bar = |rect: Rect, color: Color32| {
+        painter.rect_filled(rect, palette.corner(Tier::Hairline), color)
+    };
     painter.rect_filled(rect, radius, window);
 
     // A miniature window: three dots, then the page with a heading and a few
@@ -2121,7 +2147,11 @@ fn layout_sketch(
             Rect::from_min_max(rect.min + vec2(10.0, 16.0), rect.max - vec2(6.0, 6.0))
         },
     };
-    page_of(painter, page, CornerRadius::same((3.0 * k) as u8));
+    page_of(
+        painter,
+        page,
+        CornerRadius::same((small(Tier::Window) * 0.5) as u8),
+    );
     // The new tab page in it: the time, and the field under it.
     let light = words.gamma_multiply(0.82);
     let middle = page.center();
@@ -2129,7 +2159,8 @@ fn layout_sketch(
     painter.galley(middle - text.size() * 0.5 - vec2(0.0, 13.0), text, light);
     painter.rect_filled(
         Rect::from_center_size(middle + vec2(0.0, 4.0), vec2(58.0, 7.0)),
-        CornerRadius::same((3.5 * k) as u8),
+        // An eighth of the real field's size.
+        (f32::from(palette.radius(Tier::Hero)) / 8.0 * k) as u8,
         words.gamma_multiply(0.27),
     );
     if option == Layout::FullPage && acting > 0.0 {
@@ -2145,14 +2176,14 @@ fn layout_sketch(
         let painter = painter.with_clip_rect(rect);
         painter.add(glass::shadow(
             panel,
-            4.0,
+            small(Tier::Control),
             Color32::BLACK.gamma_multiply(0.25 * acting),
             8.0,
             glass::Inner::Under,
         ));
         painter.rect_filled(
             panel,
-            CornerRadius::same(4),
+            small(Tier::Control),
             theme::mix(palette.bg, palette.text, 0.06),
         );
         for row in 0..3 {
@@ -2164,7 +2195,7 @@ fn layout_sketch(
                     ),
                     egui::vec2(width - 10.0 * k, 6.0 * k),
                 ),
-                CornerRadius::same(2),
+                palette.corner(Tier::Hairline),
                 if row == 0 {
                     palette.accent.gamma_multiply(0.7)
                 } else {
@@ -2206,19 +2237,14 @@ fn primary_pill(ui: &Ui, centre: Pos2, label: &str, ending: f32, view: &View) ->
         palette.material.animation.min(0.12),
     );
     let pressed = response.is_pointer_button_down_on();
-    halo(
-        ui.painter(),
-        rect,
-        HIGH * 0.5,
-        view.colour,
-        0.7 + 0.5 * lift,
-    );
+    let round = palette.rounding(Tier::Pill, rect);
+    halo(ui.painter(), rect, round, view.colour, 0.7 + 0.5 * lift);
     let raised = if pressed { -0.6 } else { lift };
-    crate::widgets::paint_control(ui, rect, HIGH * 0.5, palette, raised, 1.0);
+    crate::widgets::paint_control(ui, rect, round, palette, raised, 1.0);
     if response.has_focus() {
         ui.painter().rect_stroke(
             rect.expand(3.0),
-            CornerRadius::same((HIGH * 0.5 + 3.0) as u8),
+            round + 3.0,
             Stroke::new(2.0, palette.text.gamma_multiply(0.7)),
             egui::StrokeKind::Outside,
         );

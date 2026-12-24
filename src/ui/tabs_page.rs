@@ -449,7 +449,7 @@ fn tab_badge(ui: &mut Ui, chrome: &ChromeContext, tab: &Tab, size: f32, asleep: 
     let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
     ui.painter().rect_filled(
         rect,
-        CornerRadius::same((size * 0.28) as u8),
+        (size * 0.28).min(f32::from(palette.radius(Tier::Control))),
         palette.field_fill(),
     );
     let inner = rect.shrink(size * 0.24);
@@ -476,8 +476,11 @@ fn state_chip(ui: &mut Ui, palette: &Palette, state: State) {
         palette.text,
     );
     let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x + 26.0, 22.0), Sense::hover());
-    ui.painter()
-        .rect_filled(rect, CornerRadius::same(11), colour.gamma_multiply(0.14));
+    ui.painter().rect_filled(
+        rect,
+        palette.rounding(Tier::Pill, rect),
+        colour.gamma_multiply(0.14),
+    );
     let mark = pos2(rect.left() + 11.0, rect.center().y);
     if state == State::Asleep {
         icons::draw_icon(
@@ -568,7 +571,7 @@ fn space_row(ui: &mut Ui, palette: &Palette, colour: Color32, name: &str) -> egu
     let (row, response) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
     if response.hovered() {
         ui.painter()
-            .rect_filled(row, CornerRadius::same(7), palette.surface_hover);
+            .rect_filled(row, palette.corner(Tier::Row), palette.surface_hover);
     }
     ui.painter()
         .circle_filled(pos2(row.left() + 14.0, row.center().y), 5.0, colour);
@@ -735,7 +738,7 @@ fn chip(
         selected,
         palette.material.animation.min(0.16),
     ));
-    let radius = rect.height() * 0.5;
+    let radius = palette.rounding(Tier::Pill, rect);
     crate::widgets::paint_control(ui, rect, radius, palette, hover, 0.0);
     ui.painter().rect(
         rect,

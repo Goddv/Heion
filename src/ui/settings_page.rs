@@ -396,16 +396,17 @@ pub(super) fn status_pill(
     let hover = ui
         .ctx()
         .animate_bool_with_time(response.id, response.hovered(), 0.12);
+    let round = palette.rounding(Tier::Pill, rect);
     ui.painter().rect(
         rect,
-        13.0,
+        round,
         builtin_card(palette)
             .fill
             .blend(colour.gamma_multiply(0.10 + 0.06 * hover)),
         Stroke::new(1.0, colour.gamma_multiply(0.35)),
         StrokeKind::Inside,
     );
-    crate::widgets::outline(ui, rect, 13.0, 0.0);
+    crate::widgets::outline(ui, rect, round, 0.0);
     ui.painter()
         .circle_filled(pos2(rect.left() + 13.0, rect.center().y), 3.5, colour);
     ui.painter().galley(

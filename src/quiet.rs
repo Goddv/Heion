@@ -10,7 +10,7 @@
 //! The script is the same for every page: only Heion's colours, which are
 //! numbers, are written into it. Nothing a page supplies is.
 
-use heion_core::theme::Palette;
+use heion_core::theme::{Palette, Tier};
 
 /// What the page answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +52,12 @@ pub fn script(palette: &Palette) -> String {
         .replace("{muted}", &css_colour(palette.text_muted))
         .replace("{accent}", &css_colour(palette.accent))
         .replace("{surface}", &css_colour(palette.surface))
+        .replace("{round}", &palette.radius(Tier::Row).to_string())
+        .replace(
+            "{round_code}",
+            &palette.radius(Tier::Control).min(5).to_string(),
+        )
+        .replace("{round_card}", &palette.radius(Tier::Panel).to_string())
         .replace("{scheme}", if palette.dark { "dark" } else { "light" });
     // `serde_json` writes the style as a JavaScript string literal, quotes
     // and all.
@@ -79,7 +85,7 @@ h1, h2, h3, h4, h5, h6 { font-family: system-ui, sans-serif; line-height: 1.25;
 h2 { font-size: 27px; } h3 { font-size: 23px; } h4, h5, h6 { font-size: 20px; }
 p, ul, ol, blockquote, pre, figure, table { margin: 0 0 1.1em; }
 a { color: {accent}; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-img, video { max-width: 100%; height: auto; border-radius: 10px; display: block;
+img, video { max-width: 100%; height: auto; border-radius: {round}px; display: block;
   margin: 0 auto; }
 figure { margin-left: 0; margin-right: 0; }
 figcaption { font: 14px/1.45 system-ui, sans-serif; color: {muted}; margin-top: 8px;
@@ -87,13 +93,13 @@ figcaption { font: 14px/1.45 system-ui, sans-serif; color: {muted}; margin-top: 
 blockquote { border-left: 3px solid {accent}; margin-left: 0; padding-left: 20px;
   color: {muted}; font-style: italic; }
 pre, code { font: 15px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
-pre { background: {surface}; padding: 14px 16px; border-radius: 10px; overflow-x: auto; }
-:not(pre) > code { background: {surface}; padding: 1px 5px; border-radius: 5px; }
+pre { background: {surface}; padding: 14px 16px; border-radius: {round}px; overflow-x: auto; }
+:not(pre) > code { background: {surface}; padding: 1px 5px; border-radius: {round_code}px; }
 table { border-collapse: collapse; width: 100%; font-size: 16px; }
 td, th { border-bottom: 1px solid {surface}; padding: 6px 8px; text-align: left; }
 hr { border: 0; border-top: 1px solid {surface}; margin: 2em 0; }
 #heion-summary { font: 16px/1.55 system-ui, sans-serif; background: {surface};
-  border-radius: 14px; padding: 16px 20px 4px; margin: 0 0 36px; }
+  border-radius: {round_card}px; padding: 16px 20px 4px; margin: 0 0 36px; }
 #heion-summary .heion-summary-label { font-weight: 600; font-size: 12px;
   letter-spacing: .06em; text-transform: uppercase; color: {accent}; margin-bottom: 8px; }
 #heion-summary ul { padding-left: 20px; margin: 0 0 12px; }

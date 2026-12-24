@@ -469,11 +469,6 @@ fn sidebar_default_appearance() -> crate::theme::Appearance {
         } else {
             9.0
         },
-        corners: if native {
-            preset.appearance().corners
-        } else {
-            0.8
-        },
         candy: ACCENT_STRENGTH,
         // The grey Heion has always opened on. A base is a choice on the
         // Appearance page, not something a new install should spring on
@@ -513,7 +508,7 @@ fn use_native_material(appearance: &mut crate::theme::Appearance) {
 
 /// Linux and Windows share the Heion that ships: the Appearance page there
 /// offers only the frame, base, accent and motion, so whatever an older page
-/// set beyond those (a preset, the material, edge, corners or another frame)
+/// set beyond those (a preset, the material, edge or another frame)
 /// goes back to what a new install has, and every install looks the same.
 #[cfg(not(target_os = "macos"))]
 fn use_shipped_material(appearance: &mut crate::theme::Appearance) {
@@ -1053,6 +1048,7 @@ mod tests {
             "content_halo",
             "content_halo_tint",
             "content_halo_amount",
+            "corners",
         ] {
             assert!(written.get(key).is_none());
         }
@@ -1064,13 +1060,11 @@ mod tests {
         let mut appearance = Preset::LiquidGlass.appearance();
         appearance.seam = crate::theme::Seam::OneSurface;
         appearance.gap = 11.0;
-        appearance.corners = 1.7;
         appearance.workspace_accent = false;
         use_shipped_material(&mut appearance);
         let shipped = sidebar_default_appearance();
         assert_eq!(appearance.preset, shipped.preset);
         assert_eq!(appearance.translucency, shipped.translucency);
-        assert_eq!(appearance.corners, shipped.corners);
         assert_eq!(appearance.edge, shipped.edge);
         assert_eq!(appearance.seam, crate::theme::Seam::EdgeToEdge);
         assert_eq!(appearance.gap, 11.0);
@@ -1094,7 +1088,6 @@ mod tests {
         appearance.workspace_accent = true;
         use_native_material(&mut appearance);
         assert_eq!(appearance.translucency, Translucency::LiquidGlass);
-        assert_eq!(appearance.corners, Preset::LiquidGlass.appearance().corners);
         assert_eq!(appearance.seam, crate::theme::Seam::EdgeToEdge);
         assert_eq!(appearance.gap, 11.0);
         assert!(appearance.workspace_accent);

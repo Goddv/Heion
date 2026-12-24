@@ -19,7 +19,7 @@ const ROW_HEIGHT: f32 = crate::theme::Material::HEION.row_height;
 /// How round a control of this height is: the field's corner, or a capsule
 /// where the control is too low for it.
 pub(crate) fn control_radius(rect: Rect) -> f32 {
-    f32::from(theme::FIELD_RADIUS).min(rect.height() * 0.5)
+    f32::from(theme::CORNERS.field).min(rect.height() * 0.5)
 }
 
 /// The edge of a control: a gloss along the top of it on dark glass, and the
@@ -420,6 +420,8 @@ pub fn segmented(
     let height = 32.0;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let radius = control_radius(rect);
+    // The choices stand three points inside it, round the same centre.
+    let inside = (radius - 3.0).max(2.0);
     paint_control(ui, rect, radius, palette, 0.0, 0.0);
 
     let slot = rect.width() / options.len() as f32;
@@ -437,14 +439,7 @@ pub fn segmented(
         selected as f32,
         palette.material.animation.min(0.2),
     );
-    paint_accent(
-        ui.painter(),
-        slot_at(thumb),
-        radius - 3.0,
-        palette,
-        0.0,
-        1.0,
-    );
+    paint_accent(ui.painter(), slot_at(thumb), inside, palette, 0.0, 1.0);
     let mut changed = None;
     for (index, option) in options.iter().enumerate() {
         let slot_rect = slot_at(index as f32);
@@ -460,16 +455,13 @@ pub fn segmented(
             0.12,
         ));
         if hover > 0.0 {
-            ui.painter().rect_filled(
-                slot_rect,
-                radius - 3.0,
-                palette.text.gamma_multiply(0.07 * hover),
-            );
+            ui.painter()
+                .rect_filled(slot_rect, inside, palette.text.gamma_multiply(0.07 * hover));
         }
         if response.has_focus() {
             ui.painter().rect_stroke(
                 slot_rect,
-                radius - 3.0,
+                inside,
                 Stroke::new(1.5, palette.text.gamma_multiply(0.7)),
                 StrokeKind::Inside,
             );

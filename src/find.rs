@@ -315,7 +315,7 @@ pub(crate) fn show(root: &Ui, page: Rect, palette: &Palette, find: &mut Find) ->
                     rect,
                     palette,
                     Glass::of(Surface::Menu)
-                        .radius(Tier::Panel)
+                        .radius(Tier::Floating)
                         .opaque(palette.bg)
                         .border(palette.border),
                 );
@@ -429,11 +429,17 @@ pub(crate) fn show(root: &Ui, page: Rect, palette: &Palette, find: &mut Find) ->
                     egui::WidgetInfo::selected(egui::Role::CheckBox, true, *on, label)
                 });
                 if *on {
-                    ui.painter()
-                        .rect_filled(at, 6.0, palette.accent.gamma_multiply(0.3));
+                    ui.painter().rect_filled(
+                        at,
+                        palette.corner(Tier::Control),
+                        palette.accent.gamma_multiply(0.3),
+                    );
                 } else if response.hovered() {
-                    ui.painter()
-                        .rect_filled(at, 6.0, palette.text.gamma_multiply(0.08));
+                    ui.painter().rect_filled(
+                        at,
+                        palette.corner(Tier::Control),
+                        palette.text.gamma_multiply(0.08),
+                    );
                 }
                 ui.painter().text(
                     at.center(),

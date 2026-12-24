@@ -40,7 +40,7 @@ pub(super) fn draw_address_pill(
     // new tab is opened.
     ctx.data_mut(|data| data.insert_temp(address_pill_id(), pill_rect));
 
-    let radius = f32::from(palette.radius(Tier::Panel)).min(height * 0.5);
+    let radius = palette.rounding(Tier::Field, pill_rect);
     let docked_glass = chrome.native_glass.sidebar.is_some()
         && !chrome.native_glass.sidebar_captured
         && palette.translucency == theme::Translucency::LiquidGlass;
@@ -284,7 +284,7 @@ pub(super) fn draw_address_pill(
         if quiet {
             lead.painter().rect_filled(
                 response.rect.expand(2.0),
-                egui::CornerRadius::same(6),
+                palette.corner(Tier::Control),
                 palette.accent.gamma_multiply(0.18),
             );
             icons::draw_icon(
@@ -897,7 +897,7 @@ fn site_compat_rows(
                 palette.text
             });
             let button = egui::Button::new(text)
-                .corner_radius(egui::CornerRadius::same(8))
+                .corner_radius(palette.corner(Tier::Field))
                 .fill(if chosen {
                     palette.accent.gamma_multiply(0.16)
                 } else {
