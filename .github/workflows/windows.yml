@@ -390,7 +390,8 @@ jobs:
               # A silent installer shows nothing of why it stopped. Do its two
               # steps here, so their errors reach the log, and print what the
               # deployment service recorded.
-              Write-Host "$($installer.Name) exited with $($run.ExitCode); retrying its steps directly"
+              Write-Host "$($installer.Name) exited with $($run.ExitCode); its log, then its steps directly"
+              Get-Content "$env:TEMP\Heion-install.log" -ErrorAction SilentlyContinue | Out-Host
               $cer = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Filter *.cer | Select-Object -First 1
               if ($cer) { Import-Certificate -FilePath $cer.FullName -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Host }
               try {

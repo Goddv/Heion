@@ -129,11 +129,17 @@
   seven on the Mac with the Opus parser added. Not tried on Linux. Every
   request in the logged runs succeeded, and Edge plays the same page. The
   likely cause is YouTube's own check of the player, which is not proven.
-- Merged Servo upstream at 4b9731fef1d. SVG images are read with usvg 0.51,
+- (Windows) The one-step installer (`-install.exe`) works when it is started
+  from PowerShell 7. It inherited that shell's `PSModulePath`, so the Windows
+  PowerShell it runs had no `Cert:` drive and could not trust the certificate.
+  CI started it that way and installed the MSIX directly when it failed; it now
+  stops there and prints the installer's log.
+- Merged Servo upstream at e34e0db9d3c. SVG images are read with usvg 0.51,
   which follows `pathLength` on more shapes and fixes several filters. A very
   large value in a month field no longer crashes the page, nor does loading
   `about:srcdoc`, and a sandboxed frame's limits are checked when it
-  navigates. Site storage uses rusqlite 0.44.
+  navigates. A WebGL page keeps its framebuffer bindings from one frame to
+  the next. Site storage uses rusqlite 0.44.
 - (macOS) Sparkle 2.11.1. It hardens the code that applies a delta update and
   decodes signatures against damaged input
   ([GHSA-gp69-q8j4-86h7](https://github.com/sparkle-project/Sparkle/security/advisories/GHSA-gp69-q8j4-86h7)).

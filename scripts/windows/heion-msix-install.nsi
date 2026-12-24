@@ -65,6 +65,10 @@ Function .onInit
   StrCpy $PowerShell "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
   IfFileExists $PowerShell +2
     StrCpy $PowerShell "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+  ; Started from PowerShell 7, this inherits that shell's module path, and
+  ; Windows PowerShell then loads the wrong security module and has no Cert:
+  ; drive. Without the variable it works out its own path.
+  System::Call 'kernel32::SetEnvironmentVariable(t "PSModulePath", p 0)'
 FunctionEnd
 
 ; Run the PowerShell command in $R0. On failure, say $R1 and why, in the

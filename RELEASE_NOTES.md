@@ -45,7 +45,8 @@
   with VoiceOver and the keyboard.
 - Deleting a profile named Photos no longer deletes the other profiles'
   pictures.
-- On Windows, uninstalling Heion removes only its own files from its folder.
+- On Windows, uninstalling Heion removes only its own files from its folder,
+  and the one-step installer also works when started from PowerShell 7.
 - Heion runs on the newest Servo engine, which draws some SVG pictures more
   exactly.
 - On the Mac, the part that installs small updates is better protected
