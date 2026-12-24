@@ -57,8 +57,12 @@ pub struct AppState {
     /// A fresh frame is available for the visible webview.
     pub page_frame_ready: Cell<bool>,
     pub browser: RefCell<BrowserState>,
-    /// Popups created by script (window.open) waiting to be adopted as tabs.
-    pub pending_popups: RefCell<Vec<(servo::WebViewId, WebView)>>,
+    /// Popups created by script (window.open) waiting to be adopted as tabs,
+    /// and whether each stays behind the tab in front.
+    pub pending_popups: RefCell<Vec<(servo::WebViewId, WebView, bool)>>,
+    /// Whether a page opened by the last click or key press in a page stays
+    /// behind the tab in front (see [`crate::events::opens_behind`]).
+    pub opens_behind: Cell<bool>,
     /// Webviews closed by script (window.close) waiting for tab removal.
     pub pending_closes: RefCell<Vec<WebView>>,
     /// In-flight keyboard events, so page-overridable shortcuts can run after
@@ -87,6 +91,8 @@ pub struct AppState {
     pub vault: RefCell<Vault>,
     /// What each site was allowed or blocked from.
     pub site_permissions: RefCell<crate::site_permissions::SitePermissions>,
+    /// The zoom each site was left at.
+    pub site_zoom: RefCell<crate::site_zoom::SiteZoom>,
     /// Sites that open links of a scheme, such as `mailto:`.
     pub protocol_handlers: RefCell<crate::protocol_handlers::ProtocolHandlers>,
     /// What each site is told this browser is, where the reader chose.
@@ -141,17 +147,17 @@ pub enum ZoomStep {
 
 /// Zoom the page one step. Page zoom lays the page out again at the new
 /// size; a pinch only magnifies it, so the reset undoes that too.
-pub fn zoom_page(webview: &WebView, step: ZoomStep) {
+fn zoom_step(webview: &WebView, step: ZoomStep) {
     match step {
         ZoomStep::In => webview.set_page_zoom(webview.page_zoom() + 0.1),
         ZoomStep::Out => webview.set_page_zoom(webview.page_zoom() - 0.1),
-        ZoomStep::Reset => set_zoom(webview, 1.0),
+        ZoomStep::Reset => zoom_to(webview, 1.0),
     }
 }
 
 /// Zoom the page to `level` exactly, 1.0 being actual size: any pinch is
 /// undone and the rest is page zoom.
-pub fn set_zoom(webview: &WebView, level: f32) {
+fn zoom_to(webview: &WebView, level: f32) {
     webview.set_page_zoom(level);
     let pinch = webview.pinch_zoom();
     if pinch > 0.0 && (pinch - 1.0).abs() > f32::EPSILON {
@@ -164,6 +170,60 @@ pub fn set_zoom(webview: &WebView, level: f32) {
 }
 
 impl AppState {
+    /// Zoom the page one step, and its site with it.
+    pub fn zoom_page(&self, webview: &WebView, step: ZoomStep) {
+        zoom_step(webview, step);
+        self.keep_zoom(webview);
+    }
+
+    /// Zoom the page to `level`, and its site with it.
+    pub fn set_zoom(&self, webview: &WebView, level: f32) {
+        zoom_to(webview, level);
+        self.keep_zoom(webview);
+    }
+
+    /// Keep the page's zoom for its site, and give it to the site's other
+    /// tabs.
+    fn keep_zoom(&self, webview: &WebView) {
+        let Some(url) = webview.url() else {
+            return;
+        };
+        let private = self.webview_is_private(webview);
+        self.site_zoom
+            .borrow_mut()
+            .keep(url.as_str(), webview.page_zoom(), private);
+        let Some(site) = crate::site_compat::site_of(url.as_str()) else {
+            return;
+        };
+        // Collected first: zooming a view can call back into the browser.
+        let others: Vec<(WebView, Url)> = self
+            .browser
+            .borrow()
+            .workspaces
+            .iter()
+            .filter(|space| space.private == private)
+            .flat_map(|space| &space.tabs)
+            .filter_map(|tab| tab.webview.clone())
+            .filter(|other| other.id() != webview.id())
+            .filter_map(|other| other.url().map(|url| (other, url)))
+            .filter(|(_, url)| crate::site_compat::site_of(url.as_str()).as_ref() == Some(&site))
+            .collect();
+        for (other, url) in others {
+            self.restore_zoom(&other, url.as_str());
+        }
+    }
+
+    /// Show the page at `url` at its site's zoom.
+    fn restore_zoom(&self, webview: &WebView, url: &str) {
+        let private = self.webview_is_private(webview);
+        let level = self.site_zoom.borrow().level(url, private);
+        if let Some(level) = level
+            && !crate::site_zoom::same(webview.page_zoom(), level)
+        {
+            webview.set_page_zoom(level);
+        }
+    }
+
     pub fn web_compatibility(servo: &Servo) -> Rc<UserContentManager> {
         const ANIMATIONS: &str = include_str!("../assets/web/web-animations-2.3.2.min.js");
         let manager = Rc::new(UserContentManager::new(servo));
@@ -424,6 +484,7 @@ impl AppState {
         drop(webviews);
         if !self.browser.borrow().has_private_space() {
             self.servo.site_data_manager().clear_private_data();
+            self.site_zoom.borrow_mut().forget_private();
         }
         if closing_active {
             let next = {
@@ -776,7 +837,7 @@ impl AppState {
         // queue-and-drain note in docs/ARCHITECTURE.md warns about; collecting
         // first is what actually avoids it.
         let popups = std::mem::take(&mut *self.pending_popups.borrow_mut());
-        for (opener, webview) in popups {
+        for (opener, webview, behind) in popups {
             // Servo inherits the opener's storage session. Never assign its
             // popup to a Space that happened to be active at the next redraw.
             let owner = self
@@ -799,17 +860,23 @@ impl AppState {
             webview.set_hidpi_scale_factor(self.hidpi_scale_factor());
             webview.notify_theme_change(engine_theme(self.dark_theme.get()));
             let mut browser = self.browser.borrow_mut();
-            let show = browser.active_tab == Some(parent);
+            let show = !behind && browser.active_tab == Some(parent);
             let url = webview.url().map(|u| u.to_string()).unwrap_or_default();
-            let id = browser.add_tab(workspace, url);
-            if !show {
-                webview.hide();
-            }
+            let id = browser.add_tab(workspace, url.as_str());
             if let Some(tab) = browser.tab_mut(id) {
-                tab.webview = Some(webview);
+                tab.webview = Some(webview.clone());
+            }
+            if !show {
+                // A tab never shown counts as idle since launch, and could be
+                // put to sleep before it has loaded.
+                browser.last_seen.insert(id, std::time::Instant::now());
             }
             drop(browser);
-            if show {
+            self.restore_zoom(&webview, &url);
+            if !show {
+                webview.set_focused(false);
+                webview.hide();
+            } else {
                 self.activate_tab(id);
             }
         }
@@ -1273,6 +1340,7 @@ impl servo::WebViewDelegate for AppState {
         {
             return;
         }
+        self.restore_zoom(&webview, url.as_str());
         let title = webview.page_title().unwrap_or_default();
         if !self.webview_is_private(&webview) {
             self.library
@@ -1531,10 +1599,13 @@ impl servo::WebViewDelegate for AppState {
             .hidpi_scale_factor(parent_webview.hidpi_scale_factor())
             .delegate(parent_webview.delegate());
         let webview = self.with_location(builder).build();
-        // Adopted as a tab (and activated) in the next `sync`.
-        self.pending_popups
-            .borrow_mut()
-            .push((parent_webview.id(), webview));
+        // Adopted as a tab, and brought to the front unless it stays behind,
+        // in the next `sync`.
+        self.pending_popups.borrow_mut().push((
+            parent_webview.id(),
+            webview,
+            self.opens_behind.replace(false),
+        ));
         self.window.request_redraw();
     }
 
@@ -1649,9 +1720,15 @@ impl servo::WebViewDelegate for AppState {
         }
         keyboard_types::ShortcutMatcher::from_event(keyboard_event.event)
             .shortcut(CMD_OR_CONTROL, 'R', || webview.reload())
-            .shortcut(CMD_OR_CONTROL, '=', || zoom_page(&webview, ZoomStep::In))
-            .shortcut(CMD_OR_CONTROL, '-', || zoom_page(&webview, ZoomStep::Out))
-            .shortcut(CMD_OR_CONTROL, '0', || zoom_page(&webview, ZoomStep::Reset));
+            .shortcut(CMD_OR_CONTROL, '=', || {
+                self.zoom_page(&webview, ZoomStep::In);
+            })
+            .shortcut(CMD_OR_CONTROL, '-', || {
+                self.zoom_page(&webview, ZoomStep::Out);
+            })
+            .shortcut(CMD_OR_CONTROL, '0', || {
+                self.zoom_page(&webview, ZoomStep::Reset);
+            });
         // The zoom pill reads the new figure.
         self.window.request_redraw();
     }

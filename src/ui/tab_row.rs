@@ -579,7 +579,9 @@ pub(super) fn tab_row(
     }
 
     let row_clicked = response.clicked() && !close_response.clicked();
-    let close_clicked = close_response.clicked();
+    // The middle button closes a tab wherever it lands on the row.
+    let close_clicked =
+        close_response.clicked() || close_response.middle_clicked() || response.middle_clicked();
     let drag_started = response.drag_started();
     if style.dragging.is_none() {
         let response = response.on_hover_cursor(CursorIcon::PointingHand);
