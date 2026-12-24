@@ -16,6 +16,8 @@
   on: crisp on Windows 11, softer on Linux, and round on the Mac.
 - Heion runs on the newest Servo engine, which draws some SVG pictures more
   exactly.
+- On the Mac, the part that installs small updates is better protected
+  against damaged files.
 
 ## 0.2.9.1 — 23 December 2026
 

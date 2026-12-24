@@ -57,6 +57,14 @@
   large value in a month field no longer crashes the page, nor does loading
   `about:srcdoc`, and a sandboxed frame's limits are checked when it
   navigates.
+- (macOS) Sparkle 2.11.1. It hardens the code that applies a delta update and
+  decodes signatures against damaged input
+  ([GHSA-gp69-q8j4-86h7](https://github.com/sparkle-project/Sparkle/security/advisories/GHSA-gp69-q8j4-86h7)).
+  Both of Heion's Sparkle patches apply unchanged.
+- Refreshed `Cargo.lock`: 117 compatible updates, among them tokio 1.55,
+  hyper 1.13.1, aws-lc-rs 1.20 and usvg and resvg 0.51, which the lock file
+  held at 0.50 while the engine asked for 0.51. The audit no longer excuses
+  RUSTSEC-2023-0071: Servo uses rsa 0.10, which has the fix.
 
 ## 0.2.9.1 — 23 December 2026
 

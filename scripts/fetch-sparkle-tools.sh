@@ -5,8 +5,8 @@ set -euo pipefail
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/common.sh"
 
 output="${1:?usage: fetch-sparkle-tools.sh OUTPUT_DIRECTORY}"
-version=2.11.0
-sha=34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e
+version=2.11.1
+sha=d1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e4b5a18a73ade98
 work="$(mktemp -d)"
 heion_cleanup_on_exit "$work"
 curl --fail --location --silent --show-error --retry 3 \

@@ -113,7 +113,8 @@ Done in code, waiting on a manual check in packaged Heion:
 
 - **Dependencies held back.** LLVM 23 on Windows once it has an x64
   installer; zbus 6 (a major API change); glow 0.18 once `egui_glow` moves to
-  it.
+  it. Newer major versions of `windows` (0.101), x11rb (0.14) and base64
+  (0.23) are out and have not been tried.
 - **Engine tests in CI.** "Test the engine build" is `continue-on-error`, so
   a failing test does not fail a build. Make it blocking once it is green.
   If the nightly is too slow to catch drift, try sccache's GitHub Actions

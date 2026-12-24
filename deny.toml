@@ -21,9 +21,6 @@ yanked = "deny"
 # `servo-default-resources`.
 unmaintained = "workspace"
 ignore = [
-    # The Marvin Attack: a timing side channel in Servo's WebCrypto RSA
-    # dependency. Remove this exception when Servo can use a fixed version.
-    "RUSTSEC-2023-0071",
     # Servo 0.8's sea-query-rusqlite requires rusqlite 0.38. The SQLite fix
     # needs rusqlite 0.41 or newer. Servo uses the same exception (#49746).
     # The issue requires a locally supplied database and mismatched WAL.
