@@ -15,6 +15,17 @@ inputs, context menus, and `beforeunload` on engine-driven navigation.
 Notifications appear inside the window, and in the system's notification
 centre while Heion is in the background; clicking one shows its tab. The
 chrome has an AccessKit tree.
+
+The address bar selects a suggested suffix when you type the beginning of a
+previously visited HTTPS host. Return opens the site at its root. Down then
+Return searches for what you typed. Command-Return opens the selected
+address in a new tab. Private Spaces show no history suggestions. Open tabs
+and tab manager actions stay within the current browsing mode.
+
+The reload button changes to Stop while the page is loading. On macOS,
+Command-period stops it too. Escape stops a load if the page leaves that
+key unhandled. Shift-Command and the bracket keys switch tabs.
+
 Quiet Mode (⇧⌘R, F9 on Windows and Linux, or the book in the address pill) shows a page's article
 alone in Heion's type and colours, as Safari's Reader does. It reads the page
 with a fixed script and copies only text, headings, lists, tables, links and
@@ -37,8 +48,10 @@ session entry, site icons, closed tabs or permission answers from it; its
 Close Private Space menu closes every tab in it, and once no private Space is
 left the private cookies and storage are cleared. All private Spaces share
 one private session while any is open. Zoom changed in one is forgotten with
-the last of them. Downloads still save where chosen, and Present as, chosen
-in a private tab, is kept.
+the last of them. Private downloads have a separate in-memory list.
+Closing the last private Space cancels unfinished transfers and clears the
+list. Completed files stay where you saved them. A choice made in Present as
+in a private tab is kept.
 
 Share… (File, or a web tab's menu) hands the page's address to the macOS
 sharing services; on Windows and Linux it copies the address and says so.
@@ -47,7 +60,8 @@ Resting the pointer on a tab shows a card with a picture of its page as it
 last looked in front, its host, and where it stands: in front, awake,
 playing or asleep, in Split View, and when it was last seen. The picture is a
 GPU copy of the page's top, retaken once the page settles, and is not kept
-across launches. Sidebar & Window settings turn the cards off.
+across launches. Private tabs have no preview image. Sidebar & Window
+settings turn the cards off.
 
 The site panel (the lock in the address bar) chooses what a site is told this
 browser is: Automatic (Firefox, or Servo with the global switch off), Firefox,

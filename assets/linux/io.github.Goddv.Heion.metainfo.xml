@@ -115,6 +115,11 @@
         right-click there for the window menu. Buttons, fields, cards and
         menus have the corners of the rest of the desktop. Built on the newest
         Servo engine, which draws some SVG pictures more exactly.</p>
+        <p>The address bar finishes the addresses of sites you have visited. A
+        page that is loading can be stopped, links opened with Control or the
+        middle button load in the background, and Heion remembers the zoom of
+        each site. The back and forward buttons of a mouse work, and private
+        Spaces keep their downloads to themselves.</p>
       </description>
     </release>
     <release version="0.2.9.1" date="2026-12-23">

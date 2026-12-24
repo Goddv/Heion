@@ -73,10 +73,14 @@ the workflow by hand to build a preview of a commit.
 8. **Checksums, provenance and publish** gathers everything into the draft with
    one `SHA256SUMS`.
 
-A Linux or Windows failure never holds back macOS. The publish job waits for
-their jobs to finish and attaches whichever packages were built, with a
-warning when any are missing. A macOS failure stops the release. To add Linux packages to a
-draft after a fix, run the Linux workflow by hand with the release's tag as
+A macOS failure stops the release. The publish job waits for Linux and
+Windows. It attaches the available Linux packages and warns about missing
+ones. Windows packages and the Windows update feed require a successful
+Windows workflow. A failed installer or launch check leaves those packages
+available only for diagnosis in the workflow run.
+
+To add Linux packages to a draft after a fix, run the Linux workflow by hand
+with the release's tag as
 `release-tag`. It attaches the packages and refreshes `SHA256SUMS`.
 
 Look over the draft, then publish it. A published release cannot change, so a

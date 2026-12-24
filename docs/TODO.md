@@ -36,6 +36,12 @@ regression fixture and run the affected
 
 ## 3. Daily browsing
 
+- [ ] **Sustained playback and seeking.** Reproduce the intermittent
+  YouTube stall described in the 0.2.9.2 changelog. Play past the first
+  minute, seek beyond the buffered range, then seek back. Record successes
+  and failures separately per platform. Compare the same sequence against
+  a local Media Source fixture and log buffer ranges and player errors.
+
 - [ ] **Web compatibility.** Reduce failures to small fixtures and fix the
   shared DOM, CSS, JavaScript or embedder behaviour. Check YouTube search
   results, GitHub repository lists and file pages (long commit titles,

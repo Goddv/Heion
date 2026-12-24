@@ -17,6 +17,18 @@ clear site data or terminate the app.
       `http://`; `example.com` opens over `https://`; `3.14` and `me@example.com`
       search; `~/Desktop/a file.html` opens the file; `zervo://settings` opens
       Settings.
+- [ ] Visit an HTTPS site twice. Type the first letters of its host. Check
+      that only the suffix is selected. Backspace removes the suffix. Type
+      more letters to replace it. Return opens the site root, Down then
+      Return searches for the typed prefix, and ⌘Return opens a new tab.
+      Check a pasted address, an IME composition and a command beginning
+      with `>` for unwanted completion.
+- [ ] Load a slow page. Stop it with the sidebar, ⌘. or Escape. Check that
+      Escape in a page dialog still dismisses that dialog. In Split View
+      only the focused pane should stop. Switch tabs with ⇧⌘[ and ⇧⌘].
+- [ ] In a disposable profile only, truncate `spaces.json` while Heion is
+      closed. Relaunch twice and verify a recovery copy holds the exact
+      damaged bytes. An existing recovery copy must remain intact.
 - [ ] Shortcuts: ⌘Y (Control-H elsewhere) opens History, ⌘D adds or removes
       the page from favourites, ⌘[ and ⌘] go back and forward, ⌃Tab and ⌃⇧Tab
       step through the Space's tabs in sidebar order (pins, open folders,
@@ -87,6 +99,16 @@ clear site data or terminate the app.
       Visit pages: History lists none of them. Quit and relaunch: the
       Private Space is gone. Close Private Space, open a new one: the
       sign-in is gone too.
+- [ ] Open regular and private Spaces. Check suggestions, Undo in a reopened
+      address field, tab previews, tab manager search and bulk actions in
+      both. A popup belongs to its opener even after you switch Spaces.
+- [ ] Finish one private download and start another on a slow connection.
+      Close the last private Space. The completed file remains, the active
+      transfer stops and neither entry appears in regular Downloads after
+      a restart. A sleeping tab in the returning Space wakes up.
+- [ ] Run Put Idle Tabs to Sleep with a split open. Both panes should still
+      be live. Switch a video to fullscreen, exit and check the other pane
+      comes back. Move the window between displays with different scales.
 - [ ] File › Share… and Share… in a tab's menu: the macOS share menu
       opens under the address or the tab, and Messages or Mail receive the
       page's link. On Windows and Linux: "Link copied", and the clipboard
