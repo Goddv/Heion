@@ -26,6 +26,15 @@ clear site data or terminate the app.
       ⌘,, ⌘Y and ⌘Q still work, and ⌘C, ⌘V, ⌘X, ⌘A, ⌘Z and ⌘← still edit the
       field. With the address field focused on a web page, ⌘+, ⌘- and ⌘0 zoom
       the page, not the chrome.
+- [ ] Zoom a site, open it in a second tab, quit and start again: it has the
+      same zoom each time, and another site in the same tab is at 100%. In a
+      private Space the change goes with the Space.
+- [ ] ⌘-click (Control elsewhere) or middle-click a link: a new tab, and the
+      page in front stays. The same from the right-click menu. With Shift the
+      new tab comes to the front, as it does for a link that asks for a new
+      window by itself.
+- [ ] The mouse's Back and Forward buttons go back and forward, over the page
+      and over the sidebar. A middle click on a tab closes it.
 - [ ] Use ⌘L or Ctrl+L twice and type over the selection. Press Escape to
       restore the page address. Press Enter on an empty new-tab field.
 - [ ] Shrink the window to its minimum size. Keep the address field clear of

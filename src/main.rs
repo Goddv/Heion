@@ -122,6 +122,7 @@ mod shot;
 mod site_compat;
 mod site_permissions;
 mod site_security;
+mod site_zoom;
 mod state;
 mod system_notifications;
 mod tab_previews;

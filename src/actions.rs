@@ -663,6 +663,7 @@ impl RunningApp {
             UiAction::ClearSite(name) => {
                 let manager = state.servo.site_data_manager();
                 browsing_data::clear_site(manager, &name);
+                state.site_zoom.borrow_mut().forget(&name);
                 site_security::forget_all();
                 state.browser.borrow_mut().site_data = Some(browsing_data::sites(manager));
                 state.window.request_redraw();
@@ -673,6 +674,7 @@ impl RunningApp {
                 library.clear_history();
                 library.save();
                 self.saved_favicons.clear();
+                state.site_zoom.borrow_mut().forget_all();
                 state.window.request_redraw();
             },
             UiAction::OpenDownloads => {
@@ -886,13 +888,13 @@ impl RunningApp {
             },
             UiAction::Zoom(step) => {
                 if let Some(webview) = state.active_webview() {
-                    crate::app::zoom_page(&webview, step);
+                    state.zoom_page(&webview, step);
                     state.window.request_redraw();
                 }
             },
             UiAction::SetZoom(level) => {
                 if let Some(webview) = state.active_webview() {
-                    crate::app::set_zoom(&webview, level);
+                    state.set_zoom(&webview, level);
                     state.window.request_redraw();
                 }
             },

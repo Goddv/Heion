@@ -2,6 +2,23 @@
 
 use super::*;
 
+/// Whether a page that a click opens belongs behind the tab in front, as it
+/// does for a link opened to be read later: with ⌘ (Control elsewhere), with
+/// the middle button, or from the menu a right click brings up. Shift asks
+/// for it in front.
+///
+/// The engine opens a new view for the first two and does not say why, so
+/// this looks at the click itself.
+pub(crate) fn opens_behind(button: MouseButton, held: ModifiersState) -> bool {
+    let held = keyboard::keyboard_modifiers_from_winit_modifiers(held);
+    let new_tab = match button {
+        MouseButton::Left => held.contains(CMD_OR_CONTROL),
+        MouseButton::Middle | MouseButton::Right => true,
+        _ => false,
+    };
+    new_tab && !held.contains(keyboard_types::Modifiers::SHIFT)
+}
+
 impl RunningApp {
     pub(super) fn handle_window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
         let state = self.state.clone();
@@ -133,6 +150,24 @@ impl RunningApp {
         let scale = state.window.scale_factor() as f32 * self.egui_glow.egui_ctx.zoom_factor();
         let cursor_points = self.cursor_points(scale);
         let pointer_on_page = cursor_points.is_some_and(|point| self.pointer_hits_page(point));
+
+        // The mouse's own Back and Forward buttons, anywhere in the window.
+        // Heion's, not the page's: the engine goes nowhere for them.
+        if let WindowEvent::MouseInput {
+            state: element_state,
+            button: button @ (MouseButton::Back | MouseButton::Forward),
+            ..
+        } = &event
+        {
+            if *element_state == ElementState::Pressed && !self.controls_open {
+                self.apply_action(if *button == MouseButton::Back {
+                    UiAction::Back
+                } else {
+                    UiAction::Forward
+                });
+            }
+            return;
+        }
 
         // In Split View a press on the other pane brings its tab forward.
         // The press goes no further: until the next frame the pane's
@@ -472,6 +507,7 @@ impl RunningApp {
                             ElementState::Pressed => MouseButtonAction::Down,
                             ElementState::Released => MouseButtonAction::Up,
                         };
+                        state.opens_behind.set(opens_behind(button, self.modifiers));
                         webview.notify_input_event(InputEvent::MouseButton(MouseButtonEvent::new(
                             action,
                             mouse_button,
@@ -649,6 +685,19 @@ impl RunningApp {
         let Some(webview) = self.state.active_webview() else {
             return;
         };
+        // Not for the modifiers themselves: letting go of ⌘ right after a
+        // click would take back what the click asked for.
+        if !matches!(
+            keyboard_event.event.key,
+            Key::Named(NamedKey::Meta | NamedKey::Control | NamedKey::Shift | NamedKey::Alt)
+        ) {
+            // Return on a focused link clicks it.
+            let button = (keyboard_event.event.key == Key::Named(NamedKey::Enter))
+                .then_some(MouseButton::Left);
+            self.state
+                .opens_behind
+                .set(button.is_some_and(|button| opens_behind(button, self.modifiers)));
+        }
         let id = webview.notify_input_event(InputEvent::Keyboard(keyboard_event.clone()));
         self.state
             .pending_keyboard_events
@@ -752,7 +801,7 @@ impl RunningApp {
                 _ => None,
             };
             if let Some(step) = step {
-                crate::app::zoom_page(webview, step);
+                state.zoom_page(webview, step);
                 state.window.request_redraw();
                 return true;
             }
@@ -1263,6 +1312,7 @@ impl ApplicationHandler<WakerEvent> for App {
                 explicit_url,
             )),
             pending_popups: RefCell::new(Vec::new()),
+            opens_behind: Cell::new(false),
             pending_closes: RefCell::new(Vec::new()),
             pending_keyboard_events: RefCell::new(HashMap::new()),
             dark_theme: Cell::new(resolved_dark),
@@ -1275,6 +1325,7 @@ impl ApplicationHandler<WakerEvent> for App {
             media_webview: Cell::new(None),
             vault: RefCell::new(passwords::Vault::load()),
             site_permissions: RefCell::new(crate::site_permissions::SitePermissions::load()),
+            site_zoom: RefCell::new(crate::site_zoom::SiteZoom::load()),
             protocol_handlers: RefCell::new(crate::protocol_handlers::ProtocolHandlers::load()),
             site_compat: RefCell::new(site_compat),
             visible_input_method: Cell::new(None),
@@ -1745,5 +1796,29 @@ impl ApplicationHandler<WakerEvent> for App {
         // on every quit. The engine and the GL state go the same way, while
         // the window they were made for still exists.
         *self = Self::Exited;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_opened_for_later_stays_behind_unless_shift_is_held() {
+        let new_tab = if cfg!(target_os = "macos") {
+            ModifiersState::SUPER
+        } else {
+            ModifiersState::CONTROL
+        };
+        let none = ModifiersState::empty();
+        assert!(!opens_behind(MouseButton::Left, none));
+        assert!(opens_behind(MouseButton::Left, new_tab));
+        assert!(!opens_behind(
+            MouseButton::Left,
+            new_tab | ModifiersState::SHIFT
+        ));
+        assert!(opens_behind(MouseButton::Middle, none));
+        assert!(!opens_behind(MouseButton::Middle, ModifiersState::SHIFT));
+        assert!(opens_behind(MouseButton::Right, none));
     }
 }

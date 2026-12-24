@@ -544,7 +544,7 @@ impl RunningApp {
                         Command::ZoomOut => crate::app::ZoomStep::Out,
                         _ => crate::app::ZoomStep::Reset,
                     };
-                    crate::app::zoom_page(&webview, step);
+                    state.zoom_page(&webview, step);
                     state.window.request_redraw();
                 }
             },

@@ -36,8 +36,9 @@ memory, and web storage in a temporary directory. Heion keeps no history,
 session entry, site icons, closed tabs or permission answers from it; its
 Close Private Space menu closes every tab in it, and once no private Space is
 left the private cookies and storage are cleared. All private Spaces share
-one private session while any is open. Downloads still save where chosen,
-and per-site choices made in a private tab (zoom, Present as) are kept.
+one private session while any is open. Zoom changed in one is forgotten with
+the last of them. Downloads still save where chosen, and Present as, chosen
+in a private tab, is kept.
 
 Share… (File, or a web tab's menu) hands the page's address to the macOS
 sharing services; on Windows and Linux it copies the address and says so.
