@@ -58,7 +58,7 @@ pub struct AppState {
     pub page_frame_ready: Cell<bool>,
     pub browser: RefCell<BrowserState>,
     /// Popups created by script (window.open) waiting to be adopted as tabs.
-    pub pending_popups: RefCell<Vec<WebView>>,
+    pub pending_popups: RefCell<Vec<(servo::WebViewId, WebView)>>,
     /// Webviews closed by script (window.close) waiting for tab removal.
     pub pending_closes: RefCell<Vec<WebView>>,
     /// In-flight keyboard events, so page-overridable shortcuts can run after
@@ -375,29 +375,65 @@ impl AppState {
     /// Whether `webview` is the page of a tab in a private Space, whose
     /// visits and icons Heion does not keep.
     pub fn webview_is_private(&self, webview: &WebView) -> bool {
+        // A popup can notify us before it is adopted, and a closing page can
+        // still post a callback. Neither has a safe place in regular history.
         let browser = self.browser.borrow();
         browser
             .tab_for_webview(webview)
-            .is_some_and(|tab| browser.tab_is_private(tab.id))
+            .is_none_or(|tab| browser.tab_is_private(tab.id))
+    }
+
+    pub fn active_space_is_private(&self) -> bool {
+        let browser = self.browser.borrow();
+        browser.workspaces[browser.active_workspace].private
+    }
+
+    pub fn stop_loading(&self) {
+        let browser = self.browser.borrow();
+        if let Some(view) = browser
+            .active_tab()
+            .filter(|tab| tab.loading)
+            .and_then(|tab| tab.webview.as_ref())
+        {
+            view.stop();
+        }
     }
 
     /// Close a private Space and its tabs. With the last of them gone, the
     /// private session's cookies and storage go too.
     pub fn close_private_space(self: &Rc<Self>, index: usize) {
+        let closing_active = self.browser.borrow().active_workspace == index;
+        if closing_active
+            && self
+                .browser
+                .borrow()
+                .workspaces
+                .get(index)
+                .is_some_and(|space| space.private)
+        {
+            self.leave_page_fullscreen();
+        }
         let closed = self.browser.borrow_mut().remove_private_workspace(index);
         let Some(webviews) = closed else {
             return;
         };
+        for webview in &webviews {
+            self.controls.borrow_mut().forget(webview.id(), false);
+            self.forget_media(webview.id());
+        }
         drop(webviews);
         if !self.browser.borrow().has_private_space() {
             self.servo.site_data_manager().clear_private_data();
         }
-        let next = {
-            let browser = self.browser.borrow();
-            browser.tab_for_workspace(browser.active_workspace)
-        };
-        if let Some(next) = next {
-            self.activate_tab(next);
+        if closing_active {
+            let next = {
+                let mut browser = self.browser.borrow_mut();
+                let index = browser.active_workspace;
+                browser
+                    .tab_for_workspace(index)
+                    .unwrap_or_else(|| browser.add_heion_page(index))
+            };
+            self.restore_or_activate(next);
         }
         self.window.request_redraw();
     }
@@ -444,6 +480,7 @@ impl AppState {
         if !window_was_fullscreen {
             self.window.set_fullscreen(None);
         }
+        self.sync_visible_pages();
         self.window.request_redraw();
     }
 
@@ -530,9 +567,9 @@ impl AppState {
     }
 
     /// Show the tab a clicked notification came from, if it is still open.
-    pub fn show_notified_tab(&self, tab: TabId) {
+    pub fn show_notified_tab(self: &Rc<Self>, tab: TabId) {
         if self.browser.borrow().tab(tab).is_some() {
-            self.activate_tab(tab);
+            self.restore_or_activate(tab);
         }
     }
 
@@ -566,19 +603,28 @@ impl AppState {
         if leaving_fullscreen {
             self.leave_page_fullscreen();
         }
-        let mut browser = self.browser.borrow_mut();
-        if !browser.select_tab(tab_id) {
+        if !self.browser.borrow_mut().select_tab(tab_id) {
             return;
         }
-        // In Split View the tab beside it is on screen too, painting but not
-        // focused.
-        let beside = browser.split_beside().map(|(other, _)| other);
+        self.status_text.borrow_mut().take();
+        self.sync_visible_pages();
+        self.window.request_redraw();
+    }
+
+    // Both panes share a rendering context. Hide the companion before the
+    // fullscreen resize, then restore it without changing tab recency.
+    fn sync_visible_pages(&self) {
+        let browser = self.browser.borrow();
+        let beside = browser
+            .split_beside()
+            .filter(|_| self.page_fullscreen.get().is_none())
+            .map(|(other, _)| other);
         for workspace in &browser.workspaces {
             for tab in &workspace.tabs {
                 let Some(webview) = &tab.webview else {
                     continue;
                 };
-                let active = tab.id == tab_id;
+                let active = Some(tab.id) == browser.active_tab;
                 webview.set_focused(active && self.window.has_focus());
                 if active || Some(tab.id) == beside {
                     webview.show();
@@ -587,8 +633,6 @@ impl AppState {
                 }
             }
         }
-        drop(browser);
-        self.window.request_redraw();
     }
 
     /// The view playing media is gone: closed, crashed or put to sleep. Its
@@ -653,6 +697,12 @@ impl AppState {
         let (closing, next) = {
             let mut browser = self.browser.borrow_mut();
             let was_active = browser.active_tab == Some(tab_id);
+            if browser.split.is_some_and(|pair| pair.contains(&tab_id)) {
+                browser.split = None;
+            }
+            if was_active {
+                browser.command_bar = None;
+            }
             let Some(tab) = browser.tab_mut(tab_id) else {
                 return;
             };
@@ -692,19 +742,24 @@ impl AppState {
         }
         drop(closing);
         if let Some(next) = next {
-            let restored = self
-                .browser
-                .borrow()
-                .tab(next)
-                .filter(|tab| tab.kind == crate::state::TabKind::Web && tab.webview.is_none())
-                .and_then(|tab| Url::parse(&tab.url).ok());
-            if let Some(url) = restored {
-                self.open_tab(next, url);
-            } else {
-                self.activate_tab(next);
-            }
+            self.restore_or_activate(next);
         }
         self.window.request_redraw();
+    }
+
+    /// Sleeping and restored web tabs have a URL but no engine view yet.
+    fn restore_or_activate(self: &Rc<Self>, next: TabId) {
+        let restored = self
+            .browser
+            .borrow()
+            .tab(next)
+            .filter(|tab| tab.kind == crate::state::TabKind::Web && tab.webview.is_none())
+            .and_then(|tab| Url::parse(&tab.url).ok());
+        if let Some(url) = restored {
+            self.open_tab(next, url);
+        } else {
+            self.activate_tab(next);
+        }
     }
 
     /// Adopt script-created popups as tabs, drop script-closed webviews, and
@@ -720,17 +775,43 @@ impl AppState {
         // and that second borrow_mut panics. This is the hazard the
         // queue-and-drain note in docs/ARCHITECTURE.md warns about; collecting
         // first is what actually avoids it.
-        let popups: Vec<WebView> = self.pending_popups.borrow_mut().drain(..).collect();
-        for webview in popups {
+        let popups = std::mem::take(&mut *self.pending_popups.borrow_mut());
+        for (opener, webview) in popups {
+            // Servo inherits the opener's storage session. Never assign its
+            // popup to a Space that happened to be active at the next redraw.
+            let owner = self
+                .browser
+                .borrow()
+                .workspaces
+                .iter()
+                .enumerate()
+                .find_map(|(index, space)| {
+                    space
+                        .tabs
+                        .iter()
+                        .find(|tab| tab.webview.as_ref().is_some_and(|view| view.id() == opener))
+                        .map(|tab| (index, tab.id))
+                });
+            let Some((workspace, parent)) = owner else {
+                self.controls.borrow_mut().forget(webview.id(), false);
+                continue;
+            };
+            webview.set_hidpi_scale_factor(self.hidpi_scale_factor());
+            webview.notify_theme_change(engine_theme(self.dark_theme.get()));
             let mut browser = self.browser.borrow_mut();
-            let workspace = browser.active_workspace;
+            let show = browser.active_tab == Some(parent);
             let url = webview.url().map(|u| u.to_string()).unwrap_or_default();
             let id = browser.add_tab(workspace, url);
+            if !show {
+                webview.hide();
+            }
             if let Some(tab) = browser.tab_mut(id) {
                 tab.webview = Some(webview);
             }
             drop(browser);
-            self.activate_tab(id);
+            if show {
+                self.activate_tab(id);
+            }
         }
 
         let closes: Vec<WebView> = self.pending_closes.borrow_mut().drain(..).collect();
@@ -1165,9 +1246,10 @@ impl servo::WebViewDelegate for AppState {
                     .is_some_and(|shown| shown.id() == webview.id())
             };
             shows(browser.active_tab())
-                || browser
-                    .split_beside()
-                    .is_some_and(|(other, _)| shows(browser.tab(other)))
+                || (self.page_fullscreen.get().is_none()
+                    && browser
+                        .split_beside()
+                        .is_some_and(|(other, _)| shows(browser.tab(other))))
         };
         if !showing {
             return;
@@ -1214,9 +1296,9 @@ impl servo::WebViewDelegate for AppState {
         // already there waiting for it.
         if let Some(title) = title.filter(|title| !title.is_empty())
             && !self.webview_is_private(&webview)
+            && let Some(url) = webview.url()
         {
-            let url = webview.url().map(|url| url.to_string()).unwrap_or_default();
-            self.library.borrow_mut().record(&url, &title, now());
+            self.library.borrow_mut().update_title(url.as_str(), &title);
         }
         self.window.request_redraw();
     }
@@ -1225,8 +1307,12 @@ impl servo::WebViewDelegate for AppState {
     /// overlay every browser has in the bottom-left, and it is a security
     /// feature as much as a convenience: it is how somebody checks where a
     /// link actually goes before clicking it.
-    fn notify_status_text_changed(&self, _webview: WebView, status: Option<String>) {
-        if *self.status_text.borrow() == status {
+    fn notify_status_text_changed(&self, webview: WebView, status: Option<String>) {
+        if self
+            .active_webview()
+            .is_none_or(|active| active.id() != webview.id())
+            || *self.status_text.borrow() == status
+        {
             return;
         }
         *self.status_text.borrow_mut() = status;
@@ -1295,6 +1381,10 @@ impl servo::WebViewDelegate for AppState {
         registration: servo::protocol_handler::ProtocolHandlerRegistration,
         request: servo::AllowOrDenyRequest,
     ) {
+        // Even unregistering would change the regular profile.
+        if self.webview_is_private(&webview) {
+            return request.deny();
+        }
         let scheme = registration.scheme;
         let template = registration.url.to_string();
         if registration.register_or_unregister == servo::RegisterOrUnregister::Unregister {
@@ -1302,11 +1392,6 @@ impl servo::WebViewDelegate for AppState {
                 .borrow_mut()
                 .unregister(&scheme, &template);
             return request.allow();
-        }
-        // A handler outlives the page and the Space; a private Space keeps
-        // nothing.
-        if self.webview_is_private(&webview) {
-            return request.deny();
         }
         // Answered already: a site is not asked twice.
         match self.protocol_handlers.borrow().decision(&scheme, &template) {
@@ -1372,11 +1457,13 @@ impl servo::WebViewDelegate for AppState {
     ///
     fn request_permission(&self, webview: WebView, request: servo::PermissionRequest) {
         // Answered already, on an earlier page from the same origin.
-        let remembered = crate::site_permissions::Kind::of(request.feature()).and_then(|kind| {
-            self.site_permissions
-                .borrow()
-                .decision(request.requesting_origin(), kind)
-        });
+        let remembered = crate::site_permissions::Kind::of(request.feature())
+            .filter(|_| !self.webview_is_private(&webview))
+            .and_then(|kind| {
+                self.site_permissions
+                    .borrow()
+                    .decision(request.requesting_origin(), kind)
+            });
         match remembered {
             Some(crate::site_permissions::Decision::Allow) => return request.allow(),
             Some(crate::site_permissions::Decision::Block) => return request.deny(),
@@ -1445,7 +1532,9 @@ impl servo::WebViewDelegate for AppState {
             .delegate(parent_webview.delegate());
         let webview = self.with_location(builder).build();
         // Adopted as a tab (and activated) in the next `sync`.
-        self.pending_popups.borrow_mut().push(webview);
+        self.pending_popups
+            .borrow_mut()
+            .push((parent_webview.id(), webview));
         self.window.request_redraw();
     }
 
@@ -1471,9 +1560,12 @@ impl servo::WebViewDelegate for AppState {
         } else {
             crate::downloads::sanitize_public(&response.default_filename)
         };
-        self.controls
-            .borrow_mut()
-            .push_offer(webview.id(), response, filename);
+        self.controls.borrow_mut().push_offer(
+            webview.id(),
+            response,
+            filename,
+            self.webview_is_private(&webview),
+        );
         self.window.request_redraw();
     }
 
@@ -1543,6 +1635,16 @@ impl servo::WebViewDelegate for AppState {
             return;
         };
         if result.intersects(InputEventResult::DefaultPrevented | InputEventResult::Consumed) {
+            return;
+        }
+        if keyboard_event.event.key == keyboard_types::Key::Named(keyboard_types::NamedKey::Escape)
+            && keyboard_event.event.modifiers.is_empty()
+            && keyboard_event.event.state == keyboard_types::KeyState::Down
+            && self
+                .active_webview()
+                .is_some_and(|active| active.id() == webview.id())
+        {
+            self.stop_loading();
             return;
         }
         keyboard_types::ShortcutMatcher::from_event(keyboard_event.event)
@@ -1627,21 +1729,6 @@ impl servo::WebViewDelegate for AppState {
         self.window.request_redraw();
     }
 
-    /// Media session state, which is what makes the player widgets real rather
-    /// than decorative.
-    /// The content process serving this tab died.
-    ///
-    /// `docs/PARITY.md` has asked for this since it was written: without it a
-    /// crashed process is a frozen page with no explanation, because the last
-    /// frame the engine painted stays on screen and nothing about the window
-    /// says the page has stopped. It is also the *only* failure this version of
-    /// the engine reports at all — there is no load-failure callback and no
-    /// certificate hook — so it is the one trouble page that arrives on its own
-    /// rather than by being typed.
-    ///
-    /// The address the tab was on goes into the trouble page's own query, which
-    /// is what makes "Load it again" possible: the page carries where it came
-    /// from, so recovering is one press rather than retyping.
     fn notify_accessibility_tree_update(
         &self,
         _webview: WebView,
@@ -1655,12 +1742,20 @@ impl servo::WebViewDelegate for AppState {
 
     fn notify_fullscreen_state_changed(&self, webview: WebView, fullscreen: bool) {
         if fullscreen {
+            if self
+                .active_webview()
+                .is_none_or(|active| active.id() != webview.id())
+            {
+                webview.exit_fullscreen();
+                return;
+            }
             let window_was_fullscreen = match self.page_fullscreen.get() {
                 Some((_, was)) => was,
                 None => self.window.fullscreen().is_some(),
             };
             self.page_fullscreen
                 .set(Some((webview.id(), window_was_fullscreen)));
+            self.sync_visible_pages();
             if !window_was_fullscreen {
                 self.window
                     .set_fullscreen(Some(winit::window::Fullscreen::Borderless(None)));
@@ -1669,6 +1764,7 @@ impl servo::WebViewDelegate for AppState {
             && id == webview.id()
         {
             self.page_fullscreen.set(None);
+            self.sync_visible_pages();
             if !window_was_fullscreen {
                 self.window.set_fullscreen(None);
             }
@@ -1686,6 +1782,7 @@ impl servo::WebViewDelegate for AppState {
                 .map(|trace| format!("\n{trace}"))
                 .unwrap_or_default()
         );
+        self.controls.borrow_mut().forget(webview.id(), false);
         self.forget_media(webview.id());
         let mut browser = self.browser.borrow_mut();
         let Some(tab) = browser.tab_for_webview_mut(&webview) else {
@@ -1709,8 +1806,22 @@ impl servo::WebViewDelegate for AppState {
         tab.loading = false;
         tab.can_go_back = false;
         tab.can_go_forward = false;
+        let id = tab.id;
+        if browser.split.is_some_and(|pair| pair.contains(&id)) {
+            browser.split = None;
+        }
         browser.mark_session_dirty();
         drop(browser);
+        // The dead process cannot answer an exit-fullscreen request.
+        if self
+            .page_fullscreen
+            .get()
+            .is_some_and(|(owner, _)| owner == webview.id())
+        {
+            self.leave_page_fullscreen();
+        } else {
+            self.sync_visible_pages();
+        }
         self.window.request_redraw();
     }
 

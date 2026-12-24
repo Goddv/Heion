@@ -56,9 +56,21 @@ impl RunningApp {
                 return;
             },
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                if let Some(webview) = state.active_webview() {
+                // Servo stores the scale per view, even when they share the
+                // same rendering context. Include the other pane and hidden
+                // tabs now so neither keeps the previous display's scale.
+                let views: Vec<_> = state
+                    .browser
+                    .borrow()
+                    .workspaces
+                    .iter()
+                    .flat_map(|space| &space.tabs)
+                    .filter_map(|tab| tab.webview.clone())
+                    .collect();
+                for webview in views {
                     webview.set_hidpi_scale_factor(Scale::new(scale_factor as f32));
                 }
+                let _ = self.egui_glow.on_window_event(&state.window, &event);
                 state.window.request_redraw();
                 return;
             },
@@ -606,12 +618,14 @@ impl RunningApp {
             && !self
                 .login_offer_rect
                 .is_some_and(|rect| rect.contains(point))
+            // A fullscreen page has no sidebar to reveal at the left edge.
             && (self.settings.layout.is_sidebar()
                 || !ui::sidebar_trigger_contains(
                     self.egui_glow.egui_ctx.content_rect(),
                     &self.settings.appearance,
                     point,
-                ))
+                )
+                || self.state.page_is_fullscreen())
             && self
                 .egui_glow
                 .egui_ctx
@@ -725,6 +739,21 @@ impl RunningApp {
         };
         if quiet {
             self.apply_action(UiAction::ToggleQuiet);
+            return true;
+        }
+        // Shift changes the character to a brace, so match the physical keys.
+        #[cfg(target_os = "macos")]
+        if modifiers == CMD_OR_CONTROL_SHIFT
+            && let Some(next) = match key_event.event.code {
+                keyboard_types::Code::BracketLeft => Some(false),
+                keyboard_types::Code::BracketRight => Some(true),
+                _ => None,
+            }
+        {
+            let tab = state.browser.borrow().adjacent_tab(next);
+            if let Some(tab) = tab {
+                self.apply_action(UiAction::SelectTab(tab));
+            }
             return true;
         }
         // ⌘1 to ⌘8 pick that tab of the Space, ⌘9 the last one.
@@ -859,7 +888,10 @@ impl RunningApp {
         {
             matcher = matcher
                 .shortcut(CMD_OR_CONTROL, '[', || self.apply_action(UiAction::Back))
-                .shortcut(CMD_OR_CONTROL, ']', || self.apply_action(UiAction::Forward));
+                .shortcut(CMD_OR_CONTROL, ']', || self.apply_action(UiAction::Forward))
+                .shortcut(CMD_OR_CONTROL, '.', || {
+                    self.apply_action(UiAction::StopLoading);
+                });
         }
         // Alt+F4 closes the window, as everywhere on Windows. Handled here
         // rather than left to the system menu: a window with a system

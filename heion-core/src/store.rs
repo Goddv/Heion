@@ -52,6 +52,57 @@ pub fn load_or_default<T: DeserializeOwned + Default>(path: Option<PathBuf>) -> 
     }
 }
 
+/// Load a file that will be saved again automatically, even if the user
+/// changes nothing. Only start fresh when it is missing or the original
+/// bytes have been safely copied aside. On error the caller must leave the
+/// original file untouched.
+pub fn load_with_recovery<T: DeserializeOwned + Default>(path: &Path) -> std::io::Result<T> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(T::default()),
+        Err(error) => return Err(error),
+    };
+    match serde_json::from_slice(&bytes) {
+        Ok(value) => Ok(value),
+        Err(error) => {
+            let recovery = preserve_original(path, &bytes)?;
+            log::warn!(
+                "{} did not parse ({error}). Kept the original at {}.",
+                path.display(),
+                recovery.display()
+            );
+            Ok(T::default())
+        },
+    }
+}
+
+fn preserve_original(path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    // Reserve the name and open it in one step. A previous recovery copy
+    // may be the only remaining record of someone's open tabs.
+    for index in 1_u64.. {
+        let recovery = path.with_added_extension(format!("recovery-{index}"));
+        let mut file = match options.open(&recovery) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        };
+        if let Err(error) = file.write_all(bytes).and_then(|()| file.sync_all()) {
+            drop(file);
+            let _ = std::fs::remove_file(&recovery);
+            return Err(error);
+        }
+        return Ok(recovery);
+    }
+    unreachable!()
+}
+
 /// Serialise `value` over `path`, atomically. Returns whether it landed.
 ///
 /// The return value matters to callers holding a dirty flag: clearing one on a
@@ -179,6 +230,43 @@ mod tests {
         let none: Vec<u32> = load_or_default(None);
         assert!(none.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recovery_preserves_the_exact_bytes_and_never_replaces_an_earlier_copy() {
+        let dir = scratch("recover");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("spaces.json");
+        let first = path.with_added_extension("recovery-1");
+        let second = path.with_added_extension("recovery-2");
+        assert!(load_with_recovery::<Vec<u32>>(&path).unwrap().is_empty());
+        assert!(!first.exists());
+        std::fs::write(&path, b"[1, 2]").unwrap();
+        assert_eq!(load_with_recovery::<Vec<u32>>(&path).unwrap(), [1, 2]);
+        assert!(!first.exists());
+        for bytes in [b"[1,".as_slice(), b"[\xff]".as_slice()] {
+            std::fs::write(&path, bytes).unwrap();
+            assert!(load_with_recovery::<Vec<u32>>(&path).unwrap().is_empty());
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        }
+        assert!(save(Some(path), &vec![7]));
+        assert_eq!(std::fs::read(first).unwrap(), b"[1,");
+        assert_eq!(std::fs::read(&second).unwrap(), b"[\xff]");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(second).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn recovery_distinguishes_a_read_error_from_a_missing_file() {
+        let dir = scratch("unreadable");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(load_with_recovery::<Vec<u32>>(&dir).is_err());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// The whole point: a save replaces the old file completely, and never

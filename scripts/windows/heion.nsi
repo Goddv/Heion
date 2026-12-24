@@ -19,6 +19,9 @@ ManifestDPIAware true
 !ifndef STAGE
   !error "pass /DSTAGE=<staging directory>"
 !endif
+!ifndef FILE_LIST
+  !error "pass /DFILE_LIST=<package file manifest>"
+!endif
 !ifndef ARCH
   !define ARCH "x64"
 !endif
@@ -82,12 +85,44 @@ VIAddVersionKey "LegalCopyright"  "Mozilla Public License 2.0"
 
 !insertmacro MUI_LANGUAGE "English"
 
+; Only names enumerated in this one directory become deletion targets.
+; Never interpret a path or wildcard from a manifest as an instruction.
+; During an update retain everything also shipped by the new installer.
+!macro RemoveOwnedFiles updating
+  IfFileExists "$INSTDIR\heion-files.ini" 0 cleanup_done
+  FindFirst $0 $1 "$INSTDIR\*"
+  cleanup_next:
+    StrCmp $1 "" cleanup_close
+    ReadINIStr $2 "$INSTDIR\heion-files.ini" "Files" "$1"
+    StrCmp $2 "1" 0 cleanup_skip
+    !if ${updating} == 1
+      ReadINIStr $2 "$PLUGINSDIR\heion-files.ini" "Files" "$1"
+      StrCmp $2 "1" cleanup_skip
+    !endif
+    Delete "$INSTDIR\$1"
+  cleanup_skip:
+    FindNext $0 $1
+    Goto cleanup_next
+  cleanup_close:
+    FindClose $0
+  cleanup_done:
+!macroend
+
 Section "Heion" SecMain
   SectionIn RO
   SetOutPath "$INSTDIR"
   ; Everything the packaging script staged: the exe, ANGLE, the CRT, the
   ; licence and the readme.
-  File /r "${STAGE}\*.*"
+  File "${STAGE}\*.*"
+  ; Older installers had no record of ownership. Leave their unknown
+  ; files alone rather than guessing which libraries belonged to Heion.
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\heion-files.ini" "${FILE_LIST}"
+  ReadRegStr $3 HKCU "Software\Heion" "InstallDir"
+  StrCmp $3 "$INSTDIR" 0 write_manifest
+  !insertmacro RemoveOwnedFiles 1
+  write_manifest:
+  File "/oname=heion-files.ini" "${FILE_LIST}"
 
   CreateShortCut "$SMPROGRAMS\Heion.lnk" "$INSTDIR\Heion.exe" "" "$INSTDIR\Heion.exe" 0
 
@@ -159,9 +194,11 @@ Section "Uninstall"
   Delete "$DESKTOP\Heion.lnk"
   Delete "$SMPROGRAMS\Heion.lnk"
 
-  ; RMDir /r on $INSTDIR only. Heion's settings live in the user's profile and
-  ; are left alone: an uninstall is not a request to throw away bookmarks.
-  RMDir /r "$INSTDIR"
+  !insertmacro RemoveOwnedFiles 0
+  Delete "$INSTDIR\heion-files.ini"
+  Delete "$INSTDIR\uninstall.exe"
+  SetOutPath "$TEMP"
+  RMDir "$INSTDIR"
 
   DeleteRegValue HKCU "Software\RegisteredApplications" "Heion"
   DeleteRegKey HKCU "Software\Clients\StartMenuInternet\Heion"

@@ -130,20 +130,30 @@ pub(crate) fn history_overview(ui: &mut Ui, chrome: &mut ChromeContext) {
 }
 
 /// A row of figures, each in a card of its own with an icon, a number and
-/// what it counts. Two to a row on a narrow page.
+/// what it counts. A short last row shares out all the remaining width.
 pub(crate) fn stat_tiles(ui: &mut Ui, palette: &Palette, tiles: &[(Icon, String, &str)]) {
     const GAP: f32 = 10.0;
     const HEIGHT: f32 = 70.0;
     let width = ui.available_width();
-    let per_row = if width < 420.0 { 2 } else { tiles.len().max(1) };
-    let tile = (width - GAP * (per_row as f32 - 1.0)) / per_row as f32;
+    let per_row = if width < 290.0 {
+        1
+    } else if width < 440.0 {
+        2
+    } else {
+        tiles.len().max(1)
+    };
     for chunk in tiles.chunks(per_row) {
-        let (row, _) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::hover());
+        let tile = (width + GAP) / chunk.len() as f32 - GAP;
+        let (id, row) = ui.allocate_space(vec2(width, HEIGHT));
         for (index, (icon, value, label)) in chunk.iter().enumerate() {
             let rect = Rect::from_min_size(
                 pos2(row.left() + index as f32 * (tile + GAP), row.top()),
                 vec2(tile, HEIGHT),
             );
+            let response = ui.interact(rect, id.with(index), Sense::hover());
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{label} · {value}"))
+            });
             super::paint_card(ui, rect, palette.corner(Tier::Card), palette);
             let badge = pos2(rect.left() + 26.0, rect.center().y);
             ui.painter()
@@ -154,19 +164,19 @@ pub(crate) fn stat_tiles(ui: &mut Ui, palette: &Palette, tiles: &[(Icon, String,
                 *icon,
                 palette.accent_ink(),
             );
-            ui.painter().text(
-                pos2(rect.left() + 50.0, rect.center().y - 9.0),
-                Align2::LEFT_CENTER,
+            let text = rect
+                .with_min_x(rect.left() + 50.0)
+                .with_max_x(rect.right() - 10.0);
+            crate::overlay_glass::row_label(
+                ui,
+                text.translate(vec2(0.0, -9.0)),
                 value,
                 FontId::proportional(19.0),
                 palette.text,
             );
             crate::overlay_glass::row_label(
                 ui,
-                Rect::from_min_max(
-                    pos2(rect.left() + 50.0, rect.center().y + 3.0),
-                    pos2(rect.right() - 10.0, rect.center().y + 19.0),
-                ),
+                text.translate(vec2(0.0, 11.0)),
                 label,
                 FontId::proportional(12.0),
                 palette.text_muted,
@@ -184,15 +194,26 @@ pub(crate) fn history_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mu
     let now = crate::app::now();
     let groups = chrome.library.browse(&chrome.browser.history_query, now);
     if groups.is_empty() {
-        ui.label(
-            RichText::new(if chrome.library.history.is_empty() {
-                tr("chrome-nothing-here-yet")
-            } else {
-                tr("chrome-no-pages-match-that-search")
-            })
-            .size(13.5)
-            .color(palette.text_muted),
-        );
+        let empty = chrome.library.history.is_empty();
+        ui.add_space(12.0);
+        ui.vertical_centered(|ui| {
+            ui.label(
+                RichText::new(if empty {
+                    tr("newtab-nothing-visited-yet")
+                } else {
+                    tr("chrome-no-pages-match-that-search")
+                })
+                .size(13.5)
+                .color(palette.text_muted),
+            );
+            if !empty {
+                ui.add_space(6.0);
+                if crate::widgets::Controls::press(ui, tr("settings-clear-search")).clicked() {
+                    chrome.browser.history_query.clear();
+                    ui.ctx().request_repaint();
+                }
+            }
+        });
         return;
     }
     // Rows slide up into the place of one that was forgotten, and around one
@@ -210,13 +231,46 @@ pub(crate) fn history_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mu
             );
             ui.add_space(6.0);
             for (index, visit) in rows {
-                let (row, response) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                let (_, row) = ui.allocate_space(vec2(ui.available_width(), ROW));
                 let place = Id::unique(("history_place", visit.at, visit.url.as_str()));
                 let row = row.translate(vec2(
                     0.0,
                     motion::slide(ui.ctx(), place, row.min.y - origin, duration),
                 ));
+                // While filtering, the link and its remove button should
+                // follow the painted row together.
+                let response = ui.interact(row, place.with(("visit", index)), Sense::click());
+                let title = if visit.title.is_empty() {
+                    visit.url.as_str()
+                } else {
+                    visit.title.as_str()
+                };
+                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, title));
+                let forget = Rect::from_center_size(
+                    pos2(row.max.x - 14.0, row.center().y),
+                    vec2(24.0, 24.0),
+                );
+                let remove = ui.interact(forget, place.with(("forget", index)), Sense::click());
+                remove.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::Role::Button,
+                        true,
+                        format!("{} · {title}", tr("common-remove")),
+                    )
+                });
+                if response.gained_focus() || remove.gained_focus() {
+                    response.scroll_to_me(None);
+                }
+                if remove.clicked() {
+                    actions.push(UiAction::ForgetVisit(index));
+                } else if response.clicked() {
+                    actions.push(UiAction::Navigate(visit.url.clone()));
+                }
+                // Keep every link in the keyboard and accessibility order.
+                // Only visible ones need icons, text layout and local times.
+                if !ui.is_rect_visible(row) {
+                    continue;
+                }
                 // A list row, not a button: it fills only under
                 // the pointer, like the sidebar's tab rows.
                 let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
@@ -246,11 +300,6 @@ pub(crate) fn history_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mu
                 if !paint_site_icon(ui, chrome.saved_favicons, &visit.url, icon_rect) {
                     icons::draw_icon(ui.painter(), icon_rect, Icon::Globe, muted);
                 }
-                let title = if visit.title.is_empty() {
-                    visit.url.as_str()
-                } else {
-                    visit.title.as_str()
-                };
                 let labels = row
                     .with_min_x(row.left() + 34.0)
                     .with_max_x(row.right() - 84.0);
@@ -275,22 +324,15 @@ pub(crate) fn history_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mu
                     FontId::proportional(11.5),
                     muted,
                 );
-                let forget = Rect::from_center_size(
-                    pos2(row.max.x - 14.0, row.center().y),
-                    vec2(18.0, 18.0),
-                );
-                let remove = ui.interact(
-                    forget,
-                    Id::unique("heion_forget").with(index),
-                    Sense::click(),
-                );
                 if response.hovered() || remove.hovered() || remove.has_focus() {
                     icons::paint_icon_button(ui, &remove, Icon::Close, 11.0, palette);
                 }
-                if remove.clicked() {
-                    actions.push(UiAction::ForgetVisit(index));
-                } else if response.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                    actions.push(UiAction::Navigate(visit.url.clone()));
+                if remove.hovered() {
+                    crate::overlay_glass::tooltip(remove, palette, tr("chrome-remove-from-list"));
+                } else if response.hovered() {
+                    response
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                        .on_hover_text(visit.url.as_str());
                 }
             }
         });

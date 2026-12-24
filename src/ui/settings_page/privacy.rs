@@ -439,12 +439,20 @@ pub(crate) fn settings_passwords(
     actions: &mut Vec<UiAction>,
 ) {
     let palette = chrome.palette;
+    let fill_keys = if cfg!(target_os = "macos") {
+        "⇧⌘L"
+    } else {
+        "Ctrl+Shift+L"
+    };
 
     settings_section(ui, &palette, tr("settings-saved-logins"), |ui| {
         ui.label(
-            RichText::new(tr("settings-passwords-are-kept-in-your-system-keychain"))
-                .size(12.0)
-                .color(palette.text_muted),
+            RichText::new(crate::l10n::message(
+                "settings-passwords-are-kept-in-your-system-keychain",
+                [("keys", fill_keys.into())],
+            ))
+            .size(12.0)
+            .color(palette.text_muted),
         );
         ui.add_space(10.0);
         // What the engine cannot do, said where the feature is rather than in

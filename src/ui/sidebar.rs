@@ -20,6 +20,47 @@ pub(super) const SIDEBAR_MARGIN: Margin = Margin {
 pub(super) const NAV_ROW_GAP: f32 = 10.0;
 pub(super) const NAV_ROW_HEIGHT: f32 = 26.0;
 
+/// How long the reload button takes to become a stop button, or to turn back.
+const RELOAD_SWAP: f32 = 0.3;
+
+/// Whether the button shows Stop, `swap` of the way from Reload to Stop, and
+/// what a click on it does.
+///
+/// Nothing, until the swap is over: the second half of a double click on
+/// Reload is not a Stop, and a Stop aimed at a page that has just finished
+/// does not load it again. Waiting until halfway to change the icon also
+/// keeps a page that loads at once from flashing it.
+fn reload_button(swap: f32) -> (bool, Option<UiAction>) {
+    let action = if swap <= 0.0 {
+        Some(UiAction::Reload)
+    } else if swap >= 1.0 {
+        Some(UiAction::StopLoading)
+    } else {
+        None
+    };
+    (swap >= 0.5, action)
+}
+
+/// A button of the nav row whose tooltip also names its `keys`, given for the
+/// Mac and for everywhere else.
+fn nav_button(
+    ui: &mut Ui,
+    palette: &Palette,
+    (icon, size): (Icon, f32),
+    enabled: bool,
+    label: &str,
+    (mac, elsewhere): (&str, &str),
+) -> egui::Response {
+    let keys = if cfg!(target_os = "macos") {
+        mac
+    } else {
+        elsewhere
+    };
+    let response = icons::icon_button(ui, icon, size, palette, enabled);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    crate::overlay_glass::tooltip(response, palette, format!("{label}  {keys}"))
+}
+
 /// While the sidebar is narrowing out of existence its width belongs to the
 /// animation rather than to the reader, so it is a different panel with a
 /// different id.
@@ -329,7 +370,7 @@ pub(super) fn sidebar_body(
                 ui.add_space(offset.x);
             }
 
-            let (can_go_back, can_go_forward, is_settings) = chrome
+            let (can_go_back, can_go_forward, is_settings, loading) = chrome
                 .browser
                 .active_tab()
                 .map(|tab| {
@@ -345,22 +386,23 @@ pub(super) fn sidebar_body(
                         // toolbar Reload left the page with no way to try
                         // again at all.
                         !reloadable(tab.kind),
+                        tab.loading && reloadable(tab.kind),
                     )
                 })
                 .unwrap_or_default();
 
             let sidebar_label = if chrome.settings.layout.is_sidebar() {
-                tr("chrome-hide-sidebar-s")
+                tr("chrome-hide-sidebar")
             } else {
                 tr("chrome-show-sidebar")
             };
-            if icons::labelled_button(
+            if nav_button(
                 ui,
-                Icon::Sidebar,
-                SIDEBAR_ICON,
                 &palette,
+                (Icon::Sidebar, SIDEBAR_ICON),
                 true,
                 sidebar_label,
+                ("⌘S", "Ctrl+S"),
             )
             .clicked()
             {
@@ -392,18 +434,21 @@ pub(super) fn sidebar_body(
             {
                 actions.push(UiAction::Forward);
             }
-            if chrome.settings.show_reload_button
-                && icons::labelled_button(
-                    ui,
-                    Icon::Reload,
-                    17.0,
-                    &palette,
-                    !is_settings,
-                    tr("chrome-reload-r"),
-                )
-                .clicked()
-            {
-                actions.push(UiAction::Reload);
+            if chrome.settings.show_reload_button {
+                let swap = ui.ctx().animate_bool_with_time(
+                    egui::Id::unique("heion_reload_swap"),
+                    loading,
+                    RELOAD_SWAP,
+                );
+                let (stop, action) = reload_button(swap);
+                let (icon, label, keys) = if stop {
+                    (Icon::Close, tr("chrome-stop-loading"), ("⌘.", "Esc"))
+                } else {
+                    (Icon::Reload, tr("chrome-reload"), ("⌘R", "Ctrl+R"))
+                };
+                if nav_button(ui, &palette, (icon, 17.0), !is_settings, label, keys).clicked() {
+                    actions.extend(action);
+                }
             }
             star = draw_favourite_star(ui, chrome, actions);
         }
@@ -831,4 +876,23 @@ pub(super) fn paint_edge_shadow(painter: &egui::Painter, rect: Rect, colour: Col
         mesh.add_triangle(base, base + 3, base + 2);
     }
     painter.add(Shape::mesh(mesh));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_reload_button_does_nothing_while_it_changes() {
+        assert!(matches!(
+            reload_button(0.0),
+            (false, Some(UiAction::Reload))
+        ));
+        assert!(matches!(reload_button(0.2), (false, None)));
+        assert!(matches!(reload_button(0.8), (true, None)));
+        assert!(matches!(
+            reload_button(1.0),
+            (true, Some(UiAction::StopLoading))
+        ));
+    }
 }

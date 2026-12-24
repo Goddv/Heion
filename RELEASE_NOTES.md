@@ -14,6 +14,29 @@
   and every page starts below it.
 - Buttons, fields, cards and menus now have the corners of the system you are
   on: crisp on Windows 11, softer on Linux, and round on the Mac.
+- The address bar finishes addresses for you. Type the start of a site you
+  have visited and press Return to open it. Results show each site's icon and
+  name, and Command-Return opens one in a new tab.
+- You can stop a page that is loading: the reload button turns into a stop
+  button, and Escape or Command-period works too.
+- Links you Command-click, middle-click or open from the right-click menu now
+  load in the background. Hold Shift as well to go straight to them. On
+  Windows and Linux, use Control.
+- Heion remembers how far you zoomed in on each site.
+- The back and forward buttons on your mouse work, and a middle click on a tab
+  closes it. On the Mac, Shift-Command and the bracket keys switch tabs.
+- Private Spaces are more private: their downloads are listed separately and
+  forgotten when you close the last one, the address bar there suggests
+  nothing from your history, and tabs cannot be moved in or out.
+- If the file with your open tabs is ever damaged, Heion keeps a copy of it
+  instead of writing over it.
+- Both pages in Split View stay loaded, and a fullscreen video no longer
+  shares the screen with the page beside it.
+- Downloads and History are easier to read in a narrow window and work better
+  with VoiceOver and the keyboard.
+- Deleting a profile named Photos no longer deletes the other profiles'
+  pictures.
+- On Windows, uninstalling Heion removes only its own files from its folder.
 - Heion runs on the newest Servo engine, which draws some SVG pictures more
   exactly.
 - On the Mac, the part that installs small updates is better protected

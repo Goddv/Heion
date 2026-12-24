@@ -320,6 +320,7 @@ impl RunningApp {
                     webview.go_forward(1);
                 }
             },
+            UiAction::StopLoading => state.stop_loading(),
             UiAction::Reload => {
                 if let Some(webview) = state.active_tab_webview() {
                     webview.reload();
@@ -691,10 +692,7 @@ impl RunningApp {
                 state.suspend_tabs(&[tab_id]);
             },
             UiAction::SuspendIdleTabs => {
-                let idle = state
-                    .browser
-                    .borrow()
-                    .idle_tabs(std::time::Duration::ZERO, std::time::Duration::ZERO);
+                let idle = state.browser.borrow().suspendable_tabs();
                 state.suspend_tabs(&idle);
             },
             UiAction::WakeTab(tab_id) => {
@@ -783,12 +781,24 @@ impl RunningApp {
                 state.window.request_redraw();
             },
             UiAction::RevealDownload(id) => {
-                if let Some(item) = self.downloads.items.iter().find(|item| item.id == id) {
+                if let Some(item) = self
+                    .downloads
+                    .list(state.active_space_is_private())
+                    .items
+                    .iter()
+                    .find(|item| item.id == id)
+                {
                     downloads::reveal(&item.path);
                 }
             },
             UiAction::OpenDownload(id) => {
-                if let Some(item) = self.downloads.items.iter().find(|item| item.id == id) {
+                if let Some(item) = self
+                    .downloads
+                    .list(state.active_space_is_private())
+                    .items
+                    .iter()
+                    .find(|item| item.id == id)
+                {
                     downloads::open_file(&item.path);
                 }
             },
@@ -808,7 +818,12 @@ impl RunningApp {
                 #[cfg(not(feature = "engine-downloads"))]
                 let _ = id;
                 #[cfg(feature = "engine-downloads")]
-                if let Some(item) = self.downloads.items.iter().find(|item| item.id == id)
+                if let Some(item) = self
+                    .downloads
+                    .list(state.active_space_is_private())
+                    .items
+                    .iter()
+                    .find(|item| item.id == id)
                     && item.can_retry
                     && item.state != downloads::DownloadState::Running
                     && let Ok(url) = Url::parse(&item.url)
@@ -837,7 +852,8 @@ impl RunningApp {
                 }
             },
             UiAction::ClearDownloads => {
-                self.downloads.clear_finished();
+                self.downloads
+                    .clear_finished(state.active_space_is_private());
                 state.window.request_redraw();
             },
             UiAction::CustomizeChrome => {
@@ -898,10 +914,12 @@ impl RunningApp {
             },
             UiAction::DragDownloadOut(id) => {
                 #[cfg(target_os = "macos")]
-                if let Some(item) =
-                    self.downloads.items.iter().find(|item| {
-                        item.id == id && item.state == downloads::DownloadState::Complete
-                    })
+                if let Some(item) = self
+                    .downloads
+                    .list(state.active_space_is_private())
+                    .items
+                    .iter()
+                    .find(|item| item.id == id && item.state == downloads::DownloadState::Complete)
                     && crate::macos_drag::drag_file(&state.window, &item.path)
                 {
                     // AppKit keeps the mouse for the rest of the drag, so egui
@@ -1174,7 +1192,12 @@ impl RunningApp {
                     .add_private_workspace(l10n::text("space-private-name"));
                 self.apply_action(UiAction::SelectWorkspace(index));
             },
-            UiAction::ClosePrivateSpace(index) => state.close_private_space(index),
+            UiAction::ClosePrivateSpace(index) => {
+                state.close_private_space(index);
+                if !state.browser.borrow().has_private_space() {
+                    self.downloads.forget_private();
+                }
+            },
             UiAction::RemoveWorkspace(index) => {
                 let selection = {
                     let mut browser = state.browser.borrow_mut();

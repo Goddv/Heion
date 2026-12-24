@@ -342,6 +342,18 @@ pub struct Workspace {
     pub private: bool,
 }
 
+/// Moving a tab keeps its live WebView, including the storage context Servo
+/// chose when it was created. Offer only Spaces with the same privacy mode.
+pub(crate) fn tab_move_targets(
+    spaces: &[Workspace],
+    from: usize,
+) -> impl Iterator<Item = (usize, &Workspace)> {
+    let source = spaces.get(from);
+    spaces.iter().enumerate().filter(move |(index, target)| {
+        *index != from && source.is_some_and(|space| space.private == target.private)
+    })
+}
+
 pub struct BrowserState {
     pub workspaces: Vec<Workspace>,
     pub active_workspace: usize,
@@ -385,6 +397,9 @@ pub struct BrowserState {
     pub last_seen: HashMap<TabId, Instant>,
 
     session_dirty: bool,
+    /// Only set when the previous session was read or safely backed up,
+    /// or when this is the first launch. Otherwise leave it alone this run.
+    session_path: Option<std::path::PathBuf>,
     next_tab_id: TabId,
     next_folder_id: u64,
     /// Tabs closed this session, most recent last, for reopening.
@@ -451,6 +466,7 @@ impl BrowserState {
             tabs_space: None,
             last_seen: HashMap::new(),
             session_dirty: true,
+            session_path: None,
             next_tab_id: TabId::default(),
             next_folder_id: 0,
             closed_tabs: Vec::new(),
@@ -461,8 +477,32 @@ impl BrowserState {
     }
 
     pub fn restore(homepage: &str, first_name: &str, explicit_url: bool) -> Self {
-        let saved: SavedSpaces = crate::store::load_or_default(spaces_path());
-        Self::from_saved(saved, homepage, first_name, explicit_url)
+        Self::restore_from(spaces_path(), homepage, first_name, explicit_url)
+    }
+
+    fn restore_from(
+        path: Option<std::path::PathBuf>,
+        homepage: &str,
+        first_name: &str,
+        explicit_url: bool,
+    ) -> Self {
+        let mut session_path = None;
+        let mut saved = SavedSpaces::default();
+        if let Some(path) = path {
+            match crate::store::load_with_recovery(&path) {
+                Ok(session) => {
+                    saved = session;
+                    session_path = Some(path);
+                },
+                Err(error) => log::warn!(
+                    "Cannot recover {} ({error}). Session saving is disabled for this run.",
+                    path.display()
+                ),
+            }
+        }
+        let mut state = Self::from_saved(saved, homepage, first_name, explicit_url);
+        state.session_path = session_path;
+        state
     }
 
     fn from_saved(
@@ -647,8 +687,13 @@ impl BrowserState {
         self.session_dirty = true;
     }
 
+    /// False asks the event loop to retry a failed write. A session we could
+    /// not recover is read-only for this run, even at shutdown.
     pub fn save_session(&mut self) -> bool {
-        if self.session_dirty && crate::store::save(spaces_path(), &self.saved_spaces()) {
+        let Some(path) = &self.session_path else {
+            return true;
+        };
+        if self.session_dirty && crate::store::save(Some(path.clone()), &self.saved_spaces()) {
             self.session_dirty = false;
         }
         !self.session_dirty
@@ -670,7 +715,16 @@ impl BrowserState {
         else {
             return false;
         };
+        // A draft belongs to the tab where typing began. Refocusing that
+        // same tab after a redraw should keep it.
+        if self.active_tab != Some(id) || index != self.active_workspace {
+            self.command_bar = None;
+        }
         if index != self.active_workspace {
+            if self.workspaces[index].private != self.workspaces[self.active_workspace].private {
+                self.tabs_query.clear();
+                self.tabs_space = None;
+            }
             self.folder_edit = None;
             if self
                 .workspace_edit
@@ -694,13 +748,19 @@ impl BrowserState {
         true
     }
 
+    /// Keep a regular Space to return to when the final private Space
+    /// closes. Private Spaces always need their own session cleanup.
     pub fn can_remove_workspace(&self, index: usize) -> bool {
-        self.workspaces.len() > 1
-            && self.workspaces.get(index).is_some_and(|space| {
-                space.folders.is_empty()
-                    && (space.tabs.is_empty()
-                        || matches!(space.tabs.as_slice(), [tab] if tab.kind == TabKind::NewTab))
-            })
+        self.workspaces.get(index).is_some_and(|space| {
+            !space.private
+                && space.folders.is_empty()
+                && (space.tabs.is_empty()
+                    || matches!(space.tabs.as_slice(), [tab] if tab.kind == TabKind::NewTab))
+        }) && self
+            .workspaces
+            .iter()
+            .enumerate()
+            .any(|(other, space)| other != index && !space.private)
     }
 
     pub fn remove_workspace(&mut self, index: usize) -> bool {
@@ -709,7 +769,9 @@ impl BrowserState {
         }
         self.session_dirty = true;
         self.workspaces.remove(index);
+        self.tabs_space = None;
         if self.active_workspace == index {
+            self.command_bar = None;
             self.active_tab = None;
         } else if self.active_workspace > index {
             self.active_workspace -= 1;
@@ -788,12 +850,18 @@ impl BrowserState {
         self.find_or_create_internal(TabKind::Tabs)
     }
 
+    /// Returning to a split wakes only its selected tab. Keep both panes
+    /// alive until the split ends, including while tab management is open.
+    pub fn protected_from_sleep(&self, id: TabId) -> bool {
+        self.active_tab == Some(id) || self.split.is_some_and(|pair| pair.contains(&id))
+    }
+
     /// Let go of a background web tab's engine view, so the page stops
     /// running and its memory is returned. The tab keeps its place, title and
     /// address and loads again when it is next chosen. The tab in front is
     /// never put to sleep.
     pub fn suspend_tab(&mut self, id: TabId) -> Option<WebView> {
-        if self.active_tab == Some(id) {
+        if self.protected_from_sleep(id) {
             return None;
         }
         let tab = self.tab_mut(id).filter(|tab| tab.kind == TabKind::Web)?;
@@ -801,7 +869,7 @@ impl BrowserState {
         tab.webview.take()
     }
 
-    /// The awake web tabs, other than the one in front, that have not been
+    /// The awake web tabs outside the active tab and split that have not been
     /// in front for at least `idle`. A tab not seen since launch counts as
     /// idle for as long as Heion has been running, which `since_launch`
     /// gives.
@@ -811,7 +879,9 @@ impl BrowserState {
             .iter()
             .flat_map(|space| &space.tabs)
             .filter(|tab| {
-                tab.kind == TabKind::Web && tab.webview.is_some() && self.active_tab != Some(tab.id)
+                tab.kind == TabKind::Web
+                    && tab.webview.is_some()
+                    && !self.protected_from_sleep(tab.id)
             })
             .filter(|tab| {
                 self.last_seen
@@ -823,11 +893,33 @@ impl BrowserState {
             .collect()
     }
 
+    /// Manual bulk actions apply only to tabs visible in this tab manager.
+    /// Automatic sleep still applies to every Space.
+    pub fn suspendable_tabs(&self) -> Vec<TabId> {
+        let private = self.workspaces[self.active_workspace].private;
+        self.workspaces
+            .iter()
+            .filter(|space| space.private == private)
+            .flat_map(|space| &space.tabs)
+            .filter(|tab| {
+                tab.kind == TabKind::Web
+                    && tab.webview.is_some()
+                    && !self.protected_from_sleep(tab.id)
+            })
+            .map(|tab| tab.id)
+            .collect()
+    }
+
     /// Later copies of a web page already open in the same Space, leaving
     /// the first of each, and never a pinned tab or one in a folder.
     pub fn duplicate_tabs(&self) -> Vec<TabId> {
         let mut duplicates = Vec::new();
-        for space in &self.workspaces {
+        let private = self.workspaces[self.active_workspace].private;
+        for space in self
+            .workspaces
+            .iter()
+            .filter(|space| space.private == private)
+        {
             let mut seen = std::collections::HashSet::new();
             for tab in &space.tabs {
                 if tab.kind != TabKind::Web {
@@ -890,6 +982,10 @@ impl BrowserState {
             return None;
         }
         let space = self.workspaces.remove(index);
+        self.tabs_space = None;
+        if index == self.active_workspace {
+            self.tabs_query.clear();
+        }
         if self.split.is_some_and(|pair| {
             pair.iter()
                 .any(|id| space.tabs.iter().any(|tab| tab.id == *id))
@@ -900,6 +996,7 @@ impl BrowserState {
             self.last_seen.remove(&tab.id);
         }
         if self.active_workspace == index {
+            self.command_bar = None;
             self.active_tab = None;
         } else if self.active_workspace > index {
             self.active_workspace -= 1;
@@ -1079,7 +1176,11 @@ impl BrowserState {
             return false;
         };
         let web = |id| self.tab(id).is_some_and(|tab| tab.kind == TabKind::Web);
-        if active == other || !web(active) || !web(other) {
+        if active == other
+            || !web(active)
+            || !web(other)
+            || self.tab_is_private(active) != self.tab_is_private(other)
+        {
             return false;
         }
         self.split = Some([active, other]);
@@ -1194,7 +1295,7 @@ impl BrowserState {
 
     /// Move a tab to `index` in `workspace`, keeping the tab itself — and with
     /// it the live page — intact. False if either the tab or the workspace has
-    /// gone.
+    /// gone, or the move would cross the private browsing boundary.
     ///
     /// Deliberately not `remove_tab` followed by `add_tab`: `remove_tab` hands
     /// back only the `WebView` and drops everything else about the tab, and
@@ -1216,6 +1317,9 @@ impl BrowserState {
         let Some((from, at)) = self.tab_location(id) else {
             return false;
         };
+        if self.workspaces[from].private != target.private {
+            return false;
+        }
 
         self.session_dirty = true;
         let mut tab = self.workspaces[from].tabs.remove(at);
@@ -1289,6 +1393,7 @@ impl BrowserState {
                     workspace.last_active = None;
                 }
                 if self.active_tab == Some(id) {
+                    self.command_bar = None;
                     self.active_tab = workspace
                         .tabs
                         .get(index.min(workspace.tabs.len().saturating_sub(1)))
@@ -1304,15 +1409,22 @@ impl BrowserState {
     /// folder when they still exist, at its old position. Returns the new
     /// tab and the address to load, or `None` when nothing was closed.
     pub fn reopen_closed_tab(&mut self) -> Option<(TabId, String)> {
-        let closed = self.closed_tabs.pop()?;
-        let workspace = self
+        let closed = self.closed_tabs.last()?;
+        // Only regular tabs are remembered. Prefer their old Space by name,
+        // then by position, then the active Space, all within that session.
+        let (workspace, _) = self
             .workspaces
             .iter()
-            .position(|space| space.name == closed.workspace)
-            .or_else(|| {
-                (closed.workspace_index < self.workspaces.len()).then_some(closed.workspace_index)
-            })
-            .unwrap_or(self.active_workspace);
+            .enumerate()
+            .filter(|(_, space)| !space.private)
+            .min_by_key(|(index, space)| {
+                (
+                    space.name != closed.workspace,
+                    *index != closed.workspace_index,
+                    *index != self.active_workspace,
+                )
+            })?;
+        let closed = self.closed_tabs.pop()?;
         let id = self.next_tab_id.take_next();
         self.session_dirty = true;
         let space = &mut self.workspaces[workspace];
@@ -1336,8 +1448,8 @@ impl BrowserState {
 }
 
 #[derive(Default, Deserialize, Serialize)]
-#[serde(default)]
 struct SavedSpaces {
+    #[serde(default)]
     active: usize,
     spaces: Vec<SavedSpace>,
 }
@@ -1504,6 +1616,69 @@ mod tests {
             state.idle_tabs(Duration::ZERO, Duration::ZERO).is_empty(),
             "a sleeping tab is not idle: it has nothing left to free"
         );
+    }
+
+    #[test]
+    fn both_split_panes_stay_awake_until_the_split_ends() {
+        let mut state = BrowserState::new("https://left.test/");
+        let left = state.active_tab.unwrap();
+        let right = state.add_tab(0, "https://right.test/");
+        let other = state.add_tab(0, "https://other.test/");
+        assert!(state.start_split(right));
+        assert!(state.protected_from_sleep(right));
+        assert!(!state.protected_from_sleep(other));
+        state.swap_split();
+        assert!(state.select_tab(right));
+        assert!(state.protected_from_sleep(left));
+        let manager = state.find_or_create_tab_manager();
+        assert!(state.select_tab(manager));
+        for id in [left, right] {
+            assert!(state.protected_from_sleep(id));
+            state.tab_mut(id).unwrap().loading = true;
+            state.suspend_tab(id);
+            assert!(state.tab(id).unwrap().loading);
+        }
+        state.split = None;
+        assert!(!state.protected_from_sleep(left));
+        assert!(!state.protected_from_sleep(right));
+        state.suspend_tab(right);
+        assert!(!state.tab(right).unwrap().loading);
+    }
+
+    #[test]
+    fn autosave_keeps_a_recoverable_copy_of_an_invalid_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("spaces.json");
+        let original = br#"{"spaces":[{"name":"Work""#;
+        std::fs::write(&path, original).unwrap();
+        let mut state = BrowserState::restore_from(Some(path.clone()), "heion://newtab", "", false);
+        assert!(state.save_session());
+        assert_eq!(
+            std::fs::read(path.with_added_extension("recovery-1")).unwrap(),
+            original
+        );
+        let saved: SavedSpaces = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(saved.spaces.len(), 1);
+    }
+
+    #[test]
+    fn a_session_must_contain_spaces_even_when_the_json_parses() {
+        assert!(serde_json::from_str::<SavedSpaces>(r#"{"unknown":"old session"}"#).is_err());
+        assert!(serde_json::from_str::<SavedSpaces>(r#"{"spaces":[]}"#).is_ok());
+    }
+
+    #[test]
+    fn a_failed_session_read_prevents_later_autosave_even_when_the_path_becomes_writable() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("spaces.json");
+        std::fs::create_dir(&path).unwrap();
+        let mut state = BrowserState::restore_from(Some(path.clone()), "heion://newtab", "", false);
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, b"original").unwrap();
+        assert!(state.save_session());
+        state.add_tab(0, "https://other.test/");
+        assert!(state.save_session());
+        assert_eq!(std::fs::read(path).unwrap(), b"original");
     }
 
     #[test]
@@ -1761,5 +1936,120 @@ mod tests {
         assert!(state.closed_tabs.is_empty());
         assert!(state.remove_private_workspace(private).is_some());
         assert!(!state.has_private_space());
+    }
+
+    #[test]
+    fn a_private_space_cannot_replace_the_last_regular_space_or_skip_cleanup() {
+        let mut state = BrowserState::new("heion://newtab");
+        let private = state.add_private_workspace("Private");
+        assert!(!state.remove_workspace(0));
+        assert!(!state.remove_workspace(private));
+        let extra = state.add_workspace("Work");
+        assert!(state.remove_workspace(extra));
+        assert!(state.remove_private_workspace(private).is_some());
+        assert_eq!(state.workspaces.len(), 1);
+        assert!(!state.workspaces[0].private);
+    }
+
+    #[test]
+    fn a_command_draft_stays_only_while_its_tab_is_in_front() {
+        let draft = || {
+            Some(crate::ui::CommandBar::new(
+                crate::ui::CommandMode::CurrentTab,
+                "query",
+            ))
+        };
+        let mut state = BrowserState::new("heion://newtab");
+        let front = state.active_tab.unwrap();
+        let other = state.add_heion_page(0);
+        state.command_bar = draft();
+        assert!(state.select_tab(front));
+        state.remove_tab(other);
+        assert!(state.command_bar.is_some());
+        let private = state.add_private_workspace("Private");
+        let secret = state.add_heion_page(private);
+        assert!(state.select_tab(secret));
+        assert!(state.command_bar.is_none());
+        state.command_bar = draft();
+        state.remove_tab(secret);
+        assert!(state.command_bar.is_none());
+        let another = state.add_heion_page(private);
+        assert!(state.select_tab(another));
+        state.command_bar = draft();
+        assert!(state.remove_private_workspace(private).is_some());
+        assert!(state.command_bar.is_none());
+    }
+
+    #[test]
+    fn a_private_space_cannot_claim_a_closed_tab_by_name_position_or_selection() {
+        let mut state = BrowserState::new("heion://newtab");
+        let work = state.add_workspace("Work");
+        let closed = state.add_tab(work, "https://work.test/");
+        state.remove_tab(closed);
+        assert!(state.remove_workspace(work));
+        let private = state.add_private_workspace("Work");
+        assert_eq!(private, work);
+        let front = state.add_heion_page(private);
+        assert!(state.select_tab(front));
+        let (tab, url) = state.reopen_closed_tab().unwrap();
+        assert_eq!(url, "https://work.test/");
+        assert!(!state.tab_is_private(tab));
+        assert_eq!(state.tab_location(tab).unwrap().0, 0);
+    }
+
+    #[test]
+    fn bulk_tab_actions_do_not_mix_private_and_regular_spaces() {
+        let mut state = BrowserState::new("https://example.com");
+        let regular = state.add_tab(0, "https://example.com");
+        let private = state.add_private_workspace("Private");
+        let secret = state.add_tab(private, "https://example.com");
+        let second = state.add_tab(private, "https://example.com");
+        assert_eq!(state.duplicate_tabs(), [regular]);
+        state.select_tab(secret);
+        assert_eq!(state.duplicate_tabs(), [second]);
+        state.tabs_space = Some(private);
+        state.remove_private_workspace(private);
+        assert_eq!(state.tabs_space, None);
+    }
+
+    #[test]
+    fn split_view_cannot_pair_private_and_regular_pages() {
+        let mut state = BrowserState::new("heion://newtab");
+        let regular = state.add_tab(0, "https://example.com");
+        let private = state.add_private_workspace("Private");
+        let other = state.add_tab(private, "https://other.example");
+        state.select_tab(regular);
+        assert!(!state.start_split(other));
+        assert!(state.split.is_none());
+    }
+
+    #[test]
+    fn tab_moves_and_both_menus_respect_private_spaces() {
+        let mut state = BrowserState::new("https://regular.test/");
+        let regular = state.active_tab.unwrap();
+        let private = state.add_private_workspace("Private");
+        let secret = state.add_tab(private, "https://secret.test/");
+        assert!(tab_move_targets(&state.workspaces, 0).next().is_none());
+        assert!(!state.move_tab(regular, private, 0, None));
+        assert!(!state.move_tab(secret, 0, 0, None));
+        assert!(!state.tab_is_private(regular));
+        assert!(state.tab_is_private(secret));
+        assert!(
+            !serde_json::to_string(&state.saved_spaces())
+                .unwrap()
+                .contains("secret.test")
+        );
+
+        let work = state.add_workspace("Work");
+        let second = state.add_private_workspace("Private 2");
+        for (from, to) in [(0, work), (private, second)] {
+            assert!(
+                tab_move_targets(&state.workspaces, from)
+                    .map(|(index, _)| index)
+                    .eq([to])
+            );
+        }
+        assert!(state.move_tab(regular, work, 0, None));
+        assert!(state.move_tab(secret, second, 0, None));
     }
 }

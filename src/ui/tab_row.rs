@@ -694,14 +694,10 @@ pub(super) fn tab_context_menu(
                 ui.close();
             }
         }
-        if style.spaces.len() > 1 {
+        let mut targets = crate::state::tab_move_targets(style.spaces, style.workspace).peekable();
+        if targets.peek().is_some() {
             crate::overlay_glass::submenu(ui, tr("sidebar-move-to-space"), |ui| {
-                for (index, space) in style
-                    .spaces
-                    .iter()
-                    .enumerate()
-                    .filter(|(index, _)| *index != style.workspace)
-                {
+                for (index, space) in targets {
                     if ui.button(&space.name).clicked() {
                         actions.push(UiAction::MoveTab {
                             tab: style.tab_id,

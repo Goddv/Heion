@@ -491,6 +491,17 @@ if ($Installer) {
     } else {
         Note "makensis at $makensisPath"
         $SetupName = "Heion-$Version-windows-$Arch-setup.exe"
+        # NSIS removes only files shipped in this flat payload. Keep the
+        # manifest outside the stage so the zip and MSIX are unchanged.
+        $fileList = Join-Path $Output "$Name-files.ini"
+        $entries = @('[Files]')
+        foreach ($item in Get-ChildItem -LiteralPath $Stage -Force) {
+            if ($item.PSIsContainer -or $item.Name -notmatch '^[A-Za-z0-9_.+-]+$') {
+                Die "unexpected NSIS payload entry: $($item.Name)"
+            }
+            $entries += "$($item.Name)=1"
+        }
+        Set-Content -LiteralPath $fileList -Value $entries -Encoding ascii
         # /NOCD first, and it must come before the script name: makensis
         # otherwise changes directory to the .nsi file's own, and both the
         # staging directory and the output path handed to it are relative to
@@ -503,6 +514,7 @@ if ($Installer) {
             "/DFILEVERSION=$FileVersion"
             "/DARCH=$Arch"
             "/DSTAGE=$Stage"
+            "/DFILE_LIST=$((Resolve-Path -LiteralPath $fileList).Path)"
             "/DOUTFILE=$(Join-Path $Output $SetupName)"
         )
         # With a real certificate, makensis signs the uninstaller it writes

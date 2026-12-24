@@ -300,19 +300,6 @@ jobs:
           if (-not $msix) { throw 'no MSIX in the package output' }
           "HEION_MSIX=$($msix.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
-      # Before the signature and launch checks, so a package that fails them can still be
-      # downloaded and tried by hand.
-      - uses: actions/upload-artifact@v7
-        with:
-          name: heion-windows-x86_64-msix-zip
-          path: |
-            dist/*.zip
-            dist/*.msix
-            dist/*.cer
-            dist/*setup.exe
-            dist/*install.exe
-          if-no-files-found: error
-
       - name: Check the signatures
         # With the signing secrets, everything shipped must carry a valid,
         # timestamped signature: Heion.exe, every DLL, the installer and the
@@ -363,6 +350,31 @@ jobs:
           if ($env:FEATURES_MEDIA -eq 'true') { $smokeArgs += '-Media' }
           & pwsh -NoProfile -File scripts/smoke-windows-package.ps1 @smokeArgs
 
+      - name: Install, update and uninstall the NSIS package in a shared folder
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Filter *-setup.exe | Select-Object -First 1
+          if (-not $setup) { throw 'no NSIS installer in the package output' }
+          $dir = Join-Path $env:RUNNER_TEMP 'Heion test install'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Set-Content "$dir\before.txt" 'keep before'
+          foreach ($pass in 1, 2) {
+            $run = Start-Process $setup.FullName -ArgumentList "/S /D=$dir" -Wait -PassThru
+            if ($run.ExitCode -ne 0 -or -not (Test-Path "$dir\Heion.exe")) { throw "install $pass failed" }
+            if ($pass -eq 1) {
+              Set-Content "$dir\after.txt" 'keep after'
+              # Simulate a library that only the previous release shipped.
+              Set-Content "$dir\obsolete.dll" 'old'
+              Add-Content "$dir\heion-files.ini" 'obsolete.dll=1' -Encoding ascii
+            }
+          }
+          if (Test-Path "$dir\obsolete.dll") { throw 'the update left an obsolete library' }
+          $run = Start-Process "$dir\uninstall.exe" -ArgumentList '/S' -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw 'uninstall failed' }
+          $left = @(Get-ChildItem -LiteralPath $dir -Force)
+          if ($left.Count -ne 2 -or (Get-Content "$dir\before.txt") -ne 'keep before' -or
+              (Get-Content "$dir\after.txt") -ne 'keep after') { throw 'uninstall removed or left the wrong files' }
+
       - name: Install the MSIX and launch it from Start
         # The way a user gets it: through the -install.exe that trusts the
         # self-signed certificate and installs the package (silently here),
@@ -388,6 +400,7 @@ jobs:
                 Get-AppxLog -All -ErrorAction SilentlyContinue | Select-Object -Last 30 | Format-List | Out-Host
                 throw "$($installer.Name) exited with $($run.ExitCode), and installing the MSIX directly failed too"
               }
+              throw "$($installer.Name) failed even though installing the MSIX directly succeeded"
             }
           } else {
             Add-AppxPackage -Path $env:HEION_MSIX
@@ -415,3 +428,16 @@ jobs:
         shell: bash
         run: ${SCCACHE_PATH:-sccache} --show-stats
 
+      # Let maintainers inspect failed builds without giving them a name
+      # matched by the release or feed jobs.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ job.status == 'success' && 'heion-windows-x86_64-msix-zip' || 'diagnostics-windows-x86_64' }}
+          path: |
+            dist/*.zip
+            dist/*.msix
+            dist/*.cer
+            dist/*setup.exe
+            dist/*install.exe
+          if-no-files-found: error

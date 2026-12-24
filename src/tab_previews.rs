@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use glow::HasContext;
 
-use crate::state::TabId;
+use crate::state::{BrowserState, TabId, TabKind};
 
 const WIDTH: i32 = 480;
 const HEIGHT: i32 = (WIDTH as f32 * crate::ui::TAB_PICTURE_ASPECT) as i32;
@@ -19,6 +19,19 @@ const HEIGHT: i32 = (WIDTH as f32 * crate::ui::TAB_PICTURE_ASPECT) as i32;
 const SETTLE: Duration = Duration::from_millis(1200);
 /// Pictures kept at once; the longest untouched go first.
 const KEEP: usize = 64;
+
+/// Only pages with a picture on their hover card may be captured or kept.
+/// A private tab uses the card's ordinary icon fallback.
+pub fn allowed(browser: &BrowserState, enabled: bool, id: TabId) -> bool {
+    enabled
+        && browser.workspaces.iter().any(|space| {
+            !space.private
+                && space
+                    .tabs
+                    .iter()
+                    .any(|tab| tab.id == id && !tab.pinned && tab.kind == TabKind::Web)
+        })
+}
 
 struct Slot {
     texture: glow::Texture,
@@ -44,9 +57,14 @@ impl TabPreviews {
         &self.ids
     }
 
-    /// The page in front painted a new frame.
-    pub fn changed(&mut self, tab: TabId) {
-        self.changed.insert(tab, Instant::now());
+    /// Wait for a new frame to settle. On a still page, re-enabling previews
+    /// also needs a first picture, even if Servo never draws another frame.
+    pub fn observe(&mut self, tab: TabId, frame_ready: bool) {
+        if frame_ready {
+            self.changed.insert(tab, Instant::now());
+        } else if !self.slots.contains_key(&tab) {
+            self.changed.entry(tab).or_insert_with(Instant::now);
+        }
     }
 
     /// Whether `tab`'s page has a change waiting to be pictured, and how
@@ -126,7 +144,7 @@ impl TabPreviews {
         self.changed.remove(&tab);
     }
 
-    /// Hand new pictures to egui, and let go of those whose tab has closed.
+    /// Hand new pictures to egui and release any the browser no longer wants.
     /// Outside the frame, where the painter is free.
     pub fn sync(&mut self, painter: &mut egui_glow::Painter, live: impl Fn(TabId) -> bool) {
         for (id, framebuffer) in self.retired.drain(..) {
@@ -253,5 +271,40 @@ fn release(painter: &mut egui_glow::Painter, slot: Slot) {
         Some(id) => painter.free_texture(id),
         // SAFETY: never handed to egui.
         None => unsafe { painter.gl().delete_texture(slot.texture) },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_still_page_gets_a_picture_without_postponing_it_on_every_repaint() {
+        let mut previews = TabPreviews::default();
+        let tab = TabId::default();
+        previews.observe(tab, false);
+        assert!(previews.due_in(tab).is_some());
+        previews.changed.insert(tab, Instant::now() - SETTLE);
+        previews.observe(tab, false);
+        assert_eq!(previews.due_in(tab), Some(Duration::ZERO));
+        previews.observe(tab, true);
+        assert!(previews.due_in(tab).unwrap() > Duration::ZERO);
+    }
+
+    #[test]
+    fn only_public_web_tabs_keep_pictures_while_previews_are_enabled() {
+        let mut browser = BrowserState::new("https://example.com");
+        let tab = browser.active_tab.unwrap();
+        let private = browser.add_private_workspace("Private");
+        let secret = browser.add_tab(private, "https://private.example");
+        let internal = browser.add_heion_page(0);
+        assert!(allowed(&browser, true, tab));
+        assert!(!allowed(&browser, false, tab));
+        assert!(!allowed(&browser, true, secret));
+        assert!(!allowed(&browser, true, internal));
+        browser.tab_mut(tab).unwrap().pinned = true;
+        assert!(!allowed(&browser, true, tab));
+        assert!(browser.remove_private_workspace(private).is_some());
+        assert!(!allowed(&browser, true, secret));
     }
 }

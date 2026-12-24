@@ -196,8 +196,8 @@ jobs:
       servo-fork: ${{ needs.engine.outputs.fork }}
       release-assets: true
 
-  # Windows, the same way: tagged releases only, never holding the release
-  # back. windows.yml needs no write access, and gets only the two signing
+  # Windows packages are optional, but only a verified build may ship.
+  # windows.yml needs no write access, and gets only the two signing
   # secrets, which are optional (without them the MSIX is self-signed per
   # build).
   windows:
@@ -313,7 +313,7 @@ jobs:
     name: Sign the Windows update feed
     needs: [draft, windows]
     if: >-
-      ${{ !cancelled() && needs.draft.outputs.tag != '' &&
+      ${{ !cancelled() && needs.windows.result == 'success' && needs.draft.outputs.tag != '' &&
           github.repository == 'Goddv/Heion' && vars.HEION_SPARKLE_PUBLIC_KEY != '' }}
     runs-on: macos-26
     permissions:
@@ -404,13 +404,14 @@ jobs:
           if [ "$LINUX" != success ]; then
             echo "::warning::Linux finished with '$LINUX'; this release carries only the Linux packages that were built"
           fi
-          # Windows likewise: the MSIX, the zip, the NSIS installer, the
-          # certificate a self-signed MSIX needs trusting, and the feed.
-          for file in incoming/heion-windows-*-msix-zip/* incoming/heion-windows-feed/*; do
-            cp "$file" release/
-          done
-          if [ "$WINDOWS" != success ]; then
-            echo "::warning::Windows finished with '$WINDOWS'; this release carries only the Windows packages that were built"
+          # A failed signature, installer or launch check excludes Windows
+          # from this release without holding back the other platforms.
+          if [ "$WINDOWS" = success ]; then
+            for file in incoming/heion-windows-*-msix-zip/* incoming/heion-windows-feed/*; do
+              cp "$file" release/
+            done
+          else
+            echo "::warning::Windows finished with '$WINDOWS', omitting Windows packages and feed"
           fi
 
       - name: Checksums

@@ -3,6 +3,7 @@ use crate::engines::Mark;
 
 const MAX_ROWS: usize = 7;
 const ROW_HEIGHT: f32 = 36.0;
+const SITE_HEIGHT: f32 = 47.0;
 const ROW_GAP: f32 = 5.0;
 const CAPTION_HEIGHT: f32 = 24.0;
 const FIELD_HEIGHT: f32 = 44.0;
@@ -17,8 +18,10 @@ pub enum CommandMode {
 pub struct CommandBar {
     mode: CommandMode,
     query: String,
+    completion: Option<Completion>,
     selection: usize,
     select_all: bool,
+    reset_scroll: bool,
     transition: Option<Transition>,
 }
 
@@ -51,8 +54,10 @@ impl CommandBar {
                 CommandMode::NewTab => String::new(),
                 CommandMode::CurrentTab => address.to_owned(),
             },
+            completion: None,
             selection: 0,
             select_all: true,
+            reset_scroll: true,
             transition: None,
         }
     }
@@ -75,9 +80,100 @@ impl CommandBar {
 
 struct ResultRow<'a> {
     title: &'a str,
+    site: Option<&'a str>,
     detail: &'a str,
     mark: Mark,
     action: UiAction,
+}
+
+impl ResultRow<'_> {
+    fn height(&self) -> f32 {
+        if self.site.is_some() {
+            SITE_HEIGHT
+        } else {
+            ROW_HEIGHT
+        }
+    }
+
+    fn activate(self, new_tab: bool) -> UiAction {
+        if new_tab {
+            match self.action {
+                UiAction::Navigate(url) => return UiAction::OpenAddress(url),
+                UiAction::SelectTab(_) if let Some(url) = self.site => {
+                    return UiAction::OpenAddress(url.to_owned());
+                },
+                _ => {},
+            }
+        }
+        self.action
+    }
+}
+
+/// The editor selects the added suffix. The original, ASCII prefix keeps
+/// driving all other rows, including the plain search directly below it.
+struct Completion {
+    typed: usize,
+    origin: String,
+}
+
+fn complete_host(query: &str, address: &str) -> Option<(String, Completion)> {
+    // Don't extend a complete address to a different domain, or guess while
+    // someone is typing a command, a path, a port or a multi-word search.
+    if query.len() < 2
+        || !query
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        || typed_address(query).is_some()
+    {
+        return None;
+    }
+    let url = url::Url::parse(address).ok()?;
+    if url.scheme() != "https"
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return None;
+    }
+    let domain = url.domain()?;
+    let host = domain.strip_prefix("www.").unwrap_or(domain);
+    let prefix = host.get(..query.len())?;
+    if !host.contains('.')
+        || !prefix.eq_ignore_ascii_case(query)
+        || host.split('.').any(|label| label.starts_with("xn--"))
+    {
+        return None;
+    }
+    Some((
+        format!("{query}{}", &host[query.len()..]),
+        Completion {
+            typed: query.len(),
+            origin: format!("https://{domain}/"),
+        },
+    ))
+}
+
+/// Only direct text entry may create a selection. Pasting, deleting, undo
+/// and IME composition must leave the field exactly as the editor made it.
+fn can_complete(
+    events: &[egui::Event],
+    cursor: Option<egui::text::CCursorRange>,
+    query: &str,
+) -> bool {
+    cursor.is_some_and(|range| range.is_empty() && range.primary.index == query.len().into())
+        && events.iter().any(|e| matches!(e, egui::Event::Text(_)))
+        && !events.iter().any(|e| {
+            matches!(
+                e,
+                egui::Event::Ime(_)
+                    | egui::Event::Paste(_)
+                    | egui::Event::Key {
+                        key: Key::Backspace | Key::Delete,
+                        pressed: true,
+                        ..
+                    }
+            )
+        })
 }
 
 /// The bar's corner while it opens, `open` of the way: a page card's at first,
@@ -164,12 +260,19 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 if closing {
                     ui.disable();
                 }
-                let down =
-                    ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::ArrowDown));
-                let up =
-                    ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::ArrowUp));
-                let enter =
-                    ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Enter));
+                let edit_id = id.with("query");
+                // A new bar must never inherit undo text from a closed
+                // private Space or steal Enter from a focused result.
+                if bar.select_all {
+                    TextEdit::store_state(ctx, edit_id, Default::default());
+                }
+                let editing = ctx.memory(|memory| memory.has_focus(edit_id));
+                let consume =
+                    |mods, key| editing && ui.input_mut(|input| input.consume_key(mods, key));
+                let down = consume(egui::Modifiers::NONE, Key::ArrowDown);
+                let up = consume(egui::Modifiers::NONE, Key::ArrowUp);
+                let new_tab = consume(egui::Modifiers::COMMAND, Key::Enter);
+                let enter = new_tab || consume(egui::Modifiers::NONE, Key::Enter);
                 let caption = match bar.mode {
                     CommandMode::NewTab => tr("common-new-tab"),
                     CommandMode::CurrentTab => tr("command-current-tab"),
@@ -212,7 +315,7 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 // as well, and a globe once it reads as an address.
                 let mark = mark(bar.query.trim(), chrome);
                 let edit = TextEdit::singleline(&mut bar.query)
-                    .id(id.with("query"))
+                    .id(edit_id)
                     .font(query_font.clone())
                     .text_color(palette.text)
                     .hint_text(RichText::new(tr("command-search-placeholder")).font(query_font))
@@ -230,32 +333,62 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                         tr("command-search-placeholder"),
                     )
                 });
-                if std::mem::take(&mut bar.select_all) {
-                    editor.response.request_focus();
-                    editor
-                        .state
-                        .cursor
-                        .set_char_range(Some(egui::text::CCursorRange::two(
-                            egui::text::CCursor::new(0),
-                            egui::text::CCursor::new(bar.query.chars().count()),
-                        )));
-                    editor.state.store(ctx, editor.response.id);
-                }
-                if editor.response.changed() {
+                let initial = std::mem::take(&mut bar.select_all);
+                let changed = editor.response.changed();
+                let cursor = editor.state.cursor.char_range();
+                if changed {
                     bar.selection = 0;
-                    // What is in front of it may have changed too.
+                    bar.completion = None;
                     ctx.request_repaint();
+                } else if let Some(completion) = &mut bar.completion {
+                    let suffix = completion.typed.into()..bar.query.len().into();
+                    if cursor.is_none_or(|range| range.as_sorted_char_range() != suffix) {
+                        // Right or End accepts the suggestion. Keep the exact
+                        // origin (including www) until the text changes.
+                        completion.typed = bar.query.len();
+                    }
                 }
-
-                // The history part of the answer is the expensive one, and
-                // the library keeps it until the query or the history moves.
-                let query = bar.query.trim();
-                let history = if query.starts_with('>') {
+                let private = chrome.browser.workspaces[chrome.browser.active_workspace].private;
+                let prefix = bar.completion.as_ref().map_or(bar.query.len(), |c| c.typed);
+                let query = bar.query[..prefix].trim();
+                let history = if private || query.starts_with('>') {
                     Vec::new()
                 } else {
                     chrome.library.search(query, MAX_ROWS).to_vec()
                 };
-                let rows = results(query, bar.mode, chrome, &history);
+                let select_from = if initial {
+                    editor.response.request_focus();
+                    Some(0)
+                } else if changed
+                    && editor.response.has_focus()
+                    && let Some(&top) = history.first()
+                    && ui.input(|input| can_complete(&input.raw.events, cursor, &bar.query))
+                    && let Some((text, completion)) =
+                        complete_host(&bar.query, &chrome.library.history[top].url)
+                {
+                    bar.query = text;
+                    bar.completion = Some(completion);
+                    Some(prefix)
+                } else {
+                    None
+                };
+                if let Some(start) = select_from {
+                    editor
+                        .state
+                        .cursor
+                        .set_char_range(Some(egui::text::CCursorRange::two(
+                            egui::text::CCursor::new(start),
+                            egui::text::CCursor::new(bar.query.chars().count()),
+                        )));
+                    editor.state.store(ctx, editor.response.id);
+                }
+                let rows = results(
+                    &bar.query,
+                    bar.completion.as_ref(),
+                    bar.mode,
+                    chrome,
+                    &history,
+                );
                 ui.add_space(5.0 * eased);
                 let max = rows.len();
                 bar.selection = match (down, up) {
@@ -267,12 +400,18 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 let mut chosen = None;
                 let reveal = ((eased - 0.22) / 0.78).clamp(0.0, 1.0);
                 let available = window.bottom() - ui.cursor().top() - f32::from(padding) - 16.0;
-                let natural_height =
-                    max.max(1) as f32 * ROW_HEIGHT + max.saturating_sub(1) as f32 * spacing;
+                let natural_height = rows
+                    .iter()
+                    .map(ResultRow::height)
+                    .sum::<f32>()
+                    .max(ROW_HEIGHT)
+                    + max.saturating_sub(1) as f32 * spacing;
                 let results_height = natural_height.min(available.max(0.0)) * reveal;
                 if results_height <= 0.0 {
                     return if enter && editor.response.has_focus() {
-                        rows.into_iter().nth(bar.selection).map(|row| row.action)
+                        rows.into_iter()
+                            .nth(bar.selection)
+                            .map(|row| row.activate(new_tab))
                     } else {
                         None
                     };
@@ -288,7 +427,11 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                         .layout(egui::Layout::top_down(egui::Align::Min)),
                 );
                 list.set_clip_rect(ui.clip_rect().intersect(bounds));
-                egui::ScrollArea::vertical()
+                let mut scroll = egui::ScrollArea::vertical();
+                if std::mem::take(&mut bar.reset_scroll) {
+                    scroll = scroll.vertical_scroll_offset(0.0);
+                }
+                scroll
                     .max_height(results_height)
                     .min_scrolled_height(0.0)
                     .auto_shrink([false, false])
@@ -301,14 +444,17 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                         }
                         for (index, row) in rows.into_iter().enumerate() {
                             let selected = index == bar.selection;
-                            let response = result_row(ui, &row, selected, &palette);
+                            let response =
+                                result_row(ui, &row, selected, &palette, chrome.saved_favicons);
                             if selected && (down || up || editor.response.changed()) {
                                 response.scroll_to_me(Some(egui::Align::Center));
                             }
                             if response.clicked()
                                 || (enter && selected && editor.response.has_focus())
                             {
-                                chosen = Some(row.action);
+                                chosen = Some(row.activate(
+                                    new_tab || ui.input(|input| input.modifiers.command),
+                                ));
                             }
                         }
                     });
@@ -346,14 +492,17 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
 }
 
 fn results<'a>(
-    query: &'a str,
+    text: &'a str,
+    completion: Option<&'a Completion>,
     mode: CommandMode,
     chrome: &'a ChromeContext,
     history: &[usize],
 ) -> Vec<ResultRow<'a>> {
     use crate::library::contains_folded;
 
+    let query = completion.map_or(text, |c| &text[..c.typed]).trim();
     let workspace = chrome.browser.active_workspace;
+    let private = chrome.browser.workspaces[workspace].private;
     let mut results = Vec::with_capacity(MAX_ROWS);
     let command_only = query.starts_with('>');
     let input = query.trim_start_matches('>').trim().to_lowercase();
@@ -366,19 +515,39 @@ fn results<'a>(
     };
 
     if !query.is_empty() && !command_only {
-        results.push(ResultRow {
-            title: query,
-            detail: tr("command-open-or-search"),
-            mark: mark(query, chrome),
-            // A link of a scheme a site handles opens on that site; any
-            // other address the bar does not know is a search.
-            action: open_url(
-                handled(query, chrome)
-                    .unwrap_or_else(|| normalize_url(query, chrome.settings.search_engine)),
-            ),
-        });
         let mut addresses = std::collections::HashSet::new();
+        if let Some(completion) = completion {
+            addresses.insert(completion.origin.as_str());
+            results.push(ResultRow {
+                title: text,
+                site: Some(&completion.origin),
+                detail: tr("common-open"),
+                mark: Icon::Globe.into(),
+                action: open_url(completion.origin.clone()),
+            });
+        }
+        if completion.is_none_or(|c| c.typed < text.len()) {
+            results.push(ResultRow {
+                title: query,
+                site: None,
+                detail: if completion.is_some() {
+                    tr("common-search")
+                } else {
+                    tr("command-open-or-search")
+                },
+                mark: mark(query, chrome),
+                // A link of a scheme a site handles opens on that site; any
+                // other address the bar does not know is a search.
+                action: open_url(
+                    handled(query, chrome)
+                        .unwrap_or_else(|| normalize_url(query, chrome.settings.search_engine)),
+                ),
+            });
+        }
         for space in &chrome.browser.workspaces {
+            if space.private != private {
+                continue;
+            }
             for tab in &space.tabs {
                 if results.len() >= MAX_ROWS - 1 {
                     break;
@@ -389,6 +558,7 @@ fn results<'a>(
                 {
                     results.push(ResultRow {
                         title: &tab.title,
+                        site: Some(&tab.url),
                         detail: tr("command-switch-tab"),
                         mark: Icon::Browser.into(),
                         action: UiAction::SelectTab(tab.id),
@@ -403,6 +573,7 @@ fn results<'a>(
             if matches(&favourite.title, &favourite.url) && addresses.insert(&favourite.url) {
                 results.push(ResultRow {
                     title: &favourite.title,
+                    site: Some(&favourite.url),
                     detail: tr("common-favourites"),
                     mark: Icon::Star.into(),
                     action: open_url(favourite.url.clone()),
@@ -420,6 +591,7 @@ fn results<'a>(
             }
             if addresses.insert(&visit.url) {
                 results.push(ResultRow {
+                    site: Some(&visit.url),
                     title: if visit.title.is_empty() {
                         &visit.url
                     } else {
@@ -439,6 +611,7 @@ fn results<'a>(
         if matches(title, "") {
             results.push(ResultRow {
                 title,
+                site: None,
                 detail: "",
                 mark: icon.into(),
                 action,
@@ -483,7 +656,15 @@ fn commands(chrome: &ChromeContext, workspace: usize) -> Vec<(&'static str, Icon
         commands.extend([
             (tr("command-back"), Icon::Back, UiAction::Back),
             (tr("command-forward"), Icon::Forward, UiAction::Forward),
-            (tr("command-reload"), Icon::Reload, UiAction::Reload),
+            if page.is_some_and(|tab| tab.loading) {
+                (
+                    tr("chrome-stop-loading"),
+                    Icon::Close,
+                    UiAction::StopLoading,
+                )
+            } else {
+                (tr("command-reload"), Icon::Reload, UiAction::Reload)
+            },
             (tr("command-find"), Icon::Search, UiAction::FindInPage),
             (
                 tr("command-fill-login"),
@@ -576,9 +757,15 @@ fn commands(chrome: &ChromeContext, workspace: usize) -> Vec<(&'static str, Icon
     commands
 }
 
-fn result_row(ui: &mut Ui, row: &ResultRow, selected: bool, palette: &Palette) -> egui::Response {
+fn result_row(
+    ui: &mut Ui,
+    row: &ResultRow,
+    selected: bool,
+    palette: &Palette,
+    favicons: &crate::favicons::Store,
+) -> egui::Response {
     let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
+        ui.allocate_exact_size(vec2(ui.available_width(), row.height()), Sense::click());
     if selected || response.hovered() {
         ui.painter()
             .rect_filled(rect, palette.corner(Tier::Row), palette.surface_hover);
@@ -593,11 +780,13 @@ fn result_row(ui: &mut Ui, row: &ResultRow, selected: bool, palette: &Palette) -
     if response.has_focus() {
         icons::paint_focus(ui, palette, rect, Tier::Control);
     }
-    row.mark.paint(
-        ui.painter(),
-        Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), vec2(16.0, 16.0)),
-        palette.text_muted,
-    );
+    let icon = Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), vec2(17.0, 17.0));
+    if !row
+        .site
+        .is_some_and(|url| super::art::paint_site_icon(ui, favicons, url, icon))
+    {
+        row.mark.paint(ui.painter(), icon, palette.text_muted);
+    }
     let detail = ui.painter().layout_no_wrap(
         row.detail.to_owned(),
         FontId::proportional(11.0),
@@ -619,29 +808,143 @@ fn result_row(ui: &mut Ui, row: &ResultRow, selected: bool, palette: &Palette) -
         );
     }
     let x = rect.left() + 38.0;
-    let mut title = egui::text::LayoutJob::simple_singleline(
-        row.title.to_owned(),
-        FontId::proportional(13.5),
-        palette.text,
-    );
-    title.wrap = egui::text::TextWrapping::truncate_at_width(
-        (rect.right() - x - detail_width - 24.0).max(0.0),
-    );
-    let title = ui.painter().layout_job(title);
-    ui.painter().galley(
-        pos2(x, rect.center().y - title.size().y * 0.5),
-        title,
-        palette.text,
-    );
+    let available = (rect.right() - x - detail_width - 24.0).max(0.0);
+    let label = |text: &str, y: f32, size: f32, ink| {
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            text.to_owned(),
+            FontId::proportional(size),
+            ink,
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(available);
+        let galley = ui.painter().layout_job(job);
+        ui.painter()
+            .galley(pos2(x, y - galley.size().y * 0.5), galley, ink);
+    };
+    let origin = row.site.and_then(site_origin);
+    let center = rect.center().y;
+    if let Some(origin) = origin.as_deref() {
+        label(row.title, center - 8.0, 13.5, palette.text);
+        label(origin, center + 9.0, 11.5, palette.text_muted);
+    } else {
+        label(row.title, center, 13.5, palette.text);
+    }
     response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, selected, row.title)
+        let name = match &origin {
+            Some(origin) => format!("{}, {origin}, {}", row.title, row.detail),
+            None => row.title.to_owned(),
+        };
+        egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, selected, name)
     });
     response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+fn site_origin(address: &str) -> Option<String> {
+    let url = url::Url::parse(address).ok()?;
+    matches!(url.scheme(), "http" | "https").then(|| url.origin().ascii_serialization())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completion_uses_the_ranked_host_without_replaying_the_visit() {
+        let mut library = crate::library::Library::default();
+        for (i, url) in [
+            "https://www.github.com/work?q=secret#readme",
+            "https://gitlab.com/",
+            "https://www.github.com/work?q=secret#readme",
+        ]
+        .iter()
+        .enumerate()
+        {
+            library.record(url, "Code", i as i64);
+        }
+        let top = library.search("GiT", MAX_ROWS)[0];
+        let (display, completion) = complete_host("GiT", &library.history[top].url).unwrap();
+        assert_eq!(display, "GiThub.com");
+        assert_eq!(&display[..completion.typed], "GiT");
+        assert_eq!(completion.origin, "https://www.github.com/");
+    }
+
+    #[test]
+    fn completion_preserves_explicit_addresses_commands_and_searches() {
+        for query in [
+            "g",
+            ">git",
+            "git ",
+            "git repo",
+            "git.org",
+            "localhost:3000",
+            "https://git",
+            "日本",
+        ] {
+            assert!(
+                complete_host(query, "https://git.org.example/").is_none(),
+                "{query}"
+            );
+        }
+        for address in [
+            "http://github.com/",
+            "https://git:secret@github.com/",
+            "https://github.com:1234/",
+            "https://other.example/git",
+            "https://git.xn--bcher-kva.de/",
+        ] {
+            assert!(complete_host("git", address).is_none(), "{address}");
+        }
+        assert_eq!(
+            site_origin("https://a:b@host.test:8443/path?q=1").as_deref(),
+            Some("https://host.test:8443")
+        );
+    }
+
+    #[test]
+    fn only_direct_typing_at_the_end_completes_the_field() {
+        let cursor = |index: usize| {
+            Some(egui::text::CCursorRange::one(egui::text::CCursor::new(
+                index,
+            )))
+        };
+        let typed = egui::Event::Text("t".to_owned());
+        assert!(can_complete(std::slice::from_ref(&typed), cursor(3), "git"));
+        assert!(!can_complete(
+            std::slice::from_ref(&typed),
+            cursor(2),
+            "git"
+        ));
+        assert!(!can_complete(
+            &[egui::Event::Paste("git".into())],
+            cursor(3),
+            "git"
+        ));
+        assert!(!can_complete(
+            &[egui::Event::Ime(egui::ImeEvent::Commit("t".into())), typed],
+            cursor(3),
+            "git"
+        ));
+        assert!(!can_complete(&[], cursor(3), "git"));
+    }
+
+    #[test]
+    fn command_return_opens_a_new_tab_and_keeps_actions_intact() {
+        let row = || ResultRow {
+            title: "Test",
+            site: None,
+            detail: "",
+            mark: Icon::Globe.into(),
+            action: UiAction::Navigate("https://example.org/".to_owned()),
+        };
+        assert!(matches!(row().activate(false), UiAction::Navigate(_)));
+        assert!(
+            matches!(row().activate(true), UiAction::OpenAddress(url) if url == "https://example.org/")
+        );
+        let stop = ResultRow {
+            action: UiAction::StopLoading,
+            ..row()
+        };
+        assert!(matches!(stop.activate(true), UiAction::StopLoading));
+    }
 
     #[test]
     fn search_morph_reverses_from_its_current_position() {

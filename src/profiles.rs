@@ -18,6 +18,10 @@ use serde::{Deserialize, Serialize};
 /// The profile that was there before profiles were.
 pub const DEFAULT: &str = "default";
 
+/// Older builds kept shared avatars here and also assigned this id to a
+/// profile named Photos. Existing ids still name the same data and Keychain.
+const LEGACY_PHOTOS: &str = "photos";
+
 /// The longest name a profile can carry, in characters.
 pub const MAX_NAME: usize = 40;
 
@@ -92,7 +96,7 @@ impl Registry {
                     format!("{base}-{n}")
                 }
             })
-            .find(|id| id != DEFAULT && self.get(id).is_none())
+            .find(|id| id != DEFAULT && id != LEGACY_PHOTOS && self.get(id).is_none())
             .expect("an unused id");
         self.profiles.push(Profile {
             id: id.clone(),
@@ -118,6 +122,10 @@ impl Registry {
     /// Take a profile off the list. The one in use, and the last one, stay.
     pub fn remove(&mut self, id: &str, in_use: &str) -> bool {
         if id == in_use || self.profiles.len() < 2 || self.get(id).is_none() {
+            return false;
+        }
+        if id == LEGACY_PHOTOS && photo_directory().is_none() {
+            // Leave it in the registry so deletion can be retried.
             return false;
         }
         self.profiles.retain(|profile| profile.id != id);
@@ -223,12 +231,21 @@ pub fn active() -> &'static str {
 
 /// The folder a profile keeps its files in.
 pub fn dir(id: &str) -> Option<PathBuf> {
+    if id == LEGACY_PHOTOS {
+        // Reset and profile removal can both erase this whole directory.
+        // Expose it only after the other profiles' avatars are safe.
+        photo_directory()?;
+    }
     let config = dirs::config_dir()?;
     Some(folder(&config, id))
 }
 
 /// The folder a profile's engine cache lives in.
 pub fn cache_dir(id: &str) -> Option<PathBuf> {
+    if id == LEGACY_PHOTOS {
+        // The configured cache and data roots can be the same.
+        photo_directory()?;
+    }
     let caches = dirs::cache_dir()?;
     Some(folder(&caches, id))
 }
@@ -272,15 +289,55 @@ pub fn erase(id: &str) {
     remove_photo(id);
 }
 
-/// Where a profile's photo is kept, beside the list of profiles rather than
-/// inside the profile, so every profile can show every other's photo.
+/// A dot cannot occur in a profile id. Only move the old avatar files,
+/// leaving any profile in the same directory exactly where it was.
+fn separate_photos(root: &Path) -> std::io::Result<PathBuf> {
+    let destination = root.join(".photos");
+    let entries = match std::fs::read_dir(root.join(LEGACY_PHOTOS)) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(destination),
+        Err(error) => return Err(error),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        if !name
+            .to_str()
+            .and_then(|name| name.strip_suffix(".png"))
+            .is_some_and(valid_id)
+            || !entry.file_type()?.is_file()
+        {
+            continue;
+        }
+        std::fs::create_dir_all(&destination)?;
+        let target = destination.join(name);
+        if !target.try_exists()? {
+            std::fs::rename(entry.path(), target)?;
+        }
+    }
+    Ok(destination)
+}
+
+fn photo_directory() -> Option<PathBuf> {
+    static DIRECTORY: OnceLock<Option<PathBuf>> = OnceLock::new();
+    DIRECTORY
+        .get_or_init(|| {
+            let root = dirs::config_dir()?.join(others_name());
+            separate_photos(&root)
+                .inspect_err(|error| {
+                    log::warn!(
+                        "Could not separate profile photos in {}: {error}",
+                        root.display()
+                    );
+                })
+                .ok()
+        })
+        .clone()
+}
+
+/// Every profile can show every other's photo.
 pub fn photo_path(id: &str) -> Option<PathBuf> {
-    Some(
-        dirs::config_dir()?
-            .join(others_name())
-            .join("photos")
-            .join(format!("{id}.png")),
-    )
+    Some(photo_directory()?.join(format!("{id}.png")))
 }
 
 /// Moved on each time a photo is set or removed, so anything showing photos
@@ -330,6 +387,16 @@ pub fn set_photo(id: &str, bytes: &[u8]) -> Result<(), String> {
 pub fn remove_photo(id: &str) {
     if let Some(path) = photo_path(id) {
         let _ = std::fs::remove_file(path);
+        // A downgrade may have left another copy. Never resurrect it at
+        // the next launch after the person removed their picture.
+        if let Some(config) = dirs::config_dir() {
+            let _ = std::fs::remove_file(
+                config
+                    .join(others_name())
+                    .join(LEGACY_PHOTOS)
+                    .join(format!("{id}.png")),
+            );
+        }
     }
     photos_changed();
 }
@@ -430,6 +497,48 @@ mod tests {
                 .all(|profile| valid_id(&profile.id))
         );
         assert_eq!(registry.get(&work).unwrap().name, "Work stuff");
+    }
+
+    #[test]
+    fn a_photos_profile_cannot_erase_another_profiles_avatar() {
+        let mut registry = Registry::default();
+        assert_eq!(registry.add("Photos"), "photos-2");
+        let root = tempfile::tempdir().unwrap();
+        let legacy = root.path().join(LEGACY_PHOTOS);
+        std::fs::create_dir(&legacy).unwrap();
+        std::fs::write(legacy.join("default.png"), b"other person").unwrap();
+        std::fs::write(legacy.join("photos.png"), b"own photo").unwrap();
+        std::fs::write(legacy.join("spaces.json"), b"open tabs").unwrap();
+        let photos = separate_photos(root.path()).unwrap();
+        assert_eq!(separate_photos(root.path()).unwrap(), photos);
+        assert!(!valid_id(photos.file_name().unwrap().to_str().unwrap()));
+        assert_eq!(
+            std::fs::read(legacy.join("spaces.json")).unwrap(),
+            b"open tabs"
+        );
+        assert_eq!(
+            std::fs::read(photos.join("photos.png")).unwrap(),
+            b"own photo"
+        );
+        std::fs::remove_dir_all(legacy).unwrap();
+        assert_eq!(
+            std::fs::read(photos.join("default.png")).unwrap(),
+            b"other person"
+        );
+    }
+
+    #[test]
+    fn a_failed_avatar_migration_keeps_the_original_for_a_retry() {
+        let root = tempfile::tempdir().unwrap();
+        let legacy = root.path().join(LEGACY_PHOTOS);
+        std::fs::create_dir(&legacy).unwrap();
+        std::fs::write(legacy.join("default.png"), b"avatar").unwrap();
+        std::fs::write(root.path().join(".photos"), b"occupied").unwrap();
+        assert!(separate_photos(root.path()).is_err());
+        assert_eq!(
+            std::fs::read(legacy.join("default.png")).unwrap(),
+            b"avatar"
+        );
     }
 
     #[test]

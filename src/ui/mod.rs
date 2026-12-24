@@ -86,6 +86,7 @@ pub enum UiAction {
     Back,
     Forward,
     Reload,
+    StopLoading,
     SelectTab(TabId),
     NewTab {
         workspace: usize,
@@ -403,7 +404,7 @@ pub struct ChromeContext<'a> {
     pub wallpaper: &'a crate::pictures::State,
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     pub widget_composer: &'a mut crate::widget_composer::Composer,
-    pub downloads: &'a crate::downloads::DownloadManager,
+    pub downloads: &'a crate::downloads::DownloadList,
     pub updates: &'a crate::updates::Snapshot,
     /// Where to take the blurred copy of the page, when one is due this frame.
     ///
@@ -515,14 +516,13 @@ pub(crate) const WINDOW_DRAG_EDGE: f32 = 14.0;
 /// below it, whatever the layout and the page frame, so a button never covers
 /// one. The same on both systems: Windows' caption buttons fill it, and
 /// Linux's round ones have 8 points above and below.
-#[cfg(not(target_os = "macos"))]
 pub(crate) const WINDOW_ROW: f32 = 40.0;
 
 /// How much of [`WINDOW_ROW`] the page's column keeps. Buttons at the end
 /// always need it. Those at the start need it only while no sidebar is there
 /// to take them in, so it opens as the sidebar leaves. A fullscreen window
 /// has no buttons and no row.
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(not(target_os = "macos"), test))]
 pub(crate) fn window_row(start: bool, end: bool, sidebar_presence: f32) -> f32 {
     if end {
         WINDOW_ROW
@@ -533,6 +533,14 @@ pub(crate) fn window_row(start: bool, end: bool, sidebar_presence: f32) -> f32 {
     }
 }
 
+/// Keep one viewport through the slide, wide and tall enough for every
+/// intermediate crop. A start-side row vanishes as the sidebar takes its
+/// buttons, so only end-side buttons cost height throughout the slide.
+fn sliding_viewport(window: egui::Vec2, end_buttons: bool) -> egui::Vec2 {
+    let fixed_row = if end_buttons { WINDOW_ROW } else { 0.0 };
+    window - vec2(0.0, fixed_row)
+}
+
 /// The card's distance from the window's top edge, for a gap of `gap` round
 /// it and a top row of `row`.
 ///
@@ -541,7 +549,7 @@ pub(crate) fn window_row(start: bool, end: bool, sidebar_presence: f32) -> f32 {
 /// of Heion's own pages that reaches the window's edges runs up to the top
 /// behind the buttons, where its backdrop goes on and its content keeps clear
 /// of them by itself.
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(not(target_os = "macos"), test))]
 fn card_top(gap: f32, row: f32, sidebar_presence: f32, website: bool) -> f32 {
     if website {
         row.max(gap * sidebar_presence)
@@ -828,10 +836,9 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         active_kind == Some(TabKind::Web),
     );
     let content_rect = paint_content_backdrop(root, outer, &chrome.palette, top_margin);
-    // Lay out the wide endpoint once. While docking or undocking, reveal a
-    // top-left crop at native scale so text and pointer coordinates stay aligned.
+    // Reveal a top-left crop at native scale to keep input aligned with text.
     let webview_size = if present != f32::from(layout.is_sidebar()) {
-        window.size() - vec2(0.0, chrome.window_row(0.0))
+        sliding_viewport(window.size(), chrome.end_window_controls.is_some())
     } else {
         content_rect.size()
     };
@@ -1123,7 +1130,6 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
 mod tests {
     use super::*;
 
-    #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_website_never_runs_under_the_window_buttons() {
         let docked = [0.0, 0.3, 1.0];
@@ -1145,7 +1151,28 @@ mod tests {
         }
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn sliding_sidebar_never_crops_outside_the_page_texture() {
+        let window = vec2(1200.0, 800.0);
+        for (start, end) in [(true, false), (false, true), (true, true), (false, false)] {
+            let viewport = sliding_viewport(window, end);
+            assert_eq!(viewport.y, if end { 760.0 } else { 800.0 });
+            for presence in [0.0, 0.25, 0.5, 0.75, 1.0] {
+                let row = window_row(start, end, presence);
+                for gap in [0.0, 8.0, 20.0] {
+                    let visible = window.y - card_top(gap, row, presence, true) - gap;
+                    let crop = crate::compositor::page_crop(
+                        viewport.y as i32,
+                        window.x as i32,
+                        visible as i32,
+                    );
+                    assert!(crop[1] >= 0);
+                    assert_eq!(crop[3] - crop[1], visible as i32);
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_card_stays_put_between_websites_and_heions_own_pages() {
         let row = window_row(false, true, 1.0);

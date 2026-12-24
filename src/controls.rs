@@ -113,6 +113,7 @@ pub enum FormLoginDue {
 #[cfg(feature = "engine-downloads")]
 struct Offer {
     webview: WebViewId,
+    private: bool,
     response: servo::UnsupportedResponse,
     host: String,
     filename: String,
@@ -121,6 +122,7 @@ struct Offer {
 /// An offer the user accepted, waiting for the download manager to pick it up.
 #[cfg(feature = "engine-downloads")]
 pub struct Accepted {
+    pub private: bool,
     pub response: servo::UnsupportedResponse,
     pub filename: String,
 }
@@ -900,6 +902,7 @@ impl Controls {
         webview: WebViewId,
         response: servo::UnsupportedResponse,
         filename: String,
+        private: bool,
     ) {
         let host = response
             .url
@@ -908,6 +911,7 @@ impl Controls {
             .to_owned();
         self.offer.push(Offer {
             webview,
+            private,
             response,
             host,
             filename,
@@ -1454,6 +1458,7 @@ impl Controls {
         }
         self.accepted.push(Accepted {
             response,
+            private: offer.private,
             filename: offer.filename,
         });
     }

@@ -6,7 +6,7 @@ use crate::downloads::DownloadId;
 /// Hovering the downloads button opens the list, with the controls that
 /// actually do something on each row.
 ///
-/// Pause and resume are shown but disabled. Servo streams a download's bytes
+/// Pause is shown but disabled. Servo streams a download's bytes
 /// to the embedder as they arrive and offers no way to ask it to stop and pick
 /// up again, so there is nothing to hang them on — a button that quietly did
 /// nothing would be worse than one that says why.
@@ -52,23 +52,21 @@ pub(super) fn draw_downloads_card(
                 FontId::proportional(11.5),
                 palette.text_muted,
             );
-            if !items.is_empty() {
+            if chrome
+                .downloads
+                .items
+                .iter()
+                .any(|entry| entry.state != DownloadState::Running)
+            {
                 let clear = Rect::from_center_size(
                     pos2(header.max.x - 9.0, header.center().y),
                     vec2(18.0, 18.0),
                 );
-                icons::draw_icon(
-                    ui.painter(),
-                    clear.shrink(3.0),
-                    Icon::Trash,
-                    palette.text_muted,
-                );
-                if ui
-                    .interact(clear, id.with("clear"), Sense::click())
-                    .on_hover_text(tr("chrome-clear-finished"))
-                    .on_hover_cursor(CursorIcon::PointingHand)
-                    .clicked()
-                {
+                let clear = ui.interact(clear, id.with("clear"), Sense::click());
+                let tip = tr("chrome-clear-finished");
+                clear.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+                icons::paint_icon_button(ui, &clear, Icon::Trash, 12.0, &palette);
+                if crate::overlay_glass::tooltip(clear, &palette, tip).clicked() {
                     actions.push(UiAction::ClearDownloads);
                 }
             }
@@ -111,7 +109,7 @@ pub(super) fn draw_downloads_card(
                     }
                     let over = pointer.is_some_and(|pos| row.contains(pos));
                     let response =
-                        ui.interact(row, id.with(("row", index)), Sense::click_and_drag());
+                        ui.interact(row, id.with(("row", download)), Sense::click_and_drag());
                     if over {
                         ui.painter().rect_filled(
                             row,
@@ -135,7 +133,7 @@ pub(super) fn draw_downloads_card(
                         DownloadState::Running | DownloadState::Complete => {
                             let done = *state == DownloadState::Complete;
                             let cross = glass::ease_out(ui.ctx().animate_bool_with_time(
-                                ui.scope_id().with(("download_done", index)),
+                                ui.scope_id().with(("download_done", download)),
                                 done,
                                 palette.material.animation,
                             ));
@@ -155,10 +153,21 @@ pub(super) fn draw_downloads_card(
                             palette.text_muted.gamma_multiply(0.8),
                         ),
                     }
-                    ui.painter().text(
-                        pos2(row.min.x + 34.0, row.min.y + 13.0),
-                        Align2::LEFT_CENTER,
-                        ellipsize(filename, 30),
+                    // Reserve the action buttons' actual width before painting
+                    // either label. A character count cannot predict it.
+                    let retry = cfg!(feature = "engine-downloads") && *can_retry;
+                    let buttons = if running || *state == DownloadState::Complete {
+                        2
+                    } else {
+                        0
+                    } + usize::from(retry);
+                    let labels = row
+                        .with_min_x(row.left() + 34.0)
+                        .with_max_x(row.right() - 10.0 - 26.0 * buttons as f32);
+                    crate::overlay_glass::row_label(
+                        ui,
+                        labels.translate(vec2(0.0, -8.0)),
+                        filename,
                         FontId::proportional(13.0),
                         palette.text,
                     );
@@ -169,12 +178,26 @@ pub(super) fn draw_downloads_card(
                         },
                         DownloadState::Complete => format_bytes(*received),
                         DownloadState::Cancelled => tr("chrome-stopped").to_owned(),
-                        DownloadState::Failed(why) => ellipsize(why, 34),
+                        DownloadState::Failed(why) => why.clone(),
                     };
-                    ui.painter().text(
-                        pos2(row.min.x + 34.0, row.min.y + 29.0),
-                        Align2::LEFT_CENTER,
-                        detail,
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            if *state == DownloadState::Complete {
+                                egui::Role::Button
+                            } else {
+                                egui::Role::Label
+                            },
+                            true,
+                            format!("{filename} · {detail}"),
+                        )
+                    });
+                    if response.has_focus() {
+                        icons::paint_focus(ui, &palette, row, Tier::Row);
+                    }
+                    crate::overlay_glass::row_label(
+                        ui,
+                        labels.translate(vec2(0.0, if running { 6.0 } else { 8.0 })),
+                        &detail,
                         FontId::proportional(11.0),
                         palette.text_muted,
                     );
@@ -182,8 +205,8 @@ pub(super) fn draw_downloads_card(
                         && running
                     {
                         let track = Rect::from_min_size(
-                            pos2(row.min.x + 34.0, row.max.y - 8.0),
-                            vec2(row.width() - 150.0, 3.0),
+                            pos2(labels.left(), row.max.y - 5.0),
+                            vec2(labels.width().max(0.0), 3.0),
                         );
                         ui.painter().rect_filled(
                             track,
@@ -213,16 +236,19 @@ pub(super) fn draw_downloads_card(
                             x -= 26.0;
                             let response = ui.interact(
                                 hit,
-                                id.with((key, index)),
+                                id.with((key, download)),
                                 if enabled {
                                     Sense::click()
                                 } else {
                                     Sense::hover()
                                 },
                             );
+                            response.widget_info(|| {
+                                egui::WidgetInfo::labeled(egui::Role::Button, enabled, tip)
+                            });
                             icons::paint_icon_button(ui, &response, icon, 12.0, &palette);
-                            enabled
-                                && crate::overlay_glass::tooltip(response, &palette, tip).clicked()
+                            let response = crate::overlay_glass::tooltip(response, &palette, tip);
+                            enabled && response.clicked()
                         };
 
                         if running {
@@ -237,7 +263,7 @@ pub(super) fn draw_downloads_card(
                                 "pause",
                             );
                         } else {
-                            if *can_retry
+                            if retry
                                 && control(
                                     ui,
                                     Icon::Reload,
@@ -286,11 +312,10 @@ pub(super) fn draw_downloads_card(
             if let Some((download, at)) =
                 ctx.data(|data| data.get_temp::<(DownloadId, egui::Pos2)>(menu_id))
             {
-                let chosen = items.iter().find(|entry| entry.id == download);
-                let url = chosen.map(|entry| entry.url.clone()).unwrap_or_default();
-                let filename = chosen
-                    .map(|entry| entry.filename.clone())
-                    .unwrap_or_default();
+                let Some(chosen) = items.iter().find(|entry| entry.id == download) else {
+                    ctx.data_mut(|data| data.remove::<(DownloadId, egui::Pos2)>(menu_id));
+                    return;
+                };
                 let mut rows = vec![
                     (tr("chrome-copy-download-link").to_owned(), 0u8),
                     (tr("chrome-copy-file-name").to_owned(), 1),
@@ -299,18 +324,26 @@ pub(super) fn draw_downloads_card(
                     (tr("chrome-start-again").to_owned(), 4),
                     (tr("chrome-remove-from-list").to_owned(), 5),
                 ];
-                if !chosen.is_some_and(|entry| entry.can_retry) {
+                if chosen.state != DownloadState::Complete {
+                    rows.retain(|(_, action)| !matches!(*action, 2 | 3));
+                }
+                if !cfg!(feature = "engine-downloads") || !chosen.can_retry {
                     rows.retain(|(_, action)| *action != 4);
+                }
+                if chosen.state == DownloadState::Running {
+                    rows.retain(|(_, action)| *action != 5);
+                    rows.push((tr("chrome-stop").to_owned(), 6));
                 }
                 match popup_menu(&ctx, &palette, menu_id.with("area"), at, &rows) {
                     Some(choice) => {
                         ctx.data_mut(|data| data.remove::<(DownloadId, egui::Pos2)>(menu_id));
                         match choice {
-                            0 => ctx.copy_text(url),
-                            1 => ctx.copy_text(filename),
+                            0 => ctx.copy_text(chosen.url.clone()),
+                            1 => ctx.copy_text(chosen.filename.clone()),
                             2 => actions.push(UiAction::RevealDownload(download)),
                             3 => actions.push(UiAction::OpenDownload(download)),
                             4 => actions.push(UiAction::RestartDownload(download)),
+                            6 => actions.push(UiAction::CancelDownload(download)),
                             _ => actions.push(UiAction::RemoveDownload(download)),
                         }
                     },

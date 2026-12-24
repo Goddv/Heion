@@ -47,6 +47,59 @@
   setting reached any more.
 - (Windows, Linux) The first 14 points of a website take its drags again:
   the row above is there to move the window by.
+- The command bar completes an address. When what is typed starts the host of
+  a visited site, the rest is filled in as selected text and Return opens it;
+  the search stays one row below. It searched for `git` before, however often
+  github.com was visited. Nothing is completed right after a deletion, while
+  an input method is composing, or after a space or `>`. Rows show the site's
+  icon and host, and ⌘Return opens a row in a new tab.
+- A page that is loading can be stopped (`UiAction::StopLoading`, Servo's new
+  `WebView::stop`). The sidebar's reload button becomes Stop, and ⌘., Escape
+  and View › Stop Loading do the same. Escape stops only what the page leaves
+  unhandled. A click while the button changes does nothing, so a double click
+  on Reload does not stop the page.
+- A link opened with ⌘ (Control elsewhere), the middle button or the
+  right-click menu loads behind the page in front; with Shift it comes to the
+  front. Every new view came to the front before. Such a tab counts as just
+  seen, so it is not put to sleep before it has loaded.
+- Page zoom is kept per site (`src/site_zoom.rs`, `site-zoom.json`) and
+  applied when a page's address changes, in every tab of that site. Zoom
+  belonged to the tab before, so it followed the tab to other sites and was
+  lost with it. Clearing the history or a site's data forgets it, and a
+  private Space's changes go with the last private Space.
+- The mouse's Back and Forward buttons go back and forward anywhere in the
+  window, and a middle click on a tab closes it.
+- (macOS) ⇧⌘[ and ⇧⌘] select the previous and the next tab, matched by the
+  keys' places.
+- (Windows, Linux) The sidebar's tooltips and the note about saved logins name
+  Control shortcuts. They showed the Mac's.
+- A session file that does not parse is copied to `spaces.json.recovery-N`
+  before a new one is written over it. If it cannot be read or copied, Heion
+  leaves it alone and saves no session in that run.
+- Private Spaces keep to themselves. Their downloads have a list of their own
+  that is never written to the profile, and the ones still running stop when
+  the last private Space closes. Permission answers from regular browsing are
+  not used in them, the command bar offers nothing from the history or from
+  regular tabs there, a tab cannot be moved in or out, and no tab pictures
+  are taken. A new page joins the Space of the page that opened it, not the Space
+  in front at that moment.
+- Split View keeps both panes awake until it ends. A page going fullscreen
+  hides the other pane, and moving the window to a display with another scale
+  updates every tab.
+- Tab pictures are taken only for tabs that show one, include a page that has
+  stopped changing, and are let go after the frame that last used them.
+- Downloads and History shorten long names to the room there is instead of
+  letting them run under the buttons, say so when a filter or search finds
+  nothing, and give every row and button a name for VoiceOver and the
+  keyboard. The clear button is offered only when something has finished.
+- A profile named Photos no longer shares its folder with the profiles'
+  photos, which deleting it removed. The photos move to `.photos`.
+- Remind Me Later about an update works with weekly checks and with automatic
+  checks off, and reminds once.
+- (Windows) The installer records the files it installs, and an update or
+  uninstall removes only those. The uninstaller deleted the whole folder it
+  was installed in, whatever else was there. A release leaves Windows out when
+  one of its checks fails, instead of shipping what had been built.
 - Known issue. YouTube often stops loading after about a minute of video, and
   a jump further on ends in an error: 10 of 13 runs on Windows, and one of
   seven on the Mac with the Opus parser added. Not tried on Linux. Every

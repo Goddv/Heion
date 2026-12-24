@@ -497,7 +497,6 @@ impl RunningApp {
         let page_cursor = self.cursor;
         state.sync_accessibility();
         let mut grafted = None;
-        let preview_ids = self.tab_previews.ids().clone();
         if let Some(shot) = &self.shot {
             let input = self.egui_glow.egui_winit.egui_input_mut();
             input.events.extend(shot.hand());
@@ -568,6 +567,9 @@ impl RunningApp {
                         .is_some_and(|url| matches!(url.scheme(), "http" | "https"));
                     web.then(|| state.quiet.borrow().contains(&webview.id()))
                 });
+            let downloads = self
+                .downloads
+                .list(browser.workspaces[browser.active_workspace].private);
             let mut chrome = ui::ChromeContext {
                 devtools: ui::DevtoolsView {
                     launched: state.developer_tools,
@@ -585,7 +587,7 @@ impl RunningApp {
                 site_permissions: &site_permissions,
                 protocol_handlers: &protocol_handlers,
                 site_compat: &site_compat,
-                tab_previews: &preview_ids,
+                tab_previews: self.tab_previews.ids(),
                 media_playing: state.media_playing.get(),
                 media_webview: state.media_webview.get(),
                 settings,
@@ -611,7 +613,7 @@ impl RunningApp {
                 wallpaper: &self.wallpaper,
                 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
                 widget_composer: &mut self.widget_composer,
-                downloads: &self.downloads,
+                downloads,
                 updates: &self.update_snapshot,
                 capture: capture.clone(),
                 crossing: self.crossing.as_ref(),
@@ -701,7 +703,10 @@ impl RunningApp {
             if find_open && !output.settings_open {
                 find_command = find::show(root, output.content_rect, &palette, &mut self.find);
             }
-            let active_tab_id = browser.active_tab;
+            // Check each pane before queuing a picture or a wake to take it.
+            let preview = |tab| tab_previews::allowed(&browser, settings.tab_previews, tab);
+            let preview_active = browser.active_tab.filter(|&tab| preview(tab));
+            let preview_other = split.as_ref().filter(|pane| preview(pane.other));
             drop(browser);
             drop(controls);
             drop(library);
@@ -775,13 +780,11 @@ impl RunningApp {
                     webview.paint();
                     self.painted_webview = Some(webview.id());
                 }
-                if frame_ready {
-                    for tab in active_tab_id
-                        .into_iter()
-                        .chain(split.as_ref().map(|split| split.other))
-                    {
-                        self.tab_previews.changed(tab);
-                    }
+                for tab in preview_active
+                    .into_iter()
+                    .chain(preview_other.map(|pane| pane.other))
+                {
+                    self.tab_previews.observe(tab, frame_ready);
                 }
 
                 // Blit the page under all chrome widgets. Only when a live
@@ -802,7 +805,7 @@ impl RunningApp {
                             height - y,
                         ]
                     };
-                    let pictured = active_tab_id
+                    let pictured = preview_active
                         .map(|tab| {
                             let pane = match &split {
                                 Some(split) => pane_at(split.full, split.mine),
@@ -811,7 +814,7 @@ impl RunningApp {
                             (tab, framebuffer_pane(pane))
                         })
                         .into_iter()
-                        .chain(split.as_ref().map(|split| {
+                        .chain(preview_other.map(|split| {
                             (
                                 split.other,
                                 framebuffer_pane(pane_at(split.full, split.theirs)),
@@ -1019,13 +1022,15 @@ impl RunningApp {
             gl.clear_color(0.0, 0.0, 0.0, 0.0);
             gl.clear(glow::COLOR_BUFFER_BIT);
         }
+        self.egui_glow.paint(&state.window);
+        // A hover card in this frame can still reference a texture evicted
+        // during capture. Release it only after the frame has been painted.
         {
             let browser = state.browser.borrow();
             self.tab_previews.sync(&mut self.egui_glow.painter, |tab| {
-                browser.tab(tab).is_some()
+                tab_previews::allowed(&browser, self.settings.tab_previews, tab)
             });
         }
-        self.egui_glow.paint(&state.window);
 
         // Downloads the user allowed in the pass just drawn. Started here
         // rather than inside it, because the UI pass holds `controls` borrowed
@@ -1039,6 +1044,7 @@ impl RunningApp {
                         &mut offer.response,
                         &offer.filename,
                         self.animation_waker.0.clone(),
+                        offer.private,
                     );
                 }
                 let tab_id = state.browser.borrow_mut().find_or_create_downloads_tab();

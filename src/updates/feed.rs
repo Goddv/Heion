@@ -244,7 +244,7 @@ struct Preferences {
     automatic_install: bool,
     check_interval: u32,
     system_notifications: bool,
-    /// Seconds since the epoch before which no reminder is shown.
+    /// One reminder for `announced`, in seconds since the epoch. Zero means none.
     remind_after: u64,
     last_check: u64,
     /// The last version the user was told about, so each is announced once.
@@ -266,6 +266,41 @@ impl Default for Preferences {
 }
 
 impl Preferences {
+    /// A specific request to be reminded also works with weekly checks or
+    /// with automatic checks off. A failed fetch leaves the reminder armed
+    /// but must never put the worker in a zero-delay retry loop.
+    fn next_check(&self) -> Option<u64> {
+        let regular = self.automatic_checks.then(|| {
+            self.last_check
+                .saturating_add(u64::from(self.check_interval))
+        });
+        if self.remind_after == 0 {
+            return regular;
+        }
+        let reminder = if self.last_check >= self.remind_after {
+            self.last_check.saturating_add(3_600)
+        } else {
+            self.remind_after
+        };
+        Some(regular.map_or(reminder, |due| due.min(reminder)))
+    }
+
+    fn should_announce(&mut self, version: &str, asked: bool, at: u64) -> bool {
+        if self.announced == version {
+            if self.remind_after == 0 {
+                return asked;
+            }
+            if self.remind_after > at {
+                return false;
+            }
+        }
+        // A due reminder is delivered once. A different version supersedes
+        // the reminder and deserves its own notice immediately.
+        self.remind_after = 0;
+        version.clone_into(&mut self.announced);
+        true
+    }
+
     fn path() -> Option<PathBuf> {
         Some(dirs::config_dir()?.join("heion").join("updates.json"))
     }
@@ -478,16 +513,13 @@ impl Worker {
         }
     }
 
-    /// How long until the next automatic check, or `None` without them.
+    /// How long until the next periodic check or requested reminder.
     fn until_next_check(&self, first: bool) -> Option<Duration> {
         let state = lock(&self.state);
-        let preferences = &state.preferences;
-        if !preferences.automatic_checks
-            || matches!(state.status, Status::Installed | Status::Installing)
-        {
+        if matches!(state.status, Status::Installed | Status::Installing) {
             return None;
         }
-        let due = preferences.last_check + u64::from(preferences.check_interval);
+        let due = state.preferences.next_check()?;
         let wait = Duration::from_secs(due.saturating_sub(now()));
         Some(if first { wait.max(FIRST_CHECK) } else { wait })
     }
@@ -512,7 +544,8 @@ impl Worker {
         let result = self.fetch_feed();
         let automatic = {
             let mut state = lock(&self.state);
-            state.preferences.last_check = now();
+            let checked_at = now();
+            state.preferences.last_check = checked_at;
             match result {
                 Err(error) => {
                     log::warn!("updates: {error}");
@@ -521,6 +554,7 @@ impl Worker {
                     false
                 },
                 Ok(feed) if !newer(&feed.version, &super::installed_version()) => {
+                    state.preferences.remind_after = 0;
                     state.status = Status::Current;
                     state.found = None;
                     false
@@ -536,6 +570,7 @@ impl Worker {
                         .cloned();
                     match asset {
                         None => {
+                            state.preferences.remind_after = 0;
                             state.status = Status::NoCompatible;
                             state.found = None;
                             false
@@ -549,15 +584,14 @@ impl Worker {
                             let version = feed.version.clone();
                             state.found = Some((feed, asset));
                             let preferences = &mut state.preferences;
-                            let quiet = preferences.remind_after > now();
-                            if !quiet && (asked || preferences.announced != version) {
-                                preferences.announced.clone_from(&version);
+                            if preferences.should_announce(&version, asked, checked_at) {
                                 if !asked && preferences.system_notifications {
                                     notify(&version);
                                 }
                                 state.notice = version;
                             }
                             !asked
+                                && state.preferences.automatic_checks
                                 && state.preferences.automatic_install
                                 && self.install.installs_quietly()
                         },
@@ -849,7 +883,52 @@ fn newer(candidate: &str, installed: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::newer;
+    use super::{Preferences, newer};
+
+    #[test]
+    fn reminder_survives_restart_and_repeats_a_notice_once() {
+        let mut prefs = Preferences {
+            check_interval: 604_800,
+            last_check: 100,
+            ..Preferences::default()
+        };
+        assert!(prefs.should_announce("0.3.0", false, 100));
+        prefs.remind_after = 86_500;
+        let saved = serde_json::to_vec(&prefs).unwrap();
+        let mut prefs: Preferences = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(prefs.next_check(), Some(86_500));
+        assert!(!prefs.should_announce("0.3.0", false, 86_499));
+        assert!(prefs.should_announce("0.3.0", false, 86_500));
+        assert!(!prefs.should_announce("0.3.0", false, 86_501));
+        assert_eq!(prefs.remind_after, 0);
+    }
+
+    #[test]
+    fn reminder_retries_after_failure_without_enabling_periodic_checks() {
+        let mut prefs = Preferences {
+            automatic_checks: false,
+            announced: "0.3.0".into(),
+            remind_after: 86_500,
+            ..Preferences::default()
+        };
+        assert_eq!(prefs.next_check(), Some(86_500));
+        prefs.last_check = 86_501;
+        assert_eq!(prefs.next_check(), Some(90_101));
+        assert!(prefs.should_announce("0.3.0", false, 90_101));
+        assert_eq!(prefs.next_check(), None);
+    }
+
+    #[test]
+    fn a_new_release_supersedes_a_pending_reminder() {
+        let mut prefs = Preferences {
+            announced: "0.3.0".into(),
+            remind_after: 86_500,
+            ..Preferences::default()
+        };
+        assert!(prefs.should_announce("0.3.1", false, 200));
+        assert_eq!(prefs.remind_after, 0);
+        assert!(!prefs.should_announce("0.3.1", false, 201));
+    }
 
     #[cfg(target_os = "windows")]
     #[test]

@@ -246,6 +246,19 @@ impl Library {
         self.history_moved();
     }
 
+    /// Titles can arrive well after navigating, including from background
+    /// tabs. They must neither count as visits nor undo a history deletion.
+    pub fn update_title(&mut self, url: &str, title: &str) {
+        if let Some(visit) = self.history.iter_mut().rev().find(|visit| visit.url == url)
+            && !title.is_empty()
+            && visit.title != title
+        {
+            visit.title = title.to_owned();
+            self.dirty = true;
+            self.history_moved();
+        }
+    }
+
     pub fn forget(&mut self, index: usize) {
         if index < self.history.len() {
             self.history.remove(index);
@@ -428,7 +441,11 @@ fn bare_host(url: &str) -> Option<&str> {
         Some(colon) if !host.ends_with(']') => &host[..colon],
         _ => host,
     };
-    let host = if host.len() > 4 && host[..4].eq_ignore_ascii_case("www.") {
+    let host = if host.len() > 4
+        && host
+            .get(..4)
+            .is_some_and(|start| start.eq_ignore_ascii_case("www."))
+    {
         &host[4..]
     } else {
         host
@@ -527,6 +544,22 @@ mod tests {
     }
 
     #[test]
+    fn background_titles_never_reorder_or_resurrect_history() {
+        let mut library = Library::default();
+        let first = "https://first.example/";
+        library.record(first, "", 1);
+        library.record("https://second.example/", "Two", 2);
+        assert!(library.search("One", 5).is_empty());
+        library.update_title(first, "One");
+        assert_eq!(library.search("One", 5), &[0]);
+        assert_eq!(library.history.len(), 2);
+        assert_eq!(library.history[0].at, 1);
+        library.clear_history();
+        library.update_title(first, "Unread");
+        assert!(library.history.is_empty());
+    }
+
+    #[test]
     fn search_is_kept_until_the_history_moves() {
         let mut library = library(&[("https://one.example/", "One", 0)]);
         assert_eq!(urls(&mut library, "example").len(), 1);
@@ -542,6 +575,7 @@ mod tests {
         assert_eq!(bare_host("https://www.Example.com/a"), Some("Example.com"));
         assert_eq!(bare_host("http://user:pw@host:8080/?q"), Some("host"));
         assert_eq!(bare_host("http://[::1]:8080/"), Some("[::1]"));
+        assert_eq!(bare_host("https://日本.jp"), Some("日本.jp"));
         assert_eq!(bare_host("about:blank"), None);
         assert_eq!(bare_host("file:///tmp/x"), None);
     }

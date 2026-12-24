@@ -256,15 +256,6 @@ pub(crate) fn url_escape(input: &str) -> String {
     out
 }
 
-pub(crate) fn truncate(text: &str, max_chars: usize) -> String {
-    if text.chars().count() <= max_chars {
-        text.to_owned()
-    } else {
-        let truncated: String = text.chars().take(max_chars.saturating_sub(1)).collect();
-        format!("{truncated}…")
-    }
-}
-
 #[cfg(test)]
 mod popup_tests {
     use super::*;

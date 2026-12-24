@@ -9,9 +9,7 @@
 
 use std::path::{Path, PathBuf};
 #[cfg(feature = "engine-downloads")]
-use std::sync::Arc;
-#[cfg(feature = "engine-downloads")]
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// One download in this run's list. Its own type, so it cannot be mistaken
 /// for a tab's id or a byte count.
@@ -63,6 +61,23 @@ pub struct RowView {
 }
 
 impl Download {
+    /// Stop both the network fetch and the worker that owns the partial file.
+    fn cancel(&mut self) -> bool {
+        if self.state != DownloadState::Running {
+            return false;
+        }
+        #[cfg(feature = "engine-downloads")]
+        if let Some(transfer) = &self.transfer {
+            *transfer
+                .cancelled
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = true;
+            transfer.cancellation.cancel();
+        }
+        self.state = DownloadState::Cancelled;
+        true
+    }
+
     /// The facts a row needs, copied out so the list can be walked while the
     /// manager is borrowed elsewhere.
     pub fn row_view(&self) -> RowView {
@@ -86,12 +101,20 @@ impl Download {
 }
 
 #[derive(Default)]
-pub struct DownloadManager {
+pub struct DownloadList {
     pub items: Vec<Download>,
+}
+
+#[derive(Default)]
+pub struct DownloadManager {
+    // All private Spaces share one session. Only the regular list ever
+    // reaches the profile, even when quitting with a transfer in flight.
+    regular: DownloadList,
+    private: DownloadList,
     next_id: DownloadId,
-    /// A download finished, or the list was changed, since the file was
-    /// last written.
+    /// Only changes to the regular list need to reach disk.
     dirty: bool,
+    retry_on_quit: bool,
 }
 
 /// How many finished downloads the profile remembers.
@@ -126,7 +149,9 @@ fn history_path() -> Option<PathBuf> {
 
 #[cfg(feature = "engine-downloads")]
 struct Transfer {
-    cancelled: Arc<AtomicBool>,
+    /// Serialise cancellation with the last rename, never with a network
+    /// read, a disk flush, or waiting for the quarantine command.
+    cancelled: Arc<Mutex<bool>>,
     cancellation: servo::DownloadCancellation,
 }
 
@@ -146,6 +171,43 @@ pub(crate) enum TransferResult {
 }
 
 impl DownloadManager {
+    pub fn list(&self, private: bool) -> &DownloadList {
+        if private {
+            &self.private
+        } else {
+            &self.regular
+        }
+    }
+
+    fn list_mut(&mut self, private: bool) -> &mut DownloadList {
+        if private {
+            &mut self.private
+        } else {
+            &mut self.regular
+        }
+    }
+
+    /// The matching row and whether its changes belong in downloads.json.
+    fn find_mut(&mut self, id: DownloadId) -> Option<(&mut Download, bool)> {
+        if let Some(item) = self.regular.items.iter_mut().find(|item| item.id == id) {
+            return Some((item, true));
+        }
+        self.private
+            .items
+            .iter_mut()
+            .find(|item| item.id == id)
+            .map(|item| (item, false))
+    }
+
+    /// Closing the last private Space stops outstanding transfers. Completed
+    /// files belong to the user. Late worker events have no row to update.
+    pub fn forget_private(&mut self) {
+        for item in &mut self.private.items {
+            item.cancel();
+        }
+        self.private.items.clear();
+    }
+
     /// The downloads the profile remembers from earlier runs. A finished
     /// file that has since been moved or deleted is listed as gone.
     pub fn load() -> Self {
@@ -169,7 +231,7 @@ impl DownloadManager {
                     DownloadState::Failed(crate::l10n::text("downloads-transfer-failed").to_owned())
                 },
             };
-            self.items.push(Download {
+            self.regular.items.push(Download {
                 id,
                 url: entry.url,
                 filename: entry.filename,
@@ -190,8 +252,9 @@ impl DownloadManager {
     /// oldest first. One still running when Heion quits is kept as stopped,
     /// since its partial file goes with the process.
     fn remembered(&self) -> Vec<Saved> {
-        let skip = self.items.len().saturating_sub(REMEMBERED);
-        self.items
+        let skip = self.regular.items.len().saturating_sub(REMEMBERED);
+        self.regular
+            .items
             .iter()
             .skip(skip)
             .map(|item| Saved {
@@ -216,18 +279,22 @@ impl DownloadManager {
     pub fn save(&mut self) {
         if self.dirty {
             self.dirty = false;
-            if !crate::store::save(history_path(), &self.remembered()) {
+            self.retry_on_quit = !crate::store::save(history_path(), &self.remembered());
+            if self.retry_on_quit {
                 log::warn!("Cannot save the downloads list");
             }
         }
     }
 
-    /// Write the list out as Heion quits, running downloads included.
+    /// A regular transfer still running at quit is remembered as stopped.
     pub fn save_on_quit(&mut self) {
-        self.dirty = true;
+        self.forget_private();
+        self.dirty |= self.retry_on_quit || self.regular.active_count() > 0;
         self.save();
     }
+}
 
+impl DownloadList {
     /// How far the running downloads have got together, when every one of
     /// them knows its size.
     pub fn overall_fraction(&self) -> Option<f32> {
@@ -250,7 +317,9 @@ impl DownloadManager {
             .filter(|item| item.state == DownloadState::Running)
             .count()
     }
+}
 
+impl DownloadManager {
     /// Open a private partial file before taking ownership of the response.
     #[cfg(feature = "engine-downloads")]
     pub fn accept_from_engine(
@@ -258,6 +327,7 @@ impl DownloadManager {
         response: &mut servo::UnsupportedResponse,
         filename: &str,
         proxy: winit::event_loop::EventLoopProxy<crate::WakerEvent>,
+        private: bool,
     ) {
         let id = self.next_id;
         self.next_id.0 += 1;
@@ -281,7 +351,7 @@ impl DownloadManager {
             .tempfile_in(&directory)
             && let Some(stream) = response.accept()
         {
-            let cancelled = Arc::new(AtomicBool::new(false));
+            let cancelled = Arc::new(Mutex::new(false));
             let transfer = Transfer {
                 cancelled: cancelled.clone(),
                 cancellation: stream.cancellation(),
@@ -320,8 +390,8 @@ impl DownloadManager {
             response.decline();
         }
 
-        self.dirty |= item.state != DownloadState::Running;
-        self.items.push(item);
+        self.dirty |= !private && item.state != DownloadState::Running;
+        self.list_mut(private).items.push(item);
     }
 
     #[cfg(feature = "engine-downloads")]
@@ -329,8 +399,7 @@ impl DownloadManager {
         let id = match &event {
             Event::Progress(id, _) | Event::Finished(id, _, _) => *id,
         };
-        self.dirty |= matches!(event, Event::Finished(..));
-        let Some(item) = self.items.iter_mut().find(|item| item.id == id) else {
+        let Some((item, remember)) = self.find_mut(id) else {
             return;
         };
         match event {
@@ -349,34 +418,34 @@ impl DownloadManager {
                     TransferResult::Cancelled => DownloadState::Cancelled,
                     TransferResult::Failed => download_failed(),
                 };
+                self.dirty |= remember;
             },
         }
     }
 
     pub fn cancel(&mut self, id: DownloadId) {
-        if let Some(item) = self.items.iter_mut().find(|item| item.id == id)
-            && item.state == DownloadState::Running
+        if let Some((item, remember)) = self.find_mut(id)
+            && item.cancel()
         {
-            #[cfg(feature = "engine-downloads")]
-            if let Some(transfer) = &item.transfer {
-                transfer.cancelled.store(true, Ordering::Relaxed);
-                transfer.cancellation.cancel();
-            }
-            item.state = DownloadState::Cancelled;
+            self.dirty |= remember;
         }
-        self.dirty = true;
     }
 
     pub fn remove(&mut self, id: DownloadId) {
-        self.cancel(id);
-        self.items.retain(|item| item.id != id);
-        self.dirty = true;
+        if let Some(index) = self.regular.items.iter().position(|item| item.id == id) {
+            self.regular.items.remove(index).cancel();
+            self.dirty = true;
+        } else if let Some(index) = self.private.items.iter().position(|item| item.id == id) {
+            self.private.items.remove(index).cancel();
+        }
     }
 
-    pub fn clear_finished(&mut self) {
-        self.items
-            .retain(|item| item.state == DownloadState::Running);
-        self.dirty = true;
+    pub fn clear_finished(&mut self, private: bool) {
+        let items = &mut self.list_mut(private).items;
+        let before = items.len();
+        items.retain(|item| item.state == DownloadState::Running);
+        let changed = before != items.len();
+        self.dirty |= !private && changed;
     }
 }
 
@@ -396,7 +465,7 @@ fn write_download(
     directory: &Path,
     filename: &str,
     length: Option<u64>,
-    cancelled: &AtomicBool,
+    cancelled: &Mutex<bool>,
     received: &mut u64,
     progress: impl Fn(u64) -> bool,
 ) -> TransferResult {
@@ -406,7 +475,10 @@ fn write_download(
     let mut last_progress = Instant::now();
     loop {
         let chunk = stream.read_chunk();
-        if cancelled.load(Ordering::Relaxed) {
+        if *cancelled
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        {
             return TransferResult::Cancelled;
         }
         let chunk = match chunk {
@@ -433,12 +505,10 @@ fn write_download(
     if length.is_some_and(|length| length != *received) || file.as_file().sync_all().is_err() {
         return TransferResult::Failed;
     }
-    if cancelled.load(Ordering::Relaxed) {
-        return TransferResult::Cancelled;
-    }
     quarantine(file.path());
-    match persist_download(file, directory, filename) {
-        Ok(path) => TransferResult::Complete(path),
+    match persist_download(file, directory, filename, cancelled) {
+        Ok(Some(path)) => TransferResult::Complete(path),
+        Ok(None) => TransferResult::Cancelled,
         Err(error) => {
             log::warn!("Cannot save download: {error}");
             TransferResult::Failed
@@ -451,11 +521,20 @@ fn persist_download(
     mut file: tempfile::NamedTempFile,
     directory: &Path,
     filename: &str,
-) -> std::io::Result<PathBuf> {
+    cancelled: &Mutex<bool>,
+) -> std::io::Result<Option<PathBuf>> {
     loop {
         let path = unique_path(directory, filename);
+        // A cancellation during sync, quarantine or filename selection still
+        // drops the NamedTempFile. Once a rename wins, never delete the file.
+        let guard = cancelled
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *guard {
+            return Ok(None);
+        }
         match file.persist_noclobber(&path) {
-            Ok(_) => return Ok(path),
+            Ok(_) => return Ok(Some(path)),
             Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
                 file = error.file;
             },
@@ -637,8 +716,8 @@ pub(crate) fn unique_path(dir: &Path, filename: &str) -> PathBuf {
 ///
 /// macOS decides whether to warn before opening a file from this attribute, so
 /// one written without it opens with no prompt at all — including a file whose
-/// name and contents a page chose. Set after the rename, on the final path,
-/// because that is the file somebody will actually open.
+/// name and contents a page chose. Set on the partial file before the rename
+/// so the final path never appears ahead of the attribute.
 ///
 /// Written with `xattr` rather than a binding, for the same reason
 /// `passwords.rs` shells out to `security`: the command is stable, this is not
@@ -788,6 +867,7 @@ mod tests {
             |path| path.ends_with("kept.zip"),
         );
         let states: Vec<_> = manager
+            .regular
             .items
             .iter()
             .map(|item| item.state.clone())
@@ -796,10 +876,11 @@ mod tests {
         assert!(matches!(states[1], DownloadState::Failed(_)));
         assert_eq!(states[2], DownloadState::Cancelled);
         assert!(matches!(states[3], DownloadState::Failed(_)));
-        let ids: std::collections::HashSet<_> = manager.items.iter().map(|item| item.id).collect();
+        let ids: std::collections::HashSet<_> =
+            manager.regular.items.iter().map(|item| item.id).collect();
         assert_eq!(ids.len(), 4);
 
-        manager.items[2].state = DownloadState::Running;
+        manager.regular.items[2].state = DownloadState::Running;
         let outcomes: Vec<_> = manager
             .remembered()
             .iter()
@@ -818,6 +899,101 @@ mod tests {
         let back: Vec<Saved> = serde_json::from_str(&json).unwrap();
         assert_eq!(back.len(), 4);
         assert_eq!(back[0].filename, "kept.zip");
+    }
+
+    #[test]
+    fn private_downloads_never_reach_the_profile_or_displace_public_rows() {
+        let mut manager = DownloadManager::default();
+        manager.restore(
+            (0..=REMEMBERED)
+                .map(|i| Saved {
+                    url: format!("https://example.test/{i}"),
+                    filename: i.to_string(),
+                    path: PathBuf::from(i.to_string()),
+                    received: 1,
+                    total: None,
+                    outcome: Outcome::Complete,
+                    can_retry: true,
+                })
+                .collect(),
+            |_| true,
+        );
+        let mut secret = manager.regular.items.pop().unwrap();
+        let id = secret.id;
+        secret.url = "https://private.example/download?token=test".to_owned();
+        secret.state = DownloadState::Running;
+        manager.list_mut(true).items.push(secret);
+        assert_eq!(manager.list(false).active_count(), 0);
+        assert_eq!(manager.list(true).active_count(), 1);
+        assert_eq!(manager.remembered().len(), REMEMBERED);
+        assert!(
+            !serde_json::to_string(&manager.remembered())
+                .unwrap()
+                .contains("private.example")
+        );
+        manager.cancel(id);
+        manager.clear_finished(true);
+        assert!(!manager.dirty);
+        assert!(manager.list(true).items.is_empty());
+        assert_eq!(manager.list(false).items.len(), REMEMBERED);
+        let item = manager.regular.items.pop().unwrap();
+        manager.private.items.push(item);
+        manager.forget_private();
+        assert!(manager.list(true).items.is_empty());
+        assert_eq!(manager.remembered().len(), REMEMBERED - 1);
+        assert!(!manager.dirty);
+    }
+
+    #[test]
+    fn forgetting_or_removing_a_private_transfer_never_dirties_regular_history() {
+        let mut manager = DownloadManager::default();
+        manager.restore(
+            (0..4)
+                .map(|i| Saved {
+                    url: format!("https://example.test/{i}"),
+                    filename: i.to_string(),
+                    path: PathBuf::from(i.to_string()),
+                    received: 0,
+                    total: None,
+                    outcome: Outcome::Cancelled,
+                    can_retry: true,
+                })
+                .collect(),
+            |_| true,
+        );
+        manager.private.items = manager.regular.items.split_off(1);
+        for item in &mut manager.private.items {
+            item.state = DownloadState::Running;
+        }
+        let removed = manager.private.items[0].id;
+        manager.remove(removed);
+        assert_eq!(manager.private.active_count(), 2);
+        assert!(!manager.dirty);
+        #[cfg(feature = "engine-downloads")]
+        let forgotten = manager.private.items[1].id;
+        #[cfg(feature = "engine-downloads")]
+        {
+            let finished = manager.private.items[0].id;
+            manager.apply_event(Event::Finished(
+                finished,
+                17,
+                TransferResult::Complete("file.txt".into()),
+            ));
+            assert_eq!(manager.private.active_count(), 1);
+            assert!(!manager.dirty);
+        }
+        manager.forget_private();
+        #[cfg(feature = "engine-downloads")]
+        {
+            manager.apply_event(Event::Progress(forgotten, 20));
+            manager.apply_event(Event::Finished(forgotten, 21, TransferResult::Cancelled));
+        }
+        assert!(manager.private.items.is_empty());
+        assert!(!manager.dirty);
+        let public = manager.regular.items[0].id;
+        manager.remove(public);
+        assert!(manager.regular.items.is_empty());
+        assert!(manager.dirty);
     }
 
     #[test]
@@ -842,6 +1018,24 @@ mod tests {
 
     #[cfg(feature = "engine-downloads")]
     #[test]
+    fn cancellation_before_the_final_rename_removes_only_the_partial_file() {
+        use std::io::Write as _;
+
+        let dir = tempfile::tempdir().unwrap();
+        let existing = dir.path().join("report.txt");
+        std::fs::write(&existing, b"keep").unwrap();
+        let mut file = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+        file.write_all(b"private").unwrap();
+        let partial = file.path().to_owned();
+        let result = persist_download(file, dir.path(), "report.txt", &Mutex::new(true)).unwrap();
+        assert!(result.is_none());
+        assert!(!partial.exists());
+        assert_eq!(std::fs::read(existing).unwrap(), b"keep");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(feature = "engine-downloads")]
+    #[test]
     fn concurrent_downloads_do_not_overwrite_each_other() {
         use std::io::Write as _;
         use std::sync::Barrier;
@@ -852,7 +1046,9 @@ mod tests {
             let mut file = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
             file.write_all(contents).unwrap();
             gate.wait();
-            persist_download(file, dir.path(), "same.txt").unwrap()
+            persist_download(file, dir.path(), "same.txt", &Mutex::new(false))
+                .unwrap()
+                .unwrap()
         };
         std::thread::scope(|scope| {
             let first = scope.spawn(|| download(b"first"));

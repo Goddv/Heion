@@ -54,6 +54,7 @@ pub(crate) enum Command {
     FillLogin,
     ToggleSidebar,
     Reload,
+    Stop,
     QuietMode,
     SplitView,
     Share,
@@ -73,7 +74,7 @@ pub(crate) enum Command {
 }
 
 impl Command {
-    const ALL: [Command; 39] = [
+    const ALL: [Command; 40] = [
         Command::About,
         Command::Settings,
         Command::Quit,
@@ -97,6 +98,7 @@ impl Command {
         Command::FillLogin,
         Command::ToggleSidebar,
         Command::Reload,
+        Command::Stop,
         Command::ZoomIn,
         Command::ZoomOut,
         Command::ActualSize,
@@ -155,6 +157,7 @@ impl Command {
             Command::FillLogin => "menu-fill-login",
             Command::ToggleSidebar => "menu-toggle-sidebar",
             Command::Reload => "menu-reload",
+            Command::Stop => "menu-stop",
             Command::QuietMode => "menu-quiet-mode",
             Command::SplitView => "menu-split-view",
             Command::Share => "share-menu",
@@ -204,6 +207,7 @@ impl Command {
             Command::FillLogin => ("l", cmd_shift),
             Command::ToggleSidebar => ("s", cmd),
             Command::Reload => ("r", cmd),
+            Command::Stop => (".", cmd),
             Command::QuietMode => ("r", cmd_shift),
             Command::SplitView => ("\\", cmd),
             Command::ZoomIn => ("+", cmd),
@@ -433,6 +437,7 @@ pub(crate) fn install(proxy: EventLoopProxy<WakerEvent>) {
     add_command(&view, mtm, &target, Command::ToggleSidebar);
     add_separator(&view, mtm);
     add_command(&view, mtm, &target, Command::Reload);
+    add_command(&view, mtm, &target, Command::Stop);
     add_command(&view, mtm, &target, Command::QuietMode);
     add_command(&view, mtm, &target, Command::SplitView);
     add_separator(&view, mtm);
@@ -537,6 +542,7 @@ impl RunningApp {
             Command::FillLogin => self.apply_action(UiAction::FillSavedLogin),
             Command::ToggleSidebar => self.apply_action(UiAction::ToggleSidebar),
             Command::Reload => self.apply_action(UiAction::Reload),
+            Command::Stop => self.apply_action(UiAction::StopLoading),
             Command::ZoomIn | Command::ZoomOut | Command::ActualSize => {
                 if let Some(webview) = state.active_webview() {
                     let step = match command {

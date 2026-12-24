@@ -183,6 +183,7 @@ downloads-filter-all = すべて
 downloads-filter-active = 進行中
 downloads-filter-finished = 完了
 downloads-filter-failed = 停止
+downloads-filter-empty = このフィルターに一致するダウンロードはありません。
 downloads-in-progress = 進行中
 downloads-finished = 完了
 downloads-total-size = ダウンロード済み
@@ -207,14 +208,16 @@ settings-save-login = ログイン情報を保存
 settings-forget-this-login = このログイン情報を削除
 settings-import = インポート…
 settings-export = エクスポート…
+settings-clear-search = 検索をクリア
 settings-version = バージョン { $version }
 
 ## サイドバー、ツールバー、履歴、ダウンロード
 
 chrome-new-workspace = 新しいワークスペース
-chrome-hide-sidebar-s = サイドバーを隠す（⌘S）
+chrome-hide-sidebar = サイドバーを隠す
 chrome-show-sidebar = サイドバーを表示
-chrome-reload-r = 再読み込み（⌘R）
+chrome-reload = 再読み込み
+chrome-stop-loading = 読み込みを中止
 chrome-clear-all-history = すべての履歴を消去
 # The button on a page’s notification in the desktop’s notification list.
 notification-show-tab = タブを表示
@@ -502,6 +505,7 @@ menu-fill-login = 保存したログイン情報を入力
 menu-view = 表示
 menu-toggle-sidebar = サイドバーを表示/非表示
 menu-reload = ページを再読み込み
+menu-stop = 読み込みを中止
 menu-zoom-in = 拡大
 menu-zoom-out = 縮小
 menu-actual-size = 実際のサイズ
