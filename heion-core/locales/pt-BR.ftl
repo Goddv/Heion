@@ -47,33 +47,33 @@ common-new-tab-action = Nova aba
 
 ## First-run setup
 
-setup-name-your-first-space = Name your first space
-setup-choose-a-layout = Choose a layout
-setup-before-you-start = Before you start
-setup-streaming-compatibility = Protected video can't play yet
-setup-no-extensions = No extensions
-setup-some-sites-just-break = Some sites may not work
-setup-start-over = Start over
-setup-start-browsing = Start browsing
-setup-set-it-up = Get started
-setup-skip = Skip
-setup-step-welcome = Welcome
-setup-step-space = Space
+setup-name-your-first-space = Nomeie seu primeiro Espaço
+setup-choose-a-layout = Escolha um layout
+setup-before-you-start = Antes de começar
+setup-streaming-compatibility = Vídeos protegidos não reproduzem ainda
+setup-no-extensions = Sem extensões
+setup-some-sites-just-break = Alguns sites podem não funcionar
+setup-start-over = Recomeçar
+setup-start-browsing = Começar a navegar
+setup-set-it-up = Começar
+setup-skip = Pular
+setup-step-welcome = Apresentação
+setup-step-space = Espaço
 setup-step-layout = Layout
-setup-step-heads-up = Heads-up
-setup-step-ready = Ready
+setup-step-heads-up = Atenção
+setup-step-ready = Finalização
 setup-step-base = Base
-setup-pick-a-base = Pick a base
-setup-step-backdrop = Backdrop
-setup-pick-a-backdrop = Pick a backdrop
-setup-step-search = Search
-setup-choose-a-search-engine = Choose a search engine
-setup-search-example = how do auroras form
-setup-finish = Finish
-setup-next = Next
+setup-pick-a-base = Escolha uma base
+setup-step-backdrop = Plano de fundo
+setup-pick-a-backdrop = Escolha um plano de fundo
+setup-step-search = Pesquisa
+setup-choose-a-search-engine = Escolha um motor de busca
+setup-search-example = como auroras são formadas
+setup-finish = Finalizar
+setup-next = Próximo
 
-setup-space-ready = { $name } is ready
-setup-change-layout-and-accent = You can change any of this later in Settings.
+setup-space-ready = { $name } está pronto
+setup-change-layout-and-accent = Você pode alterar qualquer escolha depois em Configurações.
 
 ## Settings pages
 
@@ -81,12 +81,12 @@ settings-servo-aims-to = Servo aims to…
 settings-auto-follows-the-system-appearance-and-day = Auto follows the system appearance and time of day.
 settings-base = Base
 settings-base-note = Basic is plain light and dark. Neutral and Crisp take some of your accent colour, and Crisp has more contrast.
-base-basic = Basic
-base-neutral = Neutral
-base-crisp = Crisp
-tone-deep = Deep
-tone-classic = Classic
-tone-soft = Soft
+base-basic = Básico
+base-neutral = Neutro
+base-crisp = Nítido
+tone-deep = Profundo
+tone-classic = Clássico
+tone-soft = Suave
 settings-accent-colour = Accent colour
 settings-take-the-accent-from-the-active-workspace = Use the active Space’s accent colour
 settings-the-workspace-s-own-colour-instead-of = Give each Space its own accent colour. While this is on, the colour above is the Space you are in.
@@ -272,8 +272,8 @@ settings-version = Version { $version }
 
 ## Settings choices
 
-options-full-page = Full Page
-options-grid = Grid
+options-full-page = Página inteira
+options-grid = Grade
 
 ## Toolbar, sidebar, history, downloads, and notifications
 
@@ -373,8 +373,8 @@ newtab-clock = Local time
 newtab-good-morning = Good morning
 newtab-good-afternoon = Good afternoon
 newtab-good-evening = Good evening
-newtab-wallpaper-horizon = Horizon
-newtab-wallpaper-wave = Wave
+newtab-wallpaper-horizon = Horizonte
+newtab-wallpaper-wave = Onda
 newtab-checklist = Checklist
 newtab-checklist-empty = No tasks yet
 newtab-add-task = Add task
@@ -634,7 +634,7 @@ theme-violet = Violet
 theme-lime = Lime
 theme-graphite = Graphite
 theme-solid = Solid
-theme-frosted = Frosted
+theme-frosted = Fosco
 theme-surfaces-are-their-own-colour-the-most = Surfaces are their own colour. The most readable, and the least glass.
 theme-softens-the-content-and-wallpaper-behind-surfaces = Softens the content and wallpaper behind surfaces.
 theme-uses-apple-s-glass-for-docked-chrome = Uses Apple’s glass for docked chrome on supported Macs.
@@ -864,10 +864,10 @@ newtab-size-pill = Pill (2 × 1)
 newtab-size-medium = Medium (2 × 2)
 newtab-size-wide = Wide (4 × 2)
 newtab-size-large = Large (4 × 4)
-newtab-backdrops-animated = Animated
-newtab-backdrops-static = Static
-newtab-backdrops-custom = Yours
-newtab-backdrops-add = Add picture
+newtab-backdrops-animated = Animado
+newtab-backdrops-static = Estático
+newtab-backdrops-custom = Seu
+newtab-backdrops-add = Adicionar imagem
 newtab-backdrops-edit = Edit “{ $name }”
 newtab-backdrops-name = Name
 newtab-backdrops-dim = Dim
@@ -878,8 +878,8 @@ newtab-backdrops-delete = Delete
 newtab-backdrops-keep = Keep it
 newtab-backdrops-delete-sure = Delete “{ $name }”? Its picture is removed from Heion and can’t be brought back.
 newtab-wallpaper-aurora = Aurora
-newtab-wallpaper-tidelight = Tidelight
-newtab-wallpaper-afterglow = Afterglow
+newtab-wallpaper-tidelight = Luz de maré
+newtab-wallpaper-afterglow = Crepúsculo
 newtab-wallpaper-photo = Custom image
 newtab-wallpaper-generate = Create with Image Playground…
 newtab-playground-unavailable = Image Playground is unavailable on this Mac.
