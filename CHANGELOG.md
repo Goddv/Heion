@@ -16,6 +16,11 @@
   but not started yet, took the refusal for a flush and stopped feeding both
   audio and video. It now offers the buffer again. With ten copies running at
   once, 5 of 24 starts stalled before and none of 90 after.
+- (macOS, Linux) Opus streams through MSE, as it does on Windows.
+  `MediaSource.isTypeSupported('audio/webm; codecs="opus"')` was false because
+  MSE needs GStreamer's `opusparse`, which the macOS bundle left out and the
+  Linux build of GStreamer did not enable. Both carry it, and the engine loads
+  it on macOS from the plugin list it shares with Windows.
 - `tests/rendering/media-source.html` checks the formats, the duration rules
   and a jump past the buffered end.
 

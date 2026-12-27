@@ -6,6 +6,8 @@
   could stay where it was, or the page could freeze.
 - Streamed videos no longer fail to start now and then, which mostly hit the
   first one after opening Heion.
+- On the Mac and Linux, streamed videos and music can now use Opus sound, as
+  they already could on Windows.
 
 ## 0.2.9.2 — 24 December 2026
 
