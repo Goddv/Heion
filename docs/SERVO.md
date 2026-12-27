@@ -47,6 +47,14 @@ either.
 - [Media Source Extensions](https://github.com/Goddv/servo/commit/7ab8fbfeed26)
   connects Servo's media elements to the GStreamer MSE backend. Heion enables
   it with the optional `media-source` feature.
+- [The end of a stream](https://github.com/Goddv/servo/commit/4bf6a0260da)
+  sets the position to the duration when the player reports the end, so
+  `ended` and `paused` agree with their events.
+- [Appending after `abort()`](https://github.com/Goddv/servo/commit/e1e142dbf63)
+  clears `updating` at once and gives the cancelled append its own `abort`
+  and `updateend`.
+- [The Opus parser on macOS](https://github.com/Goddv/servo/commit/bb78d8bb500)
+  is in the plugin list both macOS and Windows load, for Opus in WebM.
 - [Inline SVG color](https://github.com/Goddv/servo/commit/5e8ff4d06950)
   preserves the root SVG's color and simple fill and stroke values during
   rasterization. Icons that inherit these properties from the page keep their
@@ -132,6 +140,9 @@ either.
   an active worker. Registration objects also take their waiting and active
   workers now. Replace the retry with update registration state tasks when
   Servo queues them.
+- [Service worker registration](https://github.com/Goddv/servo/commit/5c282c98b4d)
+  keeps the workers a registration was given when its own service worker reads
+  `registration`.
 - [Polygon clip paths](https://github.com/Goddv/servo/commit/e550867a0c1)
   clip an element to `clip-path: polygon()`: its bounding box plus an alpha
   mask of the polygon, rasterized at device resolution with tiny-skia by the
