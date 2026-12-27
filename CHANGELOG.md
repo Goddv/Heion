@@ -149,6 +149,9 @@
 - `ended` and `paused` turn true when a stream ends between two of the
   player's position updates, as some Opus audio does. The `ended` event fired,
   but the position stayed a fraction of a millisecond short of the end.
+- `SourceBuffer.abort()` ends an append at once, as the specification asks, so
+  a player can append again in the same step. The cancelled append still gets
+  its own `abort` and `updateend`, and `abort()` during `remove()` is refused.
 - Brazilian Portuguese (`pt-BR`), complete, by
   [@jlucfarias](https://github.com/jlucfarias)
   ([#21](https://github.com/Goddv/Heion/pull/21)).
