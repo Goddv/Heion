@@ -21,11 +21,11 @@ yanked = "deny"
 # `servo-default-resources`.
 unmaintained = "workspace"
 ignore = [
-    # Servo 0.8's sea-query-rusqlite requires rusqlite 0.38. The SQLite fix
-    # needs rusqlite 0.41 or newer. Servo uses the same exception (#49746).
-    # The issue requires a locally supplied database and mismatched WAL.
-    "RUSTSEC-2026-0459",
     { id = "RUSTSEC-2026-0594", reason = "WebDriver pins cookie 0.16 for parsing. The affected PrivateJar feature is disabled and banned below. Servo uses the fixed 0.18.3." },
+    # A message with an unknown header field stops zbus 5 reading from D-Bus.
+    # Heion and Servo use the fixed zbus 6. AccessKit's screen reader support
+    # still needs zbus 5 and has no release without it (Servo #51168).
+    "RUSTSEC-2026-0724",
 ]
 
 [bans]

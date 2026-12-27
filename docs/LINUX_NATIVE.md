@@ -42,7 +42,7 @@ To try X11 on a Wayland session: `env -u WAYLAND_DISPLAY heion`.
 
 Nearly all of it goes through
 [xdg-desktop-portal](https://flatpak.github.io/xdg-desktop-portal/) over
-D-Bus (`zbus`, already in the build for AccessKit). The portal is answered by
+D-Bus (`zbus`, already in the build for Servo). The portal is answered by
 whatever the session runs, so one call shows GTK's dialog on GNOME and
 Plasma's on KDE, and the same code works inside Flatpak.
 

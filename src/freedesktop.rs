@@ -20,9 +20,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+use futures_util::StreamExt as _;
 use winit::event_loop::EventLoopProxy;
-use zbus::blocking::{Connection, Proxy};
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::proxy::SignalStream;
+use zbus::{Connection, OwnedObjectPath, OwnedVariant, Proxy, Structure, Variant};
 
 use crate::WakerEvent;
 
@@ -98,18 +99,23 @@ fn look_slot() -> &'static Mutex<Look> {
 /// the desktop's colours; after that a thread listens for changes.
 pub(crate) fn start(proxy: EventLoopProxy<WakerEvent>) {
     let _ = PROXY.set(Mutex::new(proxy));
-    let Ok(connection) = Connection::session() else {
+    let connected = zbus::block_on(async {
+        let connection = Connection::session().await?;
+        let look = read_look(&connection).await;
+        zbus::Result::Ok((connection, look))
+    });
+    let Ok((connection, look)) = connected else {
         log::info!("no D-Bus session bus: not following the desktop's appearance");
         return;
     };
-    if let Some(look) = read_look(&connection) {
+    if let Some(look) = look {
         *look_slot()
             .lock()
             .unwrap_or_else(|poison| poison.into_inner()) = look;
     }
     let spawned = std::thread::Builder::new()
         .name("heion-desktop".into())
-        .spawn(move || watch(&connection));
+        .spawn(move || zbus::block_on(watch(&connection)));
     if let Err(error) = spawned {
         log::warn!("could not watch the desktop's settings: {error}");
     }
@@ -160,50 +166,51 @@ pub fn handle(event: Event) -> bool {
 
 // ── Appearance ────────────────────────────────────────────────────────────
 
-fn settings(connection: &Connection) -> zbus::Result<Proxy<'static>> {
+async fn settings(connection: &Connection) -> zbus::Result<Proxy<'static>> {
     Proxy::new(
         connection,
         PORTAL,
         PORTAL_PATH,
         "org.freedesktop.portal.Settings",
     )
+    .await
 }
 
-fn read_look(connection: &Connection) -> Option<Look> {
-    let proxy = settings(connection).ok()?;
+async fn read_look(connection: &Connection) -> Option<Look> {
+    let proxy = settings(connection).await.ok()?;
     let namespaces = [
         "org.freedesktop.appearance",
         "org.gnome.desktop.interface",
         "org.gnome.desktop.wm.preferences",
         "org.kde.kdeglobals.General",
     ];
-    let all: HashMap<String, HashMap<String, OwnedValue>> =
-        match proxy.call("ReadAll", &(namespaces.as_slice(),)) {
+    let all: HashMap<String, HashMap<String, OwnedVariant>> =
+        match proxy.call("ReadAll", &(namespaces.as_slice(),)).await {
             Ok(all) => all,
             Err(error) => {
                 log::info!("the desktop portal has no settings to read: {error}");
                 return None;
             },
         };
-    let get = |namespace: &str, key: &str| -> Option<&Value<'_>> {
+    let get = |namespace: &str, key: &str| -> Option<&Variant<'_>> {
         all.get(namespace)
             .and_then(|keys| keys.get(key))
             .map(|value| innermost(value))
     };
 
     let dark = match get("org.freedesktop.appearance", "color-scheme") {
-        Some(Value::U32(1)) => Some(true),
-        Some(Value::U32(2)) => Some(false),
+        Some(Variant::U32(1)) => Some(true),
+        Some(Variant::U32(2)) => Some(false),
         _ => None,
     };
     let buttons = match get("org.gnome.desktop.wm.preferences", "button-layout") {
-        Some(Value::Str(layout)) => parse_button_layout(layout.as_str()),
+        Some(Variant::Str(layout)) => parse_button_layout(layout.as_str()),
         _ => parse_button_layout(default_button_layout()),
     };
     let font = match get("org.gnome.desktop.interface", "font-name") {
-        Some(Value::Str(name)) => parse_gnome_font(name.as_str()),
+        Some(Variant::Str(name)) => parse_gnome_font(name.as_str()),
         _ => match get("org.kde.kdeglobals.General", "font") {
-            Some(Value::Str(name)) => parse_kde_font(name.as_str()),
+            Some(Variant::Str(name)) => parse_kde_font(name.as_str()),
             _ => None,
         },
     };
@@ -217,25 +224,25 @@ fn read_look(connection: &Connection) -> Option<Look> {
 }
 
 /// The value inside however many variants the portal wrapped it in. The
-/// old `Read` method wrapped twice; `ReadAll` once, which zvariant unpacks.
-fn innermost<'a>(value: &'a Value<'a>) -> &'a Value<'a> {
+/// old `Read` method wrapped twice; `ReadAll` once, which zbus unpacks.
+fn innermost<'a>(value: &'a Variant<'a>) -> &'a Variant<'a> {
     match value {
-        Value::Value(inner) => innermost(inner),
+        Variant::Variant(inner) => innermost(inner),
         other => other,
     }
 }
 
 /// `accent-color` is three doubles from 0 to 1; anything outside means the
 /// desktop has no accent.
-fn accent(value: &Value<'_>) -> Option<[u8; 3]> {
-    let Value::Structure(structure) = value else {
+fn accent(value: &Variant<'_>) -> Option<[u8; 3]> {
+    let Variant::Structure(structure) = value else {
         return None;
     };
     let channels: Vec<f64> = structure
         .fields()
         .iter()
         .filter_map(|field| match innermost(field) {
-            Value::F64(channel) => Some(*channel),
+            Variant::F64(channel) => Some(*channel),
             _ => None,
         })
         .collect();
@@ -250,27 +257,31 @@ fn accent(value: &Value<'_>) -> Option<[u8; 3]> {
     Some([byte(*red)?, byte(*green)?, byte(*blue)?])
 }
 
-fn watch(connection: &Connection) {
-    let Ok(proxy) = settings(connection) else {
+async fn watch(connection: &Connection) {
+    let Ok(proxy) = settings(connection).await else {
         return;
     };
-    let Ok(changes) = proxy.receive_signal("SettingChanged") else {
+    let Ok(mut changes) = proxy.receive_signal("SettingChanged").await else {
         return;
     };
-    for _ in changes {
-        let Some(fresh) = read_look(connection) else {
-            continue;
-        };
-        let changed = {
-            let mut look = look_slot()
-                .lock()
-                .unwrap_or_else(|poison| poison.into_inner());
-            let changed = *look != fresh;
-            *look = fresh;
-            changed
-        };
-        if changed {
-            send(Event::LookChanged);
+    // Read it before the first signal too: it may have changed between `start`
+    // reading it and this listening.
+    loop {
+        if let Some(fresh) = read_look(connection).await {
+            let changed = {
+                let mut look = look_slot()
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner());
+                let changed = *look != fresh;
+                *look = fresh;
+                changed
+            };
+            if changed {
+                send(Event::LookChanged);
+            }
+        }
+        if changes.next().await.is_none() {
+            return;
         }
     }
 }
@@ -391,7 +402,7 @@ fn ask(what: Choose, name: String, done: impl FnOnce(Vec<PathBuf>) + 'static) {
     let spawned = std::thread::Builder::new()
         .name("heion-file-chooser".into())
         .spawn(move || {
-            let paths = match portal_choose(what, &name, &parent, title) {
+            let paths = match zbus::block_on(portal_choose(what, &name, &parent, title)) {
                 Ok(paths) => paths,
                 Err(error) => {
                     log::info!("no file chooser portal ({error}); trying zenity or kdialog");
@@ -405,13 +416,13 @@ fn ask(what: Choose, name: String, done: impl FnOnce(Vec<PathBuf>) + 'static) {
     }
 }
 
-fn portal_choose(
+async fn portal_choose(
     what: Choose,
     name: &str,
     parent: &str,
     title: &str,
 ) -> zbus::Result<Vec<PathBuf>> {
-    let connection = Connection::session()?;
+    let connection = Connection::session().await?;
     let token = format!("heion{}", TICKETS.fetch_add(1, Ordering::Relaxed));
     // Listen on the request's path before asking, as the portal documents,
     // so an answer that comes back at once is not missed.
@@ -425,28 +436,29 @@ fn portal_choose(
         PORTAL,
         expected.clone(),
         "org.freedesktop.portal.Request",
-    )?;
-    let mut responses = request.receive_signal("Response")?;
+    )
+    .await?;
+    let mut responses = request.receive_signal("Response").await?;
 
     let chooser = Proxy::new(
         &connection,
         PORTAL,
         PORTAL_PATH,
         "org.freedesktop.portal.FileChooser",
-    )?;
-    let mut options: HashMap<&str, Value<'_>> = HashMap::new();
-    options.insert("handle_token", Value::from(token.as_str()));
-    options.insert("modal", Value::from(true));
+    )
+    .await?;
+    let mut options: HashMap<&str, Variant<'_>> = HashMap::new();
+    options.insert("handle_token", Variant::from(token.as_str()));
+    options.insert("modal", Variant::from(true));
     let method = if matches!(what, Choose::Save) {
-        options.insert("current_name", Value::from(name));
+        options.insert("current_name", Variant::from(name));
         "SaveFile"
     } else {
-        options.insert("multiple", Value::from(matches!(what, Choose::Files)));
-        options.insert("directory", Value::from(matches!(what, Choose::Folder)));
+        options.insert("multiple", Variant::from(matches!(what, Choose::Files)));
+        options.insert("directory", Variant::from(matches!(what, Choose::Folder)));
         "OpenFile"
     };
-    let handle: zbus::zvariant::OwnedObjectPath =
-        chooser.call(method, &(parent, title, options))?;
+    let handle: OwnedObjectPath = chooser.call(method, &(parent, title, options)).await?;
     // A portal older than the handle_token convention answers on a path of
     // its own choosing.
     if handle.as_str() != expected {
@@ -455,23 +467,24 @@ fn portal_choose(
             PORTAL,
             handle.as_str().to_owned(),
             "org.freedesktop.portal.Request",
-        )?;
-        responses = request.receive_signal("Response")?;
+        )
+        .await?;
+        responses = request.receive_signal("Response").await?;
     }
-    let Some(message) = responses.next() else {
+    let Some(message) = responses.next().await else {
         return Ok(Vec::new());
     };
-    let (response, results): (u32, HashMap<String, OwnedValue>) = message.body().deserialize()?;
+    let (response, results): (u32, HashMap<String, OwnedVariant>) = message.body().deserialize()?;
     if response != 0 {
         return Ok(Vec::new());
     }
     let uris = results
         .get("uris")
         .map(|value| match innermost(value) {
-            Value::Array(uris) => uris
+            Variant::Array(uris) => uris
                 .iter()
                 .filter_map(|uri| match innermost(uri) {
-                    Value::Str(uri) => Some(uri.as_str().to_owned()),
+                    Variant::Str(uri) => Some(uri.as_str().to_owned()),
                     _ => None,
                 })
                 .collect(),
@@ -545,18 +558,19 @@ pub fn reveal(path: &std::path::Path) {
     let _ = std::thread::Builder::new()
         .name("heion-reveal".into())
         .spawn(move || {
-            let shown = (|| -> zbus::Result<()> {
+            let shown: zbus::Result<()> = zbus::block_on(async {
                 let uri = url::Url::from_file_path(&path)
                     .map_err(|()| zbus::Error::Failure("not an absolute path".into()))?;
-                let connection = Connection::session()?;
+                let connection = Connection::session().await?;
                 let manager = Proxy::new(
                     &connection,
                     "org.freedesktop.FileManager1",
                     "/org/freedesktop/FileManager1",
                     "org.freedesktop.FileManager1",
-                )?;
-                manager.call::<_, _, ()>("ShowItems", &(vec![uri.as_str()], ""))
-            })();
+                )
+                .await?;
+                manager.call("ShowItems", &(vec![uri.as_str()], "")).await
+            });
             if shown.is_err() {
                 let _ = std::process::Command::new("xdg-open")
                     .arg(path.parent().unwrap_or(&path))
@@ -572,23 +586,25 @@ pub fn open_uri(uri: String) {
     let _ = std::thread::Builder::new()
         .name("heion-open-uri".into())
         .spawn(move || {
-            let opened = (|| -> zbus::Result<()> {
-                let connection = Connection::session()?;
+            let opened: zbus::Result<()> = zbus::block_on(async {
+                let connection = Connection::session().await?;
                 let portal = Proxy::new(
                     &connection,
                     PORTAL,
                     PORTAL_PATH,
                     "org.freedesktop.portal.OpenURI",
-                )?;
+                )
+                .await?;
                 let parent = PARENT
                     .lock()
                     .unwrap_or_else(|poison| poison.into_inner())
                     .clone();
-                let options: HashMap<&str, Value<'_>> = HashMap::new();
-                let _: zbus::zvariant::OwnedObjectPath =
-                    portal.call("OpenURI", &(parent.as_str(), uri.as_str(), options))?;
+                let options: HashMap<&str, Variant<'_>> = HashMap::new();
+                let _: OwnedObjectPath = portal
+                    .call("OpenURI", &(parent.as_str(), uri.as_str(), options))
+                    .await?;
                 Ok(())
-            })();
+            });
             if let Err(error) = opened {
                 log::info!("the desktop portal did not open a link: {error}");
                 let _ = std::process::Command::new("xdg-open").arg(&uri).spawn();
@@ -618,13 +634,14 @@ fn with_raised<T>(f: impl FnOnce(&mut Raised) -> T) -> T {
     f(raised.get_or_insert_with(Raised::default))
 }
 
-fn notifications_proxy(connection: &Connection) -> zbus::Result<Proxy<'_>> {
+async fn notifications_proxy(connection: &Connection) -> zbus::Result<Proxy<'static>> {
     Proxy::new(
         connection,
         "org.freedesktop.Notifications",
         "/org/freedesktop/Notifications",
         "org.freedesktop.Notifications",
     )
+    .await
 }
 
 /// The session bus connection for notifications, opened the first time with
@@ -632,14 +649,27 @@ fn notifications_proxy(connection: &Connection) -> zbus::Result<Proxy<'_>> {
 fn notify_connection() -> Option<&'static Connection> {
     NOTIFY_CONNECTION
         .get_or_init(|| {
-            let connection = Connection::session()
-                .inspect_err(|error| log::info!("no session bus for notifications: {error}"))
-                .ok()?;
-            let listening = connection.clone();
-            let spawned = std::thread::Builder::new()
-                .name("heion-notify-clicks".into())
-                .spawn(move || listen_for_clicks(&listening));
-            if let Err(error) = spawned {
+            // Listen before the first notification goes out, so that an answer
+            // to it is not missed.
+            let (connection, signals) = zbus::block_on(async {
+                let connection = Connection::session().await?;
+                let signals = notifications_proxy(&connection)
+                    .await?
+                    .receive_all_signals()
+                    .await;
+                zbus::Result::Ok((connection, signals))
+            })
+            .inspect_err(|error| log::info!("no session bus for notifications: {error}"))
+            .ok()?;
+            let listening = signals
+                .map_err(|error| error.to_string())
+                .and_then(|signals| {
+                    std::thread::Builder::new()
+                        .name("heion-notify-clicks".into())
+                        .spawn(move || zbus::block_on(listen_for_clicks(signals)))
+                        .map_err(|error| error.to_string())
+                });
+            if let Err(error) = listening {
                 log::info!("not listening for notification clicks: {error}");
             }
             Some(connection)
@@ -649,14 +679,8 @@ fn notify_connection() -> Option<&'static Connection> {
 
 /// Send the event loop the tab behind each notification clicked, and forget
 /// notifications the server has closed.
-fn listen_for_clicks(connection: &Connection) {
-    let Ok(proxy) = notifications_proxy(connection) else {
-        return;
-    };
-    let Ok(signals) = proxy.receive_all_signals() else {
-        return;
-    };
-    for message in signals {
+async fn listen_for_clicks(mut signals: SignalStream<'static>) {
+    while let Some(message) = signals.next().await {
         let header = message.header();
         let Some(member) = header.member() else {
             continue;
@@ -707,12 +731,12 @@ pub fn notify(outgoing: crate::system_notifications::Outgoing) {
                 FRESH.fetch_add(1, Ordering::Relaxed),
             );
             let replaces = with_raised(|raised| raised.by_key.get(&key).copied().unwrap_or(0));
-            let sent = (|| -> zbus::Result<u32> {
-                let notifications = notifications_proxy(connection)?;
-                let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
-                hints.insert("desktop-entry", Value::from(APP_ID));
+            let sent: zbus::Result<u32> = zbus::block_on(async {
+                let notifications = notifications_proxy(connection).await?;
+                let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
+                hints.insert("desktop-entry", Variant::from(APP_ID));
                 if outgoing.silent {
-                    hints.insert("suppress-sound", Value::from(true));
+                    hints.insert("suppress-sound", Variant::from(true));
                 }
                 // The server shows one picture: the page's image if it sent
                 // one, else its icon.
@@ -721,20 +745,22 @@ pub fn notify(outgoing: crate::system_notifications::Outgoing) {
                 }
                 let show_tab = crate::l10n::text("notification-show-tab");
                 let actions = vec!["default", show_tab];
-                notifications.call(
-                    "Notify",
-                    &(
-                        heion_core::APP_NAME,
-                        replaces,
-                        "heion",
-                        outgoing.title.as_str(),
-                        outgoing.body.as_str(),
-                        actions,
-                        hints,
-                        -1_i32,
-                    ),
-                )
-            })();
+                notifications
+                    .call(
+                        "Notify",
+                        &(
+                            heion_core::APP_NAME,
+                            replaces,
+                            "heion",
+                            outgoing.title.as_str(),
+                            outgoing.body.as_str(),
+                            actions,
+                            hints,
+                            -1_i32,
+                        ),
+                    )
+                    .await
+            });
             match sent {
                 Ok(id) => with_raised(|raised| {
                     raised.by_key.insert(key, id);
@@ -755,25 +781,27 @@ pub fn notify_heion(title: &str, body: &str) {
             let Some(connection) = notify_connection() else {
                 return;
             };
-            let sent = (|| -> zbus::Result<u32> {
-                let notifications = notifications_proxy(connection)?;
-                let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
-                hints.insert("desktop-entry", Value::from(APP_ID));
+            let sent: zbus::Result<u32> = zbus::block_on(async {
+                let notifications = notifications_proxy(connection).await?;
+                let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
+                hints.insert("desktop-entry", Variant::from(APP_ID));
                 let actions: Vec<&str> = Vec::new();
-                notifications.call(
-                    "Notify",
-                    &(
-                        heion_core::APP_NAME,
-                        0_u32,
-                        "heion",
-                        title.as_str(),
-                        body.as_str(),
-                        actions,
-                        hints,
-                        -1_i32,
-                    ),
-                )
-            })();
+                notifications
+                    .call(
+                        "Notify",
+                        &(
+                            heion_core::APP_NAME,
+                            0_u32,
+                            "heion",
+                            title.as_str(),
+                            body.as_str(),
+                            actions,
+                            hints,
+                            -1_i32,
+                        ),
+                    )
+                    .await
+            });
             if let Err(error) = sent {
                 log::info!("could not raise a desktop notification: {error}");
             }
@@ -782,10 +810,10 @@ pub fn notify_heion(title: &str, body: &str) {
 
 /// A picture as the notification spec's `image-data` hint: width, height,
 /// row stride, alpha, bits per sample, channels, then the pixels.
-fn image_data(picture: &crate::system_notifications::Picture) -> Value<'static> {
+fn image_data(picture: &crate::system_notifications::Picture) -> Variant<'static> {
     let width = i32::try_from(picture.width).unwrap_or(0);
     let height = i32::try_from(picture.height).unwrap_or(0);
-    Value::from(zbus::zvariant::Structure::from((
+    Variant::from(Structure::from((
         width,
         height,
         width.saturating_mul(4),
@@ -837,9 +865,9 @@ mod tests {
 
     #[test]
     fn accents() {
-        let colour = Value::from((0.2_f64, 0.4_f64, 1.0_f64));
+        let colour = Variant::from((0.2_f64, 0.4_f64, 1.0_f64));
         assert_eq!(accent(&colour), Some([51, 102, 255]));
-        let unset = Value::from((-1.0_f64, -1.0_f64, -1.0_f64));
+        let unset = Variant::from((-1.0_f64, -1.0_f64, -1.0_f64));
         assert_eq!(accent(&unset), None);
     }
 }

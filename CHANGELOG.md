@@ -134,12 +134,25 @@
   PowerShell it runs had no `Cert:` drive and could not trust the certificate.
   CI started it that way and installed the MSIX directly when it failed; it now
   stops there and prints the installer's log.
-- Merged Servo upstream at e34e0db9d3c. SVG images are read with usvg 0.51,
+- Merged Servo upstream at 3033ba4e93f. SVG images are read with usvg 0.51,
   which follows `pathLength` on more shapes and fixes several filters. A very
   large value in a month field no longer crashes the page, nor does loading
   `about:srcdoc`, and a sandboxed frame's limits are checked when it
   navigates. A WebGL page keeps its framebuffer bindings from one frame to
-  the next. Site storage uses rusqlite 0.44.
+  the next. Site storage uses rusqlite 0.44. Fonts draw true small capitals,
+  underlines no longer reach list markers outside the text, service workers
+  get their `install` and `activate` events, and `Cache.delete()` works. Stylo
+  moves to 6eb34ea2550; Heion's three patches apply unchanged.
+- An inline block with an underline of its own does not take its parent's too,
+  and a service worker reading `registration` keeps the workers it knew. Both
+  came with this Servo merge and are fixed in the fork.
+- (Linux) D-Bus goes through zbus 6.9, which fixes RUSTSEC-2026-0724: one
+  message with an unknown header field cut Heion off from the desktop until it
+  restarted. zbus 6 has no blocking API, so `src/freedesktop.rs` runs its
+  async one with `zbus::block_on` on the threads it already had. It also
+  listens before it asks: a theme change during startup, or an answer to the
+  first notification, could be missed. AccessKit still needs zbus 5, so the
+  audit excuses it; the exception for RUSTSEC-2026-0459 is gone.
 - (macOS) Sparkle 2.11.1. It hardens the code that applies a delta update and
   decodes signatures against damaged input
   ([GHSA-gp69-q8j4-86h7](https://github.com/sparkle-project/Sparkle/security/advisories/GHSA-gp69-q8j4-86h7)).
