@@ -49,6 +49,10 @@
   and the one-step installer also works when started from PowerShell 7.
 - Heion runs on the newest Servo engine, which draws some SVG pictures more
   exactly and shows real small capitals.
+- Jumping ahead in a streamed video now works on more sites. Before, the video
+  could stay where it was, or the page could freeze.
+- Streamed videos no longer fail to start now and then, which mostly hit the
+  first one after opening Heion.
 - Streamed audio that plays to its end now always counts as finished.
 - Heion now speaks Brazilian Portuguese, thanks to jlucfarias.
 - On Linux, a faulty message from another program can no longer stop Heion's

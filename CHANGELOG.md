@@ -146,6 +146,26 @@
 - An inline block with an underline of its own does not take its parent's too,
   and a service worker reading `registration` keeps the workers it knew. Both
   came with this Servo merge and are fixed in the fork.
+- Jumping ahead in a streamed video works when its file states no length, as
+  fragmented H.264 often does not. GStreamer's MSE library put the demuxer's
+  running count, 5 seconds after one fragment, in place of the duration the
+  page had set, so `currentTime = 42` was cut to 5 and playback stayed there.
+  An init segment now fills in a duration only while there is none. After
+  that it only grows, to hold what was appended beyond it.
+- A jump while the page appended data could freeze the page for good. The
+  append held the source buffer's track lock while it asked the media source
+  for its position, and the seek took the two locks the other way round.
+- A stream no longer fails to start now and then, most often the first one
+  after launch. `msesrc` handed its first buffer to an element that was linked
+  but not started yet, took the refusal for a flush and stopped feeding both
+  audio and video. It now offers the buffer again. With ten copies running at
+  once, 5 of 24 starts stalled before and none of 90 after.
+- `tests/rendering/media-source.html` checks the formats, the duration rules
+  and a jump past the buffered end.
+- Cancelling the first piece of a stream works when it is still being read.
+  The demuxer's type detection could still hold the short init segment, so
+  the cancel threw `InvalidStateError` and the next piece had no track. The
+  append pipeline is told the MP4 or WebM type up front instead.
 - `ended` and `paused` turn true when a stream ends between two of the
   player's position updates, as some Opus audio does. The `ended` event fired,
   but the position stayed a fraction of a millisecond short of the end.

@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Media Source Extensions</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; }
+  video { width: 320px; background: #ddd; }
+</style>
+<h1>Media Source Extensions</h1>
+<video id="video" muted></video>
+<pre id="result">Checking streams</pre>
+<!--
+  Twelve seconds of H.264, one two-second fragment after another. Like many
+  streams it states no duration: mvhd says 0 and there is no mehd. Made with:
+  ffmpeg -f lavfi -i smptebars=s=320x180:r=5:d=12 -c:v libx264 -profile:v high -preset veryslow \
+    -crf 40 -g 10 -bf 2 -pix_fmt yuv420p -movflags +empty_moov+default_base_moof+frag_keyframe \
+    -map_metadata -1 -fflags +bitexact -flags:v +bitexact clip.mp4
+-->
+<script type="text/plain" id="clip">
+  AAAAHGZ0eXBpc281AAACAGlzbzVpc282bXA0MQAAAtFtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAAAAABAAABAAAA
+  AAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC
+  AAAB+HRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAA
+  AAEAAAAAAAAAAAAAAAAAAEAAAAABQAAAALQAAAAAAZRtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAACgAAAAAAFXEAAAAAAAt
+  aGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAE/bWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAA
+  JGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAA/3N0YmwAAACzc3RzZAAAAAAAAAABAAAAo2F2YzEAAAAAAAAA
+  AQAAAAAAAAAAAAAAAAAAAAABQAC0AEgAAABIAAAAAAAAAAEMTGF2YyBsaWJ4MjY0AAAAAAAAAAAAAAAAAAAAAAAAAAAY//8A
+  AAA9YXZjQwFkABX/4QAfZ2QAFax2EQUGfnwFqBAQKgAAAwACAAADABQeLFsIwAEAB2joQ4OSyLD9+PgAAAAAEHBhc3AAAAAB
+  AAAAAQAAABBzdHRzAAAAAAAAAAAAAAAQc3RzYwAAAAAAAAAAAAAAFHN0c3oAAAAAAAAAAAAAAAAAAAAQc3RjbwAAAAAAAAAA
+  AAAAKG12ZXgAAAAgdHJleAAAAAAAAAABAAAAAQAAAAAAAAAAAAAAAAAAAD11ZHRhAAAANW1ldGEAAAAAAAAAIWhkbHIAAAAA
+  AAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAACGlsc3QAAAC4bW9vZgAAABBtZmhkAAAAAAAAAAEAAACgdHJhZgAAABx0ZmhkAAIA
+  OAAAAAEAAAgAAAAEhAEBAAAAAAAUdGZkdAEAAAAAAAAAAAAAAAAAAGh0cnVuAAAKBQAAAAoAAADAAgAAAAAABIQAABAAAAAA
+  TAAAIAAAAAAzAAAIAAAAABQAAAgAAAAAJwAAIAAAAAAfAAAIAAAAABIAAAgAAAAAIwAAIAAAAAAaAAAIAAAAABIAAAgAAAAF
+  xm1kYXQAAAKuBgX//6rcRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY1IHIzMjIyIGIzNTYwNWEgLSBILjI2NC9NUEVH
+  LTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDI1IC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0g
+  b3B0aW9uczogY2FiYWM9MSByZWY9MTYgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MzoweDEzMyBtZT11bWggc3VibWU9MTAg
+  cHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MSBtZV9yYW5nZT0yNCBjaHJvbWFfbWU9MSB0cmVsbGlzPTIgOHg4
+  ZGN0PTEgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTIgdGhyZWFkcz02IGxv
+  b2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9j
+  b21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MiBiX3B5cmFtaWQ9MiBiX2FkYXB0PTIgYl9iaWFzPTAgZGly
+  ZWN0PTMgd2VpZ2h0Yj0xIG9wZW5fZ29wPTAgd2VpZ2h0cD0yIGtleWludD0xMCBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAg
+  aW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD0xMCByYz1jcmYgbWJ0cmVlPTEgY3JmPTQwLjAgcWNvbXA9MC42MCBxcG1p
+  bj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAHOZYiBAAT//uVF5liODQNL6UAAWzx2
+  ZvJsJQUkKU+qLAU4flEeazl4fcds/rtYBJnW0xA0MbQfZa5CccsjdmjbotEe8qn0Pa1tC6Pi2++hJyk3+dfiHPYqjmSzKdPj
+  gwu45DFqqAa/CA9zXwza6qhDpbtwxmxUgMNjWVQEbX0PrCTDlmH+D+cDZy3Jwfgdg2MvOeKIw41xBKqMlKM0RiZpKaZWdID0
+  6aTc6iafzD9iF/t3cgdRVQW43yErmAfwE1XoClc1rR/TuGwfJjTYtAqDF8ce/P0WkO33k5A01bXRvZfr3H/Qop2zyTlMiT2c
+  NfMoKEkK3gWO7DMl664ZJSMDsGIAycFgr0WoVrR/aE1T7P3kio5j0jlwS0USv+CXll1OlW8niia3m9vOBW6H41Ha4csFrnTS
+  nQql33JNYvEOHfbzV+hKECPmvcHnkRgf6DwPJfSRR+4AzJRt8QgaY/OHelwn+/bq6dd3dgUMTnxx/pJn+ZrzIkcdEMgiqns7
+  eA4aX+J7Qu/tQ5hAF5aGlosZfyw0TRNt/ccjUZf8oLs4We3vIh7Y6lN/ylFwPQwFSphL7GWLM9OXmRuQXKs5/ttchxnVzVaX
+  c6hNmR8evCgXAAAASEGaCNsQS/8AdzpEqHk5U4R1xt6ri9cGzb7EwdzkLnUEAShf3PTeyoy99Qc/6WNu5wQKJu6GLrolfe3S
+  7X38XmMQ/2AOhyNHnAAAAC9BnhBOIIf/QJhgc7WEf1wVnM6zJk2cJSEXxFVlSBXVz5lvE1CRFiFAQhy7hK73YQAAABABnhia
+  kP9EnsiK1GwYOeKpAAAAI0GaGZJqBAWiZTAgl/8AAI2FY0pnsBOax2iks/lMMXnGYiIDAAAAG0GeIQuIIf8vm/M36evby8cG
+  SBLDFkbGyErsRQAAAA4BnilZJD//AElFDVDB4QAAAB9BmipTagQFtaJlMAIJfwAAVZTzfVnJv4eo0zE99b+hAAAAFkGeMdli
+  CH8vm94gtkKYqHzBjpPqDKgAAAAOAZ46GaQ//wBJRQ1QweAAAAC4bW9vZgAAABBtZmhkAAAAAAAAAAIAAACgdHJhZgAAABx0
+  ZmhkAAIAOAAAAAEAAAgAAAAB7AEBAAAAAAAUdGZkdAEAAAAAAAAAAABQAAAAAGh0cnVuAAAKBQAAAAoAAADAAgAAAAAAAewA
+  ABAAAAAAPQAAIAAAAAAdAAAIAAAAABMAAAgAAAAAHAAAIAAAAAAbAAAIAAAAABAAAAgAAAAAFwAAIAAAAAAYAAAIAAAAABAA
+  AAgAAAAC521kYXQAAAHoZYiAgAFf/vHc8ClvmLXxF10gBEcd+hb9+yvGPZO1Amn2zRHTkMh3PFA+WuvtR9vwQpHJVNI/kKH0
+  xOVD3uSoTTg1U27dLOLIzWy4oQQh1GkDLvvkeo0Lxh6DXV+ND2rmT3rvYuxBUrebFMH04hG0kMGD7DptIya7uZ/CIaq4wY95
+  H2NThWjC9VoJTn56d+qZ/v9v5NSQk+Y4ITYy1g4RAjmNPDxVgqjxjCv33itiMakwuLrhGrsAL8KPZE0fS8gZCVvnuTiy+msd
+  iQbnClPBujkWipcf9xjohXE8meHc5pke9IGCaQcP+RAlE4j+dnq7DD20c729BhYnE4B6J68BH54Wzkw/cBz0Zxr4XsSLSn9i
+  7JGTCeQA7ICtgh5O18ckAeEGI/dsu1nd4tvzF8iPxh46QwnHHsb8/zJl2Yz/QG5TZg785mC8zyVfenUv96TMGj5zz4uhekSq
+  Unr1tJxPwD/arbVQ/dr2kBoI9A5enQ9M+VnAmOyHDbuZ+5+S9mRPEMgEtFcEdgl1+fA82VlPAp+iOK5GW3xpWiEH8kkZ7paz
+  HMP5lVofWqMhM9pRdosRX962eSuhZhIJ4bRrj/5DTVXlgRkzfp4CK0R9NE/BQS3ZhQn8FKO+T51kGJl/b9SMvgIj3j+bJKUA
+  AAA5QZoI2xBL/x7NzB1ySuvZChnKBwE2PLOddOiQGLY+Cf/Rw7B5cFTh6xQlZsTQOdQLp6Be163uiQXAAAAAGUGeEF4h/6Hf
+  AcHCiwUBtJ/wEfJHAHFIoiAAAAAPAZ4YmpD/DIYumUOhwKaxAAAAGEGaGZJqBAWiZTAgl/8ABmskCzOX++VnjwAAABdBniEb
+  iCH/L5yR6YWhCwNiHNCNIUChvQAAAAwBnilZJD//ArbJ+PQAAAATQZoqU2oEBbWiZTACCX8AAAMBiwAAABRBnjHZYgh/L5uJ
+  Ee0LS4YW3HZ3bQAAAAwBnjoZpD//ArbncdcAAAC4bW9vZgAAABBtZmhkAAAAAAAAAAMAAACgdHJhZgAAABx0ZmhkAAIAOAAA
+  AAEAAAgAAAAB8gEBAAAAAAAUdGZkdAEAAAAAAAAAAACgAAAAAGh0cnVuAAAKBQAAAAoAAADAAgAAAAAAAfIAABAAAAAAOgAA
+  IAAAAAAcAAAIAAAAABQAAAgAAAAAHgAAIAAAAAAdAAAIAAAAABIAAAgAAAAAGQAAIAAAAAAYAAAIAAAAABAAAAgAAAAC8m1k
+  YXQAAAHuZYiBAAV//vHc8ClvmLXxF10gBEcd+hb9+yvGPZO1Amn2zRHTkMh3PFA+WuvtR9vwQpHJVNI/kKH0xOVD3uSoTTg1
+  U27dLOLIzWy4oQQh1GkDLvvkeo0Lxh6DXV+ND2rmT3rvYuxBUrebFMH04hG0kMGD7DptIya7uZ/CIaq4wY95H2NThWjC9VoJ
+  Tn56d+qZ/v9v5NSQk+Y4ITYy1g4RAjmNPDxVgqjxjCv33itiMakwuLrhGrsAL8KPZE0fS8gZCVvnuTiy+msdiQbnClPBujkW
+  ipcf9xjohXE8meHc5pke9IGCaQcP+RAlE4j+dnq7DD20c729BhYnE4B6J68BH54Wzkw/cBz0Zxr4XsSLSn9i7JGTCeQA7ICt
+  gh5O18ckAeEGI/dsu1nd4tvzF8iPxh46QwnHHsb8/zJl2Yz/QG5TZg785mC8zyVfenUv96TMGj5zz4uhekSqUnr1tJxPwD/a
+  rbVQ/dr2kBoI9A5enQ9M+VnAmOyHDbuZ+5+S9mRPEMgEtFcEdgl1+fA82VlPAp+iOK5GW3xpWiEH8kkZ7pazHMP5lVofWqMh
+  M9pRdosRX962eSvRVdQIeglRT05Y2PhDIpv+1D8ddbYZ1XlamfAvx1/mCDdItYaGdYgoCUDy+FzswgolDhwT7/Z3UgYAAAA2
+  QZoI2xBL/x7NzB1ySuvZChnKBwE2PLOddOiQGLY+Cf/Rw7B5cFTh6xQlZsPTmZVBw+95lnaRAAAAGEGeEF4h/6HfAcHCiwUB
+  tJ/wEfJHAHEhOQAAABABnhiakP8Mhi6ZQ6I82zOBAAAAGkGaGZJqBAWiZTAgl/8ABmskCzOYJdu4oVnxAAAAGUGeIRuIIf8v
+  nJHphaELA2Ic0I0hQKUPM0AAAAAOAZ4pWSQ//wK2ygdVpkEAAAAVQZoqU2oEBbWiZTACCX8AAARbrV8CAAAAFEGeMdliCH8v
+  m4kR7QtLhhbcdndtAAAADAGeOhmkP/8Ctudx1wAAALhtb29mAAAAEG1maGQAAAAAAAAABAAAAKB0cmFmAAAAHHRmaGQAAgA4
+  AAAAAQAACAAAAAIBAQEAAAAAABR0ZmR0AQAAAAAAAAAAAPAAAAAAaHRydW4AAAoFAAAACgAAAMACAAAAAAACAQAAEAAAAAA7
+  AAAgAAAAACAAAAgAAAAAFQAACAAAAAAkAAAgAAAAAB0AAAgAAAAAEAAACAAAAAAXAAAgAAAAABoAAAgAAAAAEAAACAAAAAML
+  bWRhdAAAAf1liICAAV/+8dzwKW+YtfEXXSAERx36Fv37K8Y9k7UCafbNEdOQyHc8UD5a6+1H2/BCkclU0j+QofTE5UPe5NUR
+  qzKk0QK0236tpz65PmQ8Pxy8Oj2drvJEdoWK1dyNOnVOFsbgNlyiS1+HPH8p6EYuyJLZJlWWBCDtetf0uTQzCTKdvwDbcFow
+  vt09Dk/o2bhvUl3X6esl8NlB3r3tnCxJzfrYUOdiMjv75yr7T17VlNTy+HVWeilGB1NdaW7qLVKjpFL8iAzRbt+ZK+nA6u5a
+  GiNKigzoeNxaWx3/3OR4+M39/I4/VY1njwiq95gY9vS6rwkMpBb+YjlXYCP2FX10vjMIT14CP0zTq8ZrcNjVeVq3nR1K+I8Q
+  OTD2UAs5GEHiBgOMPHrgeqXCYIQQaKWMdvACEf4eGuQcZFsl6Tjj3UP4EeOTcaQOyg0f9AO7G3LBmbnmWqftQ7oA9c9B8YeR
+  KoNVR3E6Tifg/BrJpP9Wx/JR3BSgRor1ryEuZqt7D4Vsq/ocASL5g4UogxkPDeUpcYRvfWmxEYUmvSMADeFa+1fjSmz9OfsL
+  QCLyzsrOvEZ8P9oNsavuy/gqOHQ1FSrfN7RgfSIfJBDu4pUO9S8jejAIehdPaCdKYxa4u3rN/dh7b/+j0mBKlvC2OkYAB8gY
+  wYzbjHibwAc19vmkiAAAADdBmgjbEEv/Hs3MHXJK69kKGcoHATY8s5106JAYtj4J/9HDsHlwVOHrFCVmxNA51Aum+qIkGvOA
+  AAAAHEGeEF4h/6Hy0+jUP0yDkPYp8fZXAMHv4RpVuoEAAAARAZ4YmpD/IFXjL7YRPAFD/sAAAAAgQZoZkmoEBaJlMCCX/wGm
+  UChOe77ULtwvgWalfoQ1QTkAAAAZQZ4hG4gh/1j/HSNeuUBjYeJnbyvAGb4MPAAAAAwBnilZJD//ArbJ+PUAAAATQZoqU2oE
+  BbWiZTACCX8AAAMBiwAAABZBnjHZYgh/RTgFTb3NN/WgQu99UDdBAAAADAGeOhmkP/8Ctudx1wAAALhtb29mAAAAEG1maGQA
+  AAAAAAAABQAAAKB0cmFmAAAAHHRmaGQAAgA4AAAAAQAACAAAAAIAAQEAAAAAABR0ZmR0AQAAAAAAAAAAAUAAAAAAaHRydW4A
+  AAoFAAAACgAAAMACAAAAAAACAAAAEAAAAAA7AAAgAAAAACAAAAgAAAAAFQAACAAAAAAkAAAgAAAAAB0AAAgAAAAAEAAACAAA
+  AAAXAAAgAAAAABoAAAgAAAAAEAAACAAAAAMKbWRhdAAAAfxliIEABX/+8dzwKW+YtfEXXSAERx36Fv37K8Y9k7UCafbNEdOQ
+  yHc8UD5a6+1H2/BCkclU0j+QofTE5UPe5NURqzKk0QK0236tpz65PmQ8Pxy8Oj2drvJEdoWK1dyNOnVOFsbgNlyiS1+HPH8p
+  6EYuyJLZJlWWBCDtetf0uTQzCTKdvwDbcFowvt09Dk/o2bhvUl3X6esl8NlB3r3tnCxJzfrYUOdiMjv75yr7T17VlNTy+HVW
+  eilGB1NdaW7qLVKjpFL8iAzRbt+ZK+nA6u5aGiNKigzoeNxaWx3/3OR4+M39/I4/VY1njwiq95gY9vS6rwkMpBb+YjlXYCP2
+  FX10vjMIT14CP0zTq8ZrcNjVeVq3nR1K+I8QOTD2UAs5GEHiBgOMPHrgeqXCYIQQaKWMdvACEf4eGuQcZFsl6Tjj3UP4EeOT
+  caQOyg0f9AO7G3LBmbnmWqftQ7oA9c9B8YeRKoNVR3E6Tifg/BrJpP9Wx/JR3BSgRor1ryEuZqt7D4Vsq/ocASL5g4UogxkP
+  DeUpcYRvfWmxEYUmvSMADeFa+1fjSmz9OfsLQCLyzsrOvEZ8P9oNsavuy/gqOHQ1FSrfN7RgfSIfJBDjMwSbCrmhZwoEI9eY
+  brKIxP3OtVXlhvk4H/pxyMSpqwtjpFBEjBOmcmMlPl4AadQz3RQ4AAAAN0GaCNsQS/8ezcwdckrr2QoZygcBNjyznXTokBi2
+  Pgn/0cOweXBU4esUJWbE0DnUC6b6oiQa84AAAAAcQZ4QXiH/ofLT6NQ/TIOQ9inx9lcAwe/hGlW6gQAAABEBnhiakP8gVeMv
+  thE8AUP+wAAAACBBmhmSagQFomUwIJf/AaZQKE57vtQu3C+BZqV+hDVBOAAAABlBniEbiCH/WP8dI165QGNh4mdvK8AZvgw9
+  AAAADAGeKVkkP/8Ctsn49QAAABNBmipTagQFtaJlMAIJfwAAAwGLAAAAFkGeMdliCH9FOAVNvc039aBC731QN0AAAAAMAZ46
+  GaQ//wK253HXAAAAuG1vb2YAAAAQbWZoZAAAAAAAAAAGAAAAoHRyYWYAAAAcdGZoZAACADgAAAABAAAIAAAAAf8BAQAAAAAA
+  FHRmZHQBAAAAAAAAAAABkAAAAABodHJ1bgAACgUAAAAKAAAAwAIAAAAAAAH/AAAQAAAAAEAAACAAAAAAIAAACAAAAAAVAAAI
+  AAAAACcAACAAAAAAHwAACAAAAAAQAAAIAAAAABYAACAAAAAAGgAACAAAAAAQAAAIAAAAAxJtZGF0AAAB+2WIgIABX/7x3PAp
+  b5i18RddIARHHfoW/fsrxj2TtQJp9s0R05DIdzxQPlrr7Ufb8EKRyVTSP5Ch9MTlQ97k1RGrMqTRArTbfq2nPrk+ZDw/HLw6
+  PZ2u8kR2hYrV3I06dU4WxuA2XKJLX4c8fynoRi7IktkmVZYEIO161/S5NDMJMp2/ANtwWjC+3T0OT+jZuG9SXdfp6yXw2UHe
+  ve2cLEnN+thQ52IyO/vnKvtPXtWU1PL4dVZ6KUYHU11pbuotUqOkUvyIDNFu35kr6cDq7loaI0qKDOh43FpbHf/c5Hj4zf38
+  jj9VjWePCKr3mBj29LqvCQykFv5iOVdgI/YVfXS+MwhPXgI/TNOrxmtw2NV5WredHUr4jxA5MPZQCzkYQeIGA4w8euB6pcJg
+  hBBopYx28AIR/h4a5BxkWyXpOOPdQ/gR45NxpA7KDR/0A7sbcsGZueZap+1DugD1z0Hxh5Eqg1VHcTpOJ+D8Gsmk/1bH8lHc
+  FKBGivWvIS5mq3sPhWyr+hwBIvmDhSiDGQ8N5SlxhG99abERhSa9IwAN4VrsywtrcDPnlO2WgFbMxUObozdkNUDFr0dUwFt1
+  aLgLLS9zlSfN3+VyFKgbvEGftsf32Fze6hdKgzCunqVVPqAPnz0JOjIrYSCQLU42pgQSL03uPse2XShxG72+bwAAADxBmgjb
+  EEv/Hs3MHXJK69kKGcoHATY8s5106JAYtj4J/9HDsHlwVOHrFCVo0+9OJaA5ZCKtWKBooQpBhWQAAAAcQZ4QXiH/ofLT6NQ/
+  TIOQ9inx9lcAwe/hGlW6gAAAABEBnhiakP8gVeMvthE8AUP+wQAAACNBmhmSagQFomUwIJf/AaZQKE57vtQu3C+BZqV+hCyC
+  jh0BoAAAABtBniEbiCH/WP8dI165QGNh4mdvK8AZvhX9CYEAAAAMAZ4pWSQ//wK2yfj1AAAAEkGaKlNqBAW1omUwAh//AAAW
+  cAAAABZBnjHZYgh/RTgFTb3NN/WgQu99UDdBAAAADAGeOhmkP/8Ctudx1wAAAKJtZnJhAAAAinRmcmEBAAAAAAAAAQAAAAAA
+  AAAGAAAAAAAAEAAAAAAAAAAC7QEBAQAAAAAAAGAAAAAAAAAACWsBAQEAAAAAAACwAAAAAAAAAA0KAQEBAAAAAAABAAAAAAAA
+  AAAQtAEBAQAAAAAAAVAAAAAAAAAAFHcBAQEAAAAAAAGgAAAAAAAAABg5AQEBAAAAEG1mcm8AAAAAAAAAog==
+</script>
+<script type="module">
+  const H264 = 'video/mp4; codecs="avc1.640015"';
+  const video = document.getElementById("video");
+  const bytes = Uint8Array.from(
+    atob(document.getElementById("clip").textContent.replace(/\s/g, "")),
+    character => character.charCodeAt(0));
+
+  // The initialization segment, then every fragment with its media data.
+  function split() {
+    const view = new DataView(bytes.buffer), parts = [];
+    let start = 0;
+    for (let at = 0; at < bytes.length; at += view.getUint32(at)) {
+      const type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
+      if (type === "moof" || type === "mfra") {
+        parts.push(bytes.slice(start, at));
+        start = at;
+      }
+    }
+    return parts;
+  }
+  const [init, ...fragments] = split();
+
+  const once = (target, name) => new Promise((resolve, reject) => {
+    target.addEventListener(name, resolve, { once: true });
+    setTimeout(() => reject(new Error(`no ${name} event`)), 8000);
+  });
+
+  async function open(duration) {
+    const source = new MediaSource();
+    const opened = once(source, "sourceopen");
+    video.src = URL.createObjectURL(source);
+    await opened;
+    source.duration = duration;
+    const buffer = source.addSourceBuffer(H264);
+    const append = async data => {
+      const done = once(buffer, "updateend");
+      buffer.appendBuffer(data);
+      await done;
+    };
+    await append(init);
+    return { source, buffer, append };
+  }
+
+  async function reaches(time) {
+    for (let attempt = 0; attempt < 80; attempt++) {
+      if (video.currentTime > time) return true;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return false;
+  }
+
+  async function checkPageDuration() {
+    const { source, append } = await open(60);
+    await append(fragments[0]);
+    await append(fragments[1]);
+    return source.duration === 60;
+  }
+
+  async function checkUnlimitedDuration() {
+    const { source, append } = await open(Infinity);
+    await append(fragments[0]);
+    return source.duration === Infinity;
+  }
+
+  async function checkGrowingDuration() {
+    const { source, append } = await open(3);
+    await append(fragments[0]);
+    if (source.duration !== 3) return false;
+    await append(fragments[1]);
+    return source.duration > 4 && source.duration < 5;
+  }
+
+  async function checkFirstAbort() {
+    const { buffer, append } = await open(60);
+    // A player can skip ahead before its first fragment finishes. It sends
+    // the new fragments without repeating the initialization segment.
+    const aborted = once(buffer, "abort");
+    const finished = once(buffer, "updateend");
+    buffer.appendBuffer(fragments[0]);
+    buffer.abort();
+    if (buffer.updating) return false;
+    await Promise.all([aborted, finished]);
+    await append(fragments[4]);
+    await append(fragments[5]);
+    const ranges = buffer.buffered;
+    return ranges.length > 0 && ranges.end(ranges.length - 1) > 12;
+  }
+
+  async function checkUnbufferedSeek() {
+    const { source, buffer, append } = await open(12);
+    await append(fragments[0]);
+    await append(fragments[1]);
+    await video.play();
+    if (!await reaches(0.5)) return false;
+    const seeked = once(video, "seeked");
+    video.currentTime = 8.6;
+    buffer.abort();
+    await append(fragments[4]);
+    await append(fragments[5]);
+    await seeked;
+    if (video.currentTime < 8.5) return false;
+    // Decoders hold frames back for reordering until more follow or it ends.
+    source.endOfStream();
+    return await reaches(9.5);
+  }
+
+  const checks = {
+    "H.264 streams": () => MediaSource.isTypeSupported(H264),
+    "Opus streams": () => MediaSource.isTypeSupported('audio/webm; codecs="opus"'),
+    "The page's duration stands": checkPageDuration,
+    "An unlimited duration stands": checkUnlimitedDuration,
+    "Media past the duration extends it": checkGrowingDuration,
+    "Cancelling the first fragment keeps the track": checkFirstAbort,
+    "A seek past the buffer plays on": checkUnbufferedSeek,
+  };
+  const lines = [];
+  let passed = true;
+  for (const [name, check] of Object.entries(checks)) {
+    let outcome;
+    try {
+      outcome = await check() ? "PASS" : "FAIL";
+    } catch (error) {
+      outcome = `FAIL (${error.message})`;
+    }
+    passed &&= outcome === "PASS";
+    lines.push(`${outcome}  ${name}`);
+    document.getElementById("result").textContent = lines.join("\n");
+  }
+  video.pause();
+  document.title = `${passed ? "PASS" : "FAIL"}: ${document.title}`;
+</script>
+</html>
