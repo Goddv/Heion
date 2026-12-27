@@ -149,6 +149,8 @@ pub struct Tab {
     /// The engine view backing this tab. `None` until the tab is first activated
     /// (lazy creation keeps startup and background workspaces cheap).
     pub webview: Option<WebView>,
+    /// Whether this tab's current media session is playing.
+    pub playing: bool,
     pub loading: bool,
     pub can_go_back: bool,
     pub can_go_forward: bool,
@@ -166,6 +168,7 @@ impl Tab {
             title: url.clone(),
             url,
             webview: None,
+            playing: false,
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -185,6 +188,7 @@ impl Tab {
                 .to_owned(),
             url: "heion://settings".to_owned(),
             webview: None,
+            playing: false,
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -204,6 +208,7 @@ impl Tab {
                 .to_owned(),
             url: "heion://history".to_owned(),
             webview: None,
+            playing: false,
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -223,6 +228,7 @@ impl Tab {
                 .to_owned(),
             url: "heion://downloads".to_owned(),
             webview: None,
+            playing: false,
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -246,6 +252,7 @@ impl Tab {
             title: trouble.title().to_owned(),
             url,
             webview: None,
+            playing: false,
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -280,6 +287,7 @@ impl Tab {
                 .to_owned(),
             url: "heion://newtab".to_owned(),
             webview: None,
+            playing: false,
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -859,13 +867,15 @@ impl BrowserState {
 
     /// Let go of a background web tab's engine view, so the page stops
     /// running and its memory is returned. The tab keeps its place, title and
-    /// address and loads again when it is next chosen. The tab in front is
-    /// never put to sleep.
+    /// address and loads again when it is next chosen. Visible tabs and tabs
+    /// playing media stay awake.
     pub fn suspend_tab(&mut self, id: TabId) -> Option<WebView> {
         if self.protected_from_sleep(id) {
             return None;
         }
-        let tab = self.tab_mut(id).filter(|tab| tab.kind == TabKind::Web)?;
+        let tab = self
+            .tab_mut(id)
+            .filter(|tab| tab.kind == TabKind::Web && !tab.playing)?;
         tab.loading = false;
         tab.webview.take()
     }
@@ -882,6 +892,7 @@ impl BrowserState {
             .filter(|tab| {
                 tab.kind == TabKind::Web
                     && tab.webview.is_some()
+                    && !tab.playing
                     && !self.protected_from_sleep(tab.id)
             })
             .filter(|tab| {
@@ -905,6 +916,7 @@ impl BrowserState {
             .filter(|tab| {
                 tab.kind == TabKind::Web
                     && tab.webview.is_some()
+                    && !tab.playing
                     && !self.protected_from_sleep(tab.id)
             })
             .map(|tab| tab.id)
@@ -1617,6 +1629,27 @@ mod tests {
             state.idle_tabs(Duration::ZERO, Duration::ZERO).is_empty(),
             "a sleeping tab is not idle: it has nothing left to free"
         );
+    }
+
+    #[test]
+    fn background_players_stay_awake_independently() {
+        let mut state = BrowserState::new("https://front.test/");
+        let first = state.add_tab(0, "https://first.test/");
+        let second = state.add_tab(0, "https://second.test/");
+        for id in [first, second] {
+            let tab = state.tab_mut(id).unwrap();
+            tab.loading = true;
+            tab.playing = true;
+        }
+        for id in [first, second] {
+            state.suspend_tab(id);
+            assert!(state.tab(id).unwrap().loading);
+        }
+        state.tab_mut(second).unwrap().playing = false;
+        state.suspend_tab(second);
+        state.suspend_tab(first);
+        assert!(!state.tab(second).unwrap().loading);
+        assert!(state.tab(first).unwrap().loading);
     }
 
     #[test]

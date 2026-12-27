@@ -40,6 +40,17 @@ pub(crate) fn load_settled(status: LoadStatus) -> bool {
     }
 }
 
+/// A position update or a title change says nothing about playback.
+fn playback_change(event: servo::MediaSessionEvent) -> Option<bool> {
+    use servo::{MediaSessionEvent, MediaSessionPlaybackState};
+    match event {
+        MediaSessionEvent::PlaybackStateChange(state) => {
+            Some(matches!(state, MediaSessionPlaybackState::Playing))
+        },
+        _ => None,
+    }
+}
+
 fn engine_theme(dark: bool) -> servo::Theme {
     if dark {
         servo::Theme::Dark
@@ -82,11 +93,6 @@ pub struct AppState {
     pub controls: RefCell<Controls>,
     /// Favourites and history.
     pub library: RefCell<Library>,
-    /// Whether the page that last reported a media session is playing it.
-    pub media_playing: Cell<bool>,
-    /// The view that last reported a media session, so its tab is marked as
-    /// playing and never put to sleep while it plays.
-    pub media_webview: Cell<Option<servo::WebViewId>>,
     /// Saved logins. The passwords themselves live in the OS credential store.
     pub vault: RefCell<Vault>,
     /// What each site was allowed or blocked from.
@@ -479,7 +485,6 @@ impl AppState {
         };
         for webview in &webviews {
             self.controls.borrow_mut().forget(webview.id(), false);
-            self.forget_media(webview.id());
         }
         drop(webviews);
         if !self.browser.borrow().has_private_space() {
@@ -696,46 +701,18 @@ impl AppState {
         }
     }
 
-    /// The view playing media is gone: closed, crashed or put to sleep. Its
-    /// play state goes with it, or another page would keep its tab's mark.
-    fn forget_media(&self, webview: servo::WebViewId) {
-        if self.media_webview.get() == Some(webview) {
-            self.media_webview.set(None);
-            self.media_playing.set(false);
-        }
-    }
-
-    /// Put background tabs to sleep: their engine views are let go and made
-    /// again when each is next chosen. The tab in front, and the one playing
-    /// media, are left awake. Returns how many went to sleep.
+    /// Release background views and recreate them when their tabs are chosen.
     pub fn suspend_tabs(&self, tabs: &[TabId]) -> usize {
-        let playing = self
-            .media_playing
-            .get()
-            .then(|| self.media_webview.get())
-            .flatten();
         let released: Vec<WebView> = {
             let mut browser = self.browser.borrow_mut();
-            let sleepy: Vec<TabId> = tabs
-                .iter()
-                .copied()
-                .filter(|id| {
-                    browser
-                        .tab(*id)
-                        .and_then(|tab| tab.webview.as_ref())
-                        .is_some_and(|webview| Some(webview.id()) != playing)
-                })
-                .collect();
-            sleepy
-                .into_iter()
-                .filter_map(|id| browser.suspend_tab(id))
+            tabs.iter()
+                .filter_map(|id| browser.suspend_tab(*id))
                 .collect()
         };
         // Dropped outside the model borrow, as closing a tab does: releasing
         // a view can call back into the delegate.
         for webview in &released {
             self.controls.borrow_mut().forget(webview.id(), false);
-            self.forget_media(webview.id());
         }
         let count = released.len();
         drop(released);
@@ -770,6 +747,7 @@ impl AppState {
             let closing = if let Some(pin) = &tab.pin_anchor {
                 tab.url.clone_from(&pin.url);
                 tab.title.clone_from(&pin.title);
+                tab.playing = false;
                 tab.loading = false;
                 tab.can_go_back = false;
                 tab.can_go_forward = false;
@@ -799,7 +777,6 @@ impl AppState {
         // whatever its page was still asking.
         if let Some(webview) = &closing {
             self.controls.borrow_mut().forget(webview.id(), false);
-            self.forget_media(webview.id());
         }
         drop(closing);
         if let Some(next) = next {
@@ -1577,6 +1554,13 @@ impl servo::WebViewDelegate for AppState {
                 browser.mark_session_dirty();
             }
         }
+        // The new document has replaced the old one. A download or a
+        // same-document route change can leave the old player running.
+        if status == LoadStatus::HeadParsed
+            && let Some(tab) = self.browser.borrow_mut().tab_for_webview_mut(&webview)
+        {
+            tab.playing = false;
+        }
         if load_settled(status) {
             let vault = self.vault.borrow();
             self.controls
@@ -1860,7 +1844,6 @@ impl servo::WebViewDelegate for AppState {
                 .unwrap_or_default()
         );
         self.controls.borrow_mut().forget(webview.id(), false);
-        self.forget_media(webview.id());
         let mut browser = self.browser.borrow_mut();
         let Some(tab) = browser.tab_for_webview_mut(&webview) else {
             drop(browser);
@@ -1880,6 +1863,7 @@ impl servo::WebViewDelegate for AppState {
         // it would leave the blit drawing the last frame the dead page painted,
         // straight over the page that explains it is dead.
         tab.webview = None;
+        tab.playing = false;
         tab.loading = false;
         tab.can_go_back = false;
         tab.can_go_forward = false;
@@ -2007,6 +1991,7 @@ impl servo::WebViewDelegate for AppState {
         tab.url = crate::trouble::address(trouble, &host, &detail, url.as_str());
         tab.kind = crate::state::TabKind::Trouble(trouble);
         tab.title = trouble.title().to_owned();
+        tab.playing = false;
         tab.loading = false;
         browser.mark_session_dirty();
         drop(browser);
@@ -2014,11 +1999,12 @@ impl servo::WebViewDelegate for AppState {
     }
 
     fn notify_media_session_event(&self, webview: WebView, event: servo::MediaSessionEvent) {
-        self.media_webview.set(Some(webview.id()));
-        use servo::{MediaSessionEvent, MediaSessionPlaybackState};
-        if let MediaSessionEvent::PlaybackStateChange(state) = event {
-            self.media_playing
-                .set(matches!(state, MediaSessionPlaybackState::Playing));
+        if let Some(playing) = playback_change(event)
+            && let Some(tab) = self.browser.borrow_mut().tab_for_webview_mut(&webview)
+            && tab.kind == TabKind::Web
+            && tab.playing != playing
+        {
+            tab.playing = playing;
             self.window.request_redraw();
         }
     }
@@ -2168,4 +2154,25 @@ pub fn fill_host(url: &url::Url) -> Option<String> {
     (url.scheme() == "https")
         .then(|| url.host_str().map(str::to_owned))
         .flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::playback_change;
+    use servo::MediaSessionEvent::{PlaybackStateChange, SetMetadata, SetPositionState};
+    use servo::MediaSessionPlaybackState::{None_, Paused, Playing};
+    use servo::{MediaMetadata, MediaPositionState};
+
+    #[test]
+    fn only_playback_changes_affect_the_speaker() {
+        assert_eq!(playback_change(PlaybackStateChange(Playing)), Some(true));
+        assert_eq!(playback_change(PlaybackStateChange(Paused)), Some(false));
+        assert_eq!(playback_change(PlaybackStateChange(None_)), Some(false));
+        assert_eq!(
+            playback_change(SetMetadata(MediaMetadata::new("Track".into()))),
+            None
+        );
+        let position = MediaPositionState::new(60., 1., 12.);
+        assert_eq!(playback_change(SetPositionState(position)), None);
+    }
 }

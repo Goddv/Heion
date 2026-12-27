@@ -617,9 +617,14 @@ holds permission. Any local file with a few buttons on it does.
 - [ ] The tab that is playing shows a speaker in its sidebar row (left of
       the close button when that shows) and on its pinned tile; it goes
       when playback pauses. VoiceOver reads the row as "…, playing".
-- [ ] Close the tab that is playing: the widgets go blank rather than keep
-      its title. The same after its content process crashes, and after it is
-      put to sleep from tab management.
+- [ ] Play media in two tabs and open the tab manager. Both tabs keep
+      their speakers and stay awake through bulk and automatic sleep. Pause
+      one, then check only that tab becomes eligible for sleep. Changing
+      the title or playback position in the paused tab leaves the other
+      speaker in place.
+- [ ] A playing tab keeps its speaker through a same-page route change.
+      Navigating to a new page, closing it or crashing its content process
+      clears its speaker. Any other playing tab keeps its own.
 - [ ] In a packaged `media-source` build, play a non-DRM adaptive stream from a
       local fixture. Seek forward and backward, pause and resume, and let
       playback continue through a refill and to the end.

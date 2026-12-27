@@ -588,8 +588,6 @@ impl RunningApp {
                 protocol_handlers: &protocol_handlers,
                 site_compat: &site_compat,
                 tab_previews: self.tab_previews.ids(),
-                media_playing: state.media_playing.get(),
-                media_webview: state.media_webview.get(),
                 settings,
                 palette,
                 window_controls,

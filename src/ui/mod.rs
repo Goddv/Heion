@@ -386,10 +386,6 @@ pub struct ChromeContext<'a> {
     pub site_compat: &'a crate::site_compat::SiteCompat,
     /// The pages of tabs as they last looked, for their hover cards.
     pub tab_previews: &'a HashMap<TabId, egui::TextureId>,
-    /// Whether the view in `media_webview` is playing.
-    pub media_playing: bool,
-    /// The view that last reported a media session.
-    pub media_webview: Option<servo::WebViewId>,
     pub settings: &'a mut Settings,
     pub palette: Palette,
     pub window_controls: Option<Rect>,
@@ -431,17 +427,6 @@ pub struct ChromeContext<'a> {
 }
 
 impl ChromeContext<'_> {
-    /// The view playing media, if one is.
-    pub(crate) fn playing_webview(&self) -> Option<servo::WebViewId> {
-        self.media_playing.then_some(self.media_webview).flatten()
-    }
-
-    /// Whether this tab is the one playing media.
-    pub(crate) fn tab_playing(&self, tab: &crate::state::Tab) -> bool {
-        let playing = self.playing_webview();
-        playing.is_some() && tab.webview.as_ref().map(servo::WebView::id) == playing
-    }
-
     pub(crate) fn tab_icon(
         &self,
         ctx: &egui::Context,

@@ -8,7 +8,7 @@ pub(super) struct TabRowStyle<'a> {
     pub(super) url: &'a str,
     pub(super) selected: bool,
     pub(super) loading: bool,
-    /// The tab is the one playing media, so it wears a speaker.
+    /// The tab is playing media, so it wears a speaker.
     pub(super) playing: bool,
     /// The tab's page has been put to sleep to save memory, so it wears a
     /// moon. It wakes, reloading, when chosen.

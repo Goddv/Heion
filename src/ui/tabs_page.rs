@@ -389,22 +389,14 @@ fn group_heading(ui: &mut Ui, palette: &Palette, title: &str, count: usize) {
     ui.add_space(8.0);
 }
 
-pub(super) fn state_of(
-    chrome: &ChromeContext,
-    tab: &Tab,
-    playing: Option<servo::WebViewId>,
-) -> State {
+pub(super) fn state_of(chrome: &ChromeContext, tab: &Tab) -> State {
     if chrome.browser.active_tab == Some(tab.id) {
         State::Front
     } else if tab.kind != TabKind::Web {
         State::Heion
     } else if tab.webview.is_none() {
         State::Asleep
-    } else if tab
-        .webview
-        .as_ref()
-        .is_some_and(|webview| Some(webview.id()) == playing)
-    {
+    } else if tab.playing {
         State::Playing
     } else {
         State::Awake
@@ -597,7 +589,7 @@ fn space_row(ui: &mut Ui, palette: &Palette, colour: Color32, name: &str) -> egu
 /// A pinned tab or one in a folder: one row of the card.
 fn tab_row(ui: &mut Ui, chrome: &ChromeContext, entry: &Entry, actions: &mut Vec<UiAction>) {
     let palette = chrome.palette;
-    let state = state_of(chrome, entry.tab, chrome.playing_webview());
+    let state = state_of(chrome, entry.tab);
     ui.add_space(4.0);
     ui.allocate_ui_with_layout(
         vec2(ui.available_width(), 40.0),
@@ -643,7 +635,7 @@ fn tab_row(ui: &mut Ui, chrome: &ChromeContext, entry: &Entry, actions: &mut Vec
 fn tab_card(ui: &mut Ui, chrome: &ChromeContext, entry: &Entry, actions: &mut Vec<UiAction>) {
     let palette = chrome.palette;
     let tab = entry.tab;
-    let state = state_of(chrome, tab, chrome.playing_webview());
+    let state = state_of(chrome, tab);
     let card = builtin_card(&palette);
     let selected = state == State::Front;
     let frame = egui::Frame::new()

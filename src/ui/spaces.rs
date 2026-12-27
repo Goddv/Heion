@@ -1027,7 +1027,6 @@ pub(super) fn body(
     let split_beside = chrome.browser.split_beside();
     let beside = split_beside.map(|(other, _)| other);
     let stacked = chrome.browser.split_layout.stacked;
-    let playing = chrome.playing_webview();
     let active_is_web = chrome
         .browser
         .active_tab()
@@ -1053,7 +1052,7 @@ pub(super) fn body(
                 title: &tab.title,
                 url: &tab.url,
                 picture: chrome.tab_previews.get(&tab.id).copied(),
-                state: super::tabs_page::state_of(chrome, tab, playing),
+                state: super::tabs_page::state_of(chrome, tab),
                 last_seen: chrome.browser.last_seen.get(&tab.id).copied(),
                 in_split: split_pane.is_some(),
             });
@@ -1066,7 +1065,7 @@ pub(super) fn body(
             url: &tab.url,
             selected: chrome.browser.active_tab == Some(tab.id),
             loading: tab.loading,
-            playing: chrome.tab_playing(tab),
+            playing: tab.playing,
             asleep: tab.kind == TabKind::Web && tab.webview.is_none() && !tab.pinned,
             pinnable: tab.kind == TabKind::Web,
             pinned: tab.pinned,
