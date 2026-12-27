@@ -146,6 +146,9 @@
 - An inline block with an underline of its own does not take its parent's too,
   and a service worker reading `registration` keeps the workers it knew. Both
   came with this Servo merge and are fixed in the fork.
+- `ended` and `paused` turn true when a stream ends between two of the
+  player's position updates, as some Opus audio does. The `ended` event fired,
+  but the position stayed a fraction of a millisecond short of the end.
 - Brazilian Portuguese (`pt-BR`), complete, by
   [@jlucfarias](https://github.com/jlucfarias)
   ([#21](https://github.com/Goddv/Heion/pull/21)).
