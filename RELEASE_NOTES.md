@@ -53,6 +53,8 @@
   could stay where it was, or the page could freeze.
 - Streamed videos no longer fail to start now and then, which mostly hit the
   first one after opening Heion.
+- On the Mac and Linux, streamed videos and music can now use Opus sound, as
+  they already could on Windows.
 - Streamed audio that plays to its end now always counts as finished.
 - Heion now speaks Brazilian Portuguese, thanks to jlucfarias.
 - On Linux, a faulty message from another program can no longer stop Heion's

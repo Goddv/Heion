@@ -93,7 +93,7 @@ OPTIONS_gst_plugins_good=(
 OPTIONS_gst_plugins_bad=(
     -Dintrospection=disabled
     -Dmse=enabled -Daudiobuffersplit=enabled -Did3tag=enabled -Dproxy=enabled
-    -Dvideoparsers=enabled -Dorc=enabled
+    -Dopus=enabled -Dvideoparsers=enabled -Dorc=enabled
 )
 
 # Every input that changes what lands in the prefix.
