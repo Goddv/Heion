@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Jumping ahead in a streamed video now works on more sites. Before, the video
+  could stay where it was, or the page could freeze.
+- Streamed videos no longer fail to start now and then, which mostly hit the
+  first one after opening Heion.
+
 ## 0.2.9.2 — 24 December 2026
 
 - Sites that stream their video now play on Windows, in HD too, and AV1

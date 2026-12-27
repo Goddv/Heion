@@ -156,6 +156,10 @@ clear site data or terminate the app.
 - [ ] Open [the `:has()` fixture](../tests/rendering/has-selector.html).
       Every box is green and says PASS, including the rows the page's script
       changes after the first paint.
+- [ ] In a GStreamer build with `media-source`, open
+      [the media source fixture](../tests/rendering/media-source.html).
+      Expect six lines that say PASS. The clip is part of the page and has no
+      sound.
 - [ ] Open [the polygon clip-path fixture](../tests/rendering/clip-path-polygon.html).
       Each clipped shape on the left matches its reference on the right: a
       triangle, an arrow, an inset rectangle, a star with a hollow centre and a

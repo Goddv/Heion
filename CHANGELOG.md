@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Jumping ahead in a streamed video works when its file states no length, as
+  fragmented H.264 often does not. GStreamer's MSE library put the demuxer's
+  running count, 5 seconds after one fragment, in place of the duration the
+  page had set, so `currentTime = 42` was cut to 5 and playback stayed there.
+  An init segment now fills in a duration only while there is none. After
+  that it only grows, to hold what was appended beyond it.
+- A jump while the page appended data could freeze the page for good. The
+  append held the source buffer's track lock while it asked the media source
+  for its position, and the seek took the two locks the other way round.
+- A stream no longer fails to start now and then, most often the first one
+  after launch. `msesrc` handed its first buffer to an element that was linked
+  but not started yet, took the refusal for a flush and stopped feeding both
+  audio and video. It now offers the buffer again. With ten copies running at
+  once, 5 of 24 starts stalled before and none of 90 after.
+- `tests/rendering/media-source.html` checks the formats, the duration rules
+  and a jump past the buffered end.
+
 ## 0.2.9.2 — 24 December 2026
 
 - (Windows) Adaptive video plays: Media Source Extensions, which YouTube and

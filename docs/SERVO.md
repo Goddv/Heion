@@ -313,7 +313,9 @@ downloads the matching source and builds the patched MSE library.
 The [native patch](../patches/gstreamer/1.28.10-media-source.patch) fixes a
 deadlock during separate audio and video initialization and corrects the
 source-buffer update, abort, removal, and seek behavior needed for adaptive
-playback. It gives compressed video a 128 MiB per-buffer limit and retains
+playback. It also keeps the duration a page sets, takes its locks in one order
+when a seek meets an append, and waits for an element that is linked but not
+started yet. It gives compressed video a 128 MiB per-buffer limit and retains
 the 16 MiB audio limit.
 Keep `CARGO_TARGET_DIR` pointed to the same Heion target directory across
 worktrees and rebuilds.

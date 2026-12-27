@@ -100,9 +100,106 @@
  }
 
  GstFlowReturn
+--- a/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstmediasource-private.h
++++ b/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstmediasource-private.h
+@@ -52,6 +52,8 @@
+   GstMediaSourceRange live_seekable_range;
+
+   GstClockTime duration;
++  /* Set once the application or the end of the stream fixed the duration. */
++  gboolean duration_decided;
+   GstMediaSourceReadyState ready_state;
+ };
+
 --- a/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstmediasource.c
 +++ b/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstmediasource.c
-@@ -951,7 +951,7 @@
+@@ -109,6 +109,7 @@
+ static void detach_unlocked (GstMediaSource * self);
+ static void set_duration_unlocked (GstMediaSource * self,
+     GstClockTime duration);
++static GstClockTime get_buffered_end (GstMediaSource * self);
+
+ /**
+  * gst_media_source_is_type_supported:
+@@ -493,6 +494,7 @@
+ {
+   self->ready_state = GST_MEDIA_SOURCE_READY_STATE_CLOSED;
+   set_duration_unlocked (self, GST_CLOCK_TIME_NONE);
++  self->duration_decided = FALSE;
+
+   gst_source_buffer_list_remove_all (self->active_buffers);
+   empty_buffers (self);
+@@ -695,6 +697,7 @@
+
+   GST_OBJECT_LOCK (self);
+   self->duration = duration;
++  self->duration_decided = TRUE;
+   update_duration (self);
+   GST_OBJECT_UNLOCK (self);
+
+@@ -742,25 +745,52 @@
+     gpointer user_data)
+ {
+   GstMediaSource *self = GST_MEDIA_SOURCE (user_data);
+-  GstClockTime current = self->duration;
+-  GstClockTime max = 0;
+-  for (guint i = 0;; i++) {
++  GstClockTime current;
++  gboolean decided;
++
++retry:
++  GST_OBJECT_LOCK (self);
++  current = self->duration;
++  decided = self->duration_decided;
++  GST_OBJECT_UNLOCK (self);
++
++  /* Initialization segments only fill in a duration nobody has decided. They
++   * can leave theirs out, and the demuxer then reports how far the fragments
++   * it has parsed reach. */
++  GstClockTime duration = current;
++  for (guint i = 0; !decided; i++) {
+     GstSourceBuffer *buf = gst_source_buffer_list_index (self->buffers, i);
+     if (buf == NULL) {
+       break;
+     }
+-    GstClockTime duration = gst_source_buffer_get_duration (buf);
+-    if (GST_CLOCK_TIME_IS_VALID (duration)) {
+-      max = MAX (max, duration);
++    GstClockTime stated = gst_source_buffer_get_duration (buf);
++    if (GST_CLOCK_TIME_IS_VALID (stated)) {
++      duration = GST_CLOCK_TIME_IS_VALID (duration) ?
++          MAX (duration, stated) : stated;
+     }
+     gst_object_unref (buf);
+   }
+-  if (current == max) {
++
++  /* From then on it only grows, to hold media appended beyond it. */
++  if (GST_CLOCK_TIME_IS_VALID (duration)) {
++    duration = MAX (duration, get_buffered_end (self));
++  }
++  if (duration == current) {
+     return;
+   }
+   GST_DEBUG_OBJECT (self, "updating %" GST_TIMEP_FORMAT "=>%" GST_TIMEP_FORMAT,
+-      &current, &max);
+-  gst_media_source_set_duration (self, max, NULL);
++      &current, &duration);
++
++  /* The application, or an append to another buffer, can change the duration
++   * in the meantime. Start over from their value. */
++  GST_OBJECT_LOCK (self);
++  if (self->duration != current || self->duration_decided != decided) {
++    GST_OBJECT_UNLOCK (self);
++    goto retry;
++  }
++  set_duration_unlocked (self, duration);
++  GST_OBJECT_UNLOCK (self);
++  g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_DURATION]);
+ }
+
+ static GHashTable *
+@@ -951,7 +981,7 @@
  }
 
  static void
@@ -111,7 +208,7 @@
  {
    for (guint i = 0;; i++) {
      GstSourceBuffer *buf = gst_source_buffer_list_index (self->buffers, i);
-@@ -959,9 +959,31 @@
+@@ -959,11 +989,33 @@
        return;
      }
      GST_LOG_OBJECT (self, "shutting down %" GST_PTR_FORMAT, buf);
@@ -119,32 +216,34 @@
 +    gst_source_buffer_finish (buf);
      gst_object_unref (buf);
    }
-+}
-+
-+static void
-+set_duration_to_buffered_end (GstMediaSource * self)
+ }
+
++static GstClockTime
++get_buffered_end (GstMediaSource * self)
 +{
 +  GstClockTime end = 0;
 +  for (guint i = 0;; i++) {
 +    GstSourceBuffer *buffer = gst_source_buffer_list_index (self->buffers, i);
 +    if (buffer == NULL)
 +      break;
-+    GArray *ranges = gst_source_buffer_get_buffered (buffer, NULL);
-+    if (ranges != NULL) {
-+      for (guint n = 0; n < ranges->len; n++) {
-+        GstMediaSourceRange range = g_array_index (ranges, GstMediaSourceRange, n);
-+        end = MAX (end, range.end);
-+      }
-+      g_array_unref (ranges);
-+    }
++    end = MAX (end, gst_source_buffer_get_highest_end_time (buffer));
 +    gst_object_unref (buffer);
 +  }
-+  if (end > 0 && GST_CLOCK_TIME_IS_VALID (end))
++  return end;
++}
++
++static void
++set_duration_to_buffered_end (GstMediaSource * self)
++{
++  GstClockTime end = get_buffered_end (self);
++  if (end > 0)
 +    gst_media_source_set_duration (self, end, NULL);
- }
-
++}
++
  /**
-@@ -1012,8 +1034,8 @@
+  * gst_media_source_end_of_stream:
+  * @self: #GstMediaSource instance
+@@ -1012,8 +1064,8 @@
        decode_error (self);
        break;
      default:
@@ -155,9 +254,32 @@
        break;
    }
 
+--- a/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstmediasourcesamplemap.c
++++ b/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstmediasourcesamplemap.c
+@@ -374,10 +374,10 @@
+   g_return_val_if_fail (GST_IS_MEDIA_SOURCE_SAMPLE_MAP (self),
+       GST_CLOCK_TIME_NONE);
+   GSequenceIter *iter = g_sequence_get_end_iter (self->samples_by_pts);
+-  iter = g_sequence_iter_prev (iter);
+   if (g_sequence_iter_is_begin (iter)) {
+     return GST_CLOCK_TIME_NONE;
+   }
++  iter = g_sequence_iter_prev (iter);
+   GstSample *sample = g_sequence_get (iter);
+   GstBuffer *buffer = gst_sample_get_buffer (sample);
+   g_return_val_if_fail (GST_BUFFER_PTS_IS_VALID (buffer), GST_CLOCK_TIME_NONE);
 --- a/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstmsesrc.c
 +++ b/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstmsesrc.c
-@@ -116,6 +116,7 @@
+@@ -90,6 +90,8 @@
+   THRESHOLD_ENOUGH_DATA = GST_SECOND * 50,
+ };
+
++#define PUSH_RETRY_INTERVAL (5 * G_TIME_SPAN_MILLISECOND)
++
+ static GParamSpec *properties[N_PROPS];
+
+ static GstStaticPadTemplate gst_mse_src_template =
+@@ -116,6 +118,7 @@
    GstMediaSourceTrack *track;
    GstCaps *most_recent_caps;
    GstSegment segment;
@@ -165,7 +287,17 @@
 
    gboolean sent_stream_collection;
    gboolean sent_stream_start;
-@@ -188,6 +189,7 @@
+@@ -138,6 +141,9 @@
+ #define LINKED_OR_FLUSHING_SIGNAL(a) (g_cond_signal (&a->linked_or_flushing_cond))
+ #define LINKED_OR_FLUSHING_WAIT(a) \
+   (g_cond_wait (&a->linked_or_flushing_cond, &a->linked_or_flushing_lock))
++#define LINKED_OR_FLUSHING_WAIT_UNTIL(a, deadline) \
++  (g_cond_wait_until (&a->linked_or_flushing_cond, &a->linked_or_flushing_lock, \
++      deadline))
+
+ #define FLOW_COMBINER_LOCK(a) (g_mutex_lock (&a->flow_combiner_lock))
+ #define FLOW_COMBINER_UNLOCK(a) (g_mutex_unlock (&a->flow_combiner_lock))
+@@ -188,6 +194,7 @@
  gst_mse_src_pad_init (GstMseSrcPad * self)
  {
    gst_segment_init (&self->segment, GST_FORMAT_TIME);
@@ -173,7 +305,7 @@
    self->sent_stream_collection = FALSE;
    self->sent_stream_start = FALSE;
    self->sent_initial_caps = FALSE;
-@@ -266,7 +268,7 @@
+@@ -266,7 +273,7 @@
  static GstStateChangeReturn gst_mse_src_change_state (GstElement * element,
      GstStateChange transition);
  static gboolean gst_mse_src_send_event (GstElement * element, GstEvent * event);
@@ -182,20 +314,33 @@
  static void update_ready_state (GstMseSrc * self);
 
  G_DEFINE_TYPE_WITH_CODE (GstMseSrc, gst_mse_src, GST_TYPE_ELEMENT,
-@@ -783,40 +785,48 @@
+@@ -783,40 +790,48 @@
  }
 
  static void
 -flush_stream (GstMseSrc * self, Stream * stream, gboolean is_seek)
--{
++start_seek_flush (GstMseSrc * self, guint32 seqnum)
+ {
 -  GstMseSrcPad *pad = GST_MSE_SRC_PAD (stream->pad);
 -  gst_pad_push_event (GST_PAD (pad), gst_event_new_flush_start ());
--
++  GHashTableIter iter;
++  g_hash_table_iter_init (&iter, self->streams);
++  for (gpointer value; g_hash_table_iter_next (&iter, NULL, &value);) {
++    Stream *stream = value;
++    GstEvent *event = gst_event_new_flush_start ();
++    gst_event_set_seqnum (event, seqnum);
++    gst_pad_push_event (stream->pad, event);
++  }
+
 -  if (is_seek) {
 -    GST_DEBUG_OBJECT (pad, "flushing for seek to %" GST_TIMEP_FORMAT,
 -        &self->start_time);
--    set_flushing_and_signal (pad);
--    gst_media_source_track_flush (stream->track);
++  g_hash_table_iter_init (&iter, self->streams);
++  for (gpointer value; g_hash_table_iter_next (&iter, NULL, &value);) {
++    Stream *stream = value;
++    GstMseSrcPad *pad = GST_MSE_SRC_PAD (stream->pad);
+     set_flushing_and_signal (pad);
+     gst_media_source_track_flush (stream->track);
 -    gst_pad_stop_task (GST_PAD (pad));
 -    GST_DEBUG_OBJECT (pad, "stopped task");
 -    GstSegment *segment = &(pad->segment);
@@ -206,33 +351,6 @@
 -    segment->rate = self->rate;
 -  } else {
 -    gst_media_source_track_flush (stream->track);
--  }
--
--  g_atomic_int_set (&pad->does_need_segment, TRUE);
--
--  gst_pad_push_event (GST_PAD (pad), gst_event_new_flush_stop (is_seek));
--}
--
--static void
--flush_all_streams (GstMseSrc * self, gboolean is_seek)
-+start_seek_flush (GstMseSrc * self, guint32 seqnum)
- {
-   GHashTableIter iter;
-   g_hash_table_iter_init (&iter, self->streams);
-   for (gpointer value; g_hash_table_iter_next (&iter, NULL, &value);) {
--    flush_stream (self, (Stream *) value, is_seek);
-+    Stream *stream = value;
-+    GstEvent *event = gst_event_new_flush_start ();
-+    gst_event_set_seqnum (event, seqnum);
-+    gst_pad_push_event (stream->pad, event);
-+  }
-+
-+  g_hash_table_iter_init (&iter, self->streams);
-+  for (gpointer value; g_hash_table_iter_next (&iter, NULL, &value);) {
-+    Stream *stream = value;
-+    GstMseSrcPad *pad = GST_MSE_SRC_PAD (stream->pad);
-+    set_flushing_and_signal (pad);
-+    gst_media_source_track_flush (stream->track);
 +    gst_pad_stop_task (stream->pad);
 +    pad->segment.base = 0;
 +    pad->segment.start = self->start_time;
@@ -241,19 +359,24 @@
 +    pad->segment.rate = self->rate;
 +    pad->segment_seqnum = seqnum;
 +    g_atomic_int_set (&pad->does_need_segment, TRUE);
-+  }
-+
+   }
+
+-  g_atomic_int_set (&pad->does_need_segment, TRUE);
+-
+-  gst_pad_push_event (GST_PAD (pad), gst_event_new_flush_stop (is_seek));
 +  FLOW_COMBINER_LOCK (self);
 +  gst_flow_combiner_reset (self->flow_combiner);
 +  FLOW_COMBINER_UNLOCK (self);
-+}
-+
-+static void
+ }
+
+ static void
+-flush_all_streams (GstMseSrc * self, gboolean is_seek)
 +finish_seek_flush (GstMseSrc * self, guint32 seqnum)
-+{
-+  GHashTableIter iter;
-+  g_hash_table_iter_init (&iter, self->streams);
-+  for (gpointer value; g_hash_table_iter_next (&iter, NULL, &value);) {
+ {
+   GHashTableIter iter;
+   g_hash_table_iter_init (&iter, self->streams);
+   for (gpointer value; g_hash_table_iter_next (&iter, NULL, &value);) {
+-    flush_stream (self, (Stream *) value, is_seek);
 +    Stream *stream = value;
 +    GstEvent *event = gst_event_new_flush_stop (TRUE);
 +    gst_event_set_seqnum (event, seqnum);
@@ -261,7 +384,7 @@
    }
  }
 
-@@ -845,7 +855,10 @@
+@@ -845,7 +860,10 @@
    GST_DEBUG_OBJECT (self, "tearing down stream %s",
        gst_media_source_track_get_id (stream->track));
 
@@ -273,7 +396,7 @@
    gst_pad_set_active (stream->pad, FALSE);
 
    if (gst_stream_collection_get_size (self->collection) > 0) {
-@@ -892,7 +905,8 @@
+@@ -892,7 +910,8 @@
  }
 
  static void
@@ -283,7 +406,7 @@
  {
    GST_OBJECT_LOCK (self);
    self->start_time = start_time;
-@@ -900,7 +914,7 @@
+@@ -900,7 +919,7 @@
    GST_OBJECT_UNLOCK (self);
 
    MEDIA_SOURCE_LOCK (self);
@@ -292,7 +415,7 @@
    if (self->media_source) {
      GST_DEBUG_OBJECT (self, "seeking on media source %" GST_PTR_FORMAT,
          self->media_source);
-@@ -908,6 +922,7 @@
+@@ -908,6 +927,7 @@
    } else {
      GST_DEBUG_OBJECT (self, "detached, not seeking on media source");
    }
@@ -300,7 +423,7 @@
    MEDIA_SOURCE_UNLOCK (self);
    resume_all_streams (self);
  }
-@@ -929,16 +944,18 @@
+@@ -929,16 +949,18 @@
    gst_event_parse_seek (event, &rate, &format, NULL, &seek_type, &start, NULL,
        NULL);
 
@@ -323,7 +446,39 @@
    return TRUE;
  }
 
-@@ -1015,6 +1032,8 @@
+@@ -963,6 +985,31 @@
+   return flushing;
+ }
+
++/* An element can be linked to this pad before it is started, and it refuses
++ * data as if it were flushing until then. Nothing resumes the task after that,
++ * so offer the buffer again until it is taken or this source itself flushes. */
++static GstFlowReturn
++push_buffer (GstMseSrcPad * pad, GstBuffer * buffer)
++{
++  GstFlowReturn result;
++  gboolean retry;
++  do {
++    result = gst_pad_push (GST_PAD (pad), gst_buffer_ref (buffer));
++    retry = result == GST_FLOW_FLUSHING;
++    if (retry) {
++      LINKED_OR_FLUSHING_LOCK (pad);
++      if (!is_flushing (pad)) {
++        LINKED_OR_FLUSHING_WAIT_UNTIL (pad,
++            g_get_monotonic_time () + PUSH_RETRY_INTERVAL);
++      }
++      retry = !is_flushing (pad);
++      LINKED_OR_FLUSHING_UNLOCK (pad);
++    }
++  } while (retry);
++  gst_buffer_unref (buffer);
++  return result;
++}
++
+ static void
+ pad_task (GstMseSrcPad * pad)
+ {
+@@ -1015,6 +1062,8 @@
      GST_DEBUG_OBJECT (pad, "sending new segment starting@%" GST_TIMEP_FORMAT,
          &pad->segment.time);
      GstEvent *event = gst_event_new_segment (&pad->segment);
@@ -332,7 +487,16 @@
      if (!gst_pad_push_event (GST_PAD (pad), event)) {
        GST_ERROR_OBJECT (pad, "failed to push new segment");
        goto pause;
-@@ -1080,6 +1099,10 @@
+@@ -1056,7 +1105,7 @@
+       pad->segment.position = MAX (pad->segment.position, buffer_end);
+     }
+
+-    GstFlowReturn push_result = gst_pad_push (GST_PAD (pad), buffer);
++    GstFlowReturn push_result = push_buffer (pad, buffer);
+
+     FLOW_COMBINER_LOCK (self);
+     GstFlowReturn combined_result =
+@@ -1080,6 +1129,10 @@
      GstEvent *event = GST_EVENT (g_steal_pointer (&object));
      if (GST_EVENT_TYPE (event) == GST_EVENT_EOS) {
        GST_LOG_OBJECT (self, "EOS");
@@ -343,7 +507,7 @@
      }
      if (!gst_pad_push_event (GST_PAD (pad), event)) {
        GST_ERROR_OBJECT (self, "failed to push enqueued event");
-@@ -1216,7 +1239,8 @@
+@@ -1216,7 +1269,8 @@
    GstElement *element = GST_ELEMENT (self);
    GstObject *object = GST_OBJECT (self);
 
@@ -353,7 +517,7 @@
 
    STREAMS_LOCK (self);
 
-@@ -1337,15 +1361,17 @@
+@@ -1337,15 +1391,17 @@
    g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_READY_STATE]);
  }
 
@@ -372,7 +536,7 @@
      goto done;
    }
    GstSourceBufferList *buffers = gst_media_source_get_source_buffers
-@@ -1359,14 +1385,17 @@
+@@ -1359,14 +1415,17 @@
      all_received_init_segment &= gst_source_buffer_has_init_segment (buf);
      gst_object_unref (buf);
    }
@@ -393,16 +557,19 @@
  static gboolean
 --- a/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstsourcebuffer-private.h
 +++ b/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstsourcebuffer-private.h
-@@ -47,6 +47,9 @@
+@@ -46,6 +46,12 @@
+ GST_MSE_PRIVATE
  void gst_source_buffer_teardown (GstSourceBuffer * self);
 
- GST_MSE_PRIVATE
++GST_MSE_PRIVATE
 +void gst_source_buffer_finish (GstSourceBuffer * self);
 +
 +GST_MSE_PRIVATE
++GstClockTime gst_source_buffer_get_highest_end_time (GstSourceBuffer * self);
++
+ GST_MSE_PRIVATE
  gboolean gst_source_buffer_has_init_segment (GstSourceBuffer * self);
 
- GST_MSE_PRIVATE
 --- a/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstsourcebuffer.c
 +++ b/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstsourcebuffer.c
 @@ -150,6 +150,8 @@
@@ -465,7 +632,39 @@
    GST_OBJECT_UNLOCK (self);
  }
 
-@@ -1486,6 +1498,32 @@
+@@ -1363,6 +1375,31 @@
+   return buffered;
+ }
+
++/* The end of the last frame in any track, or 0 when nothing is buffered. The
++ * buffered ranges only reach as far as every track does. */
++GstClockTime
++gst_source_buffer_get_highest_end_time (GstSourceBuffer * self)
++{
++  g_return_val_if_fail (GST_IS_SOURCE_BUFFER (self), 0);
++
++  GstClockTime highest = 0;
++  GHashTableIter iter;
++  TRACKS_LOCK (self);
++  g_hash_table_iter_init (&iter, self->track_buffers);
++  for (gpointer key, value; g_hash_table_iter_next (&iter, &key, &value);) {
++    if (!contributes_to_buffered (GST_MEDIA_SOURCE_TRACK (key))) {
++      continue;
++    }
++    GstClockTime end = gst_media_source_track_buffer_get_highest_end_time
++        (GST_MEDIA_SOURCE_TRACK_BUFFER (value));
++    if (GST_CLOCK_TIME_IS_VALID (end)) {
++      highest = MAX (highest, end);
++    }
++  }
++  TRACKS_UNLOCK (self);
++  return highest;
++}
++
+ static GArray *
+ get_buffered_unlocked (GstSourceBuffer * self)
+ {
+@@ -1486,6 +1523,32 @@
      GstClockTime end, GError ** error)
  {
    g_return_val_if_fail (GST_IS_SOURCE_BUFFER (self), FALSE);
@@ -498,7 +697,7 @@
    return TRUE;
  }
 
-@@ -1604,7 +1642,7 @@
+@@ -1604,7 +1667,7 @@
  will_overflow_unlocked (GstSourceBuffer * self, gsize bytes)
  {
    gsize total = compute_total_size_unlocked (self);
@@ -507,12 +706,10 @@
  }
 
  static void
-@@ -1676,6 +1714,17 @@
-   clear_updating (self);
-   schedule_event_unlocked (self, ON_UPDATE);
+@@ -1678,6 +1741,17 @@
    schedule_event_unlocked (self, ON_UPDATE_END);
-+}
-+
+ }
+
 +static void
 +on_append_done (G_GNUC_UNUSED GstAppendPipeline * pipeline, guint32 seqnum,
 +    gpointer user_data)
@@ -522,10 +719,12 @@
 +  if (is_updating (self) && self->append_seqnum == seqnum)
 +    append_successful_unlocked (self, is_ended_unlocked (self));
 +  GST_OBJECT_UNLOCK (self);
- }
-
++}
++
  static gboolean
-@@ -1762,20 +1811,17 @@
+ encountered_bad_bytes_unlocked (GstSourceBuffer * self)
+ {
+@@ -1762,12 +1836,11 @@
 
    if (!GST_IS_BUFFER (pending_data)) {
      GST_TRACE_OBJECT (self, "no pending data");
@@ -540,24 +739,44 @@
 
    if (result != GST_FLOW_OK) {
      GST_ERROR_OBJECT (self, "failed to append: %s", gst_flow_get_name (result));
-     append_error_unlocked (self);
+@@ -1775,8 +1848,6 @@
      goto done;
    }
--
--  append_successful_unlocked (self, is_ended_unlocked (self));
 
+-  append_successful_unlocked (self, is_ended_unlocked (self));
+-
  done:
    GST_OBJECT_UNLOCK (self);
-@@ -1938,7 +1984,7 @@
+ }
+@@ -1936,9 +2007,8 @@
+   g_return_val_if_fail (GST_IS_BUFFER (buf), FALSE);
+
    GST_OBJECT_LOCK (self);
-   TRACKS_LOCK (self);
+-  TRACKS_LOCK (self);
 
 -  if (is_removed_unlocked (self) || is_updating (self)) {
 +  if (is_removed_unlocked (self) || is_updating (self) || self->aborting) {
      g_set_error (error,
          GST_MEDIA_SOURCE_ERROR, GST_MEDIA_SOURCE_ERROR_INVALID_STATE,
          "source buffer is removed or still updating");
-@@ -1976,6 +2022,7 @@
+@@ -1963,10 +2033,15 @@
+
+   gst_object_unref (source);
+
++  /* A seek locks the media source and then the tracks, so everything that asks
++   * the media source comes before this. */
++  TRACKS_LOCK (self);
+   evict_coded_frames_unlocked (self, buffer_size, self->size_limit, position,
+       duration);
++  gboolean overflows = will_overflow_unlocked (self, buffer_size);
++  TRACKS_UNLOCK (self);
+
+-  if (will_overflow_unlocked (self, buffer_size)) {
++  if (overflows) {
+     g_set_error (error,
+         GST_MEDIA_SOURCE_ERROR, GST_MEDIA_SOURCE_ERROR_QUOTA_EXCEEDED,
+         "buffer is full");
+@@ -1976,17 +2051,16 @@
    g_return_val_if_fail (self->pending_data == NULL, FALSE);
 
    set_pending_data_unlocked (self, buf);
@@ -565,7 +784,18 @@
    set_updating (self);
 
    schedule_event_unlocked (self, ON_UPDATE_START);
-@@ -2009,14 +2056,42 @@
+   schedule_append_to_buffer_task (self);
+
+-  TRACKS_UNLOCK (self);
+   GST_OBJECT_UNLOCK (self);
+   return TRUE;
+
+ error:
+-  TRACKS_UNLOCK (self);
+   GST_OBJECT_UNLOCK (self);
+   gst_clear_buffer (&buf);
+   return FALSE;
+@@ -2009,14 +2083,42 @@
  gst_source_buffer_abort (GstSourceBuffer * self, GError ** error)
  {
    g_return_val_if_fail (GST_IS_SOURCE_BUFFER (self), FALSE);
