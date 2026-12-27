@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation checks · Heion</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #10151c; color: #eef4fa; }
+  body { max-width: 760px; margin: auto; padding: 5vh 5vw; }
+  header, footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  h1 { margin: 4px 0; font-size: clamp(24px, 5vw, 36px); letter-spacing: -.04em; font-weight: 580; }
+  small { font-size: .75rem; letter-spacing: .12em; font-weight: 650; color: #82ddcc; }
+  p, footer { color: #aabbcf; font-size: .9rem; line-height: 1.5; }
+  button { background: #94e8da; border: 0; border-radius: 22px; color: #122831;
+    font: 600 .95rem system-ui; padding: 10px 24px; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  ol { margin: 24px 0 16px; padding: 0; }
+  li { border-top: 1px solid #293545; display: grid; align-items: center;
+    grid-template-columns: 25% 1fr 16%; gap: 12px; min-height: 48px; }
+  .track { height: 22px; min-width: 0; position: relative; overflow: hidden; }
+  .track::before { content: ""; height: 2px; position: absolute; top: 10px; left: 3%; right: 3%; background: #344455; }
+  .track > div { position: relative; width: 100%; height: 100%; }
+  .track svg, .track img, .track canvas { display: block; width: 100%; height: 100%; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; position: absolute; top: 5px;
+    background: #88bafb; margin-left: -6px; left: 3%; }
+  output { text-align: right; font: 600 .78rem ui-monospace, monospace; color: #b7c8db; }
+  [data-state=pass] { color: #94e8da; }
+  [data-state=fail] { color: #ff9f91; }
+  details { margin-top: 12px; color: #ffb1a2; overflow-wrap: anywhere; }
+  @media (max-width: 540px) {
+    li { font-size: .85rem; grid-template-columns: 32% 1fr 18%; gap: 6px; }
+    footer { flex-wrap: wrap; }
+  }
+</style>
+<header>
+  <div><small>HEION &nbsp; / &nbsp; RENDERING</small><h1>Animation checks</h1></div>
+  <button type="button" disabled>Run</button>
+</header>
+<p>Watch each marker move from left to right. Switch tabs during a run, then return and replay.</p>
+<ol></ol>
+<footer><strong role="status">Loading…</strong><span>Check for missing frames or blank tracks.</span></footer>
+<details hidden><summary>Errors</summary></details>
+<!-- tracks -->
+</html>
