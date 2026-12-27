@@ -146,6 +146,12 @@ either.
   icons this way. Gradient masks, several mask layers, and a mask repeated into
   a larger area are not painted yet. Heion turns on
   `layout.css.masking.enabled`.
+- [SVG masks and backgrounds without a size](https://github.com/Goddv/servo/commit/9c6a6b14cb7a)
+  sizes an SVG that has a `viewBox` but no `width` or `height` as `contain`
+  when `mask-size` or `background-size` is `auto`. The image cache reads the
+  root element's own dimensions for it, since usvg fills in missing ones from
+  the `viewBox`. An SVG without a `viewBox` keeps the size usvg gives it, and
+  `<img>` still takes the size of the `viewBox`.
 - [Mouse click events](https://github.com/Goddv/servo/commit/44f3d130b96c)
   exposes `click` and `auxclick` from mouse input as `PointerEvent` instances.
 - [Inline SVG paint variables](https://github.com/Goddv/servo/commit/fa44c843967a)

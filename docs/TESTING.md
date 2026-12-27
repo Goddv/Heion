@@ -152,7 +152,8 @@ clear site data or terminate the app.
       Expect `PASS` and matching left-to-right and right-to-left ellipses.
 - [ ] Open [the mask image fixture](../tests/rendering/mask-image.html).
       Each masked shape on the left matches its reference on the right: a
-      tick, a small centred tick and a disc, never a solid square.
+      tick, a small centred tick and a disc, never a solid square. The three
+      `auto` rows show a tick as tall as its box, not a tiny one.
 - [ ] Open [the `:has()` fixture](../tests/rendering/has-selector.html).
       Every box is green and says PASS, including the rows the page's script
       changes after the first paint.

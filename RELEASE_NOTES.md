@@ -51,6 +51,8 @@
   exactly.
 - On the Mac, the part that installs small updates is better protected
   against damaged files.
+- Some icons that showed up as a tiny dot in the corner of their space are now
+  drawn at their full size.
 
 ## 0.2.9.1 — 23 December 2026
 
