@@ -174,7 +174,8 @@
   background with the default `auto` size, fills its box as `contain` does.
   It was drawn at the size of its `viewBox`, so an icon could shrink to a dot
   in the corner of its box or, as a background, to a grid of dots. One with
-  an extreme aspect ratio no longer crashes the page as a background.
+  an extreme aspect ratio no longer crashes the page as a background or a
+  border image.
 
 ## 0.2.9.1 — 23 December 2026
 
