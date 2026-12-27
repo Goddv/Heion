@@ -146,6 +146,9 @@
 - An inline block with an underline of its own does not take its parent's too,
   and a service worker reading `registration` keeps the workers it knew. Both
   came with this Servo merge and are fixed in the fork.
+- Brazilian Portuguese (`pt-BR`), complete, by
+  [@jlucfarias](https://github.com/jlucfarias)
+  ([#21](https://github.com/Goddv/Heion/pull/21)).
 - (Linux) D-Bus goes through zbus 6.9, which fixes RUSTSEC-2026-0724: one
   message with an unknown header field cut Heion off from the desktop until it
   restarted. zbus 6 has no blocking API, so `src/freedesktop.rs` runs its

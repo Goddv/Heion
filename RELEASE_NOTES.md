@@ -49,6 +49,7 @@
   and the one-step installer also works when started from PowerShell 7.
 - Heion runs on the newest Servo engine, which draws some SVG pictures more
   exactly and shows real small capitals.
+- Heion now speaks Brazilian Portuguese, thanks to jlucfarias.
 - On Linux, a faulty message from another program can no longer stop Heion's
   notifications, file dialogs and light and dark switching until you restart
   it.
