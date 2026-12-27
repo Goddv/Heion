@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.2.9.2 — 24 December 2026
+## 0.2.9.2 — 28 December 2026
 
 - (Windows) Adaptive video plays: Media Source Extensions, which YouTube and
   most video sites stream through, are on. Windows builds were held at

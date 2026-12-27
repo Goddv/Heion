@@ -13,13 +13,14 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The fork last [merged upstream](https://github.com/Goddv/servo/commit/c147be0daa2)
-on 24 December 2026, at upstream's
-[e34e0db9d3c](https://github.com/servo/servo/commit/e34e0db9d3c), for Heion
-0.2.9.2. An [earlier merge](https://github.com/Goddv/servo/commit/817b8ec1a96),
-the same day, clashed with two of the fork's patches, over flexbox baselines
-and the report of an uncaught script error; its message says how each was
-settled.
+The fork last [merged upstream](https://github.com/Goddv/servo/commit/9ca05150a65)
+on 28 December 2026, at upstream's
+[3033ba4e93f](https://github.com/servo/servo/commit/3033ba4e93f), for Heion
+0.2.9.2. It clashed with the fork's patches in six files, over text
+decorations, the ellipsis of a clamped line and Web Locks in workers. An
+[earlier merge](https://github.com/Goddv/servo/commit/817b8ec1a96), on
+24 December, clashed over flexbox baselines and the report of an uncaught
+script error. Each merge's message says how the clashes were settled.
 Earlier merges are in the
 [fork's history](https://github.com/Goddv/servo/commits/main), and
 [CHANGELOG.md](../CHANGELOG.md) says what each Heion release brought.

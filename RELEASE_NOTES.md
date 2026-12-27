@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.2.9.2 — 24 December 2026
+## 0.2.9.2 — 28 December 2026
 
 - Sites that stream their video now play on Windows, in HD too, and AV1
   videos show their picture. YouTube plays as well, but it often stops

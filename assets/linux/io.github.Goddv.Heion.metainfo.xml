@@ -107,7 +107,7 @@
     plain words of RELEASE_NOTES.md; a test checks the newest is listed.
   -->
   <releases>
-    <release version="0.2.9.2" date="2026-12-24">
+    <release version="0.2.9.2" date="2026-12-28">
       <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.9.2</url>
       <description>
         <p>The window buttons have a slim row of their own and no longer
