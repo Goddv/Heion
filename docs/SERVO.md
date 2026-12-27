@@ -151,7 +151,9 @@ either.
   when `mask-size` or `background-size` is `auto`. The image cache reads the
   root element's own dimensions for it, since usvg fills in missing ones from
   the `viewBox`. An SVG without a `viewBox` keeps the size usvg gives it, and
-  `<img>` still takes the size of the `viewBox`.
+  `<img>` still takes the size of the `viewBox`. An image too large for whole
+  pixels, as a [border image](https://github.com/Goddv/servo/commit/50deb317837)
+  too, no longer panics.
 - [Mouse click events](https://github.com/Goddv/servo/commit/44f3d130b96c)
   exposes `click` and `auxclick` from mouse input as `PointerEvent` instances.
 - [Inline SVG paint variables](https://github.com/Goddv/servo/commit/fa44c843967a)
