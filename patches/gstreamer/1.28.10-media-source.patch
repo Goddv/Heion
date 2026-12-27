@@ -10,20 +10,29 @@
    void (*received_init_segment) (GstAppendPipeline   * self,
                                   gpointer              user_data);
    void (*duration_changed)      (GstAppendPipeline   * self,
-@@ -62,6 +65,13 @@
+@@ -59,10 +62,22 @@
+     GstAppendPipelineCallbacks * callbacks, gpointer user_data,
+     GError ** error);
+
++GST_MSE_PRIVATE
++GstAppendPipeline * gst_append_pipeline_new_for_type (const gchar * mime_type,
++    GstAppendPipelineCallbacks * callbacks, gpointer user_data,
++    GError ** error);
++
  GST_MSE_PRIVATE
  GstFlowReturn gst_append_pipeline_append (GstAppendPipeline * self,
      GstBuffer * buffer);
-+
+
 +GST_MSE_PRIVATE
 +GstFlowReturn gst_append_pipeline_append_with_seqnum (GstAppendPipeline * self,
 +    GstBuffer * buffer, guint32 seqnum);
 +
 +GST_MSE_PRIVATE
 +gboolean gst_append_pipeline_flush (GstAppendPipeline * self);
-
++
  GST_MSE_PRIVATE
  GstFlowReturn gst_append_pipeline_eos (GstAppendPipeline * self);
+
 --- a/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstappendpipeline.c
 +++ b/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstappendpipeline.c
 @@ -332,6 +332,9 @@
@@ -58,10 +67,46 @@
        return GST_PAD_PROBE_DROP;
      } else {
        GST_ERROR_OBJECT (self, "failed to post end of append");
-@@ -818,17 +825,39 @@
+@@ -785,9 +792,34 @@
+ GstAppendPipeline *
+ gst_append_pipeline_new (GstAppendPipelineCallbacks * callbacks,
+     gpointer user_data, GError ** error)
++{
++  return gst_append_pipeline_new_for_type (NULL, callbacks, user_data, error);
++}
++
++GstAppendPipeline *
++gst_append_pipeline_new_for_type (const gchar * mime_type,
++    GstAppendPipelineCallbacks * callbacks, gpointer user_data, GError ** error)
+ {
+   gst_mse_init_logging ();
+   GstAppendPipeline *self = g_object_new (GST_TYPE_APPEND_PIPELINE, NULL);
++
++  /* Typefind can still be holding a small initialization segment when the
++   * first media append is aborted. Give the demuxer the header right away,
++   * so a flush discards partial media without losing the track setup. */
++  GstCaps *caps = NULL;
++  if (g_strcmp0 (mime_type, "video/mp4") == 0 ||
++      g_strcmp0 (mime_type, "audio/mp4") == 0) {
++    caps = gst_caps_new_simple ("video/quicktime",
++        "variant", G_TYPE_STRING, "mse-bytestream", NULL);
++  } else if (g_strcmp0 (mime_type, "audio/webm") == 0 ||
++      g_strcmp0 (mime_type, "video/webm") == 0) {
++    caps = gst_caps_new_empty_simple (mime_type);
++  }
++  if (caps) {
++    g_object_set (self->parsebin, "sink-caps", caps, NULL);
++    gst_caps_unref (caps);
++  }
++
+   GstStateChangeReturn started =
+       gst_element_set_state (GST_ELEMENT (self->pipeline), GST_STATE_PLAYING);
+   if (started != GST_STATE_CHANGE_SUCCESS) {
+@@ -817,20 +849,42 @@
+
  GstFlowReturn
  gst_append_pipeline_append (GstAppendPipeline * self, GstBuffer * buffer)
- {
++{
 +  return gst_append_pipeline_append_with_seqnum (self, buffer,
 +      gst_util_seqnum_next ());
 +}
@@ -69,7 +114,7 @@
 +GstFlowReturn
 +gst_append_pipeline_append_with_seqnum (GstAppendPipeline * self,
 +    GstBuffer * buffer, guint32 seqnum)
-+{
+ {
    g_return_val_if_fail (GST_IS_APPEND_PIPELINE (self), GST_FLOW_ERROR);
    GstFlowReturn push_result = gst_app_src_push_buffer (self->src, buffer);
    if (push_result != GST_FLOW_OK)
@@ -84,8 +129,8 @@
      return GST_FLOW_ERROR;
    }
    return GST_FLOW_OK;
-+}
-+
+ }
+
 +gboolean
 +gst_append_pipeline_flush (GstAppendPipeline * self)
 +{
@@ -97,9 +142,11 @@
 +  event = gst_event_new_flush_stop (FALSE);
 +  gst_event_set_seqnum (event, seqnum);
 +  return gst_element_send_event (source, event) && started;
- }
-
++}
++
  GstFlowReturn
+ gst_append_pipeline_eos (GstAppendPipeline * self)
+ {
 --- a/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstmediasource-private.h
 +++ b/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstmediasource-private.h
 @@ -52,6 +52,8 @@
@@ -610,7 +657,15 @@
  static void on_eos (GstAppendPipeline * pipeline, GstMediaSourceTrack * track,
      gpointer user_data);
  static void on_error (GstAppendPipeline * pipeline, gpointer user_data);
-@@ -316,8 +324,11 @@
+@@ -304,7 +312,6 @@
+
+   gboolean generate_timestamps = gst_media_source_media_type_generates_timestamp
+       (&media_type);
+-  gst_media_source_media_type_reset (&media_type);
+
+   GstSourceBufferAppendMode append_mode = generate_timestamps
+       ? GST_SOURCE_BUFFER_APPEND_MODE_SEQUENCE
+@@ -316,8 +323,11 @@
    self->generate_timestamps = generate_timestamps;
    self->append_mode = append_mode;
    self->content_type = g_strdup (content_type);
@@ -622,7 +677,18 @@
      .duration_changed = on_duration_changed,
      .eos = on_eos,
      .error = on_error,
-@@ -702,7 +713,8 @@
+@@ -326,7 +336,9 @@
+   };
+   GError *append_pipeline_error = NULL;
+   self->append_pipeline =
+-      gst_append_pipeline_new (&callbacks, self, &append_pipeline_error);
++      gst_append_pipeline_new_for_type (media_type.mime_type, &callbacks, self,
++      &append_pipeline_error);
++  gst_media_source_media_type_reset (&media_type);
+   if (append_pipeline_error) {
+     g_propagate_prefixed_error (error, append_pipeline_error,
+         "failed to create source buffer");
+@@ -702,7 +714,8 @@
    GstSourceBuffer *self = GST_SOURCE_BUFFER (user_data);
 
    GST_OBJECT_LOCK (self);
@@ -632,7 +698,7 @@
    GST_OBJECT_UNLOCK (self);
  }
 
-@@ -1363,6 +1375,31 @@
+@@ -1363,6 +1376,31 @@
    return buffered;
  }
 
@@ -664,7 +730,7 @@
  static GArray *
  get_buffered_unlocked (GstSourceBuffer * self)
  {
-@@ -1486,6 +1523,32 @@
+@@ -1486,6 +1524,32 @@
      GstClockTime end, GError ** error)
  {
    g_return_val_if_fail (GST_IS_SOURCE_BUFFER (self), FALSE);
@@ -697,7 +763,7 @@
    return TRUE;
  }
 
-@@ -1604,7 +1667,7 @@
+@@ -1604,7 +1668,7 @@
  will_overflow_unlocked (GstSourceBuffer * self, gsize bytes)
  {
    gsize total = compute_total_size_unlocked (self);
@@ -706,7 +772,7 @@
  }
 
  static void
-@@ -1678,6 +1741,17 @@
+@@ -1678,6 +1742,17 @@
    schedule_event_unlocked (self, ON_UPDATE_END);
  }
 
@@ -724,7 +790,7 @@
  static gboolean
  encountered_bad_bytes_unlocked (GstSourceBuffer * self)
  {
-@@ -1762,12 +1836,11 @@
+@@ -1762,12 +1837,11 @@
 
    if (!GST_IS_BUFFER (pending_data)) {
      GST_TRACE_OBJECT (self, "no pending data");
@@ -739,7 +805,7 @@
 
    if (result != GST_FLOW_OK) {
      GST_ERROR_OBJECT (self, "failed to append: %s", gst_flow_get_name (result));
-@@ -1775,8 +1848,6 @@
+@@ -1775,8 +1849,6 @@
      goto done;
    }
 
@@ -748,7 +814,7 @@
  done:
    GST_OBJECT_UNLOCK (self);
  }
-@@ -1936,9 +2007,8 @@
+@@ -1936,9 +2008,8 @@
    g_return_val_if_fail (GST_IS_BUFFER (buf), FALSE);
 
    GST_OBJECT_LOCK (self);
@@ -759,7 +825,7 @@
      g_set_error (error,
          GST_MEDIA_SOURCE_ERROR, GST_MEDIA_SOURCE_ERROR_INVALID_STATE,
          "source buffer is removed or still updating");
-@@ -1963,10 +2033,15 @@
+@@ -1963,10 +2034,15 @@
 
    gst_object_unref (source);
 
@@ -776,7 +842,7 @@
      g_set_error (error,
          GST_MEDIA_SOURCE_ERROR, GST_MEDIA_SOURCE_ERROR_QUOTA_EXCEEDED,
          "buffer is full");
-@@ -1976,17 +2051,16 @@
+@@ -1976,17 +2052,16 @@
    g_return_val_if_fail (self->pending_data == NULL, FALSE);
 
    set_pending_data_unlocked (self, buf);
@@ -795,7 +861,7 @@
    GST_OBJECT_UNLOCK (self);
    gst_clear_buffer (&buf);
    return FALSE;
-@@ -2009,14 +2083,42 @@
+@@ -2009,14 +2084,47 @@
  gst_source_buffer_abort (GstSourceBuffer * self, GError ** error)
  {
    g_return_val_if_fail (GST_IS_SOURCE_BUFFER (self), FALSE);
@@ -814,6 +880,7 @@
      return FALSE;
    }
 +  gboolean updating = is_updating (self);
++  gboolean had_tracks = g_atomic_int_get (&self->processed_init_segment);
 +  self->aborting = TRUE;
 +  clear_pending_data_unlocked (self);
 +  clear_updating (self);
@@ -823,6 +890,10 @@
 +
 +  /* A downstream element can complete an append while it handles the flush. */
 +  gboolean flushed = gst_append_pipeline_flush (self->append_pipeline);
++  /* Before the demuxer exposes its tracks, there is no downstream pad to
++   * acknowledge the flush. The source has still dropped the queued data. */
++  if (!had_tracks && !gst_append_pipeline_get_failed (self->append_pipeline))
++    flushed = TRUE;
 +
 +  GST_OBJECT_LOCK (self);
 +  self->aborting = FALSE;

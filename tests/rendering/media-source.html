@@ -192,6 +192,22 @@
     return source.duration > 4 && source.duration < 5;
   }
 
+  async function checkFirstAbort() {
+    const { buffer, append } = await open(60);
+    // A player can skip ahead before its first fragment finishes. It sends
+    // the new fragments without repeating the initialization segment.
+    const aborted = once(buffer, "abort");
+    const finished = once(buffer, "updateend");
+    buffer.appendBuffer(fragments[0]);
+    buffer.abort();
+    if (buffer.updating) return false;
+    await Promise.all([aborted, finished]);
+    await append(fragments[4]);
+    await append(fragments[5]);
+    const ranges = buffer.buffered;
+    return ranges.length > 0 && ranges.end(ranges.length - 1) > 12;
+  }
+
   async function checkUnbufferedSeek() {
     const { source, buffer, append } = await open(12);
     await append(fragments[0]);
@@ -216,6 +232,7 @@
     "The page's duration stands": checkPageDuration,
     "An unlimited duration stands": checkUnlimitedDuration,
     "Media past the duration extends it": checkGrowingDuration,
+    "Cancelling the first fragment keeps the track": checkFirstAbort,
     "A seek past the buffer plays on": checkUnbufferedSeek,
   };
   const lines = [];

@@ -158,8 +158,8 @@ clear site data or terminate the app.
       changes after the first paint.
 - [ ] In a GStreamer build with `media-source`, open
       [the media source fixture](../tests/rendering/media-source.html).
-      Expect six lines that say PASS. The clip is part of the page and has no
-      sound.
+      Expect seven lines that say PASS. Cancelling the first fragment should keep
+      the track ready for a later fragment. The clip is silent.
 - [ ] Open [the polygon clip-path fixture](../tests/rendering/clip-path-polygon.html).
       Each clipped shape on the left matches its reference on the right: a
       triangle, an arrow, an inset rectangle, a star with a hollow centre and a
