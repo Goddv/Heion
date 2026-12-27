@@ -167,6 +167,11 @@
   hyper 1.13.1, aws-lc-rs 1.20 and usvg and resvg 0.51, which the lock file
   held at 0.50 while the engine asked for 0.51. The audit no longer excuses
   RUSTSEC-2023-0071: Servo uses rsa 0.10, which has the fix.
+- An SVG with a `viewBox` but no `width` or `height`, used as a CSS mask or
+  background with the default `auto` size, fills its box as `contain` does.
+  It was drawn at the size of its `viewBox`, so an icon could shrink to a dot
+  in the corner of its box or, as a background, to a grid of dots. One with
+  an extreme aspect ratio no longer crashes the page as a background.
 
 ## 0.2.9.1 — 23 December 2026
 
