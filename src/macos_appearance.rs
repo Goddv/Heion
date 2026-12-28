@@ -9,7 +9,7 @@ use objc2::{
 };
 use objc2_app_kit::{NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication, NSImage};
 use objc2_foundation::{
-    NSArray, NSData, NSDictionary, NSKeyValueObservingOptions, NSObject,
+    NSArray, NSBundle, NSDictionary, NSKeyValueObservingOptions, NSObject,
     NSObjectNSKeyValueObserverRegistration, NSString, NSUserDefaults, ns_string,
 };
 use winit::event_loop::EventLoopProxy;
@@ -112,6 +112,9 @@ fn default_icon_style() -> bool {
 }
 
 fn dark_icon() -> Option<Retained<NSImage>> {
-    let png = include_bytes!("../assets/icon/heion-macos-dark-512.png");
-    NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(png))
+    // The in-page PNG has tighter margins. Use the same per-size insets
+    // as the bundle icon so switching appearance never enlarges the tile.
+    let path = NSBundle::mainBundle()
+        .pathForResource_ofType(Some(ns_string!("HeionDark")), Some(ns_string!("icns")))?;
+    NSImage::initWithContentsOfFile(NSImage::alloc(), &path)
 }

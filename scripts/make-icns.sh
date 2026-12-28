@@ -1,43 +1,47 @@
 #!/usr/bin/env bash
-# Build assets/icon/Heion.icns from the committed 1024x1024 PNG.
-#
-# The Default Icon Composer export is committed so sips and iconutil can
-# build the fallback ICNS without Xcode.
+# Build the macOS fallback and the running Dock's dark icon. Keep the
+# in-browser and other platforms' PNGs at their original scale.
 set -euo pipefail
 
 # shellcheck source=scripts/lib/common.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/common.sh"
 cd "$(heion_repo_root)"
-
 need sips iconutil
-
-SOURCE="assets/icon/heion-1024.png"
-OUTPUT="assets/icon/Heion.icns"
 WORK="$(mktemp -d)"
 heion_cleanup_on_exit "$WORK"
-ICONSET="$WORK/Heion.iconset"
 
-[ -f "$SOURCE" ] || die "missing $SOURCE"
+build_heion_iconset() {
+    local source="$1" canvas="$2" artwork="$3" name="$4"
+    local iconset="$WORK/$name.iconset" width height size edge spec
+    [ -f "$source" ] || die "missing $source"
+    width="$(sips -g pixelWidth "$source" | awk '/pixelWidth/ { print $2 }')"
+    height="$(sips -g pixelHeight "$source" | awk '/pixelHeight/ { print $2 }')"
+    if [ "$width" != "$canvas" ] || [ "$height" != "$canvas" ]; then
+        die "$source is ${width}x${height}, expected ${canvas}x${canvas}"
+    fi
 
-# `sips -z` scales to exactly the height and width it is given, so a source
-# that is not square comes out distorted — in a valid .icns, with exit code 0,
-# and nobody notices until the icon is on someone's dock.
-WIDTH="$(sips -g pixelWidth "$SOURCE" | awk '/pixelWidth/ { print $2 }')"
-HEIGHT="$(sips -g pixelHeight "$SOURCE" | awk '/pixelHeight/ { print $2 }')"
-if [ "$WIDTH" != "1024" ] || [ "$HEIGHT" != "1024" ]; then
-    die "$SOURCE is ${WIDTH}x${HEIGHT}, expected 1024x1024"
-fi
+    # Remove the transparent border of the committed Icon Composer export
+    # once. Set the border for each representation independently so small
+    # sizes align to whole pixels like the layered macOS icon.
+    mkdir -p "$iconset"
+    sips -c "$artwork" "$artwork" "$source" --out "$WORK/art.png" >/dev/null
+    for spec in 16:14 32:26 64:52 128:104 256:206 512:412 1024:824; do
+        size="${spec%:*}"
+        edge="${spec#*:}"
+        sips -z "$edge" "$edge" "$WORK/art.png" --out "$WORK/tile.png" >/dev/null
+        sips -p "$size" "$size" "$WORK/tile.png" --out "$WORK/icon.png" >/dev/null
+        case "$size" in
+            16|32|128|256|512)
+                cp "$WORK/icon.png" "$iconset/icon_${size}x${size}.png" ;;
+        esac
+        case "$size" in
+            32|64|256|512|1024)
+                cp "$WORK/icon.png" "$iconset/icon_$((size / 2))x$((size / 2))@2x.png" ;;
+        esac
+    done
+    iconutil -c icns "$iconset" -o "assets/icon/$name.icns"
+    say "wrote assets/icon/$name.icns"
+}
 
-mkdir -p "$ICONSET"
-
-# iconutil expects exactly these names; @2x entries are the next size up.
-for spec in "16:icon_16x16" "32:icon_16x16@2x" "32:icon_32x32" "64:icon_32x32@2x" \
-            "128:icon_128x128" "256:icon_128x128@2x" "256:icon_256x256" \
-            "512:icon_256x256@2x" "512:icon_512x512" "1024:icon_512x512@2x"; do
-    size="${spec%%:*}"
-    name="${spec#*:}"
-    sips -z "$size" "$size" "$SOURCE" --out "$ICONSET/$name.png" > /dev/null
-done
-
-iconutil -c icns "$ICONSET" -o "$OUTPUT"
-say "wrote $OUTPUT"
+build_heion_iconset assets/icon/heion-1024.png 1024 928 Heion
+build_heion_iconset assets/icon/heion-macos-dark-512.png 512 464 HeionDark
