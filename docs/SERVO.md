@@ -276,6 +276,11 @@ CI uses, and the build scripts pass the same override for
 - [Page color schemes](../patches/stylo/0003-page-color-schemes.patch) keeps the
   schemes a page supports on the `Device`, so `color-scheme: normal` uses them
   and falls back to light. The fork sets them from the page.
+- [Script animations](../patches/stylo/0004-script-animations.patch) asks the
+  element for its animation declarations after a cascade, so that those of
+  `Element.animate()` stay in place next to CSS animations. It also stops a
+  property that such an animation sets from starting a CSS transition with
+  every new value.
 
 ## surfman patches
 
@@ -301,9 +306,19 @@ Heion bundles the Apache-2.0 [Web Animations polyfill v2.3.2](https://github.com
 It supplies playback controls for `Element.animate()` on Servo builds that
 lack `Animation.pause()`, `play()`, or `cancel()`. The fork implements them
 natively since Heion 0.2.8.2, so with the fork the polyfill does not load.
-The native animations keep time, settle their promises and fire their
-events, but their effects are not yet composited into style: an element is
-drawn with its own style while a script animation runs.
+
+The fork also draws them. Each element keeps the script animations that
+affect it, in the order they were created (`effectstack.rs` in the script
+crate). Before layout, `Window::reflow` updates the elements whose animations
+or base style changed: it computes the keyframes against the element's style
+without script animations, combines them, and stores the result as
+declarations. Layout reads those in `animation_rule()`, above CSS animations
+and below `!important`. An animation asks for frames only while it plays and,
+if it never ends, only while its target is in the page and rendered.
+
+Not there yet: effects on pseudo-elements keep time but are not drawn, and
+`getAnimations()`, `iterationComposite` and the `KeyframeEffect` copy
+constructor are missing.
 
 GitHub's public homepage gets a floating-label fallback for its sign-up form
 when the engine cannot parse the page's `:has()` selector. The original styles

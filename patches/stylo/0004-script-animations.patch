@@ -1,0 +1,121 @@
+diff --git a/style/matching.rs b/style/matching.rs
+index d6e8d9857..f000a1b0d 100644
+--- a/style/matching.rs
++++ b/style/matching.rs
+@@ -487,9 +487,6 @@ trait PrivateMatchMethods: TElement {
+         new_resolved_styles: &mut ResolvedElementStyles,
+         _important_rules_changed: bool,
+     ) {
+-        use crate::animation::AnimationSetKey;
+-        use crate::dom::TDocument;
+-
+         let style_changed = self.process_animations_for_style(
+             context,
+             &mut old_styles.primary,
+@@ -502,21 +499,19 @@ trait PrivateMatchMethods: TElement {
+             let rule_tree = context.shared.stylist.rule_tree();
+             let primary_style = new_resolved_styles.primary_style();
+             let mut rule_node = primary_style.rules().clone();
+-            let declarations = context.shared.animations.get_all_declarations(
+-                &AnimationSetKey::new_for_non_pseudo(self.as_node().opaque()),
+-                context.shared.current_time_for_animations,
+-                self.as_node().owner_doc().shared_lock(),
+-            );
++            // Ask the element, which may also have animations that were made from script.
++            let animations = self.animation_rule(context.shared);
++            let transitions = self.transition_rule(context.shared);
+             rule_tree.replace_single_rule_at_level(
+                 CascadeLevel::new(CascadeOrigin::Transitions),
+                 LayerOrder::root(),
+-                declarations.transitions.as_ref().map(|a| a.borrow_arc()),
++                transitions.as_ref().map(|a| a.borrow_arc()),
+                 &mut rule_node,
+             );
+             rule_tree.replace_single_rule_at_level(
+                 CascadeLevel::new(CascadeOrigin::Animations),
+                 LayerOrder::root(),
+-                declarations.animations.as_ref().map(|a| a.borrow_arc()),
++                animations.as_ref().map(|a| a.borrow_arc()),
+                 &mut rule_node,
+             );
+ 
+diff --git a/style/servo/animation.rs b/style/servo/animation.rs
+index 75d37422a..767511784 100644
+--- a/style/servo/animation.rs
++++ b/style/servo/animation.rs
+@@ -1326,6 +1326,9 @@ impl ElementAnimationSet {
+             return;
+         }
+ 
++        let script_animated_properties =
++            self.script_animated_properties(context, [&before_change_style, after_change_style]);
++
+         // We convert old values into `before-change-style` here.
+         if self.has_active_transition() || self.has_active_animation() {
+             self.apply_active_animations(context, &mut before_change_style);
+@@ -1336,6 +1339,7 @@ impl ElementAnimationSet {
+             &before_change_style,
+             after_change_style,
+             self,
++            &script_animated_properties,
+         );
+ 
+         // Cancel any non-finished transitions that have properties which no
+@@ -1364,6 +1368,38 @@ impl ElementAnimationSet {
+         }
+     }
+ 
++    /// The properties that get their value in any of these styles from an animation made from
++    /// script. Those are the declarations at the animation level that do not belong to one of
++    /// the CSS animations in this set.
++    fn script_animated_properties(
++        &self,
++        context: &SharedStyleContext,
++        styles: [&Arc<ComputedValues>; 2],
++    ) -> PropertyDeclarationIdSet {
++        let mut properties = PropertyDeclarationIdSet::default();
++        let animation_level = CascadeLevel::new(CascadeOrigin::Animations);
++        for style in styles {
++            let rules = style
++                .rules()
++                .self_and_ancestors()
++                .take_while(|rule| rule.cascade_level() >= animation_level)
++                .filter(|rule| rule.cascade_level() == animation_level);
++            for source in rules.filter_map(|rule| rule.style_source()) {
++                for declaration in source.read(&context.guards.author).declarations() {
++                    let id = declaration.id();
++                    if !self
++                        .animations
++                        .iter()
++                        .any(|animation| animation.properties_changed.contains(id))
++                    {
++                        properties.insert(id);
++                    }
++                }
++            }
++        }
++        properties
++    }
++
+     fn start_transition_if_applicable(
+         &mut self,
+         context: &SharedStyleContext,
+@@ -1763,6 +1799,7 @@ pub fn start_transitions_if_applicable(
+     old_style: &ComputedValues,
+     new_style: &Arc<ComputedValues>,
+     animation_state: &mut ElementAnimationSet,
++    script_animated_properties: &PropertyDeclarationIdSet,
+ ) -> PropertyDeclarationIdSet {
+     // See <https://www.w3.org/TR/css-transitions-1/#transitions>
+     // "If a property is specified multiple times in the value of transition-property
+@@ -1792,6 +1829,10 @@ pub fn start_transitions_if_applicable(
+         }
+ 
+         properties_that_transition.insert(physical_property);
++        // Each new value of an animation made from script would start a transition otherwise.
++        if script_animated_properties.contains(physical_property) {
++            continue;
++        }
+         animation_state.start_transition_if_applicable(
+             context,
+             &physical_property,

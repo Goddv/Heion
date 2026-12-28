@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `Element.animate()` and `new Animation()` draw their in-between values, and
+  `getComputedStyle()` reports them. The Servo fork computes keyframes against
+  the element's style and combines all script animations of an element before
+  layout, with per-keyframe and overall easing (including `linear()`), delays,
+  iterations, direction, fill, `composite`, missing first and last keyframes,
+  shorthands, logical and custom properties. They apply above CSS animations
+  and below `!important`, and start no CSS transitions
+  (`patches/stylo/0004-script-animations.patch`). `commitStyles()`,
+  `persist()`, `replaceState` and the `remove` event work, and playback events
+  are sent in the order they were scheduled. Effects on pseudo-elements are
+  not drawn yet, and `getAnimations()` is still missing.
 - Pinning a tab keeps it in Open tabs when the pinned grid is hidden.
   Sidebar tools wrap at narrow widths, and offscreen tabs no longer wake
   the window to draw loading spinners.

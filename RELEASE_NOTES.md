@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Animations that a page runs from its own code are now drawn from start to
+  finish. Menus, cards and banners on many modern sites used to jump straight
+  to their final position; they now fade, slide and grow as intended.
 - When several tabs play media, each shows its own speaker and stays awake.
   Pausing or closing one leaves the others playing.
 - A video holds its last frame when it finishes. You can play it again from
