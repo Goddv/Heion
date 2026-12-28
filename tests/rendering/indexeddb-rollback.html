@@ -1,0 +1,129 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>IndexedDB rollback</title>
+<style>
+  body { max-width: 42rem; margin: 4rem auto; padding: 1rem; font: 18px/1.5 system-ui; }
+  [data-result=pass] { color: #06783c; }
+  [data-result=fail] { color: #b42424; }
+</style>
+<h1>IndexedDB rollback</h1>
+<p>Check failed saves and overlapping writes in a temporary database.</p>
+<ul aria-live="polite"></ul>
+<script>
+const name = 'heion-rollback-test-' + Date.now();
+const list = document.querySelector('ul');
+let failed = false;
+let db;
+
+function check(ok, message) {
+  failed ||= !ok;
+  const item = document.createElement('li');
+  item.dataset.result = ok ? 'pass' : 'fail';
+  item.textContent = (ok ? 'PASS' : 'FAIL') + ' — ' + message;
+  list.append(item);
+}
+
+function result(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function openDb(version, upgrade) {
+  const request = indexedDB.open(name, version);
+  if (upgrade) request.onupgradeneeded = () => upgrade(request.result, request.transaction);
+  return result(request);
+}
+
+function outcome(tx) {
+  return new Promise(resolve => {
+    tx.oncomplete = () => resolve('complete');
+    tx.onabort = () => resolve('abort');
+  });
+}
+
+function read(store) {
+  return db.transaction(store).objectStore(store);
+}
+
+async function run() {
+  db = await openDb(1, database => {
+    const books = database.createObjectStore('books', { autoIncrement: true });
+    books.put('first');
+    books.put('second');
+    database.createObjectStore('authors').put('original', 'name');
+    database.createObjectStore('log', { keyPath: 'id', autoIncrement: true });
+  });
+
+  // Issue writes from success callbacks so the abort spans multiple batches.
+  const tx = db.transaction(['books', 'authors'], 'readwrite');
+  const books = tx.objectStore('books');
+  const end = outcome(tx);
+  books.put('changed', 1).onsuccess = () => {
+    books.delete(2);
+    books.put('third');
+    tx.objectStore('authors').clear().onsuccess = () => tx.abort();
+  };
+  check(await end === 'abort', 'The explicit abort took effect.');
+  const first = await result(read('books').getAll());
+  check(JSON.stringify(first) === '["first","second"]', 'Overwrite, delete and insert rolled back.');
+  check(await result(read('authors').get('name')) === 'original', 'The second store survived clear().');
+
+  const next = db.transaction('books', 'readwrite');
+  const committed = outcome(next);
+  const key = await result(next.objectStore('books').put('third'));
+  check(await committed === 'complete' && key === 3, 'The next committed book received key 3.');
+
+  const conflict = db.transaction('books', 'readwrite');
+  const store = conflict.objectStore('books');
+  const aborted = outcome(conflict);
+  store.put('changed', 1).onsuccess = () => store.add('duplicate', 1);
+  check(await aborted === 'abort' && conflict.error?.name === 'ConstraintError',
+    'A duplicate key aborted the transaction.');
+  check(await result(read('books').get(1)) === 'first', 'The earlier write rolled back.');
+
+  for (const method of ['put', 'add']) {
+    // Start both transactions before either one completes.
+    const writes = ['first', 'second'].map(label => {
+      const write = db.transaction('log', 'readwrite');
+      write.objectStore('log')[method]({ label });
+      return outcome(write);
+    });
+    const ends = await Promise.all(writes);
+    const rows = await result(read('log').getAll());
+    const expected = method === 'put' ? 2 : 4;
+    check(ends.every(end => end === 'complete') && rows.length === expected &&
+      rows.every((row, i) => row.id === i + 1 && row.label === (i % 2 ? 'second' : 'first')),
+      'Overlapping ' + method + '() calls kept both records and assigned distinct keys.');
+  }
+
+  db.close();
+  try {
+    db = await openDb(2, (database, upgrade) => {
+      database.deleteObjectStore('books');
+      database.createObjectStore('shelf').put('value', 1).onsuccess = () => upgrade.abort();
+    });
+    check(false, 'The upgrade committed despite abort().');
+    return;
+  } catch (error) {
+    check(error.name === 'AbortError', 'The upgrade aborted.');
+  }
+  db = await openDb(1);
+  check(db.version === 1 && db.objectStoreNames.contains('books') &&
+    !db.objectStoreNames.contains('shelf'), 'The original version and stores returned.');
+  const rows = await result(read('books').getAll());
+  check(JSON.stringify(rows) === '["first","second","third"]', 'The deleted store kept its books.');
+}
+
+const timeout = setTimeout(() => {
+  check(false, 'Timed out waiting for storage.');
+  document.title = 'FAIL — IndexedDB rollback';
+}, 10000);
+run().catch(error => check(false, String(error))).finally(() => {
+  clearTimeout(timeout);
+  db?.close();
+  indexedDB.deleteDatabase(name);
+  document.title = (failed ? 'FAIL' : 'PASS') + ' — IndexedDB rollback';
+});
+</script>

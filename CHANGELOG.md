@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Servo now commits IndexedDB records, generated keys, schema changes and
+  database versions together. Aborting a transaction or discarding a page
+  rolls back unfinished writes. A commit already submitted still finishes.
+- Overlapping writes allocate keys in storage order. Opening an older
+  database advances stale counters past existing numeric keys. This repair
+  cannot reconstruct records lost before the fix. On downgrade, older builds
+  can omit generated key properties when reading new records.
+- GStreamer keeps the Media Source feed lock alive until its playback task
+  finishes. This fixes a crash when closing a playing stream or quitting.
+- Close Duplicate Tabs preserves distinct paths, queries and fragments
+  ending in a slash. An HTTP or HTTPS origin still matches its root URL.
+- Updates includes an offline failed-save simulation and a shortcut to
+  the privacy settings for stored site data.
 - Servo releases unfinished IndexedDB transactions when a document or
   worker goes away. Overlapping reads can proceed after navigation, including
   the read that populates YouTube’s menu. Explicit commits finish first.

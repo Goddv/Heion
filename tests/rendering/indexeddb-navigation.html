@@ -8,7 +8,7 @@
 </style>
 <h1>IndexedDB across navigation</h1>
 <p>Leave a page while it writes to a temporary database. The next page should
-  immediately be able to read from the same store.</p>
+  read the saved marker immediately, without seeing the unfinished write.</p>
 <p role="status">Opening the database…</p>
 <a hidden>Follow a link during a write</a>
 <script>
@@ -34,11 +34,19 @@ open.onerror = () => finish(false, open.error.message);
 open.onsuccess = () => {
   const db = open.result;
   if (reading) {
-    const read = db.transaction('records').objectStore('records').get('marker');
-    read.onerror = () => finish(false, read.error.message);
-    read.onsuccess = () => {
-      const ok = read.result === 'ready';
-      finish(ok, ok ? 'The new page read the saved marker.' : 'The saved marker is missing.');
+    const tx = db.transaction('records');
+    const store = tx.objectStore('records');
+    const marker = store.get('marker');
+    const progress = store.get('progress');
+    tx.onabort = () => finish(false, 'The new page could not read the store.');
+    tx.oncomplete = () => {
+      if (marker.result !== 'ready') {
+        finish(false, 'The saved marker is missing.');
+      } else if (progress.result !== undefined) {
+        finish(false, 'The unfinished write left progress at ' + progress.result + '.');
+      } else {
+        finish(true, 'The saved marker survived and the unfinished write rolled back.');
+      }
       db.close();
       indexedDB.deleteDatabase(name);
     };

@@ -36,6 +36,12 @@ regression fixture and run the affected
 
 ## 3. Daily browsing
 
+- [ ] **IndexedDB downgrade compatibility.** Write records with generated
+  inline keys at `id` and `meta.id`, then open a copy of the profile in
+  0.2.9.2. The old reader can omit those properties. Preserve them on disk
+  without assigning keys before earlier transactions finish. Retest
+  overlapping saves, canceled upgrades and forced shutdown.
+
 - [ ] **Sustained playback and seeking.** Reproduce the intermittent
   YouTube stall described in the 0.2.9.2 changelog. Play past the first
   minute, seek beyond the buffered range, then seek back. Record successes
