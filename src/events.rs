@@ -113,6 +113,16 @@ impl RunningApp {
     pub(super) fn handle_window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
         let state = self.state.clone();
 
+        // winit only forwards WM_SETTINGCHANGE when the colour theme
+        // changes. Also check on return from Windows Settings.
+        #[cfg(target_os = "windows")]
+        if matches!(
+            event,
+            WindowEvent::Focused(true) | WindowEvent::ThemeChanged(_)
+        ) {
+            self.update_reduced_motion(windows_backdrop::reduced_motion());
+        }
+
         match event {
             WindowEvent::CloseRequested => {
                 event_loop.exit();
@@ -682,11 +692,9 @@ impl RunningApp {
     /// Whether a mouse wheel's notches glide the page rather than jump it:
     /// the setting, unless motion is off in Heion or the system asks for less.
     fn smooth_scrolling(&self) -> bool {
-        #[cfg(target_os = "macos")]
-        let reduce_motion = crate::vibrancy::accessibility_preferences().1;
-        #[cfg(not(target_os = "macos"))]
-        let reduce_motion = false;
-        self.settings.smooth_scrolling && self.settings.appearance.motion > 0.001 && !reduce_motion
+        self.settings.smooth_scrolling
+            && self.settings.appearance.motion > 0.001
+            && !self.reduce_motion
     }
 
     /// Move the window as soon as the pointer drags it.
@@ -1283,13 +1291,19 @@ impl ApplicationHandler<WakerEvent> for App {
         l10n::select(&settings.language);
         downloads::set_folder(settings.downloads_folder.clone());
         let system_dark = system_is_dark(&window);
+        #[cfg(target_os = "macos")]
+        let reduce_motion = vibrancy::accessibility_preferences().1;
+        #[cfg(target_os = "windows")]
+        let reduce_motion = windows_backdrop::reduced_motion();
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let reduce_motion = freedesktop::look().reduce_motion;
         theme::apply(
             &egui_glow.egui_ctx,
             &theme::resolve(
                 settings.theme,
                 system_dark,
                 settings.accent,
-                &settings.appearance,
+                &effective_appearance(settings.appearance, reduce_motion),
             ),
         );
         install_fonts(&egui_glow.egui_ctx);
@@ -1585,6 +1599,7 @@ impl ApplicationHandler<WakerEvent> for App {
             frame_cost: std::time::Duration::ZERO,
             applied_theme,
             applied_appearance,
+            reduce_motion,
             shot: shot::Shot::from_env(),
             space_colour: theme::workspace_color(0),
             theme_fade: None,

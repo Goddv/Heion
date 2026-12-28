@@ -400,6 +400,8 @@ struct RunningApp {
     /// is a slider, which would send one per frame of a drag. Restyling egui's
     /// own widgets from it is cheap, so that happens whenever any of it moves.
     applied_appearance: theme::Appearance,
+    /// The desktop's motion preference, independent of the saved speed.
+    reduce_motion: bool,
     /// A theme change in flight: the palette it started from, and when.
     ///
     /// The chrome crosses over rather than snapping, because half of what the

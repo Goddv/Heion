@@ -131,6 +131,12 @@ const SWP_FRAMECHANGED: u32 = 0x0020;
 
 #[link(name = "user32")]
 unsafe extern "system" {
+    fn SystemParametersInfoW(
+        action: u32,
+        param: u32,
+        value: *mut std::ffi::c_void,
+        flags: u32,
+    ) -> i32;
     fn GetWindowLongPtrW(window: isize, index: i32) -> isize;
     fn SetWindowLongPtrW(window: isize, index: i32, value: isize) -> isize;
     fn SetWindowPos(
@@ -142,6 +148,18 @@ unsafe extern "system" {
         height: i32,
         flags: u32,
     ) -> i32;
+}
+
+/// Windows' Animation effects switch, independent of the window material
+/// and available even on releases without Mica.
+pub fn reduced_motion() -> bool {
+    const SPI_GETCLIENTAREAANIMATION: u32 = 0x1042;
+    let mut enabled = 1_i32;
+    // SAFETY: this read-only action writes one Win32 BOOL into `enabled`.
+    let ok = unsafe {
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut enabled).cast(), 0)
+    };
+    ok != 0 && enabled == 0
 }
 
 /// Keep the system menu style off the window.

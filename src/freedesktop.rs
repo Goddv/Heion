@@ -56,6 +56,8 @@ pub enum Button {
 pub struct Look {
     /// Whether the desktop prefers dark, or `None` if it says nothing.
     pub dark: Option<bool>,
+    /// Whether the desktop asks applications to avoid animation.
+    pub reduce_motion: bool,
     /// The desktop's accent colour, if it has one.
     pub accent: Option<[u8; 3]>,
     /// The window buttons at the start and at the end of a title bar, in
@@ -69,6 +71,7 @@ impl Default for Look {
     fn default() -> Self {
         Self {
             dark: None,
+            reduce_motion: false,
             accent: None,
             buttons: parse_button_layout(default_button_layout()),
             font: None,
@@ -183,6 +186,7 @@ async fn read_look(connection: &Connection) -> Option<Look> {
         "org.gnome.desktop.interface",
         "org.gnome.desktop.wm.preferences",
         "org.kde.kdeglobals.General",
+        "org.kde.kdeglobals.KDE",
     ];
     let all: HashMap<String, HashMap<String, OwnedVariant>> =
         match proxy.call("ReadAll", &(namespaces.as_slice(),)).await {
@@ -216,11 +220,31 @@ async fn read_look(connection: &Connection) -> Option<Look> {
     };
     let look = Look {
         dark,
+        reduce_motion: reduced_motion(
+            get("org.freedesktop.appearance", "reduced-motion"),
+            get("org.gnome.desktop.interface", "enable-animations"),
+            get("org.kde.kdeglobals.KDE", "AnimationDurationFactor"),
+        ),
         accent: get("org.freedesktop.appearance", "accent-color").and_then(accent),
         buttons,
         font,
     };
     Some(look)
+}
+
+/// The Settings portal specifies 1 for reduced motion and treats all other
+/// values as no preference. Older portals only expose the desktop's own
+/// settings. Plasma returns the entries of kdeglobals as strings.
+fn reduced_motion(
+    portal: Option<&Variant<'_>>,
+    gnome: Option<&Variant<'_>>,
+    plasma: Option<&Variant<'_>>,
+) -> bool {
+    if let Some(Variant::U32(value)) = portal {
+        return *value == 1;
+    }
+    matches!(gnome, Some(Variant::Bool(false)))
+        || matches!(plasma, Some(Variant::Str(value)) if value.as_str().parse::<f64>() == Ok(0.0))
 }
 
 /// The value inside however many variants the portal wrapped it in. The
@@ -827,6 +851,19 @@ fn image_data(picture: &crate::system_notifications::Picture) -> Variant<'static
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reduced_motion_uses_the_portal_then_older_desktop_keys() {
+        let disabled = Some(&Variant::Bool(false));
+        assert!(reduced_motion(Some(&Variant::U32(1)), None, None));
+        assert!(!reduced_motion(Some(&Variant::U32(0)), disabled, None));
+        assert!(!reduced_motion(Some(&Variant::U32(99)), None, None));
+        assert!(reduced_motion(None, disabled, None));
+        assert!(!reduced_motion(None, Some(&Variant::Bool(true)), None));
+        assert!(reduced_motion(None, None, Some(&Variant::from("0.0"))));
+        assert!(!reduced_motion(None, None, Some(&Variant::from("0.5"))));
+        assert!(!reduced_motion(None, None, None));
+    }
 
     #[test]
     fn button_layouts() {

@@ -2,6 +2,18 @@
 
 use super::*;
 
+/// Resolve the UI and egui's built-in widgets from the same speed. Changing
+/// the system preference must leave the saved speed intact.
+pub(super) fn effective_appearance(
+    mut appearance: theme::Appearance,
+    reduce_motion: bool,
+) -> theme::Appearance {
+    if reduce_motion {
+        appearance.motion = 0.0;
+    }
+    appearance
+}
+
 /// The gap between the panes of Split View, in points.
 const SPLIT_GAP: f32 = 8.0;
 
@@ -278,20 +290,20 @@ impl RunningApp {
             );
         }
 
+        #[cfg(target_os = "macos")]
+        let (reduce_transparency, reduce_motion) = vibrancy::accessibility_preferences();
+        #[cfg(target_os = "macos")]
+        self.update_reduced_motion(reduce_motion);
         let palette = self.palette();
         #[cfg(target_os = "macos")]
         macos_appearance::sync_dock_icon(palette.dark);
         #[cfg(target_os = "macos")]
-        let (palette, native_available, reduce_transparency, window_glass) = {
-            let (reduce_transparency, reduce_motion) = vibrancy::accessibility_preferences();
-            let mut palette = if reduce_transparency {
+        let (palette, native_available, window_glass) = {
+            let palette = if reduce_transparency {
                 palette.with_translucency(theme::Translucency::Solid)
             } else {
                 palette
             };
-            if reduce_motion {
-                palette.material.animation = 0.0;
-            }
             let native_available = self._vibrancy.is_some() && !reduce_transparency;
             let material = if new_tab {
                 start_page.material()
@@ -304,7 +316,7 @@ impl RunningApp {
                     ._vibrancy
                     .as_ref()
                     .is_some_and(vibrancy::Vibrancy::has_window_glass);
-            (palette, native_available, reduce_transparency, window_glass)
+            (palette, native_available, window_glass)
         };
         // A window with a system backdrop takes the Mac's paths in Windows'
         // materials: Mica where the Mac is frosted, and under Liquid Glass
@@ -1648,7 +1660,7 @@ impl RunningApp {
             self.settings.theme,
             self.system_dark,
             self.accent(),
-            &self.settings.appearance,
+            &effective_appearance(self.settings.appearance, self.reduce_motion),
         )
         // The layout, stamped on the same way the translucency setting is:
         // in full-page mode the page has the window to itself, so its corners
@@ -1656,10 +1668,11 @@ impl RunningApp {
         .filling_window(self.settings.layout == crate::settings::Layout::FullPage)
     }
 
-    /// The desktop's light or dark, accent or interface font changed.
+    /// The desktop's colours, motion or interface font changed.
     #[cfg(all(unix, not(target_os = "macos")))]
     pub(super) fn desktop_look_changed(&mut self) {
         let look = freedesktop::look();
+        self.update_reduced_motion(look.reduce_motion);
         let accent_moved = theme::system_accent() != look.accent;
         theme::set_system_accent(look.accent);
         install_fonts(&self.egui_glow.egui_ctx);
@@ -1704,12 +1717,23 @@ impl RunningApp {
         self.state.window.request_redraw();
     }
 
-    pub(super) fn animations_allowed(&self) -> bool {
-        #[cfg(target_os = "macos")]
-        if vibrancy::accessibility_preferences().1 {
-            return false;
+    pub(super) fn update_reduced_motion(&mut self, reduced: bool) {
+        if self.reduce_motion == reduced {
+            return;
         }
-        self.settings.appearance.motion > 0.0
+        self.reduce_motion = reduced;
+        if reduced {
+            self.theme_fade = None;
+            self.crossing = None;
+            self.crossing_wanted = None;
+            self.egui_glow.egui_ctx.clear_animations();
+        }
+        theme::apply(&self.egui_glow.egui_ctx, &self.palette());
+        self.state.window.request_redraw();
+    }
+
+    pub(super) fn animations_allowed(&self) -> bool {
+        !self.reduce_motion && self.settings.appearance.motion > 0.0
     }
 
     /// Re-style the chrome and tell every webview the new prefers-color-scheme.
@@ -1823,8 +1847,8 @@ pub(super) fn system_is_dark(window: &Window) -> bool {
     window.theme() == Some(winit::window::Theme::Dark)
 }
 
-/// Use the macOS system fonts — SF Pro for text, SF Mono for readings —
-/// falling back to egui's bundled fonts where they are unavailable.
+/// Use each desktop's interface face, falling back to egui's bundled fonts
+/// where it is unavailable.
 ///
 /// Families are assembled in order: the text faces first, then the Phosphor
 /// icon font, then Noto Sans JP for CJK. Since egui 0.38 the default
@@ -1872,6 +1896,26 @@ pub(super) fn install_fonts(ctx: &egui::Context) {
                 egui::FontData::from_owned(bytes),
                 &[(Monospace, true)],
             );
+        }
+    }
+
+    // Both the clock and the rest of the interface inherit this face.
+    #[cfg(target_os = "windows")]
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        let dir = std::path::Path::new(&root).join("Fonts");
+        for (face, file) in [
+            ("Segoe UI Variable", "SegUIVar.ttf"),
+            ("Segoe UI", "segoeui.ttf"),
+        ] {
+            if let Ok(bytes) = std::fs::read(dir.join(file)) {
+                add(
+                    &mut fonts,
+                    face,
+                    egui::FontData::from_owned(bytes),
+                    &[(Proportional, true), (Monospace, false)],
+                );
+                break;
+            }
         }
     }
 
@@ -1935,18 +1979,7 @@ pub(super) fn install_fonts(ctx: &egui::Context) {
         .get(&Proportional)
         .cloned()
         .unwrap_or_default();
-    fonts.families.insert(clock.clone(), text);
-    #[cfg(target_os = "windows")]
-    if let Some(root) = std::env::var_os("SystemRoot")
-        && let Ok(bytes) = std::fs::read(std::path::Path::new(&root).join("Fonts/SegUIVar.ttf"))
-    {
-        add(
-            &mut fonts,
-            "Segoe UI Variable",
-            egui::FontData::from_owned(bytes),
-            &[(clock, true)],
-        );
-    }
+    fonts.families.insert(clock, text);
 
     ctx.set_fonts(fonts);
 }
@@ -2004,6 +2037,26 @@ pub(super) fn window_outline(ctx: &egui::Context) {
         egui::Stroke::new(1.0 / ctx.zoom_factor(), egui::Color32::from_white_alpha(18)),
         egui::StrokeKind::Inside,
     );
+}
+
+#[cfg(test)]
+mod motion_tests {
+    use super::*;
+
+    #[test]
+    fn reduced_motion_preserves_the_saved_animation_speed() {
+        let saved = theme::Appearance {
+            motion: 0.21,
+            ..Default::default()
+        };
+        let reduced = effective_appearance(saved, true);
+        assert_eq!(reduced.motion, 0.0);
+        assert_eq!(reduced.material().animation, 0.0);
+        assert_eq!(
+            effective_appearance(saved, false).material().animation,
+            0.21
+        );
+    }
 }
 
 #[cfg(test)]
