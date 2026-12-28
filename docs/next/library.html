@@ -7,10 +7,9 @@
   Study two ways to retrieve something. Choose a day, then a site. Choose a
   transfer state, then type the file name. Keep the search and counts together.
   Check the reset path, long titles, keyboard focus, both themes and narrow widths.
-  The study uses only fictional data. File and page actions are visual samples.
+  The study uses fictional data. Try editing it without touching real files.
 -->
 <style>
-@font-face{font-family:Phosphor;src:url(../../assets/fonts/Phosphor.ttf)}
 *{box-sizing:border-box}
 :root{color-scheme:dark;--base:#0d1120;--ink:#f8faff;--muted:#a9bad0;--edge:#dbedff21;--air:#e0eaff0b;--active:#9feaff;--wash:#79d3ff25;--glint:#8289fe2b;--success:#74dfc4;--warning:#ffbc83}
 body.day{color-scheme:light;--base:#eaf1f8;--ink:#152a44;--muted:#475c76;--edge:#1a477e28;--air:#ffffff88;--active:#135885;--wash:#8ad6ff66;--glint:#aab8f64a;--success:#167555;--warning:#904312}
@@ -22,7 +21,7 @@ button{border-radius:11px;padding:7px 12px;cursor:pointer;transition:background 
 button:hover,.row:hover,.row:focus-within{background:var(--air)}button:active{transform:scale(.97)}
 button:focus-visible,.field:focus-within{outline:2px solid var(--active);outline-offset:1px}
 nav,.filters,.sites{flex-wrap:wrap;gap:6px;color:var(--muted)}
-nav{margin-bottom:26px}.embedded nav button[aria-pressed]{display:none}.embedded nav{position:absolute;right:4vw}.embedded header{padding-right:44px}nav button:last-child,aside{margin-left:auto}
+nav{margin-bottom:26px}.embedded nav{display:none}nav button:last-child,aside{margin-left:auto}
 [aria-pressed=true],[aria-pressed=true]:hover{background:linear-gradient(112deg,var(--wash),var(--glint));color:var(--ink);box-shadow:inset 0 0 0 1px var(--edge)}
 header{gap:14px;margin-bottom:20px} header i,.badge,.empty i{width:44px;height:44px;display:grid;place-items:center;border-radius:15px;background:linear-gradient(138deg,var(--wash),var(--glint));color:var(--active);font-size:23px}
 h1{font-size:25px;font-weight:600;letter-spacing:-.7px;margin:0 0 3px}p{margin:0;color:var(--muted)}
@@ -39,12 +38,18 @@ small,time{color:var(--muted);font-size:12px;font-weight:400;font-variant-numeri
 .badge{height:32px;width:32px;background:var(--air);border-radius:11px;font-size:17px}
 .initial{font:550 14px system-ui}.row div{min-width:0;flex:1;display:grid;gap:3px;font-size:14px}
 .row small,.row span,.folder span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-time{width:50px;text-align:center}.row aside{gap:4px;color:var(--muted)}aside i{display:grid;place-items:center;width:26px;height:26px}
-[data-kind="History"] aside{opacity:0}.row:hover aside{opacity:1}.row:has(progress){min-height:70px}
+time{width:50px;text-align:center}.row aside{gap:4px;color:var(--muted)}aside button{display:grid;place-items:center;width:28px;height:28px;padding:0}
+dialog{background:var(--base);color:var(--ink);border-radius:18px;border:1px solid var(--edge);max-width:90vw;padding:16px;box-shadow:0 12px 64px #01051944}
+dialog::backdrop{background:#01051944;backdrop-filter:blur(4px)}
+dialog h2{margin:0 0 12px}
+dialog input{width:100%;padding:8px;min-height:36px;border-radius:10px;background:var(--air)}
+dialog button{background:var(--wash);color:var(--ink);margin:12px 0 0 auto}
+[data-kind="History"] aside{opacity:0}.row:hover aside,.row:focus-within aside{opacity:1}.row:has(progress){min-height:70px}
 progress{width:100%;height:4px;margin-top:5px;border:0;background:var(--edge);border-radius:4px;overflow:hidden}
 progress::-webkit-progress-bar{background:var(--edge)}progress::-webkit-progress-value{background:var(--active)}
 .empty{display:grid;place-items:center;gap:12px;padding:50px 0}.empty button{color:var(--active);background:var(--air)}
 @media(max-width:440px){time{display:none}.row{gap:8px}.folder{gap:6px}.folder small{display:none}.sites span{width:100%}header{gap:8px}header i{flex-shrink:0}}
+@media(hover:none){[data-kind="History"] aside{opacity:1}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <main>
@@ -54,6 +59,8 @@ progress::-webkit-progress-bar{background:var(--edge)}progress::-webkit-progress
 <label class="field"><i>&#xe30c;</i><input aria-label="Search" type="search"></label>
 <div class="filters"></div><div class="sites"></div><section aria-live="polite"></section>
 </main>
+<dialog aria-labelledby="entry"><h2 id="entry"></h2><input aria-label="Location" readonly>
+<form method="dialog"><button>Done</button></form></dialog>
 <script>
 const $=s=>document.querySelector(s), field=$('input'), list=$('section')
 const visits=[
@@ -75,6 +82,27 @@ const files=[
 ]
 if(window.self!==window.top)document.body.classList.add("embedded")
 let downloads=false, filter='All'
+const symbols={Address:'e1ca',Forget:'e4f6',Cancel:'e4f8',Folder:'e256',File:'e5de',Retry:'e036',Remove:'e4a6'}
+list.onclick=e=>{
+ const b=e.target.closest('[data-action]')
+ if(!b)return
+ const action=b.dataset.action, data=downloads?files:visits
+ const index=Number(b.closest('.row').dataset.index), row=data[index]
+ if(action==='Forget'||action==='Remove')data.splice(index,1)
+ else if(action==='Retry'||action==='Cancel'){
+  row[0]=action==='Retry'?'In progress':'Stopped'
+  row[3]=action==='Retry'?'Restarting':'Cancelled'
+ }else{
+  $('#entry').textContent=row[1]
+  const input=$('dialog input')
+  input.value=downloads?'~/Downloads/'+(action==='Folder'?'':row[1]):'https://'+row[2]
+  $('dialog').showModal()
+  input.select()
+  return
+ }
+ render()
+ field.focus({preventScroll:true})
+}
 function render(){
   const data=downloads?files:visits, query=field.value.toLowerCase().trim()
   const labels=downloads?['All','In progress','Finished','Stopped']:['All','Today','Yesterday','This week']
@@ -91,13 +119,14 @@ function render(){
     if(!visible(filter,name))continue
     const rows=matches.filter(row=>row[0]===name)
     list.innerHTML+=`<h2>${name}<small>${rows.length}</small></h2>`
-    for(const [,title,host,note] of rows){
+    for(const row of rows){
+      const [,title,host,note]=row
       const active=name==='In progress',finished=name==='Finished'
       const icon=!downloads?'e28e':active?'e20c':finished?'e184':'e4f8'
       const tint=!downloads||active?'active':finished?'success':'warning'
-      const actions=!downloads?['e1ca','e4f6']:active?['e4f8']:finished?['e256','e5de']:['e036','e4a6']
+      const actions=!downloads?['Address','Forget']:active?['Cancel']:finished?['Folder','File']:['Retry','Remove']
       const badge=downloads?'<i class="badge" style="color:var(--'+tint+')">&#x'+icon+';</i>':'<i class="badge initial">'+title[0]+'</i>'
-      list.innerHTML+=`<div class="row">${downloads?'':'<time>'+note+'</time>'}${badge}<div><span>${title}</span><small>${downloads?note+' · '+host:'https://'+host}</small>${active?'<progress value=".68"></progress>':''}</div><aside aria-hidden="true">${actions.map(icon=>'<i>&#x'+icon+';</i>').join('')}</aside></div>`
+      list.innerHTML+=`<div class="row" data-index="${data.indexOf(row)}">${downloads?'':'<time>'+note+'</time>'}${badge}<div><span>${title}</span><small>${downloads?note+' · '+host:'https://'+host}</small>${active?'<progress '+(note==='Restarting'?'':'value=".68"')+'></progress>':''}</div><aside>${actions.map(action=>'<button title="'+action+'" data-action="'+action+'"><i>&#x'+symbols[action]+';</i></button>').join('')}</aside></div>`
     }
   }
   if(!list.children.length){
@@ -124,4 +153,5 @@ const applyHash=()=>select(location.hash==='#downloads')
 addEventListener('hashchange',applyHash)
 applyHash()
 </script>
+<script src="study.js"></script>
 </html>

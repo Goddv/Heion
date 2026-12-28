@@ -2,90 +2,404 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fjord · Window study</title>
+<title>Heion · Fjord window study</title>
 <style>
-@font-face{font-family:Phosphor;src:url(../../assets/fonts/Phosphor.ttf)}
 *{box-sizing:border-box}
-body{margin:0;display:grid;grid-template-columns:246px 1fr;height:100dvh;background:#111522;color:#edf3ff;font:13px -apple-system,system-ui,sans-serif;--tint:#76ddff;--faint:#b5c3d7;--glass:#ccdeff0b;--edge:#dbedff1f;--wash:#79d3ff1e;transition:grid-template-columns .25s ease}
-aside,main{display:flex;flex-direction:column;min-width:0;overflow:hidden}
-aside{padding:0 12px 10px;background:linear-gradient(165deg,#262d4d,transparent 55%,#1d3348)}
-main{padding:0 9px 9px 0}
-i{font:18px Phosphor}
-button,.field,header,.bar{display:flex;align-items:center;gap:8px}
-button{color:inherit;background:transparent;border:none;height:34px;padding:0 8px;cursor:pointer;font:inherit;border-radius:10px;transition:background .18s ease,scale .16s ease}
-button:hover{background:#e2edff10}button:active{scale:.95}
-button:focus-visible{outline:2px solid var(--tint)}
-header{height:56px;gap:2px;flex-shrink:0}aside header{justify-content:end}
+:root{color-scheme:dark;--base:#111522;--ink:#edf3ff;--faint:#b5c3d7;--glass:#ccdeff0b;--edge:#dbedff1f;--wash:#79d3ff1e;--tint:#8bdfff;--panel:#161e32f7;--iris:#262d4d;--ice:#1d3348;--hover:#d4edff12}
+body.day{color-scheme:light;--base:#edf4fc;--ink:#152a44;--faint:#475c76;--glass:#ffffff94;--edge:#1a477e28;--wash:#7ecbff4a;--tint:#145b85;--panel:#f8fbfffa;--iris:#d7e0f5;--ice:#d4ecfa;--hover:#18306511}
+body{margin:0;display:grid;grid-template-columns:246px 1fr;height:100dvh;background:linear-gradient(110deg,var(--iris),var(--base) 57%,var(--ice));color:var(--ink);font:13px -apple-system,system-ui,sans-serif;transition:grid-template-columns .23s ease}
+aside,main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+aside{padding:0 12px 9px;background:linear-gradient(165deg,var(--iris),var(--base) 55%,var(--ice))}
+main{padding:0 6px 6px 0}
+i{font:18px/1 system-ui;flex-shrink:0}
+button,.field,header,.bar{display:flex;align-items:center;gap:8px;min-width:0}
+button,input{appearance:none;color:inherit;background:transparent;border:0;font:inherit}
+button{height:34px;padding:0 8px;cursor:pointer;border-radius:10px;transition:background .16s ease,transform .13s ease}
+button:hover{background:var(--hover)}button:active{transform:scale(.96)}
+button:disabled{opacity:.34;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--tint);outline-offset:-2px}
+button[aria-pressed=true],button[aria-expanded=true]{background:var(--wash);color:var(--tint)}
+button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header{height:54px;gap:1px;flex-shrink:0;color:var(--faint)}aside header{justify-content:end;white-space:nowrap}
 header b{width:13px;height:13px;border-radius:50%;background:#ff645d;margin-right:5px}
 header b+b{background:#ffc344}header b+b+b{background:#36d15f;margin-right:auto}
 .field{background:var(--glass);border:1px solid var(--edge);border-radius:13px}
-#space{padding:6px;margin:2px 0 12px}
-#space button:first-child{flex:1}
-#space b{color:var(--tint);background:var(--wash);width:29px;height:29px;display:grid;place-items:center;border-radius:9px}
-small,.section{font-size:11.5px;color:var(--faint)}.section{display:flex;align-items:center;gap:10px;padding:0 6px;margin:9px 0}
+#space{padding:5px;flex-shrink:0}
+#picker{flex:1;padding-left:1px}
+#picker b,.dot{display:grid;place-items:center;flex:none}
+#picker b{width:29px;height:29px;border-radius:9px;background:var(--wash)}
+.dot{width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 30% 20%,#fff,var(--color) 40%,color-mix(in srgb,var(--color),#000 20%));box-shadow:0 0 10px var(--color)}
+small,.section{font-size:11.5px;color:var(--faint)}small{margin-left:auto}
+.section{display:flex;align-items:center;gap:10px;padding:0 6px;margin:17px 0 9px}
 .section:after{content:'';flex:1;height:1px;background:var(--edge)}
-.bar>*{flex:1;height:40px;justify-content:center}
-nav{display:grid;gap:3px;overflow:auto}nav button{height:37px;gap:11px;padding:0 12px}
-nav button.active{background:linear-gradient(100deg,#67e3ff34,#a6acff18);box-shadow:inset 0 0 0 1px #bdeeff30}
-nav .active:before{content:'';position:absolute;left:13px;width:3px;height:16px;border-radius:5px;background:var(--tint);box-shadow:0 0 12px var(--tint)}
-nav button i{font-size:16px}.new{margin:auto 0 8px;min-height:36px;color:var(--tint);background:var(--wash)}
-.new small{margin-left:auto;border:1px solid var(--edge);padding:2px 5px;border-radius:7px}
-footer.bar{gap:0}footer button{padding:0}
-#location{width:100%;margin:0 16px;justify-content:center;max-width:670px}
+#scroll{min-height:0;flex:1;overflow:auto;padding-bottom:8px}
+#pins{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#pins button{height:40px;justify-content:center}
+#pins button:hover{background:var(--wash);transform:translateY(-1px)}
+nav{display:grid;gap:3px}
+nav button,.menu button,dialog button{width:100%;height:37px;gap:11px;padding:0 12px;text-align:left}
+nav button{position:relative}
+nav button.active{background:linear-gradient(100deg,var(--wash),#a6acff18);box-shadow:inset 0 0 0 1px var(--edge)}
+nav .active:before{content:'';position:absolute;left:2px;width:3px;height:16px;border-radius:5px;background:var(--tint);box-shadow:0 0 12px var(--tint)}
+nav button i{font-size:16px}.new{margin:6px 0 8px;min-height:36px;color:var(--tint);background:var(--wash)}
+.new small{border:1px solid var(--edge);padding:2px 5px;border-radius:7px}
+footer.bar{gap:0;flex-shrink:0;padding:2px}footer button{padding:0;justify-content:center;flex:1}
+#location{flex:1;margin:0 14px;max-width:680px;color:var(--ink);padding:0 12px;gap:4px}
+#location span{text-align:center;flex:1;margin-right:18px}
+#location i{font-size:15px;color:var(--faint)}
 main header{justify-content:space-between}
-iframe{flex:1;border:1px solid #9edbff45;border-radius:18px;width:100%;color-scheme:dark}
-body.hide{grid-template-columns:0 1fr}body.hide aside{padding:0}
-@media(max-width:750px){body{grid-template-columns:200px 1fr}main header .aux{display:none}#location{margin:0 4px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#panes{display:flex;gap:6px;min-height:0;flex:1}
+iframe{flex:1;border:1px solid #9edbff45;border-radius:17px;min-width:0;width:100%;height:100%;background:var(--base)}
+body.hide{grid-template-columns:0 1fr}body.hide aside{padding:0}body.hide main{padding-left:6px}
+.menu,dialog{border:1px solid var(--edge);border-radius:16px;background:var(--panel);box-shadow:0 15px 48px #02061a38;backdrop-filter:blur(32px);color:var(--ink);padding:7px;overflow:auto}
+.menu{position:fixed;z-index:3;max-height:calc(100dvh - 16px);width:min(230px,94vw)}
+.menu:not([hidden]),dialog[open]{animation:arrive .16s ease-out}
+@keyframes arrive{from{opacity:.2;transform:translateY(-5px)}}
+.menu button:hover,dialog button:hover,dialog button.current{background:var(--wash)}
+.menu i,dialog i{color:var(--faint)}
+hr{border:none;border-top:1px solid var(--edge);margin:5px 8px}
+dialog{width:min(492px,92vw);padding:12px;max-height:85dvh;margin:9vh auto 0}
+dialog::backdrop{background:#040b234a;backdrop-filter:blur(4px)}
+dialog h2{margin:4px 8px 12px;font-size:15px;font-weight:550}
+dialog input{font-size:16px;width:100%;height:42px;padding:0 12px;margin-bottom:8px}
+dialog form button{width:auto;margin-left:auto;background:var(--tint);color:var(--base)}
+#matches:empty:after{content:'No matching tabs';display:block;padding:18px;color:var(--faint)}
+#split:before{content:'';width:14px;height:12px;border:1.5px solid currentColor;border-radius:4px;background:linear-gradient(90deg,transparent 44%,currentColor 45% 55%,transparent 56%)}
+@media(max-width:850px){body{grid-template-columns:210px 1fr}#location{margin:0 5px}main header .aux{display:none}}
+@media(max-width:640px){
+ body{grid-template-columns:1fr}
+ aside{position:fixed;inset:0 auto 0 0;width:min(254px,84vw);z-index:2;box-shadow:16px 0 32px #040b2336}
+ main{padding:0 6px 6px}
+ body.hide{grid-template-columns:1fr}body.hide aside{display:none}
+ body:not(.hide) main:after{content:'';position:fixed;inset:0;background:#040b233d}
+ #split{display:none}
+}
+@media(max-width:420px){header button{padding:0 6px}#location{padding:0 5px}#location span{margin:0}#location i{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<aside>
-<header><b></b><b></b><b></b><button title="Find a tab" id="find"><i>&#xe30c;</i></button><button title="Tab management" data-view="0"><i>&#xe778;</i></button></header>
-<div id="space" class="field"><button title="Switch Space"><b><i>&#xe466;</i></b><span>Studio</span><i>&#xe136;</i></button><small>8</small><button title="New Space"><i>&#xe3d4;</i></button></div>
-<div class="section">Favourites</div>
-<div class="bar"><button class="field"><i>&#xe7ae;</i></button><button class="field"><i>&#xe28c;</i></button><button class="field"><i>&#xe2c2;</i></button><button class="field"><i>&#xe256;</i></button></div>
+<aside aria-label="Sidebar">
+<header><b></b><b></b><b></b>
+<button title="Hide sidebar" id="rail"><i>&#xec24;</i></button>
+<button title="Find a tab" id="find"><i>&#xe30c;</i></button>
+<button title="Tab Management" data-view="0"><i>&#xe778;</i></button></header>
+<div id="space" class="field">
+<button id="picker" title="Switch Space" aria-controls="spacesMenu" aria-expanded="false"><b><span class="dot"></span></b><span>Studio</span><small></small><i>&#xe136;</i></button>
+<button title="New Space" id="add"><i>&#xe3d4;</i></button>
+</div>
+<div id="scroll">
+<div id="favourites"><div class="section">Favourites</div><div id="pins"></div></div>
 <div class="section">Open tabs</div>
-<nav>
-<button class="active" data-view="0"><i>&#xe778;</i>Tab Management</button>
-<button data-view="1"><i>&#xe1a0;</i>History</button>
-<button data-view="2"><i>&#xe20c;</i>Downloads</button>
-<button data-view="3"><i>&#xe272;</i>Settings</button>
-</nav>
+<nav aria-label="Open tabs"></nav>
+</div>
 <button class="new field" data-view="4"><i>&#xe3d4;</i>New Tab<small>⌘ T</small></button>
 <footer class="bar field">
 <button title="History" data-view="1"><i>&#xe1a0;</i></button>
 <button title="Downloads" data-view="2"><i>&#xe20c;</i></button>
 <button title="Settings" data-view="3"><i>&#xe272;</i></button>
-<button title="Tabs" data-view="0"><i>&#xe778;</i></button>
+<button title="New Tab" data-view="4"><i>&#xe3d4;</i></button>
+<button title="Switch appearance" id="appearance"><i>&#xe472;</i></button>
 </footer></aside>
 <main><header>
-<button title="Toggle sidebar" id="rail"><i>&#xec24;</i></button>
 <button title="Back" id="back"><i>&#xe058;</i></button>
 <button title="Forward" id="forward"><i>&#xe06c;</i></button>
-<button class="field" id="location">Tab Management</button>
+<button class="aux" title="Reload" id="reload"><i>&#xe036;</i></button>
+<button class="field" id="location" title="Search tabs and pages"><i>&#xe2ce;</i><span>Tab Management</span></button>
 <button title="Favourite" id="save"><i>&#xe46a;</i></button>
-<button class="aux" title="Split View"><i>&#xec24;</i></button>
-<button title="Settings" data-view="3"><i>&#xe434;</i></button>
-</header><iframe title="Page study" src="tabs.html"></iframe></main>
+<button title="Split View" id="split"></button>
+<button title="View options" id="more" aria-controls="actions" aria-expanded="false"><i>&#xe208;</i></button>
+</header><div id="panes"><iframe title="Page study"></iframe></div></main>
+<div class="menu" id="spacesMenu" hidden></div>
+<div class="menu" id="actions" hidden>
+<button data-view="0"><i>&#xe778;</i>Tab Management</button>
+<button data-view="4"><i>&#xe3d4;</i>New Tab</button>
+<button id="create"><i>&#xe466;</i>New Space</button>
+<hr>
+<button data-view="1"><i>&#xe1a0;</i>History</button>
+<button data-view="2"><i>&#xe20c;</i>Downloads</button>
+<hr>
+<button id="toggleTheme"><i>&#xe472;</i><span>Light appearance</span></button>
+<button data-view="3"><i>&#xe272;</i>Settings</button>
+</div>
+<dialog id="search" aria-label="Find a tab">
+<h2>Tabs and pages</h2>
+<input class="field" placeholder="Find a tab or page" aria-label="Find a tab or page" autocomplete="off">
+<div id="matches"></div>
+</dialog>
+<dialog id="editor" aria-labelledby="editTitle">
+<form><h2 id="editTitle">New Space</h2>
+<input class="field" placeholder="Space name" aria-label="Space name" maxlength="40" required>
+<button>Create Space</button></form>
+</dialog>
 <script>
-const frame=document.querySelector('iframe'), trail=[0]
-let at=0
-function show(n){
- document.querySelectorAll('nav button').forEach(el=>el.classList.toggle('active',Number(el.dataset.view)===n))
- document.getElementById('location').textContent=['Tab Management','History','Downloads','Settings','New Tab'][n]
- frame.src=['tabs.html','library.html','library.html#downloads','settings.html','index.html'][n]
+const $=s=>document.querySelector(s)
+const pages=[
+ ['Tab Management','tabs.html','e778'],
+ ['History','library.html','e1a0'],
+ ['Downloads','library.html#downloads','e20c'],
+ ['Settings','settings.html','e272'],
+ ['New Tab','index.html','e464']
+]
+const colors=['#50b8ec','#aa98fa','#43bda0','#f19e73']
+const workspaces=[
+ {name:'Studio',tabs:[0,1,2,3],trail:[0],at:0},
+ {name:'Projects',tabs:[4,2],trail:[4],at:0}
+]
+let active=workspaces[0], day=false, flyout=null
+const saved=new Set([1,2,3,4])
+const frame=$('iframe'), narrow=matchMedia('(max-width:640px)')
+const current=()=>active.trail[active.at]
+const icon=(node,code)=>node.textContent=String.fromCodePoint(parseInt(code,16))
+const sendTheme=child=>child.contentWindow.postMessage({study:'fjord',action:'theme',value:day},'*')
+function changeTheme(on){
+ day=on
+ document.body.classList.toggle('day',day)
+ for(const i of document.querySelectorAll('#appearance i,#toggleTheme i'))icon(i,day?'e330':'e472')
+ $('#toggleTheme span').textContent=day?'Dark appearance':'Light appearance'
+ document.querySelectorAll('iframe').forEach(sendTheme)
 }
-document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{
- const n=Number(el.dataset.view)
- if(trail[at]!==n){trail.splice(++at,trail.length,n);show(n)}
+function button(n,full=true){
+ const b=document.createElement('button')
+ const [label,,glyph]=pages[n]
+ b.dataset.view=n
+ b.title=label
+ b.setAttribute('aria-label',label)
+ b.innerHTML='<i></i>'
+ icon(b.firstChild,glyph)
+ if(full)b.append(label)
+ return b
+}
+function refresh(){
+ const n=current()
+ $('#location span').textContent=pages[n][0]
+ $('#picker > span').textContent=active.name
+ $('#picker .dot').style.setProperty('--color',color(active))
+ $('#picker small').textContent=active.tabs.length
+ $('#back').disabled=active.at===0
+ $('#forward').disabled=active.at===active.trail.length-1
+ $('#save').setAttribute('aria-pressed',saved.has(n))
+ $('#save').title=saved.has(n)?'Remove from favourites':'Add to favourites'
+ $('#favourites').hidden=saved.size===0
+ $('#pins').replaceChildren(...Array.from(saved,page=>{
+   const b=button(page,false);b.className='field';return b
+ }))
+ $('nav').replaceChildren(...active.tabs.map(page=>{
+   const b=button(page)
+   if(page===n){b.className='active';b.setAttribute('aria-current','page')}
+   return b
+ }))
+ document.querySelectorAll('footer [data-view],aside header [data-view]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.view)===n))
+}
+function source(n){
+ const [file,hash]=pages[n][1].split('#')
+ return file+'?theme='+(day?'day':'night')+(hash?'#'+hash:'')
+}
+function display(){
+ closeMenu()
+ if(narrow.matches)collapse(true)
+ const n=current()
+ if(!active.tabs.includes(n))active.tabs.push(n)
+ if($('#second')?.dataset.view===String(n))closeSplit()
+ frame.src=source(n)
+ refresh()
+}
+function visit(n){
+ if(n===current()){closeMenu();if(narrow.matches)collapse(true);return}
+ active.trail.splice(active.at+1,Infinity,n)
+ active.at++
+ display()
+}
+function collapse(hidden){
+ closeMenu()
+ document.body.classList.toggle('hide',hidden)
+ const button=$('#rail')
+ const focused=document.activeElement===button
+ $(hidden?'#back':'#find').before(button)
+ $('aside').inert=hidden
+ if(focused)button.focus()
+ $('#rail').title=hidden?'Show sidebar':'Hide sidebar'
+}
+function closeSplit(){
+ $('#second')?.remove()
+ $('#split').setAttribute('aria-pressed','false')
+}
+$('#split').onclick=()=>{
+ if($('#second'))return closeSplit()
+ const n=active.trail[active.at-1]??(current()===1?2:1)
+ const second=document.createElement('iframe')
+ second.id='second'
+ second.dataset.view=n
+ second.title=pages[n][0]+' in Split View'
+ second.src=source(n)
+ $('#panes').append(second)
+ $('#split').setAttribute('aria-pressed','true')
+}
+$('#save').onclick=()=>{const n=current();if(saved.has(n))saved.delete(n);else saved.add(n);refresh()}
+$('#back').onclick=()=>{if(active.at>0){active.at--;display()}}
+$('#forward').onclick=()=>{if(active.at+1<active.trail.length){active.at++;display()}}
+$('#reload').onclick=display
+$('#rail').onclick=()=>collapse(!document.body.classList.contains('hide'))
+$('#appearance').onclick=$('#toggleTheme').onclick=()=>changeTheme(!day)
+function closeMenu(){
+ if(!flyout)return
+ flyout.hidden=true
+ flyout.anchor.setAttribute('aria-expanded','false')
+ flyout=null
+}
+function menu(anchor){
+ const panel=document.getElementById(anchor.getAttribute('aria-controls'))
+ const open=panel===flyout
+ closeMenu()
+ if(open)return
+ flyout=panel
+ panel.anchor=anchor
+ panel.hidden=false
+ anchor.setAttribute('aria-expanded','true')
+ const box=anchor.getBoundingClientRect()
+ panel.style.left=Math.max(8,Math.min(innerWidth-panel.offsetWidth-8,box.left))+'px'
+ panel.style.top=Math.max(8,Math.min(innerHeight-panel.offsetHeight-8,box.bottom+6))+'px'
+ panel.querySelector('button').focus({preventScroll:true})
+}
+$('#more').onclick=()=>menu($('#more'))
+function color(space){return colors[workspaces.indexOf(space)%colors.length]}
+function switchTo(space){
+ closeSplit()
+ active=space
+ display()
+}
+$('#picker').onclick=()=>{
+ const panel=$('#spacesMenu')
+ panel.replaceChildren(...workspaces.map(space=>{
+   const b=document.createElement('button')
+   b.innerHTML='<span class="dot"></span><span></span><i></i>'
+   b.firstChild.style.setProperty('--color',color(space))
+   b.children[1].textContent=space.name
+   if(space===active)icon(b.lastChild,'e182')
+   b.onclick=()=>switchTo(space)
+   return b
+ }))
+ panel.append(document.createElement('hr'))
+ for(const [text,code,rename] of [['Rename Space','e3b4',true],['New Space','e3d4',false]]){
+   const b=document.createElement('button')
+   b.innerHTML='<i></i>'
+   icon(b.firstChild,code)
+   b.append(text)
+   b.onclick=()=>edit(rename)
+   panel.append(b)
+ }
+ menu($('#picker'))
+}
+const editor=$('#editor'), field=$('#editor input')
+function edit(rename=false){
+ closeMenu()
+ $('#editTitle').textContent=rename?'Rename Space':'New Space'
+ $('#editor button').textContent=rename?'Save':'Create Space'
+ field.value=rename?active.name:''
+ field.setCustomValidity('')
+ editor.showModal()
+ field.select()
+ $('form').onsubmit=e=>{
+   e.preventDefault()
+   const name=field.value.trim()
+   if(!name||workspaces.some(w=>w.name===name&&(!rename||active!==w))){
+     field.setCustomValidity('Choose a unique Space name.')
+     return field.reportValidity()
+   }
+   editor.close()
+   if(rename){active.name=name;refresh();return}
+   const created={name,tabs:[4],trail:[4],at:0}
+   workspaces.push(created)
+   switchTo(created)
+ }
+}
+field.oninput=()=>field.setCustomValidity('')
+$('#add').onclick=$('#create').onclick=()=>edit()
+const search=$('#search'), q=$('#search input'), list=$('#matches')
+function openFind(){
+ closeMenu()
+ q.value=''
+ filter()
+ search.showModal()
+ q.focus()
+}
+function filter(){
+ list.replaceChildren()
+ const query=q.value.trim().toLowerCase()
+ function entry(n,space){
+   const b=button(n)
+   if(space){
+     const label=document.createElement('small')
+     label.textContent=space.name
+     b.append(label)
+   }
+   if(!list.children.length)b.className='current'
+   b.onclick=()=>{search.close();if(space&&space!==active){switchTo(space)}}
+   list.append(b)
+ }
+ for(const space of workspaces){
+   for(const n of space.tabs)if((pages[n][0]+' '+space.name).toLowerCase().includes(query))entry(n,space)
+ }
+ pages.forEach(([name],n)=>{
+   if(!active.tabs.includes(n)&&name.toLowerCase().includes(query))entry(n)
+ })
+}
+$('#find').onclick=$('#location').onclick=openFind
+q.oninput=filter
+q.onkeydown=e=>{
+ const items=Array.from(list.children)
+ if(!items.length)return
+ const i=items.indexOf(list.querySelector('.current'))
+ if(e.key==='Enter'){e.preventDefault();items[i].click()}
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   e.preventDefault()
+   items[i].classList.remove('current')
+   const next=items[(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]
+   next.classList.add('current')
+   next.scrollIntoView({block:'nearest'})
+ }
+}
+function shortcut(key){
+ if(key==='s')collapse(!document.body.classList.contains('hide'))
+ else if(key==='t'){if(current()===4)openFind();else visit(4)}
+ else if(key==='k'||key==='l')openFind()
+}
+document.addEventListener('keydown',e=>{
+ if(search.open||editor.open)return
+ const key=e.key.toLowerCase()
+ if((e.metaKey||e.ctrlKey)&&['k','l','t','s'].includes(key)){
+   e.preventDefault()
+   shortcut(key)
+ }else if(key==='escape'&&flyout){flyout.anchor.focus();closeMenu()}
+ else if(key==='escape'&&narrow.matches)collapse(true)
+ else if(flyout&&(key==='arrowdown'||key==='arrowup')){
+   e.preventDefault()
+   const buttons=Array.from(flyout.querySelectorAll('button'))
+   buttons[(buttons.indexOf(document.activeElement)+(key==='arrowdown'?1:-1)+buttons.length)%buttons.length].focus()
+ }
 })
-back.onclick=()=>at&&show(trail[--at])
-forward.onclick=()=>at+1<trail.length&&show(trail[++at])
-rail.onclick=()=>document.body.classList.toggle('hide')
-find.onclick=()=>document.querySelector('[data-view]').click()
-save.onclick=()=>save.style.color=save.style.color?'':'gold'
-document.querySelector('#space button').onclick=()=>{
- const label=document.querySelector('#space span')
- label.textContent=label.textContent==='Studio'?'Personal':'Studio'
-}
+document.addEventListener('click',e=>{
+ const button=e.target.closest('button')
+ if(button?.hasAttribute('data-view')){
+   const n=Number(button.dataset.view)
+   if(n===4&&button.matches('.new,footer button,#actions button'))shortcut('t')
+   else visit(n)
+ }
+ if(!button?.hasAttribute('aria-controls'))closeMenu()
+ if(narrow.matches&&e.target===$('main'))collapse(true)
+ if(e.target===search||e.target===editor){
+   const box=e.target.getBoundingClientRect()
+   if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)e.target.close()
+ }
+})
+addEventListener('message',({source,data})=>{
+ if(![...document.querySelectorAll('iframe')].some(child=>child.contentWindow===source)||data?.study!=='fjord')return
+ if(data.action==='theme'&&Boolean(data.value)!==day)changeTheme(Boolean(data.value))
+ else if(data.action==='shortcut')shortcut(data.value)
+ else if(data.action==='dismiss')closeMenu()
+})
+narrow.addEventListener('change',()=>{collapse(narrow.matches);closeSplit()})
+addEventListener('resize',closeMenu)
+collapse(narrow.matches)
+display()
 </script>
+<script src="study.js"></script>
 </html>

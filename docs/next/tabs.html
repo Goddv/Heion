@@ -8,10 +8,9 @@
   cards with compact, aligned rows. Keep tab identity, location, recent use and
   actions in one eye movement. Let the totals filter the list. Try the filters,
   search for a folder, expand memory settings, or press the sun for daylight.
-  This study uses fictional tabs. All row actions are illustrative.
+  Changes to fictional tabs last until the page reloads.
 -->
 <style>
-@font-face{font-family:Phosphor;src:url(../../assets/fonts/Phosphor.ttf)}
 *{box-sizing:border-box}
 :root{color-scheme:dark;--base:#101524;--ink:#f4f8ff;--muted:#b4bfd2;--edge:#dbedff20;--air:#e0eaff0b;--active:#9feaff;--wash:#79d3ff2a;--glint:#8289fe2b;--mark:#70e1ba}
 body.day{color-scheme:light;--base:#edf3fa;--ink:#152a44;--muted:#475c76;--edge:#1a477e28;--air:#ffffff98;--active:#135885;--wash:#8ad6ff66;--glint:#aab8f64a;--mark:#08705b}
@@ -56,7 +55,15 @@ article button{padding:7px;flex-wrap:nowrap}
 .state i{font-size:14px}
 .Playing{color:var(--active)}
 .Asleep{color:var(--muted)}
-#theme{margin-top:18px;margin-left:auto}
+#theme{margin-top:18px;margin-left:auto}.embedded #theme{display:none}
+button:disabled{opacity:.52;cursor:default}
+dialog{background:var(--base);color:var(--ink);border-radius:18px;border:1px solid var(--edge);max-width:90vw;padding:16px;box-shadow:0 12px 64px #01051944}
+dialog::backdrop{background:#01051944;backdrop-filter:blur(4px)}
+dialog h2{margin:0 0 9px}
+dialog button{width:100%;margin-top:5px}
+dialog img{width:310px;max-width:100%;border-radius:10px}
+dialog small{display:block;margin:10px 0}
+dialog form button{background:var(--wash);color:var(--ink);justify-content:center}
 @media(max-width:550px){#memory{margin-left:0}article{gap:0}article button{padding:6px}article .lead{flex-basis:100%}.state{margin-left:8px;margin-right:auto}h1{font-size:21px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -73,11 +80,12 @@ article button{padding:7px;flex-wrap:nowrap}
 <div class="panel" id="settings" hidden>
 <div class="line">Put tabs to sleep <select aria-label="Put tabs to sleep"><option>After 30 min</option><option>Never</option></select></div>
 <div class="line">No page is open twice in the same Space. <button disabled>Close Duplicates</button></div>
-<button><i>&#xe330;</i>Sleep Background Tabs</button>
+<button id="suspend"><i>&#xe330;</i>Sleep Background Tabs</button>
 </div>
 <div id="results" aria-live="polite"></div>
 <button id="theme" aria-label="Switch appearance"><i>&#xe472;</i></button>
 </main>
+<dialog id="detail" aria-labelledby="title"><h2 id="title"></h2><div id="body"></div><form method="dialog"><button>Done</button></form></dialog>
 <script>
 const colors={Home:'#67c6eb',Studio:'#a399fa',Travel:'#47cda6'}
 const tabs=[
@@ -93,16 +101,68 @@ const tabs=[
 let space='', state=0
 const states=['','Playing','Asleep']
 const glyph={Playing:'&#xe44a;',Asleep:'&#xe330;',Awake:'&#xe472;'}
-function row([name,host,place,status,minutes,scene,folder]){
+const pinned = new Set()
+function row(tab){
+ const [name,host,place,status,minutes,scene,folder] = tab
  const image = scene ? '<em class="thumb" style="--scene:url(../../assets/afterglow/'+scene+'.webp)"></em>' : '<i>&#xe28e;</i>'
- return '<article style="--color:'+colors[place]+'"><button class="lead" title="Go to Tab">'+image+
+ return '<article data-index="'+tabs.indexOf(tab)+'" style="--color:'+colors[place]+'"><button class="lead" title="Preview tab">'+image+
  '<span>'+name+'<small>'+[host,place,folder,'Seen '+minutes+' min ago'].filter(Boolean).join(' · ')+'</small></span></button>'+
  '<span class="state '+status+'"><i>'+glyph[status]+'</i>'+status+'</span>'+
- (status==='Playing'?'':'<button title="Sleep or wake"><i>'+(status==='Awake'?glyph.Asleep:glyph.Awake)+'</i></button>')+
- '<button title="Pin"><i>&#xe3e2;</i></button><button title="Move to Space"><i>&#xe466;</i></button>'+
- '<button title="Close"><i>&#xe4f6;</i></button></article>'
+ (status==='Playing'?'':'<button data-action="sleep" title="Sleep or wake"><i>'+(status==='Awake'?glyph.Asleep:glyph.Awake)+'</i></button>')+
+ '<button data-action="pin" aria-pressed="'+pinned.has(tab)+'" title="Pin"><i>&#xe3e2;</i></button><button data-action="move" title="Move to Space"><i>&#xe466;</i></button>'+
+ '<button data-action="close" title="Close"><i>&#xe4f6;</i></button></article>'
+}
+const detail=document.querySelector('#detail')
+function show(tab, action){
+ const body=document.querySelector('#body')
+ const [name,host,place,status,,scene]=tab
+ document.querySelector('#title').textContent=action==='move'?'Move '+name:name
+ body.replaceChildren()
+ if(action==='move'){
+  for(const key of Object.keys(colors)){
+   const b=document.createElement('button')
+   b.disabled=key===place
+   b.textContent=key
+   b.onclick=()=>{tab[2]=key;tab[6]='';detail.close();render()}
+   body.append(b)
+  }
+ }else{
+   if(scene){
+    const picture=new Image()
+    picture.alt=''
+    picture.src='../../assets/afterglow/'+scene+'.webp'
+    body.append(picture)
+   }
+   const note=document.createElement('small')
+   note.textContent=[host,place,status].join(' · ')
+   body.append(note)
+ }
+ detail.showModal()
+}
+results.onclick=e=>{
+ const b=e.target.closest('button')
+ if(!b)return
+ const index=Number(b.closest('article').dataset.index), tab=tabs[index]
+ switch(b.dataset.action){
+  case 'sleep':tab[3]=tab[3]==='Asleep'?'Awake':'Asleep';break
+  case 'pin':if(pinned.has(tab))pinned.delete(tab);else pinned.add(tab);break
+  case 'close':tabs.splice(index,1);pinned.delete(tab);break
+  default:return show(tab,b.dataset.action)
+ }
+ render()
+ const target=results.querySelector('article[data-index="'+index+'"] button[data-action="'+b.dataset.action+'"]')
+ ;(target||query).focus({preventScroll:true})
+}
+if(self===parent)document.querySelector('#new').onclick=()=>location.assign('index.html')
+document.querySelector('#suspend').onclick=()=>{
+ tabs.forEach(tab=>{if(tab[3]==='Awake'&&!pinned.has(tab))tab[3]='Asleep'})
+ render()
 }
 function render(){
+ document.querySelector('#suspend').disabled=!tabs.some(tab=>tab[3]==='Awake'&&!pinned.has(tab))
+ for(const el of spaces.querySelectorAll('button[data-space]')){
+  el.lastChild.textContent=el.dataset.space+'  '+tabs.filter(t=>t[2]===el.dataset.space).length
+ }
  const q=query.value.trim().toLowerCase()
  const items=tabs.filter(([name,host,place,status,,,folder])=>(!space||place===space)&&[name,host,place,folder].some(s=>s?.toLowerCase().includes(q)))
  document.querySelectorAll('#stats b').forEach((el,i)=>{
@@ -111,12 +171,13 @@ function render(){
  })
  const visible=items.filter(t=>!state||t[3]===states[state])
  results.innerHTML=['Pinned and in folders','Open tabs'].map((title,i)=>{
-  const group=visible.filter(t=>Boolean(t[6])!==Boolean(i))
+  const group=visible.filter(t=>Boolean(t[6]||pinned.has(t))!==Boolean(i))
   return group.length?'<h2>'+title+' <span>'+group.length+'</span></h2><div class="panel">'+group.map(row).join('')+'</div>':''
  }).join('')||'No tabs match that search.'
 }
 for(const place of ['',...Object.keys(colors)]){
  const button=document.createElement('button')
+ if(place)button.dataset.space=place
  button.setAttribute('aria-pressed',!place)
  button.innerHTML=place?'<span class="dot" style="--color:'+colors[place]+'"></span>'+place+'  '+tabs.filter(t=>t[2]===place).length:'All Spaces'
  button.onclick=()=>{
@@ -132,4 +193,5 @@ theme.onclick=()=>document.body.classList.toggle('day')
 query.oninput=render
 render()
 </script>
+<script src="study.js"></script>
 </html>

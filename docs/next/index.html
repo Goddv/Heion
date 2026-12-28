@@ -2,9 +2,8 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Heion · Afterglow motion study</title>
+<title>Heion · Fjord motion study</title>
 <style>
-@font-face{font-family:Phosphor;src:url(../../assets/fonts/Phosphor.ttf)}
 *{box-sizing:border-box}
 :root{color-scheme:dark;--base:#0d1120;--ink:#f8faff;--muted:#b0bbd0;--edge:#dbedff21;--air:#e0eaff0b;--active:#9feaff;--wash:#79d3ff33;--glint:#8289fe2b;--bar:#121728e8;--hero:url(../../assets/afterglow/night.webp)}
 body.day{color-scheme:light;--base:#eaf1f8;--ink:#152a44;--muted:#475c76;--edge:#1a477e28;--air:#ffffff65;--active:#135885;--wash:#8ad6ff66;--glint:#aab8f64a;--bar:#f4f9ffed;--hero:url(../../assets/afterglow/day.webp)}
@@ -52,6 +51,24 @@ dialog button{width:100%;height:44px}dialog input{width:100%;outline:0;font-size
 .compact button,.compact footer{justify-content:center}.compact header{justify-content:center}.compact footer{flex-direction:column;gap:9px}
 @media (max-width:720px){body{grid-template-columns:192px 1fr}header button:nth-last-child(-n+2),kbd{display:none}}
 @media (prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
+body.embedded{display:block}
+.embedded aside,.embedded #switch{display:none}
+.embedded main{height:100dvh;border-radius:0;margin:0}
+.embedded main:after{border:0}
+.embedded article{width:min(90%,560px)}
+.embedded .search{text-align:left;padding:0 12px;font-size:clamp(12px,2.4vw,16px)}
+.embedded .search i{margin-right:4px}
+button:focus-visible,dialog input:focus-visible{outline:2px solid var(--active);outline-offset:1px}
+@media(max-width:500px){
+ body:not(.embedded){grid-template-columns:58px 1fr}
+ aside{padding-inline:6px}
+ header b,header button:not(:first-of-type),label,small,.pins,.space i,footer button:not(:last-of-type),button i+i,section i:last-child{display:none}
+ header,button,section button,footer{justify-content:center}
+ footer{flex-direction:column;gap:7px}
+ time{font-size:clamp(44px,17vw,72px)}
+ p{font-size:13px;margin:9px auto 16px}
+ .search{font-size:13px;padding:0 8px;gap:6px}
+}
 </style>
 <aside>
 <header><b></b><button title="Toggle sidebar" onclick="compact()"><i>&#xec24;</i></button><button title="Previous tab" onclick="step(-1)"><i>&#xe058;</i></button><button title="Next tab" onclick="step(1)"><i>&#xe06c;</i></button><button title="Reset study" onclick="location.reload()"><i>&#xe036;</i></button><button title="Find a tab" onclick="openFind()"><i>&#xe46a;</i></button></header>
@@ -86,6 +103,19 @@ function openFind(){q.value='';show();d.showModal();q.focus()}
 function show(){$('dialog div').replaceChildren();tabs.forEach(([g,name],i)=>{if(name.toLowerCase().includes(q.value.toLowerCase()))button(i,$('dialog div'))});if(!$('dialog button'))$('dialog div').textContent='No matching tabs'}
 q.oninput=show;d.onclick=e=>{if(e.target===d)d.close()};d.onkeydown=e=>{if(e.key==='Enter'&&e.target===q){e.preventDefault();$('dialog button')?.click()}}
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&['k','l'].includes(e.key)){e.preventDefault();openFind()}})
-pick(4);window.onresize=()=>pick(selected)
+if (window === parent) {
+ pick(4);window.onresize=()=>pick(selected)
+} else {
+ document.body.classList.add('embedded')
+ $('.search').removeAttribute('onclick')
+ $('.search').innerHTML='<i>&#xe30c;</i>Search or enter an address<kbd>⌘ L</kbd>'
+ function clock(){
+   const now = new Date()
+   $('time').textContent=now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})
+   $('p').textContent=now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})
+ }
+ clock();setInterval(clock,10000)
+}
 </script>
+<script src="study.js"></script>
 </html>
