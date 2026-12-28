@@ -256,17 +256,16 @@ fn fjord_preview(ui: &mut Ui, palette: &Palette) {
             if alpha == 0.0 || (!is_dark && night == 1.0) {
                 continue;
             }
-            let bytes = if is_dark {
-                include_bytes!("../../assets/afterglow/night.webp").as_slice()
-            } else {
-                include_bytes!("../../assets/afterglow/day.webp").as_slice()
-            };
-            if let Some(texture) = super::art::bundled_image(ui, "Fjord preview", is_dark, bytes) {
-                egui::Image::new((texture.id(), rect.size()))
-                    .corner_radius(radius)
-                    .tint(Color32::WHITE.gamma_multiply(alpha))
-                    .paint_at(ui, rect);
-            }
+            // The picker already decodes a small version off the UI thread.
+            let mut look = crate::scene::Look::new(
+                crate::scene::Scene::Fjord,
+                is_dark,
+                palette.accent,
+                0.0,
+                0.0,
+            );
+            look.there = alpha;
+            crate::scene::picture(painter, rect, radius, look);
         }
         let center = rect.right_top() + vec2(-25.0, 25.0);
         painter.circle_filled(center, 15.0, Color32::from_black_alpha(158));
@@ -481,7 +480,7 @@ pub(super) fn draw(
             fjord_news(ui, palette, actions);
             ui.add_space(12.0);
             ui.collapsing(tr("updates-whats-new"), |ui| {
-                whats_new(ui, palette, actions)
+                whats_new(ui, palette, actions);
             });
             ui.add_space(16.0);
             let updates = chrome.updates;
