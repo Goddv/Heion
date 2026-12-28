@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heion · Fjord · History &amp; Downloads</title>
+<!--
+  Study two ways to retrieve something. Choose a day, then a site. Choose a
+  transfer state, then type the file name. Keep the search and counts together.
+  Check the reset path, long titles, keyboard focus, both themes and narrow widths.
+  The study uses only fictional data. File and page actions are visual samples.
+-->
+<style>
+@font-face{font-family:Phosphor;src:url(../../assets/fonts/Phosphor.ttf)}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--base:#0d1120;--ink:#f8faff;--muted:#a9bad0;--edge:#dbedff21;--air:#e0eaff0b;--active:#9feaff;--wash:#79d3ff25;--glint:#8289fe2b;--success:#74dfc4;--warning:#ffbc83}
+body.day{color-scheme:light;--base:#eaf1f8;--ink:#152a44;--muted:#475c76;--edge:#1a477e28;--air:#ffffff88;--active:#135885;--wash:#8ad6ff66;--glint:#aab8f64a;--success:#167555;--warning:#904312}
+body{margin:0;padding:24px min(4vw,36px);min-height:100dvh;background:radial-gradient(ellipse at 2% 5%,var(--glint),transparent 40%),radial-gradient(ellipse at 6% 91%,var(--wash),transparent 35%),var(--base);color:var(--ink);font:13px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;transition:background-color .25s}
+main{max-width:780px;margin:auto}
+i{font:17px Phosphor} button,input{appearance:none;min-width:0;background:none;color:inherit;font:inherit;border:0}
+button,.field,.folder,nav,header,h2,.filters,.sites,.row,aside,.badge{display:flex;align-items:center;gap:10px}
+button{border-radius:11px;padding:7px 12px;cursor:pointer;transition:background .16s,transform .15s}
+button:hover,.row:hover,.row:focus-within{background:var(--air)}button:active{transform:scale(.97)}
+button:focus-visible,.field:focus-within{outline:2px solid var(--active);outline-offset:1px}
+nav,.filters,.sites{flex-wrap:wrap;gap:6px;color:var(--muted)}
+nav{margin-bottom:26px}.embedded nav button[aria-pressed]{display:none}.embedded nav{position:absolute;right:4vw}.embedded header{padding-right:44px}nav button:last-child,aside{margin-left:auto}
+[aria-pressed=true],[aria-pressed=true]:hover{background:linear-gradient(112deg,var(--wash),var(--glint));color:var(--ink);box-shadow:inset 0 0 0 1px var(--edge)}
+header{gap:14px;margin-bottom:20px} header i,.badge,.empty i{width:44px;height:44px;display:grid;place-items:center;border-radius:15px;background:linear-gradient(138deg,var(--wash),var(--glint));color:var(--active);font-size:23px}
+h1{font-size:25px;font-weight:600;letter-spacing:-.7px;margin:0 0 3px}p{margin:0;color:var(--muted)}
+.field,.folder{background:var(--air);border:1px solid var(--edge);border-radius:13px;min-height:38px;padding:0 12px;color:var(--muted);margin:0 0 12px}
+.field input{flex:1;outline:none;color:var(--ink)}input::placeholder{color:var(--muted)}
+.folder{min-height:54px}.folder i{color:var(--active)}.folder span{flex:1;color:var(--ink)}.folder small{margin-left:auto}
+.filters{margin-bottom:14px}.filters b,.sites b{font-size:12px;color:var(--active);font-weight:550;font-variant-numeric:tabular-nums}
+.sites{font-size:12px}.sites button{background-color:var(--air);padding:6px 10px}.sites span{margin-right:6px}
+h2{font-size:14px;font-weight:550;margin:22px 4px 6px}
+h2:after{content:'';flex:1;height:1px;background:var(--edge)}
+small,time{color:var(--muted);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.row{border-radius:13px;min-height:56px;padding:6px 8px;gap:13px;transition:background .18s;animation:arrive .16s ease-out}
+@keyframes arrive{from{opacity:.5;transform:translateY(-3px)}}
+.badge{height:32px;width:32px;background:var(--air);border-radius:11px;font-size:17px}
+.initial{font:550 14px system-ui}.row div{min-width:0;flex:1;display:grid;gap:3px;font-size:14px}
+.row small,.row span,.folder span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+time{width:50px;text-align:center}.row aside{gap:4px;color:var(--muted)}aside i{display:grid;place-items:center;width:26px;height:26px}
+[data-kind="History"] aside{opacity:0}.row:hover aside{opacity:1}.row:has(progress){min-height:70px}
+progress{width:100%;height:4px;margin-top:5px;border:0;background:var(--edge);border-radius:4px;overflow:hidden}
+progress::-webkit-progress-bar{background:var(--edge)}progress::-webkit-progress-value{background:var(--active)}
+.empty{display:grid;place-items:center;gap:12px;padding:50px 0}.empty button{color:var(--active);background:var(--air)}
+@media(max-width:440px){time{display:none}.row{gap:8px}.folder{gap:6px}.folder small{display:none}.sites span{width:100%}header{gap:8px}header i{flex-shrink:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main>
+<nav aria-label="Prototype"><button aria-pressed="true">History</button><button aria-pressed="false">Downloads</button><button aria-label="Toggle theme"><i>&#xe472;</i></button></nav>
+<header><i></i><div><h1></h1><p></p></div></header>
+<div id="destination"></div>
+<label class="field"><i>&#xe30c;</i><input aria-label="Search" type="search"></label>
+<div class="filters"></div><div class="sites"></div><section aria-live="polite"></section>
+</main>
+<script>
+const $=s=>document.querySelector(s), field=$('input'), list=$('section')
+const visits=[
+  ['Today','The science of sea ice','polar.example','15:21'],
+  ['Today','Field journal · Eastern Iceland','atlas.example','15:06'],
+  ['Today','Colours of the North Atlantic','atlas.example','14:43'],
+  ['Today','A guide to glacier photography','lens.example','13:25'],
+  ['Yesterday','Building a portable field kit','lens.example','18:44'],
+  ['Yesterday','Tracking Arctic shorebirds','polar.example','12:55'],
+  ['Earlier this week','Research notes · June','atlas.example','Mon'],
+  ['Older','Learning to read a nautical chart','polar.example','Mar 6']
+]
+const files=[
+  ['In progress','Skaftafell · Field recordings.flac','lens.example','68 MB of 100 MB'],
+  ['Stopped','Weather stations.csv','polar.example','Cancelled'],
+  ['Finished','Visual atlas of the North Atlantic.pdf','atlas.example','15 MB'],
+  ['Finished','Remote field kit.jpg','lens.example','8 MB'],
+  ['Finished','Aurora timings.csv','polar.example','1 MB']
+]
+if(window.self!==window.top)document.body.classList.add("embedded")
+let downloads=false, filter='All'
+function render(){
+  const data=downloads?files:visits, query=field.value.toLowerCase().trim()
+  const labels=downloads?['All','In progress','Finished','Stopped']:['All','Today','Yesterday','This week']
+  const matches=data.filter(([,title,host])=>(title+' '+host).toLowerCase().includes(query))
+  const visible=(option,group)=>option==='All'||group===option||(option==='This week'&&group!=='Older')
+  $('.filters').innerHTML=labels.map(label=>`<button aria-pressed="${filter===label}">${label}<b>${matches.filter(([group])=>visible(label,group)).length}</b></button>`).join('')
+  $('.filters').querySelectorAll('button').forEach((el,i)=>el.onclick=()=>{filter=labels[i];render();$('.filters').children[i].focus()})
+  const sites=[...new Set(visits.map(v=>v[2]))]
+  $('.sites').innerHTML=downloads?'':`<span>Most visited · ${sites.length} sites</span>`+sites.map(host=>`<button aria-pressed="${query===host}">${host}<b>${visits.filter(v=>v[2]===host).length}</b></button>`).join('')
+  $('.sites').querySelectorAll('button').forEach((el,i)=>el.onclick=()=>{field.value=query===sites[i]?'':sites[i];render();$('.sites').children[i+1].focus()})
+  list.dataset.kind=downloads?'Downloads':'History'
+  list.innerHTML=''
+  for(const name of new Set(matches.map(row=>row[0]))){
+    if(!visible(filter,name))continue
+    const rows=matches.filter(row=>row[0]===name)
+    list.innerHTML+=`<h2>${name}<small>${rows.length}</small></h2>`
+    for(const [,title,host,note] of rows){
+      const active=name==='In progress',finished=name==='Finished'
+      const icon=!downloads?'e28e':active?'e20c':finished?'e184':'e4f8'
+      const tint=!downloads||active?'active':finished?'success':'warning'
+      const actions=!downloads?['e1ca','e4f6']:active?['e4f8']:finished?['e256','e5de']:['e036','e4a6']
+      const badge=downloads?'<i class="badge" style="color:var(--'+tint+')">&#x'+icon+';</i>':'<i class="badge initial">'+title[0]+'</i>'
+      list.innerHTML+=`<div class="row">${downloads?'':'<time>'+note+'</time>'}${badge}<div><span>${title}</span><small>${downloads?note+' · '+host:'https://'+host}</small>${active?'<progress value=".68"></progress>':''}</div><aside aria-hidden="true">${actions.map(icon=>'<i>&#x'+icon+';</i>').join('')}</aside></div>`
+    }
+  }
+  if(!list.children.length){
+    list.innerHTML='<div class="empty"><i>&#xe30c;</i><p>No matches</p><button>Show All</button></div>'
+    $('.empty button').onclick=()=>{filter='All';field.value='';render();field.focus()}
+  }
+}
+function select(next){
+  downloads=next;field.value='';filter='All'
+  $('nav button').setAttribute('aria-pressed',!next)
+  $('nav button:nth-child(2)').setAttribute('aria-pressed',next)
+  $('header i').innerHTML=next?'&#xe20c;':'&#xe1a0;'
+  $('h1').textContent=next?'Downloads':'History'
+  $('p').textContent=next?'Files saved from the web, and where they go.':'Pages you have visited in this profile, by day.'
+  $('#destination').innerHTML=next?'<div class="folder"><i>&#xe256;</i><span>~/Downloads</span><small>Downloaded · 24 MB</small></div>':''
+  field.placeholder=next?'Search…':'Search history'
+  render()
+}
+$('nav button').onclick=()=>select(false)
+$('nav button:nth-child(2)').onclick=()=>select(true)
+$('nav button:last-child').onclick=()=>{$('nav button:last-child i').innerHTML=document.body.classList.toggle('day')?'&#xe330;':'&#xe472;'}
+field.oninput=render
+const applyHash=()=>select(location.hash==='#downloads')
+addEventListener('hashchange',applyHash)
+applyHash()
+</script>
+</html>

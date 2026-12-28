@@ -397,21 +397,6 @@ impl Library {
         .collect()
     }
 
-    /// How many pages were visited today and on the `days` before it.
-    pub fn visits_within(&self, days: i64, now: i64) -> usize {
-        let start = local_time(now)
-            .date()
-            .checked_sub(jiff::Span::new().days(days))
-            .and_then(|date| date.to_zoned_datetime(TimeZone::system()))
-            .map_or(i64::MIN, |start| start.timestamp().as_second());
-        // Newest last, so this only walks the visits it counts.
-        self.history
-            .iter()
-            .rev()
-            .take_while(|visit| visit.at >= start)
-            .count()
-    }
-
     // ── Favourites
 
     pub fn is_favourite(&self, url: &str) -> bool {
@@ -631,8 +616,6 @@ mod tests {
             library.browse("ALPHA", now)[..],
             [(Bucket::Earlier, vec![0])]
         );
-        assert_eq!(library.visits_within(0, now), 1);
-        assert_eq!(library.visits_within(60, now), 2);
         library.forget(0);
         assert!(library.browse("alpha", now).is_empty());
         // The same visit is yesterday's once the day has passed.

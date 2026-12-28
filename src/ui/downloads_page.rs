@@ -1,6 +1,7 @@
 //! The Downloads page.
 
 use super::*;
+use crate::downloads::{Download, DownloadState, format_bytes};
 use crate::widgets::Controls as _;
 
 /// heion://downloads — the download manager.
@@ -31,7 +32,7 @@ pub(super) fn draw_downloads_page(
                 .downloads
                 .items
                 .iter()
-                .any(|item| item.state != crate::downloads::DownloadState::Running);
+                .any(|item| item.state != DownloadState::Running);
             settings_page::page_heading(
                 ui,
                 &palette,
@@ -54,7 +55,7 @@ pub(super) fn draw_downloads_page(
                 },
             );
             downloads_folder_row(ui, &palette, actions);
-            ui.add_space(16.0);
+            ui.add_space(12.0);
             if !cfg!(feature = "engine-downloads") {
                 limitation(
                     ui,
@@ -72,11 +73,22 @@ pub(super) fn draw_downloads_page(
 /// Where downloads go, with a way to look in the folder and to change it.
 pub(super) fn downloads_folder_row(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
     let folder = crate::downloads::downloads_dir();
-    super::show_card(ui, palette, builtin_card(palette), |ui| {
+    let card = builtin_card(palette).inner_margin(Margin::symmetric(12, 9));
+    super::show_card(ui, palette, card, |ui| {
         ui.set_width(ui.available_width());
         let path = |ui: &mut Ui| {
-            let (rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
-            icons::draw_icon(ui.painter(), rect, Icon::Folder, palette.accent_ink());
+            let (rect, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
+            ui.painter().rect_filled(
+                rect,
+                palette.corner(Tier::Row),
+                palette.accent.gamma_multiply(0.13),
+            );
+            icons::draw_icon(
+                ui.painter(),
+                rect.shrink(6.0),
+                Icon::FolderOpen,
+                palette.accent_ink(),
+            );
             ui.add(
                 egui::Label::new(
                     RichText::new(settings_page::home_relative(&folder))
@@ -95,7 +107,7 @@ pub(super) fn downloads_folder_row(ui: &mut Ui, palette: &Palette, actions: &mut
                 actions.push(UiAction::OpenDownloadsFolder);
             }
         };
-        if ui.available_width() < 440.0 {
+        if ui.available_width() < 540.0 {
             ui.horizontal(path);
             ui.add_space(6.0);
             ui.horizontal_wrapped(buttons);
@@ -113,151 +125,81 @@ pub(super) fn downloads_folder_row(ui: &mut Ui, palette: &Palette, actions: &mut
     });
 }
 
-/// Which downloads the list shows.
-#[derive(Clone, Copy, Default, PartialEq)]
-pub(super) enum DownloadFilter {
+#[derive(Clone, Copy, PartialEq, Default)]
+enum DownloadFilter {
     #[default]
     All,
     Active,
     Finished,
-    Failed,
+    Stopped,
 }
 
 impl DownloadFilter {
-    const ALL: [Self; 4] = [Self::All, Self::Active, Self::Finished, Self::Failed];
-
     fn label(self) -> &'static str {
         tr(match self {
             Self::All => "downloads-filter-all",
             Self::Active => "downloads-filter-active",
             Self::Finished => "downloads-filter-finished",
-            Self::Failed => "downloads-filter-failed",
+            Self::Stopped => "downloads-filter-failed",
         })
     }
-
-    fn shows(self, state: &crate::downloads::DownloadState) -> bool {
-        use crate::downloads::DownloadState;
-        match self {
-            Self::All => true,
-            Self::Active => *state == DownloadState::Running,
-            Self::Finished => *state == DownloadState::Complete,
-            Self::Failed => matches!(state, DownloadState::Failed(_) | DownloadState::Cancelled),
-        }
-    }
 }
 
-pub(super) fn download_filter_id() -> Id {
-    Id::unique("heion_download_filter")
+/// Keep the text out of the profile and local to this tab, including when
+/// switching between the regular and private download lists.
+fn download_view_id(chrome: &ChromeContext) -> Id {
+    Id::unique(("download_view", chrome.browser.active_tab))
 }
 
-/// Figures over the downloads, and the choice of which to list.
+fn matches_download(filename: &str, url: &str, needle: &str) -> bool {
+    use crate::library::contains_folded;
+    contains_folded(filename, needle)
+        || url::Url::parse(url).is_ok_and(|url| {
+            url.host_str()
+                .is_some_and(|host| contains_folded(host, needle))
+        })
+}
+
+/// The same search field is available in the Downloads section of Settings.
 pub(crate) fn downloads_overview(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
     _actions: &mut Vec<UiAction>,
 ) {
-    use crate::downloads::DownloadState;
-    let palette = chrome.palette;
-    let items = &chrome.downloads.items;
-    if items.is_empty() {
+    let id = download_view_id(chrome);
+    if chrome.downloads.items.is_empty() {
+        ui.ctx().data_mut(|data| {
+            data.remove::<String>(id);
+            data.remove::<DownloadFilter>(id);
+        });
         return;
     }
-    let running = items
-        .iter()
-        .filter(|item| item.state == DownloadState::Running)
-        .count();
-    let finished = items
-        .iter()
-        .filter(|item| item.state == DownloadState::Complete)
-        .count();
-    let bytes: u64 = items
-        .iter()
-        .filter(|item| item.state == DownloadState::Complete)
-        .map(|item| item.received)
-        .sum();
-    stat_tiles(
-        ui,
-        &palette,
-        &[
-            (
-                Icon::Download,
-                running.to_string(),
-                tr("downloads-in-progress"),
-            ),
-            (
-                Icon::CheckCircle,
-                finished.to_string(),
-                tr("downloads-finished"),
-            ),
-            (
-                Icon::FileArrowDown,
-                crate::downloads::format_bytes(bytes),
-                tr("downloads-total-size"),
-            ),
-        ],
-    );
-    ui.add_space(12.0);
-    let mut filter = ui
+    let mut query = ui
         .ctx()
-        .data(|data| data.get_temp::<DownloadFilter>(download_filter_id()))
+        .data(|data| data.get_temp::<String>(id))
         .unwrap_or_default();
-    let labels: Vec<&str> = DownloadFilter::ALL
-        .iter()
-        .map(|filter| filter.label())
-        .collect();
-    let selected = DownloadFilter::ALL
-        .iter()
-        .position(|option| *option == filter)
-        .unwrap_or(0);
-    // The four segments have equal widths. In a narrow Settings column a
-    // longer translation can run through the next label, so let it wrap
-    // onto another row as a whole button instead.
-    let slot = ui.available_width() / labels.len() as f32;
-    let fits = labels.iter().all(|label| {
-        ui.painter()
-            .layout_no_wrap(
-                (*label).to_owned(),
-                FontId::proportional(12.5),
-                palette.text,
-            )
-            .size()
-            .x
-            + 16.0
-            <= slot
+    ui.push_id(id, |ui| {
+        builtin_search(
+            ui,
+            &chrome.palette,
+            "downloads_search",
+            &mut query,
+            tr("common-search-hint"),
+        );
     });
-    let changed = if fits {
-        crate::widgets::segmented(ui, selected, &labels, &palette)
-    } else {
-        let mut changed = None;
-        ui.horizontal_wrapped(|ui| {
-            for (index, label) in labels.iter().enumerate() {
-                if ui
-                    .press_if(true, egui::Button::new(*label).selected(index == selected))
-                    .clicked()
-                {
-                    changed = Some(index);
-                }
-            }
-        });
-        changed
-    };
-    if let Some(index) = changed {
-        filter = DownloadFilter::ALL[index];
-        ui.ctx()
-            .data_mut(|data| data.insert_temp(download_filter_id(), filter));
-    }
-    ui.add_space(14.0);
+    ui.ctx().data_mut(|data| data.insert_temp(id, query));
+    ui.add_space(10.0);
 }
 
 /// Where a row's filename and the line under it go, clear of its buttons.
 fn download_labels(row: Rect) -> (Rect, Rect) {
-    let left = row.left() + 48.0;
+    let left = row.left() + 52.0;
     let text = row
         .with_min_x(left)
         .with_max_x((row.right() - 86.0).max(left));
     (
-        text.translate(vec2(0.0, -11.0)),
-        text.translate(vec2(0.0, 8.0)),
+        text.translate(vec2(0.0, -9.0)),
+        text.translate(vec2(0.0, 9.0)),
     )
 }
 
@@ -302,291 +244,355 @@ fn progress_bar(ui: &Ui, palette: &Palette, track: Rect, id: Id, fraction: Optio
     );
 }
 
-/// The downloads, newest first, as chosen by the filter.
+/// Keep active transfers in sight. Within each group the newest comes first.
+/// Counts describe the search before applying the selected state.
 pub(crate) fn downloads_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) {
-    use crate::downloads::{DownloadState, format_bytes};
-    let palette = chrome.palette;
-    let filter = ui
-        .ctx()
-        .data(|data| data.get_temp::<DownloadFilter>(download_filter_id()))
-        .unwrap_or_default();
+    let palette = &chrome.palette;
     if chrome.downloads.items.is_empty() {
-        ui.add_space(40.0);
         ui.vertical_centered(|ui| {
-            let (rect, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
-            icons::draw_icon(
-                ui.painter(),
-                rect,
+            activity_empty(
+                ui,
+                palette,
                 Icon::FileArrowDown,
-                palette.text_muted.gamma_multiply(0.6),
-            );
-            ui.label(
-                RichText::new(tr("chrome-no-downloads-yet"))
-                    .size(14.0)
-                    .color(palette.text_muted),
+                tr("chrome-no-downloads-yet"),
             );
             ui.label(
                 RichText::new(tr("chrome-files-you-download-will-appear-here"))
-                    .size(11.5)
+                    .size(12.5)
                     .color(palette.text_muted),
             );
         });
         return;
     }
 
-    // A new download grows in at the top and pushes the others down.
-    let list = Id::unique("downloads_list");
-    let duration = palette.material.animation;
-    let visible: std::collections::HashSet<_> = chrome
-        .downloads
-        .items
-        .iter()
-        .filter(|item| filter.shows(&item.state))
-        .map(|item| item.id)
+    let id = download_view_id(chrome);
+    let (query, mut selected) = ui.ctx().data(|data| {
+        (
+            data.get_temp::<String>(id).unwrap_or_default(),
+            data.get_temp::<DownloadFilter>(id).unwrap_or_default(),
+        )
+    });
+    let needle = query.trim().to_lowercase();
+    let mut active = Vec::new();
+    let mut stopped = Vec::new();
+    let mut finished = Vec::new();
+    let mut bytes = 0u64;
+    for item in chrome.downloads.items.iter().rev() {
+        if !matches_download(&item.filename, &item.url, &needle) {
+            continue;
+        }
+        match item.state {
+            DownloadState::Running => active.push(item),
+            DownloadState::Failed(_) | DownloadState::Cancelled => stopped.push(item),
+            DownloadState::Complete => {
+                bytes = bytes.saturating_add(item.received);
+                finished.push(item);
+            },
+        }
+    }
+    let count = active.len() + stopped.len() + finished.len();
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (filter, count) in [
+            (DownloadFilter::All, count),
+            (DownloadFilter::Active, active.len()),
+            (DownloadFilter::Finished, finished.len()),
+            (DownloadFilter::Stopped, stopped.len()),
+        ] {
+            if activity_filter(ui, palette, filter.label(), count, selected == filter).clicked() {
+                selected = filter;
+                ui.ctx().data_mut(|data| data.insert_temp(id, selected));
+                ui.ctx().request_repaint();
+            }
+        }
+        if !finished.is_empty() {
+            let total = format!("{} · {}", tr("downloads-total-size"), format_bytes(bytes));
+            ui.label(RichText::new(total).size(12.0).color(palette.text_muted));
+        }
+    });
+    ui.add_space(14.0);
+    let groups = [
+        (DownloadFilter::Active, active),
+        (DownloadFilter::Stopped, stopped),
+        (DownloadFilter::Finished, finished),
+    ];
+    let groups = groups.iter().filter(|(filter, items)| {
+        !items.is_empty() && (selected == DownloadFilter::All || selected == *filter)
+    });
+    let list = id.with("rows");
+    let visible: std::collections::HashSet<_> = groups
+        .clone()
+        .flat_map(|(_, items)| items.iter().map(|item| item.id))
         .collect();
     if visible.is_empty() {
-        ui.add_space(12.0);
         ui.vertical_centered(|ui| {
-            ui.label(
-                RichText::new(tr("downloads-filter-empty"))
-                    .size(13.5)
-                    .color(palette.text_muted),
-            );
+            activity_empty(ui, palette, Icon::Search, tr("downloads-filter-empty"));
             ui.add_space(6.0);
             if ui.press(tr("menu-show-all")).clicked() {
-                ui.ctx()
-                    .data_mut(|data| data.remove::<DownloadFilter>(download_filter_id()));
+                ui.ctx().data_mut(|data| {
+                    data.remove::<String>(id);
+                    data.remove::<DownloadFilter>(id);
+                });
                 ui.ctx().request_repaint();
             }
         });
         return;
     }
+
     motion::note_items(ui.ctx(), list, visible);
     let origin = ui.max_rect().top();
-    for item in chrome
-        .downloads
-        .items
-        .iter()
-        .rev()
-        .filter(|item| filter.shows(&item.state))
+    for (filter, items) in groups {
+        activity_heading(ui, palette, filter.label(), items.len());
+        for item in items {
+            download_row(ui, palette, item, list, origin, actions);
+        }
+        ui.add_space(12.0);
+    }
+}
+
+fn download_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    item: &Download,
+    list: Id,
+    origin: f32,
+    actions: &mut Vec<UiAction>,
+) {
+    let duration = palette.material.animation;
+    let running = item.state == DownloadState::Running;
+    let height = if running { 70.0 } else { 54.0 };
+    let intro = motion::intro(ui.ctx(), motion::intro_id(list, item.id), duration * 1.2);
+    let (slot, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height * intro), Sense::hover());
+    let place = list.with(("place", item.id));
+    let rect = Rect::from_min_size(slot.min, vec2(slot.width(), height)).translate(vec2(
+        0.0,
+        motion::slide(ui.ctx(), place, slot.min.y - origin, duration).clamp(-12.0, 12.0),
+    ));
+    // Its place above is kept up to date, so it does not slide in when it
+    // comes into sight.
+    if !ui.is_rect_visible(slot.union(rect).expand2(vec2(0.0, height + 12.0))) {
+        return;
+    }
+    // Keep focus on the same file when rows above it scroll out of view.
+    let mut row_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .scope_id(list.with(("row", item.id)))
+            .max_rect(rect),
+    );
+    if intro < 1.0 {
+        row_ui.set_clip_rect(ui.clip_rect().intersect(slot.expand2(vec2(0.0, 1.0))));
+        row_ui.multiply_opacity(intro);
+    }
+    let ui = &mut row_ui;
+    // Drag a finished file to Finder or Mail. Its buttons take precedence.
+    if item.state == DownloadState::Complete
+        && ui
+            .interact(rect, list.with(("drag", item.id)), Sense::drag())
+            .drag_started()
     {
-        let height = 62.0;
-        let intro = motion::intro(ui.ctx(), motion::intro_id(list, item.id), duration * 1.2);
-        // The gap below each card is part of what grows in.
-        let (slot, _) = ui.allocate_exact_size(
-            vec2(ui.available_width(), (height + 8.0) * intro),
-            Sense::hover(),
+        actions.push(UiAction::DragDownloadOut(item.id));
+    }
+    let hover = crate::glass::ease_out(ui.ctx().animate_bool_with_time(
+        list.with(("hover", item.id)),
+        ui.rect_contains_pointer(rect),
+        duration.min(0.12),
+    ));
+    if hover > 0.0 {
+        ui.painter().rect_filled(
+            rect,
+            palette.corner(Tier::Row),
+            palette.surface_hover.gamma_multiply(hover),
         );
-        let place = list.with(("place", item.id));
-        let rect = Rect::from_min_size(slot.min, vec2(slot.width(), height)).translate(vec2(
-            0.0,
-            motion::slide(ui.ctx(), place, slot.min.y - origin, duration),
-        ));
-        // Its place above is kept up to date, so it does not slide in when it
-        // comes into sight.
-        if !ui.is_rect_visible(slot.union(rect)) {
-            continue;
-        }
-        // Keep focus on the same file when rows above it scroll out of view.
-        let mut row_ui = ui.new_child(
-            egui::UiBuilder::new()
-                .scope_id(list.with(("row", item.id)))
-                .max_rect(rect),
-        );
-        if intro < 1.0 {
-            row_ui.set_clip_rect(ui.clip_rect().intersect(slot.expand2(vec2(0.0, 1.0))));
-            row_ui.multiply_opacity(intro);
-        }
-        let ui = &mut row_ui;
-        // A finished file can be dragged out of the card to Finder or Mail.
-        // Sensed before the card's buttons, which sit over it and win.
-        if item.state == DownloadState::Complete
-            && ui
-                .interact(rect, list.with(("drag", item.id)), Sense::drag())
-                .drag_started()
-        {
-            actions.push(UiAction::DragDownloadOut(item.id));
-        }
-        super::paint_card(ui, rect, palette.corner(Tier::Panel), &palette);
-        let hover = crate::glass::ease_out(ui.ctx().animate_bool_with_time(
-            list.with(("hover", item.id)),
-            ui.rect_contains_pointer(rect),
-            duration.min(0.12),
-        ));
-        if hover > 0.0 {
-            ui.painter().rect_filled(
-                rect,
-                palette.corner(Tier::Panel),
-                palette.text.gamma_multiply(0.04 * hover),
-            );
-        }
+    }
 
-        let icon_rect =
-            Rect::from_center_size(pos2(rect.min.x + 26.0, rect.center().y), vec2(20.0, 20.0));
-        let (icon, tint) = match &item.state {
-            DownloadState::Running => (Icon::Download, palette.accent_ink()),
-            DownloadState::Complete => (Icon::CheckCircle, palette.success),
-            DownloadState::Cancelled => (Icon::XCircle, palette.text_muted),
-            DownloadState::Failed(_) => (Icon::Warning, palette.warning),
-        };
-        icons::draw_icon(ui.painter(), icon_rect, icon, tint);
+    let icon_rect =
+        Rect::from_center_size(pos2(rect.min.x + 24.0, rect.center().y), vec2(32.0, 32.0));
+    let (icon, tint) = match &item.state {
+        DownloadState::Running => (Icon::Download, palette.accent_ink()),
+        DownloadState::Complete => (Icon::CheckCircle, palette.success),
+        DownloadState::Cancelled => (Icon::XCircle, palette.text_muted),
+        DownloadState::Failed(_) => (Icon::Warning, palette.warning),
+    };
+    ui.painter().rect_filled(
+        icon_rect,
+        palette.corner(Tier::Row),
+        tint.gamma_multiply(0.11),
+    );
+    icons::draw_icon(ui.painter(), icon_rect.shrink(7.0), icon, tint);
 
-        let status = match &item.state {
-            DownloadState::Running => match item.total {
-                Some(total) => crate::downloads::format_progress(item.received, total),
-                None => format_bytes(item.received),
-            },
-            DownloadState::Complete => format_bytes(item.received),
-            DownloadState::Cancelled => tr("chrome-cancelled").to_owned(),
-            DownloadState::Failed(error) => {
-                crate::l10n::message("chrome-download-failed", [("error", error.as_str().into())])
-            },
-        };
-        let source = url::Url::parse(&item.url)
-            .ok()
-            .and_then(|url| url.host_str().map(str::to_owned))
-            .unwrap_or_default();
-        let (title, detail) = download_labels(rect);
-        let about = if source.is_empty() {
-            status
-        } else {
-            format!("{status} · {source}")
-        };
-        let label = ui.interact(
-            rect.with_max_x(title.right()),
-            list.with(("label", item.id)),
-            Sense::hover(),
+    let status = match &item.state {
+        DownloadState::Running => match item.total {
+            Some(total) => crate::downloads::format_progress(item.received, total),
+            None => format_bytes(item.received),
+        },
+        DownloadState::Complete => format_bytes(item.received),
+        DownloadState::Cancelled => tr("chrome-cancelled").to_owned(),
+        DownloadState::Failed(error) => {
+            crate::l10n::message("chrome-download-failed", [("error", error.as_str().into())])
+        },
+    };
+    let source = url::Url::parse(&item.url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+        .unwrap_or_default();
+    let text_area = if running {
+        rect.with_max_y(rect.bottom() - 12.0)
+    } else {
+        rect
+    };
+    let (title, detail) = download_labels(text_area);
+    let about = if source.is_empty() {
+        status
+    } else {
+        format!("{status} · {source}")
+    };
+    let label = ui.interact(
+        rect.with_max_x(title.right()),
+        list.with(("label", item.id)),
+        Sense::hover(),
+    );
+    label.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Label,
+            true,
+            format!("{} · {about}", item.filename),
+        )
+    });
+    label.on_hover_ui(|ui| {
+        ui.label(&item.filename);
+        ui.label(&about);
+    });
+    crate::overlay_glass::row_label(
+        ui,
+        title,
+        &item.filename,
+        FontId::proportional(14.0),
+        palette.text,
+    );
+    crate::overlay_glass::row_label(
+        ui,
+        detail,
+        &about,
+        FontId::proportional(12.0),
+        palette.text_muted,
+    );
+
+    // Progress bar for running transfers.
+    if running && title.width() > 0.0 {
+        let track = Rect::from_min_size(
+            pos2(title.left(), rect.max.y - 12.0),
+            vec2(title.width(), 4.0),
         );
-        label.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::Label,
+        progress_bar(
+            ui,
+            palette,
+            track,
+            list.with(("progress", item.id)),
+            item.fraction(),
+        );
+    }
+
+    // Row actions.
+    let mut controls = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(Rect::from_min_size(
+                pos2(rect.max.x - 78.0, rect.center().y - 14.0),
+                vec2(70.0, 28.0),
+            ))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    match item.state {
+        DownloadState::Running => {
+            if icons::labelled_button(
+                &mut controls,
+                Icon::XCircle,
+                15.0,
+                palette,
                 true,
-                format!("{} · {about}", item.filename),
+                tr("common-cancel"),
             )
-        });
-        label.on_hover_ui(|ui| {
-            ui.label(&item.filename);
-            ui.label(&about);
-        });
-        crate::overlay_glass::row_label(
-            ui,
-            title,
-            &item.filename,
-            FontId::proportional(13.5),
-            palette.text,
-        );
-        crate::overlay_glass::row_label(
-            ui,
-            detail,
-            &about,
-            FontId::proportional(11.5),
-            palette.text_muted,
-        );
-
-        // Progress bar for running transfers.
-        if item.state == DownloadState::Running {
-            let track = Rect::from_min_size(
-                pos2(rect.min.x + 48.0, rect.max.y - 12.0),
-                vec2(title.width(), 4.0),
-            );
-            progress_bar(
-                ui,
-                &palette,
-                track,
-                list.with(("progress", item.id)),
-                item.fraction(),
-            );
-        }
-
-        // Row actions.
-        let mut controls = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(Rect::from_min_size(
-                    pos2(rect.max.x - 78.0, rect.center().y - 14.0),
-                    vec2(70.0, 28.0),
-                ))
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
-        );
-        match item.state {
-            DownloadState::Running => {
-                if icons::labelled_button(
+            .clicked()
+            {
+                actions.push(UiAction::CancelDownload(item.id));
+            }
+        },
+        DownloadState::Complete => {
+            if icons::labelled_button(
+                &mut controls,
+                Icon::FolderOpen,
+                15.0,
+                palette,
+                true,
+                if cfg!(target_os = "macos") {
+                    tr("chrome-reveal-in-finder")
+                } else {
+                    tr("chrome-show-in-folder")
+                },
+            )
+            .clicked()
+            {
+                actions.push(UiAction::RevealDownload(item.id));
+            }
+            if icons::labelled_button(
+                &mut controls,
+                Icon::ExternalLink,
+                15.0,
+                palette,
+                true,
+                tr("common-open"),
+            )
+            .clicked()
+            {
+                actions.push(UiAction::OpenDownload(item.id));
+            }
+        },
+        _ => {
+            if cfg!(feature = "engine-downloads")
+                && item.can_retry
+                && icons::labelled_button(
                     &mut controls,
-                    Icon::XCircle,
+                    Icon::Reload,
                     15.0,
-                    &palette,
+                    palette,
                     true,
-                    tr("common-cancel"),
+                    tr("chrome-start-again"),
                 )
                 .clicked()
-                {
-                    actions.push(UiAction::CancelDownload(item.id));
-                }
-            },
-            DownloadState::Complete => {
-                if icons::labelled_button(
-                    &mut controls,
-                    Icon::FolderOpen,
-                    15.0,
-                    &palette,
-                    true,
-                    if cfg!(target_os = "macos") {
-                        tr("chrome-reveal-in-finder")
-                    } else {
-                        tr("chrome-show-in-folder")
-                    },
-                )
-                .clicked()
-                {
-                    actions.push(UiAction::RevealDownload(item.id));
-                }
-                if icons::labelled_button(
-                    &mut controls,
-                    Icon::ExternalLink,
-                    15.0,
-                    &palette,
-                    true,
-                    tr("common-open"),
-                )
-                .clicked()
-                {
-                    actions.push(UiAction::OpenDownload(item.id));
-                }
-            },
-            _ => {
-                if cfg!(feature = "engine-downloads")
-                    && item.can_retry
-                    && icons::labelled_button(
-                        &mut controls,
-                        Icon::Reload,
-                        15.0,
-                        &palette,
-                        true,
-                        tr("chrome-start-again"),
-                    )
-                    .clicked()
-                {
-                    actions.push(UiAction::RestartDownload(item.id));
-                }
-                if icons::labelled_button(
-                    &mut controls,
-                    Icon::Trash,
-                    15.0,
-                    &palette,
-                    true,
-                    tr("common-remove"),
-                )
-                .clicked()
-                {
-                    actions.push(UiAction::RemoveDownload(item.id));
-                }
-            },
-        }
+            {
+                actions.push(UiAction::RestartDownload(item.id));
+            }
+            if icons::labelled_button(
+                &mut controls,
+                Icon::Trash,
+                15.0,
+                palette,
+                true,
+                tr("common-remove"),
+            )
+            .clicked()
+            {
+                actions.push(UiAction::RemoveDownload(item.id));
+            }
+        },
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_matches_the_filename_or_site_but_not_private_url_fields() {
+        let url = "https://user:pass@files.example/path?id=secret";
+        let matches = |needle| matches_download("Été.pdf", url, needle);
+        assert!(matches(""));
+        assert!(matches("été"));
+        assert!(matches("files.example"));
+        assert!(!matches("pass"));
+        assert!(!matches("secret"));
+        assert!(matches_download("report.txt", "invalid URL", "report"));
+    }
 
     #[test]
     fn download_labels_leave_the_actions_clear() {
