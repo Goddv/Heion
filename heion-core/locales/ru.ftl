@@ -769,13 +769,13 @@ clock-month-october = октября
 clock-month-november = ноября
 clock-month-december = декабря
 site-data-title = Сайты с сохранёнными данными
-site-data-description = Файлы cookie и хранилище, которые сайты держат на этом Mac. Удаление данных сайта выполнит выход из него.
-site-data-description-computer = Файлы cookie и хранилище, которые сайты держат на этом компьютере. Удаление данных сайта выполнит выход из него.
-site-data-empty = Пока ни один сайт не хранит данных.
+site-data-description = Проверьте файлы cookie, локальное хранилище и хранилище сеанса на этом Mac. После удаления данных может потребоваться снова войти на сайт.
+site-data-description-computer = Проверьте файлы cookie, локальное хранилище и хранилище сеанса на этом компьютере. После удаления данных может потребоваться снова войти на сайт.
+site-data-empty = Нет файлов cookie и данных веб-хранилища.
 site-data-cookies = Файлы cookie
-site-data-storage = Хранилище
-site-data-cookies-and-storage = Файлы cookie и хранилище
-site-data-remove = Удалить данные этого сайта
+site-data-storage = Веб-хранилище
+site-data-cookies-and-storage = Файлы cookie и веб-хранилище
+site-data-remove = Удалить файлы cookie и данные веб-хранилища этого сайта
 site-permissions-title = Разрешения сайтов
 site-permissions-description = Что вы разрешили или заблокировали, когда сайт спрашивал. Если забыть ответ, сайт спросит снова при следующей загрузке.
 site-permissions-empty = Ни один сайт пока ничего не запрашивал.
@@ -922,3 +922,177 @@ menu-minimize = Свернуть
 menu-zoom-window = Изменить масштаб
 menu-bring-all-to-front = Все окна — на передний план
 updates-fjord-summary = Переключайтесь между пространствами на боковой панели. В адресной строке можно искать в интернете, находить открытые вкладки и выполнять действия. Нажмите на картинку, чтобы увидеть фьорд днём или ночью.
+
+## Инструменты разработчика
+
+settings-developer-tools = Инструменты разработчика
+settings-developer-tools-allow = Разрешить Firefox проверять страницы
+settings-developer-tools-detail = Запускает сервер DevTools движка Servo только на этом компьютере. В Firefox откройте about:debugging, добавьте указанный ниже адрес в список сетевых расположений и подключитесь. Heion запросит разрешение при каждом подключении.
+settings-developer-tools-listening = Сервер ждёт подключения по адресу { $address }.
+settings-developer-tools-failed = Не удалось запустить сервер DevTools. Возможно, порт занят другой программой.
+settings-developer-tools-restart-note = Изменение вступит в силу после перезапуска Heion.
+settings-developer-tools-restart = Перезапустить Heion
+devtools-prompt-title = Разрешить клиенту DevTools проверять страницы?
+devtools-prompt-detail = Программа на этом компьютере запрашивает доступ для проверки и изменения открытых в Heion страниц. Обычно это about:debugging в Firefox. Разрешите доступ, только если сами запустили эту программу.
+devtools-prompt-deny = Запретить
+devtools-prompt-allow = Разрешить
+
+## Виджеты новой вкладки
+
+newtab-created-widget = Свой виджет
+newtab-widget-creation-failed = Heion не удалось добавить виджет. Сократите запрос или освободите место в сетке.
+newtab-composer-speak = Диктовать
+newtab-composer-write = Написать
+newtab-composer-speak-help = Продиктовать описание виджета
+newtab-composer-write-help = Ввести описание виджета
+newtab-composer-placeholder = Опишите нужный виджет…
+newtab-composer-generate = Создать
+newtab-composer-add = Добавить виджет
+newtab-composer-creating = Создаём образец на этом Mac…
+newtab-widget-fit-content = По содержимому
+newtab-widget-fetching-photo = Ищем фото…
+newtab-widget-photo = Фото виджета
+newtab-widget-photo-failed = Heion не удалось загрузить подходящее фото. Сократите описание или укажите HTTPS-ссылку на изображение.
+newtab-widget-zone-unavailable = Часовой пояс недоступен
+newtab-widget-photo-unavailable = Фото недоступно
+newtab-widget-grid-size = { $columns } × { $rows }
+newtab-widget-generation-failed = Heion не удалось создать образец. Опишите, что виджет должен показывать или делать.
+newtab-dictation-starting = Готовимся к диктовке…
+newtab-dictation-listening = Слушаем…
+newtab-dictation-finishing = Завершаем распознавание…
+newtab-dictation-stop = Остановить диктовку
+newtab-dictation-failed = Не удалось начать диктовку. Введите запрос здесь.
+newtab-dictation-microphone = Разрешите доступ к микрофону в Системных настройках или введите запрос с клавиатуры.
+newtab-dictation-permission = Разрешите распознавание речи в Системных настройках или введите запрос с клавиатуры.
+newtab-dictation-unavailable = Диктовка на устройстве недоступна для выбранного языка.
+newtab-dictation-empty = Не удалось распознать речь. Повторите или введите запрос с клавиатуры.
+newtab-write-note = Напишите заметку…
+newtab-decrease-counter = Уменьшить значение
+newtab-increase-counter = Увеличить значение
+newtab-date-passed = Дата прошла
+newtab-date-today = Сегодня
+newtab-days-left =
+    { $days ->
+        [one] Остался { $days } день
+        [few] Осталось { $days } дня
+        [many] Осталось { $days } дней
+       *[other] Осталось { $days } дня
+    }
+newtab-start-countdown = Начать
+newtab-reset-countdown = Сбросить
+newtab-widget-options = Настройки виджета
+newtab-drag-widget = Перетащите, чтобы переместить
+newtab-resize-widget = Потяните, чтобы изменить размер
+newtab-move-left = Переместить влево
+newtab-move-right = Переместить вправо
+newtab-move-up = Переместить вверх
+newtab-move-down = Переместить вниз
+
+## Новые возможности и обновления
+
+updates-whats-new = Что нового в Heion
+updates-save-summary = Если запись прервётся, Heion сохранит последние полностью записанные данные. После сбоя сайты смогут заново настроить хранилище. Измените цвет и размер текста, а затем имитируйте сбой при сохранении.
+updates-save-demo = Пример без подключения к сети
+updates-save-original = Сохранённые настройки
+updates-save-edited = Несохранённые изменения
+updates-save-restored = Оба значения восстановлены
+updates-save-change = Изменить оба значения
+updates-save-fail = Имитировать сбой записи
+updates-save-retry = Повторить попытку
+updates-save-blue = Синий · 16 пикс.
+updates-save-amber = Янтарный · 20 пикс.
+updates-save-settings = После переноса или копирования профиля сайты используют данные из этого профиля. Здесь можно проверить файлы cookie и хранилище сайтов.
+updates-youtube-heading = Значки и навигация YouTube
+updates-youtube-summary = На YouTube снова видны значки и ссылки в меню. Попробуйте перемотать видео назад к фрагменту, который ещё не загрузился. В macOS значок Heion в Dock сохраняет размер при переходе на тёмную тему.
+updates-preview-play = Показать значок паузы
+updates-preview-pause = Показать значок воспроизведения
+updates-try-youtube = Проверить в новой вкладке
+updates-youtube-watch = Посмотреть видео
+updates-youtube-menu = Открыть главную страницу YouTube
+updates-install-required = Чтобы получать обновления, скопируйте Heion в папку «Программы» и откройте его оттуда.
+updates-store = Heion обновляется через магазин приложений.
+
+## Данные браузера
+
+browsing-data-title = Данные браузера
+browsing-data-description = Удаляет файлы cookie, данные локального хранилища и хранилища сеанса. Базы данных IndexedDB и кэшированные файлы сайтов остаются на устройстве.
+browsing-data-cookies-and-storage = Файлы cookie и веб-хранилище
+browsing-data-all-cookies = Все файлы cookie
+browsing-data-session-cookies = Файлы cookie сеанса
+browsing-data-clear = Очистить данные браузера…
+browsing-data-confirm = После очистки некоторые сайты могут потерять ваши настройки и попросить войти снова.
+browsing-data-confirm-button = Очистить данные
+browsing-data-cleared = Выбранные данные браузера удалены.
+
+## Оформление новой вкладки
+
+newtab-customize-page = Настроить новую вкладку
+newtab-customize-widgets = Показывать виджеты на панели
+newtab-edit-widgets = Изменить виджеты
+newtab-size-small = Малый (1 × 1)
+newtab-size-pill = Компактный (2 × 1)
+newtab-size-medium = Средний (2 × 2)
+newtab-size-wide = Широкий (4 × 2)
+newtab-size-large = Большой (4 × 4)
+newtab-wallpaper-aurora = Северное сияние
+newtab-wallpaper-tidelight = Свет прилива
+newtab-wallpaper-afterglow = Зарево
+newtab-wallpaper-photo = Своё изображение
+newtab-wallpaper-generate = Создать в Image Playground…
+newtab-playground-unavailable = Image Playground недоступен на этом Mac.
+newtab-wallpaper-animate = Анимировать обои
+newtab-wallpaper-read-error = Heion не удалось прочитать изображение.
+newtab-wallpaper-format-error = Выберите изображение PNG, JPEG или WebP размером менее 32 МБ.
+newtab-wallpaper-save-error = Heion не удалось сохранить обои.
+
+## Режим чтения и разделение окна
+
+chrome-enter-quiet = Режим чтения
+chrome-leave-quiet = Выйти из режима чтения
+quiet-no-article = На странице нет статьи для режима чтения.
+menu-quiet-mode = Режим чтения
+menu-split-view = Разделить окно
+sidebar-open-in-split-view = Открыть в разделённом окне
+sidebar-close-split-view = Отменить разделение окна
+split-needs-two-pages = Чтобы разделить окно, откройте в этом пространстве ещё одну веб-страницу.
+quiet-summary-label = Краткое содержание
+quiet-summary-pending = Составляем сводку на этом Mac…
+settings-quiet-mode = Режим чтения
+settings-quiet-summary = Кратко излагать статьи
+settings-quiet-summary-detail = В режиме чтения над статьёй появятся её основные мысли. Apple Intelligence составит сводку на этом Mac. Данные останутся на устройстве. В сводке возможны ошибки.
+
+## Совместимость сайтов
+
+connection-compatibility = Совместимость
+connection-present-as = Представляться как
+connection-present-as-detail = Некоторые сайты блокируют доступ по названию браузера. После выбора страница перезагрузится. Настройка действует и для поддоменов сайта.
+connection-report-broken-site = Сообщить о проблеме с сайтом…
+site-identity-automatic = Автоматически ({ $browser })
+site-identity-firefox = Firefox
+site-identity-chrome = Chrome
+site-identity-safari = Safari
+site-identity-servo = Servo
+
+## Панели, вкладки и пространства
+
+split-divider = Разделитель панелей
+split-side-by-side = Рядом
+split-stacked = Одна над другой
+split-swap = Поменять панели местами
+split-even = Выровнять размеры панелей
+tab-preview-in-split = В разделённом окне
+settings-tab-previews = Показывать миниатюры вкладок при наведении
+share-menu = Поделиться…
+share-link-copied = Ссылка скопирована
+space-private-name = Приватное
+space-new-private = Новое приватное пространство
+space-close-private = Закрыть приватное пространство
+
+## Настройки обновлений
+
+settings-updates-description = Версия Heion, способ и частота обновления.
+settings-updates-status = Текущая версия
+settings-updates-installed = Установлена
+settings-updates-latest = Последняя
+settings-updates-preferences = Проверка и установка
+settings-open-updates = Обновления…
