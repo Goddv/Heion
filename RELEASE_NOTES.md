@@ -5,6 +5,7 @@
 - On Linux, installing Heion from a Debian, RPM or Arch package now brings
   in the libraries needed to open a window on a minimal X11 desktop.
 - Numbered lists on websites now count. Every item used to show a zero.
+- Tabs no longer show a speaker for videos that are muted or have no sound.
 
 ## 0.2.9.3 — 28 December 2026
 

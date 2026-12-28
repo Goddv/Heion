@@ -9,14 +9,15 @@
   #expected { font-weight: bold; }
 </style>
 <h1>Two media players</h1>
-<p>Compare this tab’s speaker with the expected state below. Both players are silent.</p>
+<p>Compare this tab’s speaker with the expected state below. Both players play silence.</p>
 <button id="run">Run in two frames</button>
 <button id="same">Run on one page</button>
 <p id="expected" aria-live="polite">Speaker off</p>
 <div id="players"></div>
 <script>
-  // Six seconds of silent mono PCM at 8 kHz. No network or microphone.
-  const pcm = new ArrayBuffer(44 + 6 * 8000 * 2);
+  // Silent mono PCM at 8 kHz. No network or microphone.
+  const seconds = 12;
+  const pcm = new ArrayBuffer(44 + seconds * 8000 * 2);
   const wav = new DataView(pcm);
   function name(at, text) {
     for (let i = 0; i < text.length; i++) wav.setUint8(at + i, text.charCodeAt(i));
@@ -43,7 +44,7 @@
     const element = document.createElement('iframe');
     element.title = label;
     const loaded = new Promise(resolve => element.onload = resolve);
-    element.srcdoc = `<p>${label}</p><audio controls muted src="${url}"></audio>`;
+    element.srcdoc = `<p>${label}</p><audio controls src="${url}"></audio>`;
     players.append(element);
     await loaded;
     const audio = element.contentDocument.querySelector('audio');
@@ -58,7 +59,6 @@
 
   async function inlinePlayer(label) {
     const audio = new Audio(url);
-    audio.muted = true;
     audio.controls = true;
     audio.setAttribute('aria-label', label);
     players.append(audio);
@@ -79,6 +79,10 @@
       if (first.audio.currentTime <= before || !second.audio.paused) {
         throw new Error('Expected only the first player to advance');
       }
+      first.audio.muted = true;
+      await show('Speaker off · first player muted');
+      first.audio.muted = false;
+      await show('Speaker on · first player unmuted');
       if (first.element) {
         first.element.remove();
         await show('Speaker off · first frame removed');
@@ -87,7 +91,7 @@
         first.audio.load();
         await show('Speaker off · first source cleared');
       }
-      second.audio.currentTime = 3;
+      second.audio.currentTime = seconds - 3;
       const ended = new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('No ended event')), 10000);
         second.audio.onended = () => {

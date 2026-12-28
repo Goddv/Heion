@@ -677,25 +677,29 @@ holds permission. Any local file with a few buttons on it does.
       seek beyond the buffer, then back to 0:12. Switch tabs again and check
       that sound continues. Pause and resume. Record any stalls and whether
       the test used a watch page or an embedded player.
-- [ ] In a build with tab mute, open [Listen across tabs](../tests/rendering/tab-audio.html).
+- [ ] Serve this repository as described under “Page rendering”. In a build with
+      tab mute, open [Listen across tabs](http://127.0.0.1:8000/tests/rendering/tab-audio.html).
       Follow the steps on the page. Repeat with a pinned tab. Right-click a
       silent tab to mute it before starting playback. Reload while muted
       and confirm that a new player stays silent. The muted speaker should
       remain available while paused. Other tabs should be unaffected.
 - [ ] A local or progressive `.mp4` plays, with sound.
-- [ ] An unmuted playing tab shows a speaker in its sidebar row (left of
-      the close button when that shows) and on its pinned tile; it goes
-      when playback pauses. VoiceOver reads the row as "…, playing".
+- [ ] A tab that plays something you can hear shows a speaker in its sidebar
+      row (left of the close button when that shows) and on its pinned tile;
+      it goes when playback pauses, or when the page mutes its player or turns
+      the volume to zero. VoiceOver reads the row as "…, playing". A muted
+      video, or one without sound, shows no speaker, but the tab manager still
+      lists the tab as playing and it stays awake.
 - [ ] Play media in two tabs and open the tab manager. Both tabs keep
       their speakers and stay awake through bulk and automatic sleep. Pause
       one, then check only that tab becomes eligible for sleep. Changing
       the title or playback position in the paused tab leaves the other
       speaker in place.
-- [ ] Run both modes in [Two media players](../tests/rendering/media-frames.html).
-      The speaker stays on when only one player pauses. It disappears when
-      the remaining player's frame is removed or its source is cleared,
-      returns when playback starts again, and disappears at the end.
-      Repeat with another tab playing.
+- [ ] Run both modes in [Two media players](http://127.0.0.1:8000/tests/rendering/media-frames.html).
+      The speaker stays on when only one player pauses. It disappears while
+      the remaining player is muted and when that player's frame is removed or
+      its source is cleared, returns when playback starts again, and disappears
+      at the end. Repeat with another tab playing.
 - [ ] A playing tab keeps its speaker through a same-page route change.
       Navigating to a new page, closing it or crashing its content process
       clears its speaker. Any other playing tab keeps its own.

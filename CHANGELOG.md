@@ -11,6 +11,11 @@
   just the boxes whose number is outdated. `start`, `reversed` and `value`
   work, and so do all predefined number styles and `symbols()`.
   `@counter-style` rules and `contain: style` are not supported.
+- A tab wears a speaker only while something in it can be heard. Media that
+  is muted, has a volume of zero or has no audio track reports silent
+  playback, and the constellation combines the frames of each tab. Playing
+  tabs stay awake either way. Sound from Web Audio alone still shows no
+  speaker.
 
 ## 0.2.9.3 — 28 December 2026
 

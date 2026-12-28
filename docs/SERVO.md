@@ -56,6 +56,11 @@ either.
 - [Appending after `abort()`](https://github.com/Goddv/servo/commit/e1e142dbf63)
   clears `updating` at once and gives the cancelled append its own `abort`
   and `updateend`.
+- [Silent playback](https://github.com/Goddv/servo/commit/92b801844684) adds
+  `MediaSessionPlaybackState::PlayingSilently` for a webview that plays only
+  media that is muted, has a volume of zero or has no audio track. Media sources
+  and streams count as audible, since they can get audio at any time. Heion
+  shows a tab's speaker only for `Playing`, but keeps the tab awake for both.
 - [The Opus parser on macOS](https://github.com/Goddv/servo/commit/bb78d8bb500)
   is in the plugin list both macOS and Windows load, for Opus in WebM.
 - [Inline SVG color](https://github.com/Goddv/servo/commit/5e8ff4d06950)

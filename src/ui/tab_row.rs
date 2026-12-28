@@ -8,8 +8,8 @@ pub(super) struct TabRowStyle<'a> {
     pub(super) url: &'a str,
     pub(super) selected: bool,
     pub(super) loading: bool,
-    /// The tab is playing media, so it wears a speaker.
-    pub(super) playing: bool,
+    /// The tab is playing something that can be heard, so it wears a speaker.
+    pub(super) audible: bool,
     pub(super) muted: bool,
     /// The tab's page has been put to sleep to save memory, so it wears a
     /// moon. It wakes, reloading, when chosen.
@@ -273,7 +273,7 @@ impl TabRowStyle<'_> {
         if self.muted {
             Some(Icon::SpeakerX)
         } else {
-            self.playing.then_some(Icon::Speaker)
+            self.audible.then_some(Icon::Speaker)
         }
     }
 
@@ -337,7 +337,7 @@ pub(super) fn mute_hover(button: &egui::Response, palette: &Palette) -> f32 {
 pub(super) fn accessible_title(style: &TabRowStyle) -> String {
     if style.muted {
         crate::l10n::message("sidebar-tab-muted", [("title", style.title.into())])
-    } else if style.playing {
+    } else if style.audible {
         crate::l10n::message("sidebar-tab-playing", [("title", style.title.into())])
     } else {
         style.title.to_owned()
