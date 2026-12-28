@@ -6,6 +6,8 @@
   Pausing or closing one leaves the others playing.
 - A video holds its last frame when it finishes. You can play it again from
   the start or seek back and resume when you choose.
+- Logos and drawings that some sites showed far too small now fill the space
+  meant for them.
 
 ## 0.2.9.2 — 28 December 2026
 

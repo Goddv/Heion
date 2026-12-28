@@ -10,6 +10,14 @@
 - The offline fixture in `tests/animation` checks eleven JavaScript animation
   libraries during playback and tab switches. Its npm dependencies stay
   outside the app.
+- An `<img>` with an SVG that has a `viewBox` but no `width` or `height` is
+  sized by its shape alone, as in Chromium: it fills the width of its
+  container. It took the size of the `viewBox`, so a logo drawn on a 24 by 24
+  grid came out 24 pixels wide. `naturalWidth` and `naturalHeight` give the
+  shape fitted into 300 by 150, `object-fit: none` and `scale-down` fit it
+  into the box, and `srcset` density no longer shrinks it. In a CSS grid an
+  inline `<svg>` like this fills its cell too, instead of being 300 pixels
+  wide.
 
 ## 0.2.9.2 — 28 December 2026
 

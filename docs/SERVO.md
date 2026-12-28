@@ -162,10 +162,16 @@ either.
   sizes an SVG that has a `viewBox` but no `width` or `height` as `contain`
   when `mask-size` or `background-size` is `auto`. The image cache reads the
   root element's own dimensions for it, since usvg fills in missing ones from
-  the `viewBox`. An SVG without a `viewBox` keeps the size usvg gives it, and
-  `<img>` still takes the size of the `viewBox`. An image too large for whole
-  pixels, as a [border image](https://github.com/Goddv/servo/commit/50deb317837)
-  too, no longer panics.
+  the `viewBox`. An SVG without a `viewBox` keeps the size usvg gives it. An
+  image too large for whole pixels, as a
+  [border image](https://github.com/Goddv/servo/commit/50deb317837) too, no
+  longer panics.
+- [SVG images without a size](https://github.com/Goddv/servo/commit/950623466609)
+  gives `<img>` the same natural dimensions, so an SVG with only a `viewBox`
+  is laid out by its aspect ratio like an inline `<svg>`. A grid item without
+  a natural width takes it from its aspect ratio as well. An image from the
+  CSS `content` property still takes the size of the `viewBox`, and one shown
+  at another shape than its `viewBox` is stretched rather than fitted.
 - [Mouse click events](https://github.com/Goddv/servo/commit/44f3d130b96c)
   exposes `click` and `auxclick` from mouse input as `PointerEvent` instances.
 - [Inline SVG paint variables](https://github.com/Goddv/servo/commit/fa44c843967a)
