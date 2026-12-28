@@ -43,12 +43,90 @@ const FEATURE_LINKS: [(&str, &str); 2] = [
     ("updates-youtube-menu", "https://www.youtube.com/"),
 ];
 
-/// A self-contained preview of the play and pause icons. Opening YouTube is
-/// a separate action so that viewing Updates never starts a network request.
-fn player_preview(ui: &mut Ui, palette: &Palette, sky: Color32) {
+fn preview_tile(ui: &mut Ui, palette: &Palette, sky: Color32) -> (Rect, egui::Response) {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), 128.0), Sense::click());
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    let painter = ui.painter();
+    let dark = theme::mix(Color32::BLACK, sky, 0.06);
+    let top = theme::mix(dark, sky, if response.hovered() { 0.24 } else { 0.14 });
+    // Round the solid ends without clipping the gradient mesh.
+    let radius = palette.rounding(Tier::Card, rect);
+    let mut lower = rect;
+    lower.min.y = rect.center().y;
+    painter.rect_filled(rect, radius, top);
+    painter.rect_filled(lower, radius, dark);
+    eased_gradient(painter, rect.shrink2(vec2(0.0, radius)), top, dark);
+    if response.has_focus() {
+        icons::paint_focus(ui, palette, rect, Tier::Card);
+    }
+    (rect, response)
+}
+
+#[derive(Clone, Copy, Default)]
+enum SampleSave {
+    #[default]
+    Original,
+    Edited,
+    Restored,
+}
+
+/// The example never writes preferences or touches the browser's site data.
+fn save_preview(ui: &mut Ui, palette: &Palette, sky: Color32) {
+    use SampleSave::*;
+    let (rect, response) = preview_tile(ui, palette, sky);
+    let clicked = response.clicked();
+    let step = ui.ctx().data_mut(|data| {
+        let step = data.get_temp_mut_or_default::<SampleSave>(response.id);
+        if clicked {
+            *step = match *step {
+                Original | Restored => Edited,
+                Edited => Restored,
+            };
+        }
+        *step
+    });
+    let (status, action) = match step {
+        Original => (tr("updates-save-original"), tr("updates-save-change")),
+        Edited => (tr("updates-save-edited"), tr("updates-save-fail")),
+        Restored => (tr("updates-save-restored"), tr("updates-save-retry")),
+    };
+    let (values, size, color) = match step {
+        Edited => (
+            tr("updates-save-amber"),
+            20.0,
+            theme::AccentColor::Amber.color(true),
+        ),
+        Original | Restored => (tr("updates-save-blue"), 16.0, sky),
+    };
+    let demo = tr("updates-save-demo");
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            true,
+            format!("{demo}. {values}. {status}. {action}"),
+        )
+    });
+    for (offset, label, size, color) in [
+        (-43.0, demo, 12.0, sky),
+        (-14.0, values, size, color),
+        (12.0, status, 13.0, Color32::WHITE),
+        (41.0, action, 14.0, sky),
+    ] {
+        ui.painter().text(
+            rect.center() + vec2(0.0, offset),
+            egui::Align2::CENTER_CENTER,
+            label,
+            FontId::proportional(size),
+            color,
+        );
+    }
+}
+
+/// A self-contained preview of the play and pause icons. Opening YouTube is
+/// a separate action so that viewing Updates never starts a network request.
+fn player_preview(ui: &mut Ui, palette: &Palette, sky: Color32) {
+    let (rect, response) = preview_tile(ui, palette, sky);
     let clicked = response.clicked();
     let playing = ui.ctx().data_mut(|data| {
         let playing = data.get_temp_mut_or_default::<bool>(response.id);
@@ -65,14 +143,6 @@ fn player_preview(ui: &mut Ui, palette: &Palette, sky: Color32) {
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let painter = ui.painter();
     let dark = theme::mix(Color32::BLACK, sky, 0.06);
-    let top = theme::mix(dark, sky, if response.hovered() { 0.24 } else { 0.14 });
-    // Round the solid ends without clipping the gradient mesh.
-    let radius = palette.rounding(Tier::Card, rect);
-    let mut lower = rect;
-    lower.min.y = rect.center().y;
-    painter.rect_filled(rect, radius, top);
-    painter.rect_filled(lower, radius, dark);
-    eased_gradient(painter, rect.shrink2(vec2(0.0, radius)), top, dark);
     let center = rect.center() - vec2(0.0, 12.0);
     painter.circle_filled(center, 26.0, sky);
     icons::draw_icon(
@@ -88,9 +158,38 @@ fn player_preview(ui: &mut Ui, palette: &Palette, sky: Color32) {
         FontId::proportional(13.0),
         sky,
     );
-    if response.has_focus() {
-        icons::paint_focus(ui, palette, rect, Tier::Card);
+}
+
+fn feature_row(ui: &mut Ui, preview: impl FnOnce(&mut Ui), details: impl FnOnce(&mut Ui)) {
+    if ui.available_width() < 520.0 {
+        preview(ui);
+        ui.add_space(12.0);
+        details(ui);
+    } else {
+        ui.columns_const(|[left, right]| {
+            preview(left);
+            details(right);
+        });
     }
+}
+
+fn feature_button(
+    ui: &mut Ui,
+    palette: &Palette,
+    label: &str,
+    fill: Color32,
+    ink: Color32,
+) -> bool {
+    let button = egui::Button::new(RichText::new(label).color(ink).size(14.0))
+        .fill(fill)
+        .corner_radius(palette.corner(Tier::Pill))
+        .min_size(vec2(ui.available_width(), 36.0))
+        .wrap();
+    let response = ui.press_if(true, button);
+    if response.has_focus() {
+        icons::paint_focus(ui, palette, response.rect.expand(2.0), Tier::Pill);
+    }
+    response.clicked()
 }
 
 fn whats_new(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
@@ -128,45 +227,73 @@ fn whats_new(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
                 .color(text),
         );
         ui.label(
-            RichText::new(tr("updates-youtube-summary"))
+            RichText::new(tr("updates-save-summary"))
                 .size(14.0)
                 .color(muted),
         );
         ui.add_space(16.0);
-        let mut links = |ui: &mut Ui| {
-            ui.label(
-                RichText::new(tr("updates-try-youtube"))
-                    .size(15.0)
-                    .strong()
-                    .color(text),
+        feature_row(
+            ui,
+            |ui| save_preview(ui, palette, sky),
+            |ui| {
+                ui.label(
+                    RichText::new(tr("site-data-title"))
+                        .size(15.0)
+                        .strong()
+                        .color(text),
+                );
+                ui.label(
+                    RichText::new(tr("updates-save-settings"))
+                        .size(14.0)
+                        .color(muted),
+                );
+                ui.add_space(6.0);
+                if feature_button(ui, palette, tr("settings-nav-privacy"), sky, navy) {
+                    actions.push(UiAction::OpenSettingsSection(
+                        crate::state::SettingsSection::Privacy,
+                    ));
+                }
+            },
+        );
+        ui.add_space(12.0);
+        let youtube = ui.collapsing(
+            RichText::new(tr("updates-youtube-heading")).color(sky),
+            |ui| {
+                ui.label(
+                    RichText::new(tr("updates-youtube-summary"))
+                        .size(14.0)
+                        .color(muted),
+                );
+                ui.add_space(8.0);
+                feature_row(
+                    ui,
+                    |ui| player_preview(ui, palette, sky),
+                    |ui| {
+                        ui.label(
+                            RichText::new(tr("updates-try-youtube"))
+                                .size(15.0)
+                                .strong()
+                                .color(text),
+                        );
+                        ui.add_space(6.0);
+                        for (index, (key, address)) in FEATURE_LINKS.iter().copied().enumerate() {
+                            let (fill, ink) = if index == 0 { (sky, navy) } else { (navy, sky) };
+                            let label = format!("{:02}   {}", index + 1, tr(key));
+                            if feature_button(ui, palette, &label, fill, ink) {
+                                actions.push(UiAction::OpenAddress(address.into()));
+                            }
+                        }
+                    },
+                );
+            },
+        );
+        if youtube.header_response.has_focus() {
+            icons::paint_focus(
+                ui,
+                palette,
+                youtube.header_response.rect.expand(2.0),
+                Tier::Pill,
             );
-            ui.add_space(6.0);
-            for (index, (key, address)) in FEATURE_LINKS.iter().copied().enumerate() {
-                let (fill, ink) = if index == 0 { (sky, navy) } else { (navy, sky) };
-                let label = format!("{:02}   {}", index + 1, tr(key));
-                let button = egui::Button::new(RichText::new(label).color(ink).size(14.0))
-                    .fill(fill)
-                    .corner_radius(palette.corner(Tier::Pill))
-                    .min_size(vec2(ui.available_width(), 36.0))
-                    .wrap();
-                let response = ui.press_if(true, button);
-                if response.has_focus() {
-                    icons::paint_focus(ui, palette, response.rect.expand(2.0), Tier::Pill);
-                }
-                if response.clicked() {
-                    actions.push(UiAction::OpenAddress(address.into()));
-                }
-            }
-        };
-        if ui.available_width() < 520.0 {
-            player_preview(ui, palette, sky);
-            ui.add_space(12.0);
-            links(ui);
-        } else {
-            ui.columns_const(|[preview, links_column]| {
-                player_preview(preview, palette, sky);
-                links(links_column);
-            });
         }
     });
 }
@@ -571,7 +698,7 @@ mod tests {
     }
 
     #[test]
-    fn tab_and_enter_can_open_both_feature_links() {
+    fn tab_and_enter_reach_the_simulation_settings_and_previous_links() {
         use crate::theme;
         use egui::Key::{Enter, Tab};
 
@@ -584,8 +711,13 @@ mod tests {
             &theme::Appearance::default(),
         );
         let mut actions = Vec::new();
-        // The first stop is the offline icon preview.
-        for key in [Tab, Enter, Tab, Enter, Tab, Enter] {
+        ctx.global_style_mut(|style| style.animation_time = 0.0);
+        // Change both values, fail the save, open privacy, expand YouTube,
+        // try its icon preview and open each of the two links.
+        let keys = [
+            Tab, Enter, Enter, Tab, Enter, Tab, Enter, Tab, Enter, Tab, Enter, Tab, Enter,
+        ];
+        for (index, key) in keys.into_iter().enumerate() {
             for pressed in [true, false] {
                 let input = egui::RawInput {
                     events: vec![egui::Event::Key {
@@ -602,9 +734,23 @@ mod tests {
                 });
                 output.textures_delta.clear();
             }
+            if index < 3 {
+                let id = ctx.memory(|memory| memory.focused()).expect("demo focused");
+                let step = ctx.data(|data| data.get_temp::<super::SampleSave>(id));
+                use super::SampleSave::{Edited, Original, Restored};
+                assert!(matches!(
+                    (index, step),
+                    (0, Some(Original)) | (1, Some(Edited)) | (2, Some(Restored))
+                ));
+                assert!(actions.is_empty());
+            }
         }
-        assert_eq!(actions.len(), super::FEATURE_LINKS.len());
-        for (action, (_, url)) in actions.iter().zip(super::FEATURE_LINKS) {
+        assert_eq!(actions.len(), super::FEATURE_LINKS.len() + 1);
+        assert!(matches!(
+            actions[0],
+            super::UiAction::OpenSettingsSection(crate::state::SettingsSection::Privacy)
+        ));
+        for (action, (_, url)) in actions[1..].iter().zip(super::FEATURE_LINKS) {
             assert!(matches!(action, super::UiAction::OpenAddress(address) if address == url));
         }
     }
