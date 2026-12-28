@@ -581,7 +581,7 @@ impl RunningApp {
             Command::NextSpace => self.apply_gesture(gestures::GestureAction::NextWorkspace),
             Command::ShowAllTabs => self.apply_action(UiAction::OpenTabManager),
             Command::SwitchTab => {
-                self.apply_action(UiAction::OpenCommand(ui::CommandMode::TabSearch))
+                self.apply_action(UiAction::OpenCommand(ui::CommandMode::TabSearch));
             },
             Command::NextTab | Command::PreviousTab => {
                 let tab = state
