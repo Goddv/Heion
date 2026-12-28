@@ -684,6 +684,7 @@ gesture-previous-workspace = Previous Space
 
 ## Sidebar and command bar
 
+command-actions = Actions
 command-current-tab = Current tab
 command-search-placeholder = Search, enter an address, or type > for actions
 find-placeholder = Find in page
@@ -1051,4 +1052,4 @@ settings-updates-installed = Installed
 settings-updates-latest = Latest
 settings-updates-preferences = Checking and installing
 settings-open-updates = Updates…
-updates-fjord-summary = Fjord follows your theme. Select the picture to switch between day and night. Use the magnifying glass beside Open tabs to find a page across your Spaces.
+updates-fjord-summary = Switch Spaces from the sidebar. Use the address bar to search the web, find an open tab or run an action. Select the picture to see Fjord in daylight or at night.

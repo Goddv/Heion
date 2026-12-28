@@ -684,6 +684,7 @@ gesture-previous-workspace = Previous Space
 
 ## Sidebar and command bar
 
+command-actions = Ações
 command-current-tab = Current tab
 command-search-placeholder = Search, enter an address, or type > for actions
 find-placeholder = Find in page
@@ -1051,4 +1052,4 @@ settings-updates-installed = Installed
 settings-updates-latest = Latest
 settings-updates-preferences = Checking and installing
 settings-open-updates = Updates…
-updates-fjord-summary = O Fjord acompanha o tema do Heion. Toque na imagem para alternar entre dia e noite. Use a lupa ao lado das abas abertas para buscar uma página em qualquer espaço.
+updates-fjord-summary = Alterne entre os espaços na barra lateral. Use a barra de endereço para pesquisar na web, encontrar uma aba aberta ou executar uma ação. Selecione a imagem para ver o fiorde de dia ou à noite.

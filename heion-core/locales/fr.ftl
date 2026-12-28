@@ -615,6 +615,7 @@ gesture-previous-workspace = Espace précédent
 
 ## Barre latérale et barre de commandes
 
+command-actions = Actions
 command-current-tab = Onglet actif
 command-search-placeholder = Recherchez, saisissez une adresse ou tapez > pour afficher les actions
 find-placeholder = Rechercher dans la page
@@ -905,4 +906,4 @@ menu-window = Fenêtre
 menu-minimize = Placer dans le Dock
 menu-zoom-window = Zoom
 menu-bring-all-to-front = Tout ramener au premier plan
-updates-fjord-summary = Fjord suit le thème de Heion. Cliquez sur l’image pour passer du jour à la nuit. La loupe à côté des onglets ouverts permet de retrouver une page dans tous vos espaces.
+updates-fjord-summary = Changez d’espace dans la barre latérale. La barre d’adresse permet de chercher sur le Web, de retrouver un onglet ou de lancer une action. Cliquez sur l’image pour voir le fjord de jour ou de nuit.
