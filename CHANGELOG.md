@@ -121,8 +121,8 @@
   inline `<svg>`, backgrounds and masks. It was stretched to the box, so a
   wide logo in a square box came out narrow and tall. Percentages for the
   `width` and `height` of an SVG with a `viewBox` no longer distort it.
-- Merged Servo upstream through `d82a0d1d8e0`, including the getter for
-  `RTCPeerConnection.connectionState`.
+- Merged Servo upstream through `5e3bb32df57`, including queued script
+  execution and the getter for `RTCPeerConnection.connectionState`.
 
 ## 0.2.9.2 — 28 December 2026
 

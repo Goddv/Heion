@@ -13,9 +13,9 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The [merge for Heion 0.2.9.3](https://github.com/Goddv/servo/commit/a54977e5001)
+The [merge for Heion 0.2.9.3](https://github.com/Goddv/servo/commit/0dbadf70a7e)
 on 28 December 2026 brought the fork up to upstream commit
-[d82a0d1d8e0](https://github.com/servo/servo/commit/d82a0d1d8e0).
+[5e3bb32df57](https://github.com/servo/servo/commit/5e3bb32df57).
 The [merge for Heion 0.2.9.2](https://github.com/Goddv/servo/commit/9ca05150a65),
 the same day, was at
 [3033ba4e93f](https://github.com/servo/servo/commit/3033ba4e93f). It clashed
