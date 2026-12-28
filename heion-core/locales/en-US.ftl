@@ -929,7 +929,7 @@ tabs-sleep-after-hours =
        *[other] After { $count } hours
     }
 tabs-duplicates-title = Duplicate tabs
-tabs-duplicates-none = No page is open twice in the same Space.
+tabs-duplicates-none = No duplicate tabs in these results.
 tabs-duplicates-found =
     { $count ->
         [one] 1 tab repeats a page already open in its Space.

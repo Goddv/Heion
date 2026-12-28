@@ -913,54 +913,54 @@ newtab-wallpaper-format-error = Choose a PNG, JPEG, or WebP image under 32 MB.
 newtab-wallpaper-save-error = Heion couldn’t save the wallpaper.
 
 ## Tab management (heion://tabs)
-tabs-title = Tab Management
-tabs-description = See which tabs are awake or asleep and how much memory Heion is using.
-tabs-suspend-idle = Sleep Background Tabs
-tabs-stat-open = Open tabs
-tabs-stat-asleep = Asleep
-tabs-stat-memory = Heion memory
-tabs-sleep-title = Put tabs to sleep
-tabs-sleep-description = Background tabs left unseen this long stop running and free their memory. They load again when chosen.
-tabs-sleep-never = Never
-tabs-sleep-after-minutes = After { $count } min
+tabs-title = Gerenciar abas
+tabs-description = Veja quais abas estão ativas ou suspensas e quanta memória o Heion está usando.
+tabs-suspend-idle = Suspender abas em segundo plano
+tabs-stat-open = Abas abertas
+tabs-stat-asleep = Suspensas
+tabs-stat-memory = Memória do Heion
+tabs-sleep-title = Suspender abas
+tabs-sleep-description = Após esse tempo sem uso, as abas em segundo plano são suspensas para liberar memória. Ao selecioná-las, elas são carregadas novamente.
+tabs-sleep-never = Nunca
+tabs-sleep-after-minutes = Após { $count } min
 tabs-sleep-after-hours =
     { $count ->
-        [one] After 1 hour
-       *[other] After { $count } hours
+        [one] Após 1 hora
+       *[other] Após { $count } horas
     }
-tabs-duplicates-title = Duplicate tabs
-tabs-duplicates-none = No page is open twice in the same Space.
+tabs-duplicates-title = Abas duplicadas
+tabs-duplicates-none = Nenhuma aba duplicada nestes resultados.
 tabs-duplicates-found =
     { $count ->
-        [one] 1 tab repeats a page already open in its Space.
-       *[other] { $count } tabs repeat pages already open in their Space.
+        [one] 1 aba repete uma página já aberta no mesmo Espaço.
+       *[other] { $count } abas repetem páginas já abertas no mesmo Espaço.
     }
-tabs-duplicates-close = Close Duplicates
-tabs-all-spaces = All Spaces
-tabs-search = Filter tabs, sites or Spaces
-tabs-no-match = No tabs match that search.
-tabs-pinned-and-folders = Pinned and in folders
-tabs-state-front = In front
-tabs-state-playing = Playing
-tabs-state-awake = Awake
-tabs-state-asleep = Asleep
-tabs-state-heion = Heion page
-tabs-seen-now = Seen just now
-tabs-seen-never = Not opened since launch
-tabs-seen-minutes = Seen { $count } min ago
+tabs-duplicates-close = Fechar duplicadas
+tabs-all-spaces = Todos os Espaços
+tabs-search = Filtrar abas, sites ou Espaços
+tabs-no-match = Nenhuma aba corresponde à pesquisa.
+tabs-pinned-and-folders = Fixadas e em pastas
+tabs-state-front = Em primeiro plano
+tabs-state-playing = Reproduzindo
+tabs-state-awake = Ativa
+tabs-state-asleep = Suspensa
+tabs-state-heion = Página do Heion
+tabs-seen-now = Vista agora
+tabs-seen-never = Ainda não aberta nesta sessão
+tabs-seen-minutes = Vista há { $count } min
 tabs-seen-hours =
     { $count ->
-        [one] Seen 1 hour ago
-       *[other] Seen { $count } hours ago
+        [one] Vista há 1 hora
+       *[other] Vista há { $count } horas
     }
-tabs-switch = Go to Tab
-tabs-wake = Wake
-tabs-suspend = Put to Sleep
-tabs-pin = Pin
-tabs-unpin = Unpin
-tabs-move = Move to Space
-tabs-open-page = Tab management page
-tabs-open-button = Open
+tabs-switch = Ir para a aba
+tabs-wake = Reativar
+tabs-suspend = Suspender
+tabs-pin = Fixar
+tabs-unpin = Desafixar
+tabs-move = Mover para outro Espaço
+tabs-open-page = Página de gerenciamento de abas
+tabs-open-button = Abrir
 
 ## Menu bar
 menu-about = About { $app }

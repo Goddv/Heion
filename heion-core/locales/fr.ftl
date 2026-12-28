@@ -823,7 +823,7 @@ tabs-sleep-after-hours =
        *[other] Après { $count } heures
     }
 tabs-duplicates-title = Onglets en double
-tabs-duplicates-none = Aucune page n’est ouverte deux fois dans un même Espace.
+tabs-duplicates-none = Aucun onglet en double dans ces résultats.
 tabs-duplicates-found =
     { $count ->
         [one] 1 onglet répète une page déjà ouverte dans son Espace.

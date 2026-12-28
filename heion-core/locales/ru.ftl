@@ -841,7 +841,7 @@ tabs-sleep-after-hours =
        *[other] Через { $count } часов
     }
 tabs-duplicates-title = Повторяющиеся вкладки
-tabs-duplicates-none = Ни одна страница не открыта дважды в одном Пространстве.
+tabs-duplicates-none = Среди показанных вкладок нет повторов.
 tabs-duplicates-found =
     { $count ->
         [one] { $count } вкладка повторяет уже открытую страницу.

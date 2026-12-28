@@ -12,7 +12,7 @@ use egui::{
     pos2, vec2,
 };
 
-use super::settings_page::{builtin_search, page_heading, setting_row};
+use super::settings_page::{builtin_search, page_heading, page_heading_icon, setting_row};
 use super::{
     ChromeContext, UiAction, activity_filter, activity_heading, builtin_card, builtin_page_rect,
     centre_builtin_column, internal_glyph, paint_builtin_page,
@@ -140,7 +140,7 @@ pub(super) fn draw(
     );
     ui.shrink_clip_rect(page);
 
-    page_heading(&mut ui, &palette, tr("tabs-title"), None, |ui| {
+    let new_tab = |ui: &mut Ui| {
         let new = if page.width() < 430.0 {
             icons::labelled_button(ui, Icon::Plus, 17.0, &palette, true, tr("common-new-tab"))
         } else {
@@ -151,7 +151,19 @@ pub(super) fn draw(
                 workspace: chrome.browser.active_workspace,
             });
         }
-    });
+    };
+    if page.width() >= 530.0 {
+        page_heading_icon(
+            &mut ui,
+            &palette,
+            Icon::Tabs,
+            tr("tabs-title"),
+            Some(tr("tabs-description")),
+            new_tab,
+        );
+    } else {
+        page_heading(&mut ui, &palette, tr("tabs-title"), None, new_tab);
+    }
 
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
