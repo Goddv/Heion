@@ -222,6 +222,125 @@ fn feature_button(
     response.clicked()
 }
 
+/// The picture has a private day/night switch. It never writes a setting
+/// or changes the wallpaper in another tab.
+fn fjord_preview(ui: &mut Ui, palette: &Palette) {
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(
+            ui.available_width(),
+            (ui.available_width() * 0.62).clamp(128.0, 225.0),
+        ),
+        Sense::click(),
+    );
+    let id = response.id.with(palette.dark);
+    let dark = ui.ctx().data_mut(|data| {
+        let dark = data.get_temp_mut_or(id, palette.dark);
+        if response.clicked() {
+            *dark = !*dark;
+        }
+        *dark
+    });
+    let label = if dark {
+        tr("theme-light")
+    } else {
+        tr("theme-dark")
+    };
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    let night = ui
+        .ctx()
+        .animate_bool_with_time(response.id, dark, palette.material.animation);
+    let painter = ui.painter();
+    let radius = palette.corner(Tier::Card);
+    if ui.is_rect_visible(rect) {
+        for (is_dark, alpha) in [(false, 1.0), (true, night)] {
+            if alpha == 0.0 || (!is_dark && night == 1.0) {
+                continue;
+            }
+            let bytes = if is_dark {
+                include_bytes!("../../assets/afterglow/night.webp").as_slice()
+            } else {
+                include_bytes!("../../assets/afterglow/day.webp").as_slice()
+            };
+            if let Some(texture) = super::art::bundled_image(ui, "Fjord preview", is_dark, bytes) {
+                egui::Image::new((texture.id(), rect.size()))
+                    .corner_radius(radius)
+                    .tint(Color32::WHITE.gamma_multiply(alpha))
+                    .paint_at(ui, rect);
+            }
+        }
+        let center = rect.right_top() + vec2(-25.0, 25.0);
+        painter.circle_filled(center, 15.0, Color32::from_black_alpha(158));
+        icons::draw_icon(
+            painter,
+            Rect::from_center_size(center, vec2(16.0, 16.0)),
+            if dark { Icon::Sun } else { Icon::Moon },
+            Color32::WHITE,
+        );
+        if response.has_focus() || response.hovered() {
+            icons::paint_focus(ui, palette, rect, Tier::Card);
+        }
+    }
+    response
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_text(label);
+}
+
+fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
+    let sky = feature_color(theme::AccentColor::Sky, palette);
+    super::show_card(ui, palette, builtin_card(palette), |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            if let Some(icon) = application_icon(ui, palette.dark) {
+                ui.image((icon.id(), vec2(36.0, 36.0)));
+            }
+            ui.label(
+                RichText::new("Heion Fjord")
+                    .size(21.0)
+                    .strong()
+                    .color(palette.text),
+            );
+            ui.label(
+                RichText::new(crate::updates::installed_version())
+                    .size(13.0)
+                    .color(palette.text_muted),
+            );
+        });
+        ui.add_space(12.0);
+        feature_row(
+            ui,
+            |ui| fjord_preview(ui, palette),
+            |ui| {
+                ui.label(
+                    RichText::new(tr("updates-fjord-summary"))
+                        .size(14.0)
+                        .color(palette.text),
+                );
+                ui.add_space(8.0);
+                if feature_button(
+                    ui,
+                    palette,
+                    tr("command-switch-tab"),
+                    sky,
+                    palette.ink_on(sky).0,
+                ) {
+                    actions.push(UiAction::OpenCommand(super::CommandMode::TabSearch));
+                }
+                if feature_button(
+                    ui,
+                    palette,
+                    tr("common-appearance"),
+                    palette.surface,
+                    palette.text,
+                ) {
+                    actions.push(UiAction::OpenSettingsSection(
+                        crate::state::SettingsSection::Appearance,
+                    ));
+                }
+            },
+        );
+    });
+}
+
 fn whats_new(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
     let sky = feature_color(theme::AccentColor::Sky, palette);
     let surface = if palette.dark {
@@ -359,7 +478,11 @@ pub(super) fn draw(
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(&mut pane, |ui| {
-            whats_new(ui, palette, actions);
+            fjord_news(ui, palette, actions);
+            ui.add_space(12.0);
+            ui.collapsing(tr("updates-whats-new"), |ui| {
+                whats_new(ui, palette, actions)
+            });
             ui.add_space(16.0);
             let updates = chrome.updates;
             super::show_card(ui, palette, builtin_card(palette), |ui| {
@@ -763,6 +886,67 @@ mod tests {
                     assert_eq!(focus.corner_radius, button.corner_radius);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn fjord_preview_switches_locally_and_opens_tab_search_and_appearance() {
+        use crate::theme::{self, ThemeMode};
+        use egui::Key::{Enter, Tab};
+
+        for (mode, width) in [(ThemeMode::Light, 320.0), (ThemeMode::Dark, 720.0)] {
+            let ctx = egui::Context::default();
+            crate::redraw::install_fonts(&ctx);
+            let mut palette = theme::resolve(
+                mode,
+                true,
+                theme::AccentColor::Sky,
+                &theme::Appearance::default(),
+            );
+            palette.material.animation = 0.0;
+            let mut actions = Vec::new();
+            for (step, key) in [Tab, Enter, Tab, Enter, Tab, Enter].into_iter().enumerate() {
+                for pressed in [true, false] {
+                    let input = egui::RawInput {
+                        events: vec![egui::Event::Key {
+                            key,
+                            physical_key: None,
+                            pressed,
+                            repeat: false,
+                            modifiers: egui::Modifiers::NONE,
+                        }],
+                        ..Default::default()
+                    };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        let area =
+                            egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 800.0));
+                        let mut pane = ui.new_child(egui::UiBuilder::new().max_rect(area));
+                        super::fjord_news(&mut pane, &palette, &mut actions);
+                        assert!(pane.min_rect().width() <= width + 1.0);
+                    });
+                    output.textures_delta.clear();
+                }
+                if step <= 1 {
+                    let preview = ctx.memory(egui::Memory::focused).unwrap();
+                    let dark = ctx.data(|d| d.get_temp::<bool>(preview.with(palette.dark)));
+                    assert_eq!(
+                        dark,
+                        Some(if step == 0 {
+                            palette.dark
+                        } else {
+                            !palette.dark
+                        })
+                    );
+                    assert!(actions.is_empty());
+                }
+            }
+            assert!(matches!(
+                actions.as_slice(),
+                [
+                    super::UiAction::OpenCommand(crate::ui::CommandMode::TabSearch),
+                    super::UiAction::OpenSettingsSection(crate::state::SettingsSection::Appearance)
+                ]
+            ));
         }
     }
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The experimental Fjord build pairs day and night landscapes with a
+  tinted sidebar and an animated command palette. Open tabs has a
+  cross-space search button. The preview uses a separate macOS app,
+  profile directory and keychain namespace.
+
 ## 0.2.9.3 — 28 December 2026
 
 - The interactive Updates page follows Heion’s light or dark appearance.

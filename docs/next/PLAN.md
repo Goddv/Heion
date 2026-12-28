@@ -1,4 +1,4 @@
-# Heion Afterglow
+# Heion Fjord
 
 An experimental interface based on heion-v0.2.9.3. Keep the release and its update channels separate. The experiment lives in the shared heion/next-ui worktree.
 
@@ -21,3 +21,7 @@ Keep Heion recognisable with its two light bars, vertical tabs, independent spac
 The expanded sidebar wins for daily work. A narrow rail fits windows under pressure but hides the meaning of repeated icons. Keep it as a choice. Use a single selected row with a short luminous edge, unboxed background tabs, a small dimensional space marker, soft corners and a grounded tool shelf. Keep the system window buttons and site identity untouched.
 
 In the study, use the bottom-right buttons for light and compact modes. Click a tab, search with Command-K or Control-K, then press Enter or Escape. Those interactions change a fictional tab list over a fixed landscape so that the chrome can be compared on the same background. The browser keeps real web search, page navigation and its own shortcuts.
+
+## Preview name
+
+Fjord is the name of the experiment and the new landscape. Afterglow was the working title. The earlier wallpaper of that name remains available and keeps its saved identity.

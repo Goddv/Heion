@@ -4,23 +4,32 @@ use super::*;
 
 /// Heion's icon, for drawing at `size` points.
 pub(crate) fn application_icon(ui: &Ui, dark: bool) -> Option<TextureHandle> {
-    let icon_id = Id::unique(("application_icon", dark));
+    let bytes = if dark {
+        include_bytes!("../../assets/icon/heion-macos-dark-512.png").as_slice()
+    } else {
+        include_bytes!("../../assets/icon/heion-512.png").as_slice()
+    };
+    bundled_image(ui, "Heion icon", dark, bytes)
+}
+
+pub(super) fn bundled_image(
+    ui: &Ui,
+    name: &'static str,
+    dark: bool,
+    bytes: &[u8],
+) -> Option<TextureHandle> {
+    let icon_id = Id::unique((name, dark));
     let icon = ui
         .ctx()
         .data(|data| data.get_temp::<TextureHandle>(icon_id));
     icon.or_else(|| {
-        let png = if dark {
-            include_bytes!("../../assets/icon/heion-macos-dark-512.png").as_slice()
-        } else {
-            include_bytes!("../../assets/icon/heion-512.png").as_slice()
-        };
-        let pixels = image::load_from_memory(png).ok()?.into_rgba8();
+        let pixels = image::load_from_memory(bytes).ok()?.into_rgba8();
         let color = egui::ColorImage::from_rgba_unmultiplied(
             [pixels.width() as usize, pixels.height() as usize],
             pixels.as_raw(),
         );
         let texture = ui.ctx().load_texture(
-            "Heion icon",
+            name,
             color,
             // Mipmaps keep the artwork smooth at badge sizes.
             egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear)),
