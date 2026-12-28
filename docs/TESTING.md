@@ -166,10 +166,11 @@ clear site data or terminate the app.
       changes after the first paint.
 - [ ] In a GStreamer build with `media-source`, open
       [the media source fixture](../tests/rendering/media-source.html).
-      Expect ten lines that say PASS. Cancelling the first fragment should keep
-      the track ready for a later fragment. The seek checks cover paused playback
-      and changing direction while buffering. The last check closes and reopens
-      an active stream three times. The clip is silent.
+      Expect eleven lines that say PASS. Cancelling the first fragment should keep
+      the track ready for a later fragment. Test paused seeks and switching
+      direction while buffering. A backward seek to 5.1 seconds should wait for
+      the missing fragment, then play past 5.7 seconds. The last check closes
+      and reopens an active stream three times. The clip is silent.
 - [ ] Open [the polygon clip-path fixture](../tests/rendering/clip-path-polygon.html).
       Each clipped shape on the left matches its reference on the right: a
       triangle, an arrow, an inset rectangle, a star with a hollow centre and a

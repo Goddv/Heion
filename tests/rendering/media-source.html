@@ -264,6 +264,27 @@
     return await reaches(1.45);
   }
 
+  async function checkReverseSeekIntoGap() {
+    // The later range is still buffered when the player asks for an earlier
+    // fragment. It must not satisfy the seek with frames from that later range.
+    const { append } = await open(12);
+    for (const i of [0, 1, 4, 5]) await append(fragments[i]);
+    await video.play();
+    if (!await reaches(0.5)) return false;
+    const forward = once(video, "seeked");
+    video.currentTime = 8.6;
+    await forward;
+    let waiting = true;
+    const back = once(video, "seeked").then(() => !waiting);
+    video.currentTime = 5.1;
+    await new Promise(resolve => setTimeout(resolve, 300));
+    waiting = false;
+    await append(fragments[2]);
+    await append(fragments[3]);
+    if (!await back || video.currentTime < 5 || video.currentTime > 6) return false;
+    return await reaches(5.7);
+  }
+
   async function checkDetachWhilePlaying() {
     // Close the active player while its feed is still waiting for samples.
     // Reopening on the same element also exercises the next player's startup.
@@ -293,6 +314,7 @@
     "A seek past the buffer plays on": checkUnbufferedSeek,
     "Seeking while paused goes back and plays again": checkPausedSeek,
     "A newer seek returns to buffered video": checkSupersededSeek,
+    "A backward seek waits for the missing fragment": checkReverseSeekIntoGap,
     "An active stream closes and reopens": checkDetachWhilePlaying,
   };
   const lines = [];

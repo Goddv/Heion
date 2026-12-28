@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When you skip back to part of a video that is still loading, playback
+  waits for that part instead of getting stuck on a later scene.
 - If Heion quits while a site is setting up storage, the site can try
   again. One damaged database no longer hides the site's other databases.
 - A site can find or delete its saved database after a restart, even

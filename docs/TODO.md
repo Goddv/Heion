@@ -53,8 +53,8 @@ regression fixture and run the affected
   without assigning keys before earlier transactions finish. Retest
   overlapping saves, canceled upgrades and forced shutdown.
 
-- [ ] **Sustained playback and seeking.** Reproduce the intermittent
-  YouTube stall described in the 0.2.9.2 changelog. Play past the first
+- [ ] **Sustained playback and seeking.** Check the backward seek fix on
+  Linux and Windows and repeat longer YouTube sessions on macOS. Play past the first
   minute, seek beyond the buffered range, then seek back. Record successes
   and failures separately per platform. Compare the same sequence against
   a local Media Source fixture and log buffer ranges and player errors.

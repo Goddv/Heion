@@ -701,7 +701,15 @@
 
 --- a/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstsourcebuffer.c
 +++ b/subprojects/gst-plugins-bad/gst-libs/gst/mse/gstsourcebuffer.c
-@@ -150,6 +150,8 @@
+@@ -118,6 +118,7 @@
+ {
+   GstSourceBuffer *parent;
+   GHashTable *processed_samples;
++  GstClockTime contiguous_end;
+   gboolean push_failed;
+ } TrackFeedAccumulator;
+
+@@ -150,6 +151,8 @@
    gboolean generate_timestamps;
    GstClockTime timestamp_offset;
    gboolean updating;
@@ -710,7 +718,7 @@
    gboolean errored;
    gsize size_limit;
    gsize size;
-@@ -202,7 +204,8 @@
+@@ -202,7 +205,8 @@
    SourceBufferEvent event;
  } SourceBufferEventItem;
 
@@ -720,7 +728,7 @@
  #define DEFAULT_APPEND_MODE GST_SOURCE_BUFFER_APPEND_MODE_SEGMENTS
 
  static GParamSpec *properties[N_PROPS];
-@@ -216,6 +219,9 @@
+@@ -216,6 +220,9 @@
  static inline gboolean is_removed_unlocked (GstSourceBuffer * self);
  static void reset_parser_state_unlocked (GstSourceBuffer * self);
  static void append_error_unlocked (GstSourceBuffer * self);
@@ -730,7 +738,7 @@
 
  static void seek_track_buffer_unlocked (GstMediaSourceTrack * track,
      GstMediaSourceTrackBuffer * buffer, GstSourceBuffer * self);
-@@ -230,6 +236,7 @@
+@@ -230,6 +237,7 @@
  static void append_to_buffer_task_free (AppendToBufferTask * task);
  static void track_feed_task (TrackFeedTask * feed);
  static void clear_track_feed (TrackFeedTask * feed);
@@ -738,16 +746,16 @@
  static void stop_track_feed (TrackFeedTask * feed);
  static void start_track_feed (TrackFeedTask * feed);
  static void reset_track_feed (TrackFeedTask * feed);
-@@ -243,6 +250,8 @@
-     GstSourceBuffer * self);
+@@ -244,6 +252,8 @@
 
  static void on_duration_changed (GstAppendPipeline * pipeline,
-+    gpointer user_data);
-+static void on_append_done (GstAppendPipeline * pipeline, guint32 seqnum,
      gpointer user_data);
++static void on_append_done (GstAppendPipeline * pipeline, guint32 seqnum,
++    gpointer user_data);
  static void on_eos (GstAppendPipeline * pipeline, GstMediaSourceTrack * track,
      gpointer user_data);
-@@ -304,7 +313,6 @@
+ static void on_error (GstAppendPipeline * pipeline, gpointer user_data);
+@@ -304,7 +314,6 @@
 
    gboolean generate_timestamps = gst_media_source_media_type_generates_timestamp
        (&media_type);
@@ -755,7 +763,7 @@
 
    GstSourceBufferAppendMode append_mode = generate_timestamps
        ? GST_SOURCE_BUFFER_APPEND_MODE_SEQUENCE
-@@ -316,8 +324,11 @@
+@@ -316,8 +325,11 @@
    self->generate_timestamps = generate_timestamps;
    self->append_mode = append_mode;
    self->content_type = g_strdup (content_type);
@@ -767,7 +775,7 @@
      .duration_changed = on_duration_changed,
      .eos = on_eos,
      .error = on_error,
-@@ -326,7 +337,9 @@
+@@ -326,7 +338,9 @@
    };
    GError *append_pipeline_error = NULL;
    self->append_pipeline =
@@ -778,7 +786,7 @@
    if (append_pipeline_error) {
      g_propagate_prefixed_error (error, append_pipeline_error,
          "failed to create source buffer");
-@@ -702,7 +715,8 @@
+@@ -702,7 +716,8 @@
    GstSourceBuffer *self = GST_SOURCE_BUFFER (user_data);
 
    GST_OBJECT_LOCK (self);
@@ -788,7 +796,7 @@
    GST_OBJECT_UNLOCK (self);
  }
 
-@@ -741,7 +755,8 @@
+@@ -741,7 +756,8 @@
      GstMediaSourceTrackBuffer * track_buffer, GstSourceBuffer * self)
  {
    TrackFeedTask *feed = g_new0 (TrackFeedTask, 1);
@@ -798,7 +806,7 @@
    g_rec_mutex_init (&feed->lock);
    gst_task_set_lock (task, &feed->lock);
    const gchar *track_id = gst_media_source_track_get_id (track);
-@@ -759,7 +774,15 @@
+@@ -759,7 +775,15 @@
  static void
  clear_track_feed (TrackFeedTask * feed)
  {
@@ -814,7 +822,7 @@
    g_rec_mutex_clear (&feed->lock);
    gst_object_unref (feed->track);
    g_weak_ref_clear (&feed->parent);
-@@ -772,6 +795,7 @@
+@@ -772,6 +796,7 @@
    g_return_if_fail (feed != NULL);
    gst_media_source_track_flush (feed->track);
    g_atomic_int_set (&feed->cancelled, TRUE);
@@ -822,10 +830,22 @@
    gst_task_join (feed->task);
  }
 
-@@ -1363,6 +1387,31 @@
-   return buffered;
- }
+@@ -949,7 +974,8 @@
 
+   self->track_feeds = g_hash_table_new_full (g_direct_hash, g_direct_equal,
+       NULL, (GDestroyNotify) clear_track_feed);
+-  self->seek_time = 0;
++  /* Initial playback may start at a nonzero timestamp, unlike a seek to 0. */
++  self->seek_time = GST_CLOCK_TIME_NONE;
+   self->callbacks.callbacks.duration_changed = NULL;
+   self->callbacks.user_data = NULL;
+ }
+@@ -1361,6 +1387,31 @@
+   GArray *buffered = get_buffered_unlocked (self);
+   TRACKS_UNLOCK (self);
+   return buffered;
++}
++
 +/* The end of the last frame in any track, or 0 when nothing is buffered. The
 + * buffered ranges only reach as far as every track does. */
 +GstClockTime
@@ -849,12 +869,10 @@
 +  }
 +  TRACKS_UNLOCK (self);
 +  return highest;
-+}
-+
+ }
+
  static GArray *
- get_buffered_unlocked (GstSourceBuffer * self)
- {
-@@ -1486,6 +1535,32 @@
+@@ -1486,6 +1537,32 @@
      GstClockTime end, GError ** error)
  {
    g_return_val_if_fail (GST_IS_SOURCE_BUFFER (self), FALSE);
@@ -887,7 +905,7 @@
    return TRUE;
  }
 
-@@ -1604,7 +1679,7 @@
+@@ -1604,7 +1681,7 @@
  will_overflow_unlocked (GstSourceBuffer * self, gsize bytes)
  {
    gsize total = compute_total_size_unlocked (self);
@@ -896,10 +914,12 @@
  }
 
  static void
-@@ -1678,6 +1753,17 @@
+@@ -1676,6 +1753,17 @@
+   clear_updating (self);
+   schedule_event_unlocked (self, ON_UPDATE);
    schedule_event_unlocked (self, ON_UPDATE_END);
- }
-
++}
++
 +static void
 +on_append_done (G_GNUC_UNUSED GstAppendPipeline * pipeline, guint32 seqnum,
 +    gpointer user_data)
@@ -909,12 +929,10 @@
 +  if (is_updating (self) && self->append_seqnum == seqnum)
 +    append_successful_unlocked (self, is_ended_unlocked (self));
 +  GST_OBJECT_UNLOCK (self);
-+}
-+
+ }
+
  static gboolean
- encountered_bad_bytes_unlocked (GstSourceBuffer * self)
- {
-@@ -1762,12 +1848,11 @@
+@@ -1762,12 +1850,11 @@
 
    if (!GST_IS_BUFFER (pending_data)) {
      GST_TRACE_OBJECT (self, "no pending data");
@@ -929,7 +947,7 @@
 
    if (result != GST_FLOW_OK) {
      GST_ERROR_OBJECT (self, "failed to append: %s", gst_flow_get_name (result));
-@@ -1775,8 +1860,6 @@
+@@ -1775,8 +1862,6 @@
      goto done;
    }
 
@@ -938,7 +956,62 @@
  done:
    GST_OBJECT_UNLOCK (self);
  }
-@@ -1870,16 +1953,16 @@
+@@ -1796,6 +1881,19 @@
+     return FALSE;
+   }
+
++  /* A backward seek can land in a hole before a later buffered range.
++   * Queuing those future samples makes the sink wait for their timestamps
++   * ahead of the requested data. Stop this pass and retry on append. */
++  if (GST_CLOCK_TIME_IS_VALID (acc->contiguous_end) &&
++      group->start > acc->contiguous_end) {
++    GstBuffer *first = gst_sample_get_buffer (group->samples->data);
++    GstClockTime tolerance = GST_SECOND / 10;
++    if (GST_BUFFER_DURATION_IS_VALID (first))
++      tolerance = MAX (tolerance, 2 * GST_BUFFER_DURATION (first));
++    if (group->start - acc->contiguous_end > tolerance)
++      return FALSE;
++  }
++
+   for (GList * it = group->samples; it != NULL; it = g_list_next (it)) {
+     GstSample *sample = GST_SAMPLE (it->data);
+     if (!g_hash_table_add (acc->processed_samples, gst_sample_ref (sample))) {
+@@ -1810,6 +1908,8 @@
+     }
+   }
+
++  if (GST_CLOCK_TIME_IS_VALID (acc->contiguous_end))
++    acc->contiguous_end = MAX (acc->contiguous_end, group->end);
+   return TRUE;
+ }
+
+@@ -1832,13 +1932,15 @@
+   }
+   GstMediaSourceTrack *track = feed->track;
+   GstMediaSourceTrackBuffer *buffer = feed->buffer;
+-  GstClockTime time = self->seek_time;
++  GstClockTime target = self->seek_time;
++  GstClockTime time = GST_CLOCK_TIME_IS_VALID (target) ? target : 0;
+   const gchar *track_id = gst_media_source_track_get_id (track);
+
+   GST_DEBUG_OBJECT (self, "%s: feed starting@%" GST_TIMEP_FORMAT, track_id,
+       &time);
+
+   TrackFeedAccumulator acc = {
++    .contiguous_end = contributes_to_buffered (track) ? target : GST_CLOCK_TIME_NONE,
+     .parent = self,
+     .processed_samples = g_hash_table_new_full (g_direct_hash, g_direct_equal,
+         (GDestroyNotify) gst_sample_unref, NULL),
+@@ -1849,6 +1951,8 @@
+   g_value_set_uint64 (&start_dts_value, time);
+   while (TRUE) {
+     gboolean eos = gst_media_source_track_buffer_is_eos (buffer);
++    if (eos)
++      acc.contiguous_end = GST_CLOCK_TIME_NONE;
+     GstIterator *it = gst_media_source_track_buffer_iter_samples (buffer);
+     it = gst_iterator_filter (it, (GCompareFunc) clip_to_seek_time_dts,
+         &start_dts_value);
+@@ -1870,16 +1974,16 @@
        break;
      }
 
@@ -960,7 +1033,7 @@
    }
    g_clear_pointer (&acc.processed_samples, g_hash_table_unref);
    g_value_unset (&start_dts_value);
-@@ -1936,9 +2019,8 @@
+@@ -1936,9 +2040,8 @@
    g_return_val_if_fail (GST_IS_BUFFER (buf), FALSE);
 
    GST_OBJECT_LOCK (self);
@@ -971,7 +1044,7 @@
      g_set_error (error,
          GST_MEDIA_SOURCE_ERROR, GST_MEDIA_SOURCE_ERROR_INVALID_STATE,
          "source buffer is removed or still updating");
-@@ -1963,10 +2045,15 @@
+@@ -1963,10 +2066,15 @@
 
    gst_object_unref (source);
 
@@ -988,7 +1061,7 @@
      g_set_error (error,
          GST_MEDIA_SOURCE_ERROR, GST_MEDIA_SOURCE_ERROR_QUOTA_EXCEEDED,
          "buffer is full");
-@@ -1976,17 +2063,16 @@
+@@ -1976,17 +2084,16 @@
    g_return_val_if_fail (self->pending_data == NULL, FALSE);
 
    set_pending_data_unlocked (self, buf);
@@ -1007,7 +1080,7 @@
    GST_OBJECT_UNLOCK (self);
    gst_clear_buffer (&buf);
    return FALSE;
-@@ -2009,16 +2095,49 @@
+@@ -2009,16 +2116,49 @@
  gst_source_buffer_abort (GstSourceBuffer * self, GError ** error)
  {
    g_return_val_if_fail (GST_IS_SOURCE_BUFFER (self), FALSE);
@@ -1024,7 +1097,7 @@
 +        GST_MEDIA_SOURCE_ERROR_INVALID_STATE, "source buffer cannot be aborted");
 +    GST_OBJECT_UNLOCK (self);
      return FALSE;
-   }
++  }
 +  gboolean updating = is_updating (self);
 +  gboolean had_tracks = g_atomic_int_get (&self->processed_init_segment);
 +  self->aborting = TRUE;
@@ -1046,7 +1119,7 @@
 +  if (updating) {
 +    schedule_event_unlocked (self, ON_ABORT);
 +    schedule_event_unlocked (self, ON_UPDATE_END);
-+  }
+   }
 +  GST_OBJECT_UNLOCK (self);
 +  if (!flushed)
 +    g_set_error (error, GST_MEDIA_SOURCE_ERROR,

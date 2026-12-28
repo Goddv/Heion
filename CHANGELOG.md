@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- After a seek, the GStreamer Media Source feed waits for the requested
+  audio and video before queuing a later buffered range. This fixes a stall
+  when seeking backward into a gap on YouTube. Added a local regression
+  check that appends the missing fragment after seeking.
 - IndexedDB now creates its tables and initial version in one transaction.
   A site can retry a first open after a crash. Empty or corrupt files no
   longer block listing healthy databases or explicit deletion. Opening a
