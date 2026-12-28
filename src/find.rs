@@ -111,10 +111,32 @@ fn script(query: &str, wanted: i64, accent: Option<Color32>, options: Options) -
     )
 }
 
+/// Where ⌘F on a page of Heion's own leaves word for its search field.
+fn page_search() -> egui::Id {
+    egui::Id::unique("page_search_asked")
+}
+
+/// Whether ⌘F was just pressed on a page of Heion's own. Answered once, to
+/// the search field that takes the keyboard for it.
+pub(crate) fn page_search_asked(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|data| {
+        let asked = data.get_temp::<std::time::Instant>(page_search());
+        data.remove::<std::time::Instant>(page_search());
+        // A page without a field leaves the wish to nobody.
+        asked.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(500))
+    })
+}
+
 impl RunningApp {
-    /// ⌘F: open the bar over the active page, or put the cursor back in it.
+    /// ⌘F: open the bar over the active page, or put the cursor back in it. On
+    /// a page of Heion's own, go to its search field.
     pub(crate) fn open_find(&mut self) {
         let Some(webview) = self.state.active_webview() else {
+            // A page of Heion's own has a field for it.
+            self.egui_glow.egui_ctx.data_mut(|data| {
+                data.insert_temp(page_search(), std::time::Instant::now());
+            });
+            self.state.window.request_redraw();
             return;
         };
         let find = &mut self.find;

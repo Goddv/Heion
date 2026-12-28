@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heion · Fjord · Settings</title>
+<!--
+  Study one instrument for every setting. Follow the moving marker with the
+  pointer and the arrow keys. Pick a colour and watch the three windows. Search
+  for "tab" and see which rows answer. Jump down a long section with the chips.
+  Narrow the window until the rail turns into a row of icons. Check both themes.
+  Only the study's own look changes. The names and sites are fictional.
+-->
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--accent:#5fb4e6;--base:#0d1120;--ink:#f8faff;--muted:#a9bad0;--edge:#dbedff21;--air:#e0eaff0b;--card:#e6eeff0d;--active:color-mix(in oklab,var(--accent) 62%,white);--wash:color-mix(in srgb,var(--accent) 26%,transparent);--glint:#8289fe2b;--good:#74dfc4;--bad:#ff8f8f;--knob:#fff}
+body.day{color-scheme:light;--base:#eaf1f8;--ink:#152a44;--muted:#475c76;--edge:#1a477e24;--air:#ffffff88;--card:#ffffffb8;--active:color-mix(in oklab,var(--accent) 58%,#06203a);--wash:color-mix(in srgb,var(--accent) 34%,transparent);--glint:#aab8f64a;--good:#167555;--bad:#b3303a}
+html{height:100%}body{margin:0;height:100%;overflow:hidden;background:radial-gradient(ellipse at 2% 5%,var(--glint),transparent 40%),radial-gradient(ellipse at 6% 91%,var(--wash),transparent 35%),var(--base);color:var(--ink);font:13.5px/1.35 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;transition:background-color .25s}
+i{font:17px/1 Phosphor;flex-shrink:0}button,input,select{appearance:none;min-width:0;background:none;color:inherit;font:inherit;border:0;padding:0}
+button{cursor:pointer}button:focus-visible,.field:focus-within,select:focus-visible{outline:2px solid var(--active);outline-offset:1px}
+#page{display:grid;grid-template-columns:216px minmax(0,1fr);gap:40px;max-width:1080px;height:100%;margin:auto;padding:26px 32px 0}
+aside{display:flex;flex-direction:column;gap:14px;padding-bottom:16px;min-height:0}
+.field{display:flex;align-items:center;gap:9px;height:40px;padding:0 12px;border-radius:13px;background:var(--air);border:1px solid var(--edge);color:var(--muted)}
+.field input{flex:1;outline:0;color:var(--ink)}input::placeholder{color:var(--muted)}kbd{font:11px system-ui;border:1px solid var(--edge);border-radius:6px;padding:2px 5px}
+.me{display:flex;align-items:center;gap:11px;padding:4px 8px;text-align:left;border-radius:12px}.me:hover{background:var(--air)}
+.me b{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:linear-gradient(138deg,#a2f6ff,#98a3ff);color:#16345a;font-weight:600}
+.me span{display:grid;font-weight:560}small{color:var(--muted);font-size:12px;font-weight:400}
+nav{position:relative;display:flex;flex-direction:column;gap:2px;overflow:auto;padding:1px;margin:-1px}
+nav button{position:relative;display:flex;align-items:center;gap:11px;height:38px;padding:0 9px;border-radius:11px;color:var(--muted);text-align:left;transition:color .16s;flex-shrink:0}
+nav button:nth-of-type(5),nav button:nth-of-type(8){margin-top:13px}
+nav button:hover{color:var(--ink)}nav button i{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;font-size:16px;background:var(--air);transition:background .2s,color .2s}
+nav [aria-selected=true]{color:var(--ink);font-weight:560}nav [aria-selected=true] i{background:linear-gradient(138deg,var(--accent),color-mix(in oklab,var(--accent) 45%,#8289fe));color:#fff}
+nav em{margin-left:auto;font:550 12px system-ui;color:var(--active)}nav .none{opacity:.42}
+#plate{position:absolute;inset:0 0 auto;height:38px;border-radius:11px;background:linear-gradient(110deg,var(--wash),var(--glint));box-shadow:inset 0 0 0 1px var(--edge);transition:transform .22s cubic-bezier(.2,.8,.24,1),width .22s,opacity .16s;pointer-events:none}
+.ver{margin-top:auto;display:flex;align-items:center;padding:0 9px;color:var(--muted)}.ver button{margin-left:auto;width:32px;height:32px;border-radius:10px}.ver button:hover{background:var(--air);color:var(--ink)}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+header{display:flex;gap:14px;align-items:flex-start;padding-bottom:16px}h1{font-size:30px;line-height:1.12;font-weight:620;letter-spacing:-.024em;margin:0 0 5px}header p{margin:0;color:var(--muted);font-size:14px}
+.pill{margin-left:auto;display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;background:var(--air);border:1px solid var(--edge);font-size:12.5px;white-space:nowrap}.pill:before{content:'';width:7px;height:7px;border-radius:50%;background:var(--good)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:14px}.chips button{flex-shrink:0;padding:6px 12px;border-radius:99px;color:var(--muted);font-size:12.5px;transition:background .16s}.chips button:hover{background:var(--air);color:var(--ink)}.chips .on{background:linear-gradient(112deg,var(--wash),var(--glint));color:var(--ink);box-shadow:inset 0 0 0 1px var(--edge)}
+#body{position:relative;flex:1;overflow:auto;border-top:1px solid transparent;transition:border-color .2s;padding:2px 2px 60px;margin:0 -2px;scrollbar-width:thin}.scrolled#body{border-color:var(--edge)}
+h2{font-size:15px;font-weight:620;letter-spacing:-.01em;margin:22px 4px 9px;display:flex;align-items:center;gap:8px}h2:first-child{margin-top:6px}h2 button{color:var(--active);font-size:12.5px;font-weight:500}
+section{background:var(--card);border:1px solid var(--edge);border-radius:18px;padding:5px 8px}
+.row{display:flex;align-items:center;gap:16px;min-height:50px;padding:9px 12px;border-radius:12px;position:relative;transition:background .15s}
+.row+.row:before{content:'';position:absolute;inset:0 12px auto;height:1px;background:var(--edge)}.row:hover{background:var(--air)}.row:hover:before,.row:hover+.row:before{opacity:0}
+.row>div:first-child{flex:1;display:grid;gap:2px;min-width:0}.row small{font-size:12.5px;line-height:1.4}.hit{background:var(--wash)!important}
+.sw{width:42px;height:25px;border-radius:99px;background:var(--air);border:1px solid var(--edge);position:relative;transition:background .2s;flex-shrink:0}.sw:after{content:'';position:absolute;top:2px;left:2px;width:19px;height:19px;border-radius:50%;background:var(--knob);box-shadow:0 1px 4px #0005;transition:left .2s cubic-bezier(.3,1.3,.6,1)}
+.sw[aria-checked=true]{background:linear-gradient(110deg,var(--accent),color-mix(in oklab,var(--accent) 60%,#8289fe));border-color:transparent}.sw[aria-checked=true]:after{left:20px}
+.btn,select{height:34px;padding:0 14px;border-radius:12px;background:var(--air);border:1px solid var(--edge)}.btn:hover{background:var(--wash)}.btn.go{background:var(--accent);color:#06182a;border-color:transparent;font-weight:560}.btn.no{color:var(--bad)}
+.acts{display:flex;gap:8px}.looks{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:12px}.look{display:grid;gap:9px;justify-items:center;font-size:13px;color:var(--muted)}.look.on{color:var(--ink);font-weight:560}
+.win{width:100%;aspect-ratio:1.62;border-radius:12px;position:relative;overflow:hidden;box-shadow:0 0 0 1px var(--edge),0 7px 20px #02081a1f;transition:transform .2s,box-shadow .2s}.look:hover .win{transform:translateY(-3px)}.look.on .win{box-shadow:0 0 0 2px var(--accent),0 9px 26px var(--wash)}
+.half{position:absolute;inset:0;display:grid;grid-template-columns:27% 1fr;gap:4%;padding:4%;background:var(--b)}.half.d{--b:#101526;--t:#dbe6ff33;--h:url(../../assets/afterglow/night.webp);--w:#fff}.half.l{--b:#e6eef8;--t:#1a3a6033;--h:url(../../assets/afterglow/day.webp);--w:#152a44}.split .d{clip-path:inset(0 0 0 50%)}
+.half div:first-child{display:grid;align-content:start;gap:7%;padding-top:34%}.half u{height:6px;border-radius:3px;background:var(--t)}.half u:nth-child(2){background:var(--accent);opacity:.85}
+.half div:last-child{border-radius:7px;background:var(--h) 56% 60%/cover;display:grid;place-content:center;justify-items:center;gap:5px;color:var(--w);font:300 clamp(11px,2.1vw,19px) system-ui;letter-spacing:-.04em;padding-bottom:16%}.half div:last-child:after{content:'';width:60px;max-width:60%;height:6px;border-radius:9px;background:var(--w);opacity:.3}
+.dots{display:flex;justify-content:space-between;padding:14px 16px}.dots button{width:26px;height:26px;border-radius:50%;background:var(--c);transition:transform .15s}.dots button:hover{transform:scale(1.14)}.dots .on{box-shadow:0 0 0 3px var(--base),0 0 0 5px var(--ink)}
+.hero{height:250px;margin:4px 0;border-radius:14px;background:var(--pic) 56% 58%/cover;display:grid;place-content:center;justify-items:center;padding-bottom:50px;font:200 62px system-ui;letter-spacing:-.05em}.hero:after{content:'';width:250px;height:28px;border-radius:12px;background:#fff3;border:1px solid #fff5}
+body{--pic:url(../../assets/afterglow/night.webp)}body.day{--pic:url(../../assets/afterglow/day.webp)}
+.state{display:flex;align-items:center;gap:18px;padding:18px 14px}.state>i{width:56px;height:56px;border-radius:18px;display:grid;place-items:center;font-size:27px;background:linear-gradient(138deg,var(--wash),var(--glint));color:var(--active)}.state div{flex:1;display:grid;gap:3px}.state strong{font-size:18px;font-weight:620}
+.empty{display:grid;justify-items:center;gap:12px;padding:70px 0;color:var(--muted)}.empty i{font-size:30px;color:var(--active)}
+#theme{position:fixed;right:14px;bottom:14px;width:38px;height:38px;border-radius:12px;background:var(--card);border:1px solid var(--edge);z-index:3}
+@media(max-width:719px){#page{display:flex;flex-direction:column;gap:14px;padding:16px 16px 0}aside{padding:0;gap:12px;flex-shrink:0}.me,.ver{display:none}nav{flex-direction:row;overflow:visible;justify-content:space-between}nav button{padding:0 6px;gap:8px;margin:0!important}nav button span{display:none}nav [aria-selected=true] span{display:block;padding-right:6px;white-space:nowrap}nav em{display:none}main{flex:1}h1{font-size:26px}.chips{flex-wrap:nowrap;overflow:auto;scrollbar-width:none}.chips button{white-space:nowrap}.hero{height:200px}}
+@media(max-width:470px){nav [aria-selected=true] span{display:none}.row{flex-wrap:wrap}.row>div:first-child{flex-basis:210px}.looks{gap:8px;padding:8px 4px}}
+@media(prefers-reduced-motion:reduce){*,*:after{animation:none!important;transition:none!important}}
+</style>
+<div id="page">
+<aside>
+<label class="field"><i>&#xe30c;</i><input type="search" aria-label="Find in Settings" placeholder="Find in Settings"><kbd>⌘F</kbd></label>
+<button class="me"><b>E</b><span>Everyday<small>In use</small></span></button>
+<nav role="tablist" aria-label="Settings"><div id="plate"></div></nav>
+<div class="ver"><small>Heion 0.2.9.3</small><button aria-label="Check for Updates"><i>&#xe094;</i></button></div>
+</aside>
+<main><header></header><div class="chips"></div><div id="body"></div></main>
+</div>
+<button id="theme" aria-label="Day or night"><i>&#xe472;</i></button>
+<script>
+const $=s=>document.querySelector(s),nav=$('nav'),body=$('#body'),find=$('input'),chips=$('.chips'),reduce=matchMedia('(prefers-reduced-motion:reduce)').matches
+const S=(t,d,on)=>({t,d,on}),B=(t,d,...b)=>({t,d,b}),P=(t,d,...o)=>({t,d,o})
+const state={theme:0,base:1,layout:0,accent:'#5fb4e6'}
+const pages=[
+['General','e272','Profiles, language, search and the trackpad.',[
+ ['Profiles',B('Everyday','In use','Rename'),B('Studio','','Open','Rename')],
+ ['Startup',P('Homepage','','Heion page','Website')],
+ ['Search',P('Search engine','','Google','DuckDuckGo','Kagi')],
+ ['Language',P('Interface language','Missing translations use English.','English','Português','日本語')],
+ ['Trackpad',S('Two-finger swipes','Use a quick, straight flick for navigation.',1),P('Swipe right','Outside the sidebar.','Back','Next Space')],
+ ['Reset Heion',B('Restore default settings','Spaces, tabs, history and saved logins stay.','Restore Defaults'),B('Erase everything','Deletes this profile and opens Heion at its setup.','!Erase and Restart')]]],
+['Appearance','e6c8','Colours, materials and how the window looks.',[
+ ['Theme','looks'],['Accent colour','dots',S('Use the active Space’s accent colour','Give each Space its own.',0)],
+ ['Motion',P('Animation speed','Reduce Motion in System Settings turns all of it off.','Standard','Quick','Relaxed','Off'),S('Smooth scrolling','A mouse wheel glides instead of jumping.',1)]]],
+['Sidebar & Window','ec24','Tabs, Spaces, the toolbar and the layout of the window.',[
+ ['Layout','layout'],['Sidebar',S('Show tab counts for Spaces','',1),S('Show website icons','',1),S('Always show tab close buttons','',0),S('Show tab previews on hover','',1),S('Compact rows','',0)],
+ ['Tabs',P('Sleep unused tabs','They wake where you left them.','After 30 minutes','After 2 hours','Never'),B('Tab Management','','Open')],
+ ['Page frame',P('Frame','Leaves a gap around the page and rounds its corners.','Card','Edge to edge'),S('Outline around content','Accent-tinted edge framing the web page.',0),S('Shadow around content','Adds depth around the page frame.',1)],
+ ['Bookmarks',B('Bookmark files','Your pinned tabs, folders and favourites.','Import…','Export…')]]],
+['New Tab','e464','What a new tab shows, and behind what.',[['Backdrop','hero',S('Show cards','Clock, checklist and pinned tabs over the picture.',0),S('Animate the backdrop','Only while the window is in front.',1)],['New tabs',P('Open with','','Heion page','Homepage')]]],
+['Privacy & Passwords','e308','Browsing data, site storage, passwords and compatibility.',[
+ ['Browsing data',B('Clear browsing data','Cookies, site storage and history in this profile.','Clear…')],
+ ['Site data',B('polar.example','Cookies · 1.2 MB','Remove'),B('atlas.example','Storage · 18 MB','Remove')],
+ ['Site permissions',B('radio.example','Notifications · Allowed','Forget')],
+ ['Saved logins',B('journal.example','reader@example.com','Forget'),B('Add a login','Kept in your system keychain.','Add…')],
+ ['Compatibility',S('Present as plain Firefox','Helps sites that check the browser’s name.',1)],
+ ['Developer tools',S('Let Firefox inspect pages','On this computer only.',0)]]],
+['History','e19a','Pages you have visited in this profile, by day.',[['History',B('Clear all history','Removes every visit in this profile.','!Clear History')]]],
+['Downloads','e20c','Where files go, and the files themselves.',[['Downloads',S('Save files without asking where','',1),B('Download folder','~/Downloads','Change Folder…','Open')]]],
+['Updates','e036','Which version of Heion this is, and when and how it updates.',[['This copy','state'],['Checking and installing',S('Check automatically','Once a day.',1),S('Notify me','When an update is ready.',1)]]],
+['About','e2ce','The version of Heion and its engine.',[['Build and engine',B('Rendering engine','Servo · WebRender'),B('UI toolkit','egui · winit · AppKit')]]]]
+let at=1
+pages.forEach(([n,g],i)=>{const b=document.createElement('button');b.role='tab';b.title=n;b.innerHTML=`<i>&#x${g};</i><span>${n}</span>`;b.onclick=()=>open(i);nav.append(b)})
+const tabs=[...nav.querySelectorAll('button')]
+nav.onkeydown=e=>{const d={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];if(d){e.preventDefault();open((at+d+pages.length)%pages.length);tabs[at].focus()}}
+const win=k=>`<div class="half ${k}"><div><u></u><u></u><u></u><u></u></div><div>10:09</div></div>`
+function special(k){const e=document.createElement('div')
+ if(k==='looks'||k==='layout'){e.className='looks';const layout=k==='layout',names=layout?['Sidebar','Full Page']:['Auto','Light','Dark'],key=layout?'layout':'theme';if(layout)e.style.gridTemplateColumns='1fr 1fr 1fr'
+  names.forEach((n,i)=>{const b=document.createElement('button');b.className='look';b.innerHTML=`<div class="win ${!layout&&!i?'split':''}">${layout?win(document.body.classList.contains('day')?'l':'d'):i===0?win('l')+win('d'):win(i===1?'l':'d')}</div>${n}`
+   if(layout&&i)b.querySelector('.half').style.gridTemplateColumns='0 1fr'
+   b.onclick=()=>{state[key]=i;if(!layout&&i)day(i===1);mark()};e.append(b)});const mark=()=>[...e.children].forEach((b,i)=>b.classList.toggle('on',i===state[key]));mark()}
+ if(k==='dots'){e.className='dots';['#5fb4e6','#5fd3c8','#7ddb8b','#e8c25a','#f09a5b','#ee7d7d','#ec85bb','#b48bf2','#8791f7','#9fb0c6'].forEach(c=>{const b=document.createElement('button');b.style.setProperty('--c',c);b.ariaLabel=c;b.className=c===state.accent?'on':'';b.onclick=()=>{state.accent=c;document.documentElement.style.setProperty('--accent',c);[...e.children].forEach(x=>x.classList.toggle('on',x===b))};e.append(b)})}
+ if(k==='hero'){e.className='hero';e.textContent='10:09'}
+ if(k==='state'){e.className='state';e.innerHTML='<i>&#xe182;</i><div><strong>Heion is up to date</strong><small>Version 0.2.9.3 · Checked today at 10:09</small></div><button class="btn go">Check for Updates</button>'}
+ return e}
+function row(r,words){const e=document.createElement('div');e.className='row';e.innerHTML=`<div><span>${r.t}</span>${r.d?`<small>${r.d}</small>`:''}</div>`
+ if('on'in r){const b=document.createElement('button');b.className='sw';b.role='switch';b.ariaChecked=!!r.on;b.ariaLabel=r.t;b.onclick=()=>{r.on=!r.on;b.ariaChecked=!!r.on};e.append(b)}
+ if(r.o){const s=document.createElement('select');s.ariaLabel=r.t;s.innerHTML=r.o.map(x=>`<option>${x}`).join('');e.append(s)}
+ if(r.b){const g=document.createElement('span');g.className='acts';r.b.forEach(t=>{const b=document.createElement('button');b.className='btn'+(t[0]==='!'?' no':'');b.textContent=t.replace('!','');g.append(b)});e.append(g)}
+ if(words&&words.every(w=>(r.t+' '+r.d+(r.o||[])).toLowerCase().includes(w)))e.classList.add('hit');return e}
+const text=c=>c.map(r=>typeof r==='string'?r:r.t+' '+(r.d||'')+(r.o||'')+(r.b||'')).join(' ').toLowerCase()
+function card([name,...rows],to,go,words){const h=document.createElement('h2');h.textContent=name;if(go){const b=document.createElement('button');b.textContent='Show in '+pages[go-1][0];b.onclick=()=>{open(go-1);jump(name)};h.append(b)}
+ const s=document.createElement('section');rows.forEach(r=>s.append(typeof r==='string'?special(r):row(r,words)));to.append(h,s);return h}
+function plate(){const b=tabs[at],p=$('#plate');p.style.transform=`translate(${b.offsetLeft}px,${b.offsetTop}px)`;p.style.width=b.offsetWidth+'px';p.style.opacity=find.value?0:1}
+let heads=[]
+function open(i){at=i;find.value='';show()}
+function show(){const words=find.value.toLowerCase().split(/\s+/).filter(Boolean),[name,,about,cards]=pages[at];body.replaceChildren();chips.replaceChildren();heads=[]
+ tabs.forEach((t,i)=>{t.ariaSelected=!words.length&&i===at;t.tabIndex=i===at?0:-1;t.querySelector('em')?.remove();t.classList.remove('none')})
+ if(words.length){let n=0;pages.forEach((p,i)=>{const found=p[3].filter(c=>words.every(w=>(p[0]+' '+text(c)).toLowerCase().includes(w)));n+=found.length;if(found.length)tabs[i].insertAdjacentHTML('beforeend',`<em>${found.length}</em>`);else tabs[i].classList.add('none');found.forEach(c=>card(c,body,i+1,words))})
+  $('header').innerHTML=`<div><h1>Search results</h1><p>${n} matching</p></div>`;if(!n)body.innerHTML='<div class="empty"><i>&#xe30c;</i>No matching settings.</div>'}
+ else{$('header').innerHTML=`<div><h1>${name}</h1><p>${about}</p></div>`+(name==='Updates'?'<span class="pill">Up to date</span>':'')
+  heads=cards.map(c=>card(c,body));if(cards.length>3)cards.forEach((c,i)=>{const b=document.createElement('button');b.textContent=c[0];b.onclick=()=>jump(c[0]);chips.append(b)});if(!reduce)body.animate([{opacity:.35,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:190,easing:'cubic-bezier(.2,.8,.24,1)'})}
+ body.scrollTop=0;spy();plate()}
+function jump(name){const h=heads.find(h=>h.textContent===name);h&&body.scrollTo({top:h.offsetTop-6,behavior:reduce?'auto':'smooth'})}
+function spy(){body.classList.toggle('scrolled',body.scrollTop>4);const end=body.scrollTop+body.clientHeight>=body.scrollHeight-4;let on=0;heads.forEach((h,i)=>{if(h.offsetTop-30<=body.scrollTop)on=i});if(end&&body.scrollTop>4)on=heads.length-1;[...chips.children].forEach((c,i)=>c.classList.toggle('on',i===on))}
+function day(on){document.body.classList.toggle('day',on)}
+body.onscroll=spy;find.oninput=show;find.onkeydown=e=>{if(e.key==='Escape'){find.value='';show()}};window.onresize=plate
+$('.me').onclick=()=>open(0);$('#theme').onclick=()=>{day(!document.body.classList.contains('day'));show()}
+addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='f'){e.preventDefault();find.focus();find.select()}})
+show();document.fonts.ready.then(plate)
+</script>
+<script src="study.js"></script>
+</html>

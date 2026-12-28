@@ -1,10 +1,13 @@
 //! `heion://settings`.
 //!
-//! Every section of it — appearance, general, layout, passwords, about — and
-//! the navigation column down the left. This is where the great majority of
-//! `chrome.settings` is read and written; almost nowhere else touches it.
+//! Every section of it — appearance, general, layout, passwords, about — the
+//! search across them and the way down a long one. The rail is in `rail`, and
+//! what it shares with Heion's other pages in `page`. This is where the great
+//! majority of `chrome.settings` is read and written; almost nowhere else
+//! touches it.
 
 use crate::l10n::text as tr;
+use crate::state::SettingsSection;
 use egui::{
     Align2, CornerRadius, CursorIcon, FontId, Frame, Id, Margin, Rect, RichText, Sense, Shape,
     Stroke, TextEdit, Ui, Vec2, pos2, vec2,
@@ -23,7 +26,9 @@ mod downloads;
 mod general;
 mod history;
 mod new_tab;
+mod page;
 mod privacy;
+mod rail;
 mod sidebar_window;
 
 use about::*;
@@ -33,8 +38,13 @@ pub(in crate::ui) use general::*;
 pub(in crate::ui) use history::danger_ink;
 use history::*;
 use new_tab::*;
+pub(in crate::ui) use page::*;
 pub(in crate::ui) use privacy::*;
 pub(in crate::ui) use sidebar_window::*;
+
+/// The widest the cards grow beside the rail. A row's control is on its far
+/// side, and past this the eye loses the row on the way there.
+const CARDS_MAX: f32 = 780.0;
 
 pub(crate) fn draw_settings_page(
     root: &mut Ui,
@@ -46,139 +56,97 @@ pub(crate) fn draw_settings_page(
     let ctx = root.ctx().clone();
     paint_builtin_page(root, content_rect, &palette);
     let page = builtin_page_rect(content_rect, chrome.window_controls_room(content_rect));
-    let wide = page.width() >= 680.0;
     let mut area = root.new_child(egui::UiBuilder::new().max_rect(page));
-    area.set_clip_rect(page.intersect(root.clip_rect()));
+    area.set_clip_rect(page.expand2(vec2(9.0, 0.0)).intersect(root.clip_rect()));
 
-    use crate::state::SettingsSection;
-    let updates = chrome.updates;
-    let selection = &mut chrome.browser.settings_section;
-    let query = &mut chrome.browser.settings_query;
-    let mut pane = page;
-    if wide {
-        // The navigation and the cards are one group. Centre the group so
-        // the cards never drift away from the navigation on a wide window.
-        const NAV_WIDTH: f32 = 196.0;
-        const NAV_GAP: f32 = 28.0;
-        let column = builtin_column(page.width() - NAV_WIDTH - NAV_GAP);
-        let group = NAV_WIDTH + NAV_GAP + column;
-        let left = page.left() + ((page.width() - group) * 0.5).max(0.0);
-        let nav = Rect::from_min_size(pos2(left, page.top()), vec2(NAV_WIDTH, page.height()));
-        let mut nav_area = area.new_child(egui::UiBuilder::new().max_rect(nav));
-        nav_area.label(
-            RichText::new(tr("common-settings"))
-                .size(21.0)
-                .strong()
-                .color(palette.text),
-        );
-        nav_area.add_space(12.0);
-        // Search heads the rail, as it does in System Settings: it looks
-        // through every category, so it belongs above them, not inside one.
-        builtin_search(
-            &mut nav_area,
-            &palette,
-            "settings_search",
-            query,
-            tr("settings-find"),
-        );
-        nav_area.add_space(12.0);
-        for section in SettingsSection::ALL {
-            if settings_nav(
-                &mut nav_area,
-                section,
-                *selection == section && query.is_empty(),
-                true,
-                &palette,
-            ) {
-                *selection = section;
-                query.clear();
-            }
-        }
-        if nav_area.min_rect().bottom() + 96.0 < nav.bottom() {
-            version_card(&mut nav_area, &palette, nav, updates, actions);
-        }
-        pane.min.x = nav.right() + NAV_GAP;
-        pane.max.x = (pane.min.x + column).min(page.right());
-    } else {
-        area.label(
-            RichText::new(tr("common-settings"))
-                .size(20.0)
-                .strong()
-                .color(palette.text),
-        );
-        area.add_space(5.0);
-        area.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(3.0, 4.0);
-            for section in SettingsSection::ALL {
-                if settings_nav(
-                    ui,
-                    section,
-                    *selection == section && query.is_empty(),
-                    false,
-                    &palette,
-                ) {
-                    *selection = section;
-                    query.clear();
-                }
-            }
-        });
-        pane.min.y = area.min_rect().bottom() + 10.0;
+    // A card of the results was opened where it belongs.
+    if !chrome.browser.settings_query.is_empty()
+        && let Some(jump) = ctx.data(|data| data.get_temp::<Jump>(jump_id()))
+    {
+        chrome.browser.settings_section = jump.section;
+        chrome.browser.settings_query.clear();
     }
-
+    let found_id = Id::unique("settings_found");
+    let found = (!chrome.browser.settings_query.trim().is_empty()).then(|| {
+        ctx.data(|data| data.get_temp::<rail::Found>(found_id))
+            // Not counted yet: none is faded until it is known to be empty.
+            .unwrap_or([1; SettingsSection::ALL.len()])
+    });
+    let wide = page.width() >= 700.0;
     let column = if wide {
-        pane
+        // The rail and the cards are one group. Centre the group so the
+        // cards never drift away from the rail on a wide window.
+        let column = (page.width() - rail::WIDTH - rail::GAP).min(CARDS_MAX);
+        let group = rail::WIDTH + rail::GAP + column;
+        let left = page.left() + ((page.width() - group) * 0.5).max(0.0);
+        let side = Rect::from_min_size(pos2(left, page.top()), vec2(rail::WIDTH, page.height()));
+        rail::draw(&mut area, side, chrome, &palette, found, actions);
+        Rect::from_min_size(
+            pos2(side.right() + rail::GAP, page.top()),
+            vec2(column, page.height()),
+        )
     } else {
-        centre_builtin_column(pane)
+        centre_builtin_column(page)
     };
-    // A new category, or a new search, rises a few points into place and
-    // fades in, rather than replacing the page in a single frame.
-    let (rise, opacity) = {
-        let id = Id::unique("settings_page_switch");
-        let shown = (*selection, query.is_empty());
-        let now = ctx.input(|input| input.time);
-        let (last, started) = ctx
-            .data(|data| data.get_temp::<((crate::state::SettingsSection, bool), f64)>(id))
-            .unwrap_or((shown, f64::NEG_INFINITY));
-        let started = if last == shown { started } else { now };
-        ctx.data_mut(|data| data.insert_temp(id, (shown, started)));
-        let duration = f64::from(palette.material.animation * 1.3);
-        let t = if duration > 0.0 {
-            ((now - started) / duration).clamp(0.0, 1.0) as f32
-        } else {
-            1.0
-        };
-        if t < 1.0 {
-            ctx.request_repaint();
-        }
-        let eased = glass::ease_out(t);
-        (10.0 * (1.0 - eased), 0.35 + 0.65 * eased)
-    };
+
+    let section = chrome.browser.settings_section;
+    let words: std::sync::Arc<[String]> = chrome
+        .browser
+        .settings_query
+        .split_whitespace()
+        .map(str::to_lowercase)
+        .collect();
+    let searching = !words.is_empty();
+    let (rise, opacity) = arrival(&ctx, &palette, (section, searching));
     let mut body = area.new_child(
         egui::UiBuilder::new()
-            .max_rect(column.translate(vec2(0.0, rise)))
+            .max_rect(column.translate(vec2(0.0, if wide { rise } else { 0.0 })))
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
-    body.set_clip_rect(body.clip_rect().intersect(column));
-    body.multiply_opacity(opacity);
+    // A row's light reaches past the column it is in.
+    body.set_clip_rect(body.clip_rect().intersect(column.expand2(vec2(9.0, 0.0))));
     if !wide {
         builtin_search(
             &mut body,
             &palette,
             "settings_search",
-            query,
+            &mut chrome.browser.settings_query,
             tr("settings-find"),
         );
-        body.add_space(15.0);
+        body.add_space(8.0);
+        rail::draw_narrow(&mut body, chrome, &palette, found);
+        body.add_space(14.0 + rise);
     }
-    let section = *selection;
-    let words: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
-    let searching = !words.is_empty();
-    if page_header(&mut body, &palette, section, searching, updates) {
-        *selection = SettingsSection::About;
-        query.clear();
+    body.multiply_opacity(opacity);
+    page_header(
+        &mut body,
+        &palette,
+        section,
+        searching,
+        chrome.updates,
+        actions,
+    );
+
+    let seen_id = Id::unique("settings_cards_seen").with(section);
+    if !searching {
+        let seen: Seen = ctx.data(|data| data.get_temp(seen_id)).unwrap_or_default();
+        if let Some(card) = jump_chips(&mut body, &palette, section, &seen) {
+            ctx.data_mut(|data| {
+                data.insert_temp(
+                    jump_id(),
+                    Jump {
+                        section,
+                        card: card.clone(),
+                    },
+                );
+                data.insert_temp(seen_id.with("held"), (card, ctx_time(&ctx)));
+            });
+            ctx.request_repaint();
+        }
     }
 
-    egui::ScrollArea::vertical()
+    ctx.data_mut(|data| data.insert_temp(cards_id(), Vec::<(String, f32)>::new()));
+    let shown = egui::ScrollArea::vertical()
         .id_salt((
             "settings_cards",
             if searching { None } else { Some(section) },
@@ -186,47 +154,245 @@ pub(crate) fn draw_settings_page(
         .auto_shrink([false, false])
         .show(&mut body, |ui| {
             if searching {
-                let id = settings_search_id();
-                let mut matches = 0_usize;
-                let words: std::sync::Arc<[String]> = words.into();
-                for section in SettingsSection::ALL {
-                    let filter = CardSearch {
-                        words: words.clone(),
-                        category: section.label().to_lowercase().into(),
-                        matches,
-                    };
-                    ctx.data_mut(|data| data.insert_temp(id, filter));
-                    draw_settings_cards(ui, section, chrome, &palette, actions);
-                    if let Some(filter) = ctx.data_mut(|data| data.remove_temp::<CardSearch>(id)) {
-                        matches = filter.matches;
-                    }
-                }
-                if matches == 0 {
-                    ui.label(RichText::new(tr("settings-no-results")).color(palette.text_muted));
+                let found = search_cards(ui, chrome, &palette, &words, actions);
+                if ctx.data(|data| data.get_temp(found_id)) != Some(found) {
+                    ctx.data_mut(|data| data.insert_temp(found_id, found));
+                    ctx.request_repaint();
                 }
             } else {
                 draw_settings_cards(ui, section, chrome, &palette, actions);
             }
         });
+    let cards = ctx
+        .data_mut(|data| data.remove_temp::<Vec<(String, f32)>>(cards_id()))
+        .unwrap_or_default();
+    let offset = shown.state.clamped_offset().y;
+    if !searching {
+        let top = shown.inner_rect.top() - offset;
+        let seen = Seen {
+            cards: cards
+                .into_iter()
+                .map(|(title, at)| (title, at - top))
+                .collect(),
+            offset,
+            end: shown.content_size.y - shown.inner_rect.height(),
+        };
+        ctx.data_mut(|data| {
+            data.insert_temp(seen_id, seen);
+            // Its card has been drawn by now, if there is one.
+            data.remove::<Jump>(jump_id());
+        });
+    }
+    // The heading stands clear of the cards until they pass under it.
+    let passed = (offset / 18.0).clamp(0.0, 1.0);
+    if passed > 0.0 {
+        body.painter().hline(
+            column.x_range(),
+            shown.inner_rect.top(),
+            Stroke::new(1.0, palette.border.gamma_multiply(passed)),
+        );
+    }
 }
 
-/// The top of a category: its name, a line on what is in it, and on the
-/// right a pill with the state of updates. True when the pill was clicked,
-/// which goes to About, where updates are.
-fn page_header(
+fn ctx_time(ctx: &egui::Context) -> f64 {
+    ctx.input(|input| input.time)
+}
+
+/// A new section, or a new search, rises a few points into place and fades
+/// in, rather than replacing the page in a single frame. Returns how far
+/// below its place it is and how much of it is there.
+fn arrival(ctx: &egui::Context, palette: &Palette, shown: (SettingsSection, bool)) -> (f32, f32) {
+    let id = Id::unique("settings_page_switch");
+    let now = ctx_time(ctx);
+    let (last, started) = ctx
+        .data(|data| data.get_temp::<((SettingsSection, bool), f64)>(id))
+        .unwrap_or((shown, f64::NEG_INFINITY));
+    let started = if last == shown { started } else { now };
+    ctx.data_mut(|data| data.insert_temp(id, (shown, started)));
+    let duration = f64::from(palette.material.animation * 1.3);
+    let t = if duration > 0.0 {
+        ((now - started) / duration).clamp(0.0, 1.0) as f32
+    } else {
+        1.0
+    };
+    if t < 1.0 {
+        ctx.request_repaint();
+    }
+    let eased = glass::ease_out(t);
+    (10.0 * (1.0 - eased), 0.35 + 0.65 * eased)
+}
+
+/// What was left in egui's memory under `id`, which then forgets it.
+fn take<T: Clone + Send + Sync + 'static>(ctx: &egui::Context, id: Id) -> Option<T> {
+    ctx.data_mut(|data| {
+        let left = data.get_temp::<T>(id);
+        data.remove::<T>(id);
+        left
+    })
+}
+
+/// A card to bring into view, in the section it is in.
+#[derive(Clone)]
+struct Jump {
+    section: SettingsSection,
+    card: String,
+}
+
+fn jump_id() -> Id {
+    Id::unique("settings_jump")
+}
+
+/// Where the cards leave their names and places as they are drawn.
+fn cards_id() -> Id {
+    Id::unique("settings_cards_now")
+}
+
+/// The cards of a section as they were last drawn: each one's heading and
+/// how far down it is, how far the section was scrolled and how far it goes.
+#[derive(Clone, Default)]
+struct Seen {
+    cards: Vec<(String, f32)>,
+    offset: f32,
+    end: f32,
+}
+
+impl Seen {
+    /// The card being read: the last whose heading has come up to the top,
+    /// or the last of all once there is no more to scroll.
+    fn reading(&self) -> usize {
+        if self.offset > 1.0 && self.offset >= self.end - 1.0 {
+            return self.cards.len().saturating_sub(1);
+        }
+        self.cards
+            .iter()
+            .rposition(|(_, top)| *top <= self.offset + 48.0)
+            .unwrap_or_default()
+    }
+}
+
+/// The cards of a long section by name, each a way straight to it. Returns
+/// the one pressed.
+fn jump_chips(
     ui: &mut Ui,
     palette: &Palette,
-    section: crate::state::SettingsSection,
-    searching: bool,
-    updates: &crate::updates::Snapshot,
-) -> bool {
+    section: SettingsSection,
+    seen: &Seen,
+) -> Option<String> {
+    // A narrow window has more use for the room, and a short section is
+    // seen whole.
+    if seen.cards.len() < 4 || ui.available_width() < 440.0 {
+        return None;
+    }
+    // The last cards may not reach the top. The one that was asked for stays
+    // marked until the reader scrolls on.
+    let held_id = Id::unique("settings_cards_seen").with(section).with("held");
+    let held = ui
+        .ctx()
+        .data(|data| data.get_temp::<(String, f64)>(held_id));
+    let moved = ui.input(|input| {
+        input.smooth_scroll_delta().y != 0.0 || input.pointer.is_decidedly_dragging()
+    });
+    let mut reading = seen.reading();
+    if let Some((title, _)) = held {
+        if moved {
+            ui.ctx()
+                .data_mut(|data| data.remove::<(String, f64)>(held_id));
+        } else if let Some(index) = seen.cards.iter().position(|(each, _)| *each == title) {
+            reading = index;
+        }
+    }
+    let mut pressed = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        for (index, (title, _)) in seen.cards.iter().enumerate() {
+            if jump_chip(ui, palette, title, index == reading).clicked() {
+                pressed = Some(title.clone());
+            }
+        }
+    });
+    ui.add_space(8.0);
+    pressed
+}
+
+fn jump_chip(ui: &mut Ui, palette: &Palette, label: &str, current: bool) -> egui::Response {
+    let text = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        FontId::proportional(12.5),
+        egui::Color32::PLACEHOLDER,
+    );
+    let (rect, response) = ui.allocate_exact_size(vec2(text.size().x + 24.0, 28.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current, label));
+    let duration = palette.material.animation;
+    let on = glass::ease_out(ui.ctx().animate_bool_with_time(
+        response.id.with("current"),
+        current,
+        duration,
+    ));
+    let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
+        response.id.with("hover"),
+        response.hovered(),
+        duration.min(0.12),
+    ));
+    if hover > 0.0 {
+        ui.painter().rect_filled(
+            rect,
+            palette.corner(Tier::Row),
+            palette.surface_hover.gamma_multiply(hover),
+        );
+    }
+    afterglow::selection(ui, rect, palette, on);
+    let ink = theme::mix(palette.text_muted, palette.text, on.max(hover));
+    ui.painter()
+        .galley(rect.center() - text.size() * 0.5, text, ink);
+    if response.has_focus() {
+        icons::paint_focus(ui, palette, rect, Tier::Row);
+    }
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+/// Every card that answers the search, section by section. Returns how many
+/// there are in each.
+fn search_cards(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    words: &std::sync::Arc<[String]>,
+    actions: &mut Vec<UiAction>,
+) -> rail::Found {
+    let id = settings_search_id();
+    let ctx = ui.ctx().clone();
+    let found = SettingsSection::ALL.map(|section| {
+        let filter = CardSearch {
+            words: words.clone(),
+            section,
+            name: section.label().to_lowercase().into(),
+            matches: 0,
+        };
+        ctx.data_mut(|data| data.insert_temp(id, filter));
+        draw_settings_cards(ui, section, chrome, palette, actions);
+        take::<CardSearch>(&ctx, id).map_or(0, |search| search.matches)
+    });
+    if found.iter().all(|&cards| cards == 0) {
+        ui.vertical_centered(|ui| {
+            super::history_page::activity_empty(
+                ui,
+                palette,
+                Icon::Search,
+                tr("settings-no-results"),
+            );
+        });
+    }
+    found
+}
+
+/// What an update is doing and the colour that says so, where there is
+/// something to say.
+fn update_state(
+    status: crate::updates::Status,
+    palette: &Palette,
+) -> Option<(&'static str, egui::Color32)> {
     use crate::updates::Status;
-    let (title, description) = if searching {
-        (tr("settings-search-results"), None)
-    } else {
-        (section.label(), Some(section_description(section)))
-    };
-    let pill = match updates.status {
+    match status {
         Status::Current => Some((tr("settings-status-up-to-date"), palette.success)),
         Status::Checking => Some((tr("settings-status-checking"), palette.text_muted)),
         Status::Available | Status::Downloading | Status::Staging => {
@@ -236,61 +402,51 @@ fn page_header(
             Some((tr("settings-status-update-ready"), palette.accent_ink()))
         },
         _ => None,
-    };
-    let mut clicked = false;
-    page_heading(ui, palette, title, description, |ui| {
-        if let Some((label, colour)) = pill.filter(|_| !searching) {
-            clicked = status_pill(ui, palette, label, colour);
-        }
-    });
-    clicked
+    }
 }
 
-/// The top of a built-in page: its title, a line on what is in it, whatever
-/// `trailing` adds on the right, and a rule under it all.
-pub(super) fn page_heading(
+/// The top of a section: its icon, its name and a line on what is in it. On
+/// the right, a pill while an update waits, which goes to Updates.
+fn page_header(
     ui: &mut Ui,
     palette: &Palette,
-    title: &str,
-    description: Option<&str>,
-    trailing: impl FnOnce(&mut Ui),
+    section: SettingsSection,
+    searching: bool,
+    updates: &crate::updates::Snapshot,
+    actions: &mut Vec<UiAction>,
 ) {
-    ui.allocate_ui_with_layout(
-        vec2(ui.available_width(), 34.0),
-        egui::Layout::right_to_left(egui::Align::Min),
+    use crate::updates::Status;
+    if searching {
+        page_heading_icon(
+            ui,
+            palette,
+            Icon::Search,
+            tr("settings-search-results"),
+            None,
+            |_| {},
+        );
+        return;
+    }
+    let waiting = !matches!(updates.status, Status::Current | Status::Checking)
+        && section != SettingsSection::Updates;
+    let pill = update_state(updates.status, palette).filter(|_| waiting);
+    page_heading_icon(
+        ui,
+        palette,
+        rail::icon_of(section),
+        section.label(),
+        Some(section_description(section)),
         |ui| {
-            trailing(ui);
-            ui.add_space(12.0);
-            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                ui.label(
-                    RichText::new(title)
-                        .size(BUILTIN_HEADING)
-                        .strong()
-                        .color(palette.text),
-                );
-                if let Some(description) = description {
-                    ui.label(
-                        RichText::new(description)
-                            .size(13.0)
-                            .color(palette.text_muted),
-                    );
-                }
-            });
+            if let Some((label, colour)) = pill
+                && status_pill(ui, palette, label, colour)
+            {
+                actions.push(UiAction::OpenSettingsSection(SettingsSection::Updates));
+            }
         },
     );
-    ui.add_space(12.0);
-    let (rule, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().hline(
-        rule.x_range(),
-        rule.center().y,
-        Stroke::new(1.0, palette.border),
-    );
-    ui.add_space(16.0);
 }
 
 fn section_description(section: crate::state::SettingsSection) -> &'static str {
-    use crate::state::SettingsSection;
     tr(match section {
         SettingsSection::General => "settings-general-description",
         SettingsSection::Appearance => "settings-appearance-description",
@@ -302,82 +458,6 @@ fn section_description(section: crate::state::SettingsSection) -> &'static str {
         SettingsSection::Updates => "settings-updates-description",
         SettingsSection::About => "settings-about-description",
     })
-}
-
-/// How a section's icon moves: `hovered_for` seconds into a hover, and
-/// `chosen_for` seconds after the section was chosen. Returns how far it is
-/// moved, its scale and turn, and whether it is still moving.
-fn icon_motion(
-    section: crate::state::SettingsSection,
-    hovered: bool,
-    hovered_for: f32,
-    chosen_for: f32,
-) -> (Vec2, f32, f32, bool) {
-    use crate::state::SettingsSection as S;
-    use std::f32::consts::{PI, TAU};
-    const CHOSEN: f32 = 0.7;
-    // Eased in over the first fifth of a second, so a hover never jumps.
-    let grow = if hovered {
-        (hovered_for / 0.2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let t = hovered_for;
-    let (mut offset, mut scale, mut angle) = (Vec2::ZERO, 1.0 + 0.1 * grow, 0.0);
-    if grow > 0.0 {
-        match section {
-            S::General => angle = t * 3.2,
-            S::Appearance => angle = (t * 6.0).sin() * 0.38 * grow,
-            S::Sidebar => offset.x = (t * 5.0).sin() * 2.6 * grow,
-            S::NewTab => scale += (t * 5.0).sin().abs() * 0.16 * grow,
-            S::Privacy => {
-                // A shake, a rest, a shake: a lock being tried.
-                let phase = t % 1.1;
-                let burst = if phase < 0.45 {
-                    (phase / 0.45 * PI).sin()
-                } else {
-                    0.0
-                };
-                offset.x = (t * 30.0).sin() * 1.8 * burst * grow;
-                angle = (t * 30.0).sin() * 0.12 * burst * grow;
-            },
-            S::History => angle = -t * 2.6,
-            S::Downloads => {
-                offset.y = (t * 4.5).sin().abs() * 3.2 * grow;
-                scale += (1.0 - (t * 4.5).sin().abs()) * 0.06 * grow;
-            },
-            // Round, as a check for updates goes.
-            S::Updates => angle = t * 3.6,
-            S::About => {
-                offset.y = -(t * 4.5).sin().abs() * 3.2 * grow;
-                angle = (t * 2.25).sin() * 0.15 * grow;
-            },
-        }
-    }
-    let chosen = chosen_for / CHOSEN;
-    if (0.0..1.0).contains(&chosen) {
-        // A spring: up past its size and settling back.
-        let spring = (chosen * PI * 2.5).sin() * (1.0 - chosen).powi(2);
-        scale += 0.45 * spring.max(-0.4);
-        let eased = 1.0 - (1.0 - chosen).powi(3);
-        match section {
-            S::General => angle += eased * TAU,
-            S::History => angle -= eased * TAU,
-            S::Updates => angle += eased * TAU,
-            S::Appearance => angle += spring * 0.6,
-            S::Privacy => offset.x += (chosen * 40.0).sin() * 2.5 * (1.0 - chosen),
-            S::Sidebar => offset.x += spring * 4.0,
-            S::Downloads => offset.y += spring * 4.0,
-            S::About => offset.y -= spring * 4.0,
-            S::NewTab => scale += 0.15 * spring,
-        }
-    }
-    (
-        offset,
-        scale,
-        angle,
-        grow > 0.0 || (0.0..1.0).contains(&chosen),
-    )
 }
 
 /// A rounded pill with a coloured dot and a short state. True when clicked.
@@ -426,88 +506,14 @@ pub(super) fn status_pill(
     response.on_hover_cursor(CursorIcon::PointingHand).clicked()
 }
 
-/// The version of Heion and of its engine, at the foot of the rail.
-fn version_card(
-    ui: &mut Ui,
-    palette: &Palette,
-    nav: Rect,
-    updates: &crate::updates::Snapshot,
-    actions: &mut Vec<UiAction>,
-) {
-    let rect = Rect::from_min_max(
-        pos2(nav.left(), nav.bottom() - 64.0),
-        pos2(nav.right(), nav.bottom() - 8.0),
-    );
-    super::paint_card(ui, rect, palette.corner(Tier::Card), palette);
-    let name = format!(
-        "{} {}",
-        heion_core::APP_NAME,
-        crate::updates::installed_version()
-    );
-    ui.painter().text(
-        pos2(rect.left() + 14.0, rect.top() + 18.0),
-        Align2::LEFT_CENTER,
-        name,
-        FontId::proportional(12.5),
-        palette.text,
-    );
-    ui.painter().text(
-        pos2(rect.left() + 14.0, rect.top() + 37.0),
-        Align2::LEFT_CENTER,
-        concat!("Servo ", env!("HEION_SERVO_VERSION")),
-        FontId::proportional(11.5),
-        palette.text_muted,
-    );
-    // Check for updates from here. Where this build cannot update itself,
-    // the button opens the release notes instead, which say how.
-    let button =
-        Rect::from_center_size(pos2(rect.right() - 24.0, rect.center().y), vec2(32.0, 32.0));
-    let response = ui.interact(
-        button,
-        Id::unique("heion_version_card_update"),
-        Sense::click(),
-    );
-    let checking = matches!(updates.status, crate::updates::Status::Checking);
-    if checking {
-        // Turn the arrows while the check runs.
-        let t = ui.input(|input| input.time) as f32;
-        let centre = button.center();
-        let painter = ui.painter();
-        painter.circle_stroke(
-            centre,
-            8.0,
-            Stroke::new(1.6, palette.text_muted.gamma_multiply(0.3)),
-        );
-        let arc: Vec<_> = (0..=16)
-            .map(|step| {
-                let angle = t * 4.0 + step as f32 / 16.0 * std::f32::consts::FRAC_PI_2 * 1.5;
-                centre + vec2(angle.cos(), angle.sin()) * 8.0
-            })
-            .collect();
-        painter.add(Shape::line(arc, Stroke::new(1.8, palette.accent_ink())));
-        ui.ctx().request_repaint();
-    } else {
-        icons::paint_icon_button(ui, &response, Icon::Sync, 16.0, palette);
-    }
-    let label = if updates.can_check {
-        tr("updates-check")
-    } else {
-        tr("updates-release-notes")
-    };
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    if crate::overlay_glass::tooltip(response, palette, label).clicked() && !checking {
-        actions.push(if updates.can_check {
-            UiAction::CheckForUpdates
-        } else {
-            UiAction::OpenUpdates
-        });
-    }
-}
-
-#[derive(Clone, Default)]
+/// The search in force while the cards of one section are drawn.
+#[derive(Clone)]
 struct CardSearch {
     words: std::sync::Arc<[String]>,
-    category: std::sync::Arc<str>,
+    section: SettingsSection,
+    /// The section's name, as the words are compared with it.
+    name: std::sync::Arc<str>,
+    /// How many of its cards answered so far.
     matches: usize,
 }
 
@@ -515,14 +521,25 @@ fn settings_search_id() -> Id {
     Id::unique("settings_card_search")
 }
 
+/// Whether a row by itself answers the search in force, if there is one.
+fn answers_search(ctx: &egui::Context, title: &str, description: Option<&str>) -> bool {
+    let Some(words) = ctx.data(|data| {
+        data.get_temp::<CardSearch>(settings_search_id())
+            .map(|search| search.words)
+    }) else {
+        return false;
+    };
+    let text = format!("{title} {}", description.unwrap_or_default()).to_lowercase();
+    words.iter().all(|word| text.contains(word.as_str()))
+}
+
 fn draw_settings_cards(
     ui: &mut Ui,
-    section: crate::state::SettingsSection,
+    section: SettingsSection,
     chrome: &mut ChromeContext,
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    use crate::state::SettingsSection;
     ui.push_id(section, |ui| match section {
         SettingsSection::General => settings_general(ui, chrome, palette, actions),
         SettingsSection::Appearance => settings_appearance(ui, chrome, palette, actions),
@@ -536,259 +553,6 @@ fn draw_settings_cards(
     });
 }
 
-fn settings_nav(
-    ui: &mut Ui,
-    section: crate::state::SettingsSection,
-    selected: bool,
-    wide: bool,
-    palette: &Palette,
-) -> bool {
-    use crate::state::SettingsSection;
-    let icon = match section {
-        SettingsSection::General => Icon::Gear,
-        SettingsSection::Appearance => Icon::Palette,
-        SettingsSection::Sidebar => Icon::Sidebar,
-        SettingsSection::NewTab => Icon::Apps,
-        SettingsSection::Privacy => Icon::Lock,
-        SettingsSection::History => Icon::History,
-        SettingsSection::Downloads => Icon::Download,
-        SettingsSection::Updates => Icon::Reload,
-        SettingsSection::About => Icon::Info,
-    };
-    let font = FontId::proportional(13.5);
-    let ink = if selected {
-        palette.text
-    } else {
-        palette.text_muted
-    };
-    let label = ui
-        .painter()
-        .layout_no_wrap(section.label().to_owned(), font.clone(), ink);
-    let width = if wide {
-        ui.available_width()
-    } else {
-        label.size().x + 45.0
-    };
-    let (row, response) = ui.allocate_exact_size(vec2(width, 34.0), Sense::click());
-    let motion = palette.material.animation;
-    let select_t = glass::ease_out(ui.ctx().animate_bool_with_time(
-        response.id.with("selected"),
-        selected,
-        motion,
-    ));
-    let hover_t = glass::ease_out(ui.ctx().animate_bool_with_time(
-        response.id.with("hovered"),
-        response.hovered() && !selected,
-        motion,
-    ));
-    if hover_t > 0.0 {
-        ui.painter().rect_filled(
-            row,
-            palette.corner(Tier::Row),
-            palette.surface_hover.gamma_multiply(hover_t),
-        );
-    }
-    if select_t > 0.0 {
-        // The chosen category is tinted with the accent and its icon takes
-        // the accent, so the rail says where you are at a glance.
-        ui.painter().rect_filled(
-            row,
-            palette.corner(Tier::Row),
-            palette.accent.gamma_multiply(0.15 * select_t),
-        );
-        ui.painter().rect_filled(
-            Rect::from_center_size(
-                pos2(row.left() + 4.0, row.center().y),
-                vec2(3.0, 16.0 * select_t),
-            ),
-            2,
-            palette.accent.gamma_multiply(select_t),
-        );
-    }
-    // The icon acts out its section: looping while the row is hovered, and
-    // once, with a springy pop, as the row is chosen.
-    let reduced = motion <= 0.0;
-    let now = ui.input(|input| input.time);
-    let (hover_for, chosen_for) = ui.ctx().data_mut(|data| {
-        let hover_key = response.id.with("hover_since");
-        let hover_since = if response.hovered() {
-            *data.get_temp_mut_or_insert_with(hover_key, || now)
-        } else {
-            data.remove::<f64>(hover_key);
-            now
-        };
-        let was_key = response.id.with("was_selected");
-        let chosen_key = response.id.with("chosen_at");
-        let was = data.get_temp::<bool>(was_key).unwrap_or(selected);
-        if selected && !was {
-            data.insert_temp(chosen_key, now);
-        }
-        data.insert_temp(was_key, selected);
-        let chosen_at = data
-            .get_temp::<f64>(chosen_key)
-            .unwrap_or(f64::NEG_INFINITY);
-        ((now - hover_since) as f32, (now - chosen_at) as f32)
-    });
-    let (offset, scale, angle) = if reduced {
-        (Vec2::ZERO, 1.0, 0.0)
-    } else {
-        let (offset, scale, angle, busy) =
-            icon_motion(section, response.hovered(), hover_for, chosen_for);
-        if busy {
-            ui.ctx().request_repaint();
-        }
-        (offset, scale, angle)
-    };
-    icons::draw_icon_turned(
-        ui.painter(),
-        pos2(row.left() + 16.0, row.center().y) + offset,
-        15.0,
-        icon,
-        theme::mix(ink, palette.accent_ink(), select_t.max(hover_t * 0.5)),
-        scale,
-        angle,
-    );
-    crate::overlay_glass::row_label(
-        ui,
-        Rect::from_min_max(
-            pos2(row.left() + 31.0, row.top()),
-            pos2(row.right() - 8.0, row.bottom()),
-        ),
-        section.label(),
-        font,
-        ink,
-    );
-    if response.has_focus() {
-        icons::paint_focus(ui, palette, row, Tier::Row);
-    }
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::Tab, true, selected, section.label())
-    });
-    response.on_hover_cursor(CursorIcon::PointingHand).clicked()
-}
-
-pub(super) fn builtin_search(
-    ui: &mut Ui,
-    palette: &Palette,
-    id: &str,
-    query: &mut String,
-    label: &str,
-) {
-    let (field, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
-    let surface = crate::overlay_glass::Surface::begin(ui);
-    let role = crate::overlay_glass::Role::Field;
-    let fill = palette.field_fill();
-    ui.painter().rect(
-        field,
-        role.radius(),
-        fill.gamma_multiply(if surface.is_native() { 0.60 } else { 1.0 }),
-        Stroke::new(1.0, palette.hairline()),
-        StrokeKind::Inside,
-    );
-    icons::draw_icon(
-        ui.painter(),
-        Rect::from_center_size(
-            pos2(field.left() + 18.0, field.center().y),
-            vec2(15.0, 15.0),
-        ),
-        Icon::Search,
-        palette.text_muted,
-    );
-    let area = field
-        .with_min_x(field.left() + 34.0)
-        .with_max_x(field.right() - 34.0);
-    let mut entry = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(area));
-    entry.style_mut().visuals.weak_text_color = Some(palette.text_muted);
-    let search = entry.put(
-        area,
-        TextEdit::singleline(query)
-            .font(FontId::proportional(13.5))
-            .text_color(palette.text)
-            .hint_text(label)
-            .frame(Frame::NONE)
-            .margin(Margin::ZERO)
-            .min_size(area.size())
-            .align(Align2::LEFT_CENTER)
-            .desired_width(area.width()),
-    );
-    search.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, label));
-    let focused = search.has_focus();
-    if focused && entry.input(|input| input.key_pressed(Key::Escape)) {
-        query.clear();
-    }
-    crate::widgets::outline_field(ui, &search, field);
-    if !query.is_empty() {
-        let rect = Rect::from_center_size(
-            pos2(field.right() - 17.0, field.center().y),
-            vec2(24.0, 24.0),
-        );
-        let clear = ui.interact(rect, entry.scope_id().with("clear"), Sense::click());
-        icons::paint_icon_button(ui, &clear, Icon::Close, 12.0, palette);
-        if crate::overlay_glass::tooltip(clear, palette, tr("settings-clear-search")).clicked() {
-            query.clear();
-            search.request_focus();
-        }
-    }
-    surface.unlit().finish(ui, field, role);
-}
-
-/// A hairline between two rows of a card. Nothing is drawn above the first
-/// row, so a card never opens on a line.
-pub(super) fn row_divider(ui: &mut Ui, palette: &Palette) {
-    if ui.min_rect().height() <= 0.5 {
-        return;
-    }
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().hline(
-        rect.x_range(),
-        rect.center().y,
-        Stroke::new(1.0, palette.border.gamma_multiply(0.75)),
-    );
-}
-
-/// One row of a card: its name and, under that, what it does, with the
-/// control on the right, set apart from the row above by a hairline.
-pub(super) fn setting_row(
-    ui: &mut Ui,
-    palette: &Palette,
-    title: &str,
-    description: Option<&str>,
-    control: impl FnOnce(&mut Ui),
-) {
-    row_divider(ui, palette);
-    ui.add_space(3.0);
-    // Sized to one control's height, so the controls centre on the row and
-    // not on whatever is left of the page below it.
-    ui.allocate_ui_with_layout(
-        vec2(ui.available_width(), 30.0),
-        egui::Layout::right_to_left(egui::Align::Center),
-        |ui| {
-            control(ui);
-            ui.add_space(12.0);
-            let description = description.filter(|text| !text.is_empty());
-            // A lone title centres on the control; a title with a line under
-            // it sits at the top, the pair centred as one block.
-            let layout = if description.is_some() {
-                egui::Layout::top_down(egui::Align::Min)
-            } else {
-                egui::Layout::left_to_right(egui::Align::Center)
-            };
-            ui.with_layout(layout, |ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.label(RichText::new(title).size(13.5).color(palette.text));
-                if let Some(description) = description {
-                    ui.label(
-                        RichText::new(description)
-                            .size(12.0)
-                            .color(palette.text_muted),
-                    );
-                }
-            });
-        },
-    );
-    ui.add_space(3.0);
-}
-
 /// One switch row of a card: its name, what it does under that, and the
 /// switch on the right, set apart from the row above by a hairline.
 fn switch(
@@ -798,8 +562,9 @@ fn switch(
     description: Option<&str>,
     palette: &Palette,
 ) -> bool {
-    row_divider(ui, palette);
-    widgets::toggle_row(ui, value, label, description, palette)
+    on_row(ui, palette, label, description, |ui| {
+        widgets::toggle_row(ui, value, label, description, palette)
+    })
 }
 
 /// The muted line that goes under a control and says what it does.
@@ -902,55 +667,59 @@ fn section_card(
     danger: bool,
     mut add_contents: impl FnMut(&mut Ui),
 ) {
-    let filter = ui
+    let search = ui
         .ctx()
         .data(|data| data.get_temp::<CardSearch>(settings_search_id()));
-    let visible = match filter {
-        None => true,
-        Some(mut filter) => {
-            let title = title.to_lowercase();
-            // A word can name the card, its category, or anything written in
-            // it: an option, a choice, or a note. Words the heading and the
-            // category already cover never need the card drawn to look.
-            let heading = |word: &String| title.contains(word) || filter.category.contains(word);
-            let visible = filter.words.iter().all(heading) || {
-                let contents = card_text(ui, title.as_str(), &mut add_contents);
-                filter
-                    .words
-                    .iter()
-                    .all(|word| heading(word) || contents.contains(word.as_str()))
-            };
-            if visible {
-                filter.matches += 1;
-                ui.ctx()
-                    .data_mut(|data| data.insert_temp(settings_search_id(), filter));
-            }
-            visible
-        },
-    };
-    if !visible {
-        return;
-    }
-
-    // A heading above a grouped card: the card holds the controls, the
-    // heading names the group, large enough to find the group by.
-    ui.add_space(2.0);
-    ui.horizontal(|ui| {
-        ui.add_space(2.0);
-        if danger {
-            let (dot, _) = ui.allocate_exact_size(vec2(10.0, 18.0), Sense::hover());
-            ui.painter()
-                .circle_filled(dot.center(), 4.0, palette.danger);
-            ui.add_space(2.0);
+    if let Some(mut search) = search {
+        let lower = title.to_lowercase();
+        // A word can name the card, its section, or anything written in it:
+        // an option, a choice, or a note. Words the heading and the section
+        // already cover never need the card drawn to look.
+        let heading = |word: &String| lower.contains(word) || search.name.contains(word);
+        let answers = search.words.iter().all(heading) || {
+            let contents = card_text(ui, &lower, &mut add_contents);
+            search
+                .words
+                .iter()
+                .all(|word| heading(word) || contents.contains(word.as_str()))
+        };
+        if !answers {
+            return;
         }
-        ui.label(RichText::new(title).size(16.5).strong().color(palette.text));
-    });
+        ui.add_space(2.0);
+        if result_heading(ui, palette, search.section, title) {
+            let jump = Jump {
+                section: search.section,
+                card: title.to_owned(),
+            };
+            ui.ctx().data_mut(|data| data.insert_temp(jump_id(), jump));
+            ui.ctx().request_repaint();
+        }
+        search.matches += 1;
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(settings_search_id(), search));
+    } else {
+        // A heading above a grouped card: the card holds the controls, the
+        // heading names the group, large enough to find the group by.
+        ui.add_space(2.0);
+        let heading = ui
+            .horizontal(|ui| {
+                ui.add_space(3.0);
+                if danger {
+                    let (dot, _) = ui.allocate_exact_size(vec2(10.0, 18.0), Sense::hover());
+                    ui.painter()
+                        .circle_filled(dot.center(), 4.0, palette.danger);
+                }
+                ui.label(weighted(title, 15.5, 620.0, palette.text));
+            })
+            .response
+            .rect;
+        note_card(ui, palette, title, heading);
+    }
     ui.add_space(8.0);
     let mut card = builtin_card(palette);
     if danger {
-        card = card
-            .fill(card.fill.blend(palette.danger.gamma_multiply(0.06)))
-            .stroke(Stroke::new(1.0, palette.danger.gamma_multiply(0.35)));
+        card = card.stroke(Stroke::new(1.0, palette.danger.gamma_multiply(0.35)));
     }
     super::show_card(ui, palette, card, |ui| {
         ui.set_width(ui.available_width());
@@ -958,6 +727,75 @@ fn section_card(
         ui.push_id(title, add_contents);
     });
     ui.add_space(22.0);
+}
+
+/// Tell the chips above where a card is, and come to it if one of them, or a
+/// result of a search, asked for it.
+fn note_card(ui: &Ui, palette: &Palette, title: &str, heading: Rect) {
+    let wanted = ui.ctx().data_mut(|data| {
+        data.get_temp_mut_or_default::<Vec<(String, f32)>>(cards_id())
+            .push((title.to_owned(), heading.top()));
+        let wanted = data
+            .get_temp::<Jump>(jump_id())
+            .is_some_and(|jump| jump.card == title);
+        if wanted {
+            data.remove::<Jump>(jump_id());
+        }
+        wanted
+    });
+    if wanted {
+        let motion = if palette.material.animation > 0.0 {
+            egui::style::ScrollAnimation::duration(0.28)
+        } else {
+            egui::style::ScrollAnimation::none()
+        };
+        let top = heading.translate(vec2(0.0, -4.0));
+        ui.scroll_to_rect_animation(top, Some(egui::Align::TOP), motion);
+    }
+}
+
+/// The heading of a card among the results of a search: its section, then
+/// its name. True when it was pressed, which opens the card where it is.
+fn result_heading(ui: &mut Ui, palette: &Palette, section: SettingsSection, title: &str) -> bool {
+    let place = ui.painter().layout_no_wrap(
+        section.label().to_owned(),
+        FontId::proportional(14.0),
+        egui::Color32::PLACEHOLDER,
+    );
+    let name = ui
+        .painter()
+        .layout_job(weighted(title, 15.5, 620.0, palette.text));
+    let size = vec2(40.0 + place.size().x + name.size().x + 22.0, 26.0);
+    let (rect, response) =
+        ui.allocate_exact_size(size.min(vec2(ui.available_width(), 26.0)), Sense::click());
+    let label = format!("{} › {title}", section.label());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &label));
+    let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
+        response.id,
+        response.hovered() || response.has_focus(),
+        palette.material.animation.min(0.12),
+    ));
+    let muted = theme::mix(palette.text_muted, palette.accent_ink(), hover);
+    let middle = rect.center().y;
+    let glyph = |x: f32, size: f32| Rect::from_center_size(pos2(x, middle), vec2(size, size));
+    let painter = ui.painter();
+    let mut x = rect.left() + 11.0;
+    icons::draw_icon(painter, glyph(x, 15.0), rail::icon_of(section), muted);
+    x += 14.0;
+    let width = place.size().x;
+    painter.galley(pos2(x, middle - place.size().y * 0.5), place, muted);
+    x += width + 9.0;
+    icons::draw_icon(painter, glyph(x, 10.0), Icon::CaretRight, muted);
+    x += 9.0;
+    painter.galley(
+        pos2(x + 2.0 * hover, middle - name.size().y * 0.5),
+        name,
+        palette.text,
+    );
+    if response.has_focus() {
+        icons::paint_focus(ui, palette, rect, Tier::Row);
+    }
+    response.on_hover_cursor(CursorIcon::PointingHand).clicked()
 }
 
 /// Everything a card would write, lowercased, for search.
