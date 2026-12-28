@@ -127,6 +127,7 @@ else
             conflicts="$(printf '%s\n' "$merge_result" | awk 'NR == 1 { next } /^$/ { exit } { print }')"
             case "$conflicts" in
                 components/servo/lib.rs) merge_resolution=servo-public-exports ;;
+                components/net/http_loader.rs) merge_resolution=http-loader ;;
                 components/script/dom/globalscope/globalscope.rs) merge_resolution=global-storage ;;
                 *)
                     printf '%s\n' "$merge_result" >&2
@@ -154,6 +155,13 @@ patched_tree="$(
     # Engine changes live on the fork; a patch here is one not yet moved there.
     for patch in "$PWD"/patches/servo/*.patch; do
         [ -e "$patch" ] || continue
+        # Servo #50723 introduced realm-aware Cache.match and policy checks.
+        # Extend that implementation on newer trees, retaining the standalone
+        # implementation for older fork pins that lack it.
+        if [ "${patch##*/}" = cache-storage.patch ] &&
+            servo grep -q --cached '^pub enum CacheMatchMode' -- components/shared/storage/cache_storage.rs; then
+            patch="$PWD/patches/servo/with-cache-match/cache-storage.patch"
+        fi
         if servo apply --cached --reverse --check "$patch" 2>/dev/null; then
             note "already applied: ${patch##*/}"
         elif servo apply --cached --check "$patch" 2>/dev/null; then
