@@ -650,17 +650,30 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                                 })
                                 .color(palette.text_muted),
                             );
+                            return;
                         }
+                        ctx.accesskit_node_builder(ui.unique_id(), |node| {
+                            node.set_role(egui::Role::ListBox);
+                            node.set_label(hint);
+                        });
+                        ctx.accesskit_node_builder(edit_id, |node| {
+                            node.push_controlled(ui.unique_id().accesskit_id());
+                        });
                         for (index, row) in rows.into_iter().enumerate() {
-                            let selected = index == bar.selection;
-                            let response =
-                                result_row(ui, &row, selected, &palette, chrome.saved_favicons);
+                            let response = result_row(
+                                ui,
+                                &row,
+                                index,
+                                &mut bar.selection,
+                                &editor.response,
+                                &palette,
+                                chrome.saved_favicons,
+                            );
+                            let selected = index == bar.selection && editor.response.has_focus();
                             if response.gained_focus() || (selected && (down || up || changed)) {
                                 response.scroll_to_me(None);
                             }
-                            if response.clicked()
-                                || (enter && selected && editor.response.has_focus())
-                            {
+                            if response.clicked() || (enter && selected) {
                                 chosen = Some(row.activate(open_copy));
                             }
                         }
@@ -1048,13 +1061,38 @@ fn commands(
 fn result_row(
     ui: &mut Ui,
     row: &ResultRow,
-    selected: bool,
+    index: usize,
+    selection: &mut usize,
+    editor: &egui::Response,
     palette: &Palette,
     favicons: &crate::favicons::Store,
 ) -> egui::Response {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), row.height()), Sense::click());
-    // Keep offscreen rows in keyboard order without loading their favicons.
+    // Arrow keys keep focus in the editor. Tab moves it onto a control
+    // whose own click handles Return, including the scope and close buttons.
+    let focused = response.has_focus();
+    if focused {
+        *selection = index;
+    }
+    let selected = focused || (index == *selection && editor.has_focus());
+    let origin = std::cell::LazyCell::new(|| row.site.and_then(site_origin));
+    response.widget_info(|| {
+        let name = match origin.as_deref() {
+            Some(origin) => format!("{}, {origin}, {}", row.title, row.detail),
+            None if !row.detail.is_empty() => format!("{}, {}", row.title, row.detail),
+            None => row.title.to_owned(),
+        };
+        egui::WidgetInfo::labeled(egui::Role::ListBoxOption, response.enabled(), name)
+    });
+    ui.ctx()
+        .accesskit_node_builder(response.id, |node| node.set_selected(selected));
+    if selected && !focused {
+        ui.ctx().accesskit_node_builder(editor.id, |node| {
+            node.set_active_descendant(response.id.accesskit_id());
+        });
+    }
+    // Offscreen results still participate in keyboard and screen reader navigation.
     if !ui.is_rect_visible(rect) {
         return response;
     }
@@ -1065,7 +1103,7 @@ fn result_row(
         ui.painter()
             .rect_filled(rect, palette.corner(Tier::Row), palette.surface_hover);
     }
-    if response.has_focus() {
+    if focused {
         icons::paint_focus(ui, palette, rect, Tier::Row);
     }
     let icon = Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), vec2(17.0, 17.0));
@@ -1111,7 +1149,6 @@ fn result_row(
         ui.painter()
             .galley(pos2(x, y - galley.size().y * 0.5), galley, ink);
     };
-    let origin = row.site.and_then(site_origin);
     let center = rect.center().y;
     if let Some(origin) = origin.as_deref() {
         label(row.title, center - 8.0, 13.5, ink);
@@ -1119,13 +1156,6 @@ fn result_row(
     } else {
         label(row.title, center, 13.5, ink);
     }
-    response.widget_info(|| {
-        let name = match &origin {
-            Some(origin) => format!("{}, {origin}, {}", row.title, row.detail),
-            None => row.title.to_owned(),
-        };
-        egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, selected, name)
-    });
     response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
@@ -1137,6 +1167,92 @@ fn site_origin(address: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tab_moves_the_return_target_and_accessible_selection_together() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let palette = theme::resolve(
+            theme::ThemeMode::Dark,
+            true,
+            theme::AccentColor::Blue,
+            &theme::Appearance::default(),
+        );
+        let favicons = crate::favicons::Store::default();
+        let mut selection = 1;
+        let mut frame = |key: Option<Key>, initial: bool, expected: Option<usize>| {
+            let mut input = egui::RawInput::default();
+            if let Some(key) = key {
+                input.events.push(egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            let mut clicked = None;
+            let mut ids = [egui::accesskit::NodeId(0); 2];
+            let mut out = ctx.run_ui(input, |ui| {
+                let editor = ui.text_edit_singleline(&mut String::new());
+                if initial {
+                    editor.request_focus();
+                }
+                for (index, title) in ["First", "Second"].into_iter().enumerate() {
+                    let row = ResultRow {
+                        title,
+                        site: None,
+                        detail: "",
+                        mark: Icon::Tabs.into(),
+                        action: UiAction::OpenTabManager,
+                    };
+                    let button = result_row(
+                        ui,
+                        &row,
+                        index,
+                        &mut selection,
+                        &editor,
+                        &palette,
+                        &favicons,
+                    );
+                    ids[index] = button.id.accesskit_id();
+                    if button.clicked() {
+                        clicked = Some(index);
+                    }
+                }
+                let _ = ui.button("Close");
+            });
+            out.textures_delta.clear();
+            let tree = out.platform_output.accesskit_update.unwrap();
+            for (index, id) in ids.into_iter().enumerate() {
+                let (_, node) = tree
+                    .nodes
+                    .iter()
+                    .find(|(candidate, _)| *candidate == id)
+                    .unwrap();
+                assert_eq!(node.role(), egui::Role::ListBoxOption);
+                assert_eq!(node.is_selected(), Some(expected == Some(index)));
+                if expected == Some(index) {
+                    if initial {
+                        assert!(
+                            tree.nodes
+                                .iter()
+                                .any(|(_, n)| n.active_descendant() == Some(id))
+                        );
+                    } else {
+                        assert_eq!(tree.focus, id);
+                    }
+                }
+            }
+            clicked
+        };
+        frame(None, true, Some(1));
+        frame(Some(Key::Tab), false, Some(0));
+        frame(Some(Key::Tab), false, Some(1));
+        assert_eq!(frame(Some(Key::Enter), false, Some(1)), Some(1));
+        frame(Some(Key::Tab), false, None);
+        assert_eq!(frame(Some(Key::Enter), false, None), None);
+    }
 
     #[test]
     fn palette_actions_match_the_available_page_controls() {
