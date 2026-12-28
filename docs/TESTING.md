@@ -166,10 +166,10 @@ clear site data or terminate the app.
       changes after the first paint.
 - [ ] In a GStreamer build with `media-source`, open
       [the media source fixture](../tests/rendering/media-source.html).
-      Expect nine lines that say PASS. Cancelling the first fragment should keep
-      the track ready for a later fragment. The last two checks seek while
-      paused and change direction before the player finishes buffering.
-      The clip is silent.
+      Expect ten lines that say PASS. Cancelling the first fragment should keep
+      the track ready for a later fragment. The seek checks cover paused playback
+      and changing direction while buffering. The last check closes and reopens
+      an active stream three times. The clip is silent.
 - [ ] Open [the polygon clip-path fixture](../tests/rendering/clip-path-polygon.html).
       Each clipped shape on the left matches its reference on the right: a
       triangle, an arrow, an inset rectangle, a star with a hollow centre and a
@@ -180,15 +180,22 @@ clear site data or terminate the app.
       Look for eight identical green check marks and a PASS for the live
       attributes. On YouTube, check the logo, menu, search, sign-in and
       player icons after the page finishes loading.
+- [ ] Open [the IndexedDB rollback check](http://127.0.0.1:8000/tests/rendering/indexeddb-rollback.html).
+      Expect eleven PASS lines. Aborted writes and upgrades should preserve
+      existing data. Overlapping saves should get distinct automatic keys.
 - [ ] Open [the IndexedDB navigation check](http://127.0.0.1:8000/tests/rendering/indexeddb-navigation.html).
-      Expect PASS after it follows a link during an active write.
+      Expect PASS after it follows a link during an active write. The next
+      page should read the saved marker and find no unfinished progress.
 - [ ] In a fresh profile, open YouTube and dismiss the consent prompt. Open
       the menu next to the logo on Home and on a regular watch page. Check
       that Home, Shorts and Subscriptions have icons and labels. Expand More,
       close the menu and open it again after reloading the page.
-- [ ] On `heion://updates`, try the preview and both numbered links with a
-      pointer and with Tab and Enter. Each link opens a new tab. Resize the
-      window until the links stack below the preview and check for clipping.
+- [ ] In Settings → Updates → Release Notes, change both sample values,
+      simulate a failed save and check both return to their original values.
+      Open Privacy & Passwords and check it shows the site data settings.
+      Expand YouTube icons and navigation. Try the preview and both links
+      with a pointer and with Tab and Enter. Each link opens a new tab.
+      Resize the window and check that the controls stack without clipping.
 - [ ] Open [Copied inline SVGs](../tests/rendering/svg-viewbox-copies.html).
       Expect PASS and five identical green circles. Removing and replacing
       the viewBox should update the intrinsic size.

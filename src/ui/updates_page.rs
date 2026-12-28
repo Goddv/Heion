@@ -735,7 +735,7 @@ mod tests {
                 output.textures_delta.clear();
             }
             if index < 3 {
-                let id = ctx.memory(|memory| memory.focused()).expect("demo focused");
+                let id = ctx.memory(egui::Memory::focused).expect("demo focused");
                 let step = ctx.data(|data| data.get_temp::<super::SampleSave>(id));
                 use super::SampleSave::{Edited, Original, Restored};
                 assert!(matches!(

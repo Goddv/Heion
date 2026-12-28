@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- If a site cancels a save or you leave halfway through it, Heion keeps the
+  last complete version. Two saves at once now get separate record numbers.
+  Sites stuck rejecting new records after a failed save can save again.
+- Try a failed save in Updates and see both settings return to their original
+  values. The example runs offline and leaves your own settings alone.
+- Fixed a crash when closing a video stream or quitting during playback.
+- Close Duplicate Tabs keeps pages with distinct addresses, including paths
+  that differ only by a final slash.
 - Open the menu next to the YouTube logo to see Home, Shorts and your
   other links, even after following a link or reloading the page.
 - Try the new icon preview in Updates and open YouTube from there.
