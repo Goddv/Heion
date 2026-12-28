@@ -1,5 +1,5 @@
-// The side-by-side tour: a scene switcher over a macOS and a Windows
-// screenshot, and a lightbox to see either at full size.
+// The side-by-side tour: a scene switcher over a macOS, a Linux and a Windows
+// screenshot, and a lightbox to see one at full size.
 (() => {
   const notes = {
     newtab: "New Tab on the dotted grid, with the sidebar of Spaces beside it.",
@@ -16,7 +16,9 @@
     scene === "newtab" || !still.matches
       ? `site/${platform}-${scene}.webp`
       : `site/${platform}-${scene}-still.webp`;
-  const tabs = [...document.querySelectorAll(".scenes [role=tab]")];
+  const scenes = document.querySelector(".scenes");
+  const pill = scenes.querySelector(".scene-pill");
+  const tabs = [...scenes.querySelectorAll("[role=tab]")];
   const devices = [...document.querySelectorAll(".stage .device")];
   const note = document.getElementById("scene-note");
   const lightbox = document.getElementById("lightbox");
@@ -32,6 +34,15 @@
     }
   }
 
+  function movePill(slide) {
+    const tab = tabs.find((tab) => tab.getAttribute("aria-selected") === "true");
+    pill.classList.toggle("sliding", slide);
+    pill.style.transform = `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)`;
+    pill.style.width = `${tab.offsetWidth}px`;
+    pill.style.height = `${tab.offsetHeight}px`;
+  }
+  new ResizeObserver(() => movePill(false)).observe(scenes);
+
   function show(tab, focus) {
     const scene = tab.dataset.scene;
     for (const other of tabs) {
@@ -39,6 +50,7 @@
       other.setAttribute("aria-selected", on);
       other.tabIndex = on ? 0 : -1;
     }
+    movePill(true);
     for (const device of devices) {
       const img = device.querySelector("img");
       const platform = device.dataset.platform;
