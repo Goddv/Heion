@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Open the menu next to the YouTube logo to see Home, Shorts and your
+  other links, even after following a link or reloading the page.
+- Try the new icon preview in Updates and open YouTube from there.
 - YouTube’s logo, search button and video controls show their icons again.
   The same fix restores missing icons and diagrams on other sites.
 - Animations that a page runs from its own code are now drawn from start to

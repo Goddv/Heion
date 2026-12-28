@@ -13,7 +13,9 @@ use crate::ui::{ChromeContext, UiAction, application_icon};
 use crate::updates::Status;
 use crate::widgets::Controls as _;
 
-use super::frame::{builtin_card, builtin_page_rect, centre_builtin_column, paint_builtin_page};
+use super::frame::{
+    builtin_card, builtin_page_rect, centre_builtin_column, eased_gradient, paint_builtin_page,
+};
 
 const GITHUB_RELEASES: &str = "https://github.com/Goddv/Heion/releases";
 /// Every release, from the full changelog developers read on GitHub.
@@ -29,6 +31,144 @@ fn plain_notes(version: &str) -> Option<&'static str> {
         let heading_version = heading.split(" — ").next()?.trim();
         (heading_version == version).then_some(body)
     })
+}
+
+/// Keep the actions local to the bundled feature. Downloaded release notes
+/// remain text, even when they contain links.
+const FEATURE_LINKS: [(&str, &str); 2] = [
+    (
+        "updates-youtube-watch",
+        "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+    ),
+    ("updates-youtube-menu", "https://www.youtube.com/"),
+];
+
+/// A self-contained preview of the play and pause icons. Opening YouTube is
+/// a separate action so that viewing Updates never starts a network request.
+fn player_preview(ui: &mut Ui, palette: &Palette, sky: Color32) {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), 128.0), Sense::click());
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    let clicked = response.clicked();
+    let playing = ui.ctx().data_mut(|data| {
+        let playing = data.get_temp_mut_or_default::<bool>(response.id);
+        if clicked {
+            *playing = !*playing;
+        }
+        *playing
+    });
+    let (icon, label) = if playing {
+        (Icon::Pause, tr("updates-preview-pause"))
+    } else {
+        (Icon::Play, tr("updates-preview-play"))
+    };
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    let painter = ui.painter();
+    let dark = theme::mix(Color32::BLACK, sky, 0.06);
+    let top = theme::mix(dark, sky, if response.hovered() { 0.24 } else { 0.14 });
+    // Round the solid ends without clipping the gradient mesh.
+    let radius = palette.rounding(Tier::Card, rect);
+    let mut lower = rect;
+    lower.min.y = rect.center().y;
+    painter.rect_filled(rect, radius, top);
+    painter.rect_filled(lower, radius, dark);
+    eased_gradient(painter, rect.shrink2(vec2(0.0, radius)), top, dark);
+    let center = rect.center() - vec2(0.0, 12.0);
+    painter.circle_filled(center, 26.0, sky);
+    icons::draw_icon(
+        painter,
+        Rect::from_center_size(center, vec2(28.0, 28.0)),
+        icon,
+        dark,
+    );
+    painter.text(
+        center + vec2(0.0, 44.0),
+        egui::Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(13.0),
+        sky,
+    );
+    if response.has_focus() {
+        icons::paint_focus(ui, palette, rect, Tier::Card);
+    }
+}
+
+fn whats_new(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
+    let sky = theme::AccentColor::Sky.color(true);
+    let navy = theme::mix(Color32::BLACK, sky, 0.17);
+    let (text, muted) = palette.ink_on(navy);
+    let card = builtin_card(palette).fill(navy);
+    super::show_card(ui, palette, card, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            if let Some(icon) = application_icon(ui, true) {
+                ui.image((icon.id(), vec2(38.0, 38.0)));
+            }
+            ui.label(
+                RichText::new(heion_core::APP_NAME)
+                    .size(18.0)
+                    .strong()
+                    .color(text),
+            );
+            ui.label(
+                RichText::new(format!(
+                    "{} · {}",
+                    tr("updates-installed"),
+                    crate::updates::installed_version()
+                ))
+                .size(13.0)
+                .color(muted),
+            );
+        });
+        ui.add_space(10.0);
+        ui.label(
+            RichText::new(tr("updates-whats-new"))
+                .size(28.0)
+                .strong()
+                .color(text),
+        );
+        ui.label(
+            RichText::new(tr("updates-youtube-summary"))
+                .size(14.0)
+                .color(muted),
+        );
+        ui.add_space(16.0);
+        let mut links = |ui: &mut Ui| {
+            ui.label(
+                RichText::new(tr("updates-try-youtube"))
+                    .size(15.0)
+                    .strong()
+                    .color(text),
+            );
+            ui.add_space(6.0);
+            for (index, (key, address)) in FEATURE_LINKS.iter().copied().enumerate() {
+                let (fill, ink) = if index == 0 { (sky, navy) } else { (navy, sky) };
+                let label = format!("{:02}   {}", index + 1, tr(key));
+                let button = egui::Button::new(RichText::new(label).color(ink).size(14.0))
+                    .fill(fill)
+                    .corner_radius(palette.corner(Tier::Pill))
+                    .min_size(vec2(ui.available_width(), 36.0))
+                    .wrap();
+                let response = ui.press_if(true, button);
+                if response.has_focus() {
+                    icons::paint_focus(ui, palette, response.rect.expand(2.0), Tier::Pill);
+                }
+                if response.clicked() {
+                    actions.push(UiAction::OpenAddress(address.into()));
+                }
+            }
+        };
+        if ui.available_width() < 520.0 {
+            player_preview(ui, palette, sky);
+            ui.add_space(12.0);
+            links(ui);
+        } else {
+            ui.columns_const(|[preview, links_column]| {
+                player_preview(preview, palette, sky);
+                links(links_column);
+            });
+        }
+    });
 }
 
 pub(super) fn draw(
@@ -53,47 +193,17 @@ pub(super) fn draw(
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(&mut pane, |ui| {
-            super::settings_page::page_heading(
-                ui,
-                palette,
-                tr("updates-title"),
-                Some(tr("settings-updates-description")),
-                |_| {},
-            );
+            whats_new(ui, palette, actions);
+            ui.add_space(16.0);
             let updates = chrome.updates;
-            let tint = if palette.dark { 0.12 } else { 0.07 };
-            let base = if palette.dark {
-                palette.bg
-            } else {
-                Color32::WHITE
-            };
-            let card = builtin_card(palette).fill(theme::mix(base, palette.accent, tint));
-            super::show_card(ui, palette, card, |ui| {
+            super::show_card(ui, palette, builtin_card(palette), |ui| {
                 ui.set_min_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    if let Some(icon) = application_icon(ui, palette.dark) {
-                        ui.image((icon.id(), egui::vec2(48.0, 48.0)));
-                    }
-                    ui.add_space(5.0);
-                    ui.vertical(|ui| {
-                        ui.label(
-                            RichText::new(tr("updates-installed"))
-                                .size(12.0)
-                                .color(palette.text_muted),
-                        );
-                        ui.label(
-                            RichText::new(format!(
-                                "{} {}",
-                                heion_core::APP_NAME,
-                                crate::updates::installed_version()
-                            ))
-                            .size(20.0)
-                            .strong()
-                            .color(palette.text),
-                        );
-                    });
-                });
-                ui.add_space(10.0);
+                ui.label(
+                    RichText::new(tr("updates-title"))
+                        .size(18.0)
+                        .strong()
+                        .color(palette.text),
+                );
                 ui.label(
                     RichText::new(updates.label())
                         .size(13.0)
@@ -427,6 +537,77 @@ fn rich_text(palette: &Palette, text: &str) -> LayoutJob {
 #[cfg(test)]
 mod tests {
     use super::{HISTORY, NOTES, plain_notes};
+
+    #[test]
+    fn update_preview_fits_both_widths_without_opening_a_site() {
+        use crate::theme;
+        let ctx = egui::Context::default();
+        crate::redraw::install_fonts(&ctx);
+        let palette = theme::resolve(
+            theme::ThemeMode::Dark,
+            true,
+            theme::AccentColor::Sky,
+            &theme::Appearance::default(),
+        );
+        let mut actions = Vec::new();
+        let mut heights = Vec::new();
+        for width in [320.0, 720.0] {
+            let mut height = 0.0;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let area = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 800.0));
+                let mut pane = ui.new_child(egui::UiBuilder::new().max_rect(area));
+                super::whats_new(&mut pane, &palette, &mut actions);
+                assert!(pane.min_rect().width() <= width + 1.0);
+                height = pane.min_rect().height();
+            });
+            output.textures_delta.clear();
+            heights.push(height);
+        }
+        assert!(
+            heights[0] > heights[1],
+            "the narrow layout stacks its controls"
+        );
+        assert!(actions.is_empty());
+    }
+
+    #[test]
+    fn tab_and_enter_can_open_both_feature_links() {
+        use crate::theme;
+        use egui::Key::{Enter, Tab};
+
+        let ctx = egui::Context::default();
+        crate::redraw::install_fonts(&ctx);
+        let palette = theme::resolve(
+            theme::ThemeMode::Dark,
+            true,
+            theme::AccentColor::Sky,
+            &theme::Appearance::default(),
+        );
+        let mut actions = Vec::new();
+        // The first stop is the offline icon preview.
+        for key in [Tab, Enter, Tab, Enter, Tab, Enter] {
+            for pressed in [true, false] {
+                let input = egui::RawInput {
+                    events: vec![egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    super::whats_new(ui, &palette, &mut actions);
+                });
+                output.textures_delta.clear();
+            }
+        }
+        assert_eq!(actions.len(), super::FEATURE_LINKS.len());
+        for (action, (_, url)) in actions.iter().zip(super::FEATURE_LINKS) {
+            assert!(matches!(action, super::UiAction::OpenAddress(address) if address == url));
+        }
+    }
 
     fn versions(file: &str) -> Vec<&str> {
         file.split("\n## ")

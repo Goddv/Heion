@@ -752,6 +752,13 @@ widgets-row-height =
 ## Software updates
 
 updates-title = Updates
+updates-whats-new = What’s new in Heion
+updates-youtube-summary = YouTube’s buttons show their icons again. Open the menu next to the logo to see Home, Shorts and Subscriptions.
+updates-preview-play = Show pause icon
+updates-preview-pause = Show play icon
+updates-try-youtube = Try it in a new tab
+updates-youtube-watch = Watch a video
+updates-youtube-menu = Open YouTube home
 updates-check = Check for Updates
 updates-release-notes = Release Notes
 updates-automatic = Install updates automatically
