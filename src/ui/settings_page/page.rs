@@ -225,8 +225,10 @@ pub(in crate::ui) fn builtin_search(
             vec2(24.0, 24.0),
         );
         let clear = ui.interact(rect, entry.scope_id().with("clear"), Sense::click());
+        let name = tr("settings-clear-search");
+        clear.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
         icons::paint_icon_button(ui, &clear, Icon::Close, 12.0, palette);
-        if crate::overlay_glass::tooltip(clear, palette, tr("settings-clear-search")).clicked() {
+        if crate::overlay_glass::tooltip(clear, palette, name).clicked() {
             query.clear();
             search.request_focus();
         }
