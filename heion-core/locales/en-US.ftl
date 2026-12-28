@@ -753,7 +753,7 @@ widgets-row-height =
 
 updates-title = Updates
 updates-whats-new = What’s new in Heion
-updates-youtube-summary = YouTube’s buttons show their icons again. Try the player controls or open the menu next to the YouTube logo.
+updates-youtube-summary = YouTube’s buttons show their icons again. Open the menu next to the logo to see Home, Shorts and Subscriptions.
 updates-preview-play = Show pause icon
 updates-preview-pause = Show play icon
 updates-try-youtube = Try it in a new tab

@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>IndexedDB across navigation</title>
+<style>
+  body { max-width: 42rem; margin: 4rem auto; padding: 1rem; font: 18px/1.5 system-ui; }
+  [data-result=pass] { color: #06783c; }
+  [data-result=fail] { color: #b42424; }
+</style>
+<h1>IndexedDB across navigation</h1>
+<p>Leave a page while it writes to a temporary database. The next page should
+  immediately be able to read from the same store.</p>
+<p role="status">Opening the database…</p>
+<a hidden>Follow a link during a write</a>
+<script>
+const statusLine = document.querySelector('[role=status]');
+const link = document.querySelector('a');
+const url = new URL(location.href);
+const id = url.searchParams.get('run') || String(Date.now());
+const name = 'heion-navigation-test-' + id;
+const reading = url.searchParams.has('run');
+const timer = setTimeout(() => finish(false, 'Timed out waiting for storage.'), 5000);
+
+function finish(ok, message) {
+  if (statusLine.dataset.result) return;
+  clearTimeout(timer);
+  statusLine.dataset.result = ok ? 'pass' : 'fail';
+  statusLine.textContent = (ok ? 'PASS' : 'FAIL') + ' — ' + message;
+  document.title = statusLine.textContent;
+}
+
+const open = indexedDB.open(name, 1);
+open.onupgradeneeded = () => open.result.createObjectStore('records').put('ready', 'marker');
+open.onerror = () => finish(false, open.error.message);
+open.onsuccess = () => {
+  const db = open.result;
+  if (reading) {
+    const read = db.transaction('records').objectStore('records').get('marker');
+    read.onerror = () => finish(false, read.error.message);
+    read.onsuccess = () => {
+      const ok = read.result === 'ready';
+      finish(ok, ok ? 'The new page read the saved marker.' : 'The saved marker is missing.');
+      db.close();
+      indexedDB.deleteDatabase(name);
+    };
+    return;
+  }
+  url.searchParams.set('run', id);
+  link.href = url.href;
+  statusLine.textContent = 'Writing and following a link…';
+  const store = db.transaction('records', 'readwrite').objectStore('records');
+  let count = 0;
+  function write() {
+    const request = store.put(++count, 'progress');
+    request.onerror = () => finish(false, request.error.message);
+    request.onsuccess = () => {
+      if (count === 1) setTimeout(() => link.click(), 18);
+      // Keep just one request in flight. Bound the work if navigation fails.
+      if (count < 5000) write();
+    };
+  }
+  write();
+};
+</script>

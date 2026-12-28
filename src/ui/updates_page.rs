@@ -66,7 +66,13 @@ fn player_preview(ui: &mut Ui, palette: &Palette, sky: Color32) {
     let painter = ui.painter();
     let dark = theme::mix(Color32::BLACK, sky, 0.06);
     let top = theme::mix(dark, sky, if response.hovered() { 0.24 } else { 0.14 });
-    eased_gradient(painter, rect, top, dark);
+    // Round the solid ends without clipping the gradient mesh.
+    let radius = palette.rounding(Tier::Card, rect);
+    let mut lower = rect;
+    lower.min.y = rect.center().y;
+    painter.rect_filled(rect, radius, top);
+    painter.rect_filled(lower, radius, dark);
+    eased_gradient(painter, rect.shrink2(vec2(0.0, radius)), top, dark);
     let center = rect.center() - vec2(0.0, 12.0);
     painter.circle_filled(center, 26.0, sky);
     icons::draw_icon(
@@ -547,13 +553,14 @@ mod tests {
         let mut heights = Vec::new();
         for width in [320.0, 720.0] {
             let mut height = 0.0;
-            let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 let area = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 800.0));
                 let mut pane = ui.new_child(egui::UiBuilder::new().max_rect(area));
                 super::whats_new(&mut pane, &palette, &mut actions);
                 assert!(pane.min_rect().width() <= width + 1.0);
                 height = pane.min_rect().height();
             });
+            output.textures_delta.clear();
             heights.push(height);
         }
         assert!(
@@ -561,6 +568,45 @@ mod tests {
             "the narrow layout stacks its controls"
         );
         assert!(actions.is_empty());
+    }
+
+    #[test]
+    fn tab_and_enter_can_open_both_feature_links() {
+        use crate::theme;
+        use egui::Key::{Enter, Tab};
+
+        let ctx = egui::Context::default();
+        crate::redraw::install_fonts(&ctx);
+        let palette = theme::resolve(
+            theme::ThemeMode::Dark,
+            true,
+            theme::AccentColor::Sky,
+            &theme::Appearance::default(),
+        );
+        let mut actions = Vec::new();
+        // The first stop is the offline icon preview.
+        for key in [Tab, Enter, Tab, Enter, Tab, Enter] {
+            for pressed in [true, false] {
+                let input = egui::RawInput {
+                    events: vec![egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    super::whats_new(ui, &palette, &mut actions);
+                });
+                output.textures_delta.clear();
+            }
+        }
+        assert_eq!(actions.len(), super::FEATURE_LINKS.len());
+        for (action, (_, url)) in actions.iter().zip(super::FEATURE_LINKS) {
+            assert!(matches!(action, super::UiAction::OpenAddress(address) if address == url));
+        }
     }
 
     fn versions(file: &str) -> Vec<&str> {

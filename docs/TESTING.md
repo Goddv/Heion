@@ -180,6 +180,15 @@ clear site data or terminate the app.
       Look for eight identical green check marks and a PASS for the live
       attributes. On YouTube, check the logo, menu, search, sign-in and
       player icons after the page finishes loading.
+- [ ] Open [the IndexedDB navigation check](http://127.0.0.1:8000/tests/rendering/indexeddb-navigation.html).
+      Expect PASS after it follows a link during an active write.
+- [ ] In a fresh profile, open YouTube and dismiss the consent prompt. Open
+      the menu next to the logo on Home and on a regular watch page. Check
+      that Home, Shorts and Subscriptions have icons and labels. Expand More,
+      close the menu and open it again after reloading the page.
+- [ ] On `heion://updates`, try the preview and both numbered links with a
+      pointer and with Tab and Enter. Each link opens a new tab. Resize the
+      window until the links stack below the preview and check for clipping.
 - [ ] Open [Copied inline SVGs](../tests/rendering/svg-viewbox-copies.html).
       Expect PASS and five identical green circles. Removing and replacing
       the viewBox should update the intrinsic size.

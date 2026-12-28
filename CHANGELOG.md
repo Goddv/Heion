@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Servo releases unfinished IndexedDB transactions when a document or
+  worker goes away. Overlapping reads can proceed after navigation, including
+  the read that populates YouTube’s menu. Explicit commits finish first.
+- Updates includes an interactive icon preview and shortcuts to try the
+  YouTube controls and navigation in new tabs.
 - Inline SVGs with explicit `xmlns` attributes render again. Servo removes
   redundant default namespace declarations from the copy it paints after
   expanding `<use>`, leaving the live DOM unchanged. This also covers nested
