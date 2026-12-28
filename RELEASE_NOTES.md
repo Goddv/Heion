@@ -11,6 +11,11 @@
 - Preview a new appearance or layout in Settings. Use Find to jump
   to the search field and Escape to clear it. When you filter tabs,
   Close Duplicates keeps the first visible copy in each Space.
+- Sites can read files they saved in the cache. If one file in a group
+  fails to download, Heion keeps the previous set.
+- Video players can show the length of a file as soon as its details load.
+- On Linux, installing Heion from a Debian, RPM or Arch package now brings
+  in the libraries needed to open a window on a minimal X11 desktop.
 
 ## 0.2.9.3 — 28 December 2026
 

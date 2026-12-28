@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Initial video duration</title>
+<style>
+  body { margin: 32px; font: 16px system-ui; color-scheme: light dark; }
+  video { width: 72px; margin-right: 4px; }
+</style>
+<h1>Initial video duration</h1>
+<p>Each silent blue clip lasts two seconds. Its first duration must be finite.</p>
+<div id="players"></div>
+<pre id="result" aria-live="polite">Checking nine video starts…</pre>
+<script type="module">
+  // Regenerate the VP8 fixture with:
+  // ffmpeg -f lavfi -i color=c=0x5DABDD:s=32x18:r=4:d=2 -an -c:v libvpx -threads 1 -fflags +bitexact -flags:v +bitexact finite.webm
+  function load(index) {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.preload = "auto";
+    const changes = [];
+    video.ondurationchange = () => changes.push(video.duration);
+    const ready = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("No metadata after 10 s")), 10000);
+      video.onerror = () => {
+        clearTimeout(timeout);
+        reject(new Error("Media error " + video.error.code));
+      };
+      video.onloadedmetadata = () => {
+        clearTimeout(timeout);
+        resolve({ initial: video.duration, changes });
+      };
+    });
+    document.querySelector("#players").append(video);
+    video.src = "finite.webm?clip=" + index;
+    return ready;
+  }
+
+  const result = document.querySelector("#result");
+  try {
+    // Keep requests concurrent within each group, below the small backlog of
+    // the local Python server used by the manual checklist.
+    const rows = [];
+    for (let i = 0; i < 9; i += 3) {
+      rows.push(...await Promise.all([load(i), load(i + 1), load(i + 2)]));
+    }
+    // A second durationchange may follow loadedmetadata on the next task.
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const passed = rows.every(row => row.initial === 2 &&
+      row.changes.length === 1 && row.changes[0] === 2);
+    document.title = (passed ? "PASS" : "FAIL") + " — Initial video duration";
+    result.textContent = document.title + "\n" + rows.map((row, i) =>
+      (i + 1) + ". Metadata " + row.initial + " s, duration changes [" + row.changes.join(", ") + "]"
+    ).join("\n");
+  } catch (error) {
+    document.title = result.textContent = "FAIL — " + error.message;
+  }
+  result.dataset.finished = "true";
+</script>
+</html>

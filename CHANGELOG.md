@@ -16,6 +16,16 @@
   bulk actions within the filtered results and preserves the first copy.
 - Follow desktop motion settings on Windows and Linux, retain the saved
   animation speed, and use Segoe UI Variable or Segoe UI on Windows.
+- Cache Storage supports `match`, `matchAll`, `add` and `addAll`. Batch
+  downloads commit together after all fetches and duplicate checks pass.
+  Lookups respect request options, response filtering and exact cache names.
+- For seekable files, GStreamer checks for a known duration before sending
+  the initial metadata event. For Media Source, the element uses a finite
+  duration supplied by the page if the first player update omits it.
+  Open-ended streams still report an infinite duration.
+- Debian, RPM and Arch packages declare the X11 libraries loaded by winit.
+  The AppImage CI runner installs the same libraries. Launch checks wait
+  for the local test page and tolerate legacy X11 window title encoding.
 
 ## 0.2.9.3 — 28 December 2026
 

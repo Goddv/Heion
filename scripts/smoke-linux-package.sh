@@ -31,13 +31,16 @@ timeout --kill-after=5s 90s xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX
     "$@" "$HEION_SMOKE_URL" &
     app_pid=$!
     trap '\''kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true'\'' EXIT
+    # Match the fixture itself. The separator before the application name
+    # can be misencoded in the legacy X11 WM_NAME property.
+    page_visible() {
+        xdotool search --onlyvisible --name "^Heion package smoke test( |$)" >/dev/null
+    }
     for attempt in {1..60}; do
-        # The window is titled "Heion" until a page names itself, then
-        # "<page> — Heion", so this waits for either and then for the
-        # browser to stay up past loading.
-        if xdotool search --onlyvisible --name "(^| — )Heion$" >/dev/null; then
+        if page_visible; then
             sleep 10
             kill -0 "$app_pid"
+            page_visible || { echo "The test page closed during startup" >&2; exit 1; }
             echo "Packaged Heion opened its window and kept running"
             exit 0
         fi
@@ -48,6 +51,6 @@ timeout --kill-after=5s 90s xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX
         fi
         sleep 1
     done
-    echo "Heion did not open a window within 60 seconds" >&2
+    echo "Heion did not show the test page within 60 seconds" >&2
     exit 1
 ' bash "$@"
