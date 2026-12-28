@@ -8,14 +8,14 @@
 use std::time::Duration;
 
 use egui::{
-    Align, Color32, CornerRadius, CursorIcon, FontId, Layout, Rect, RichText, Sense, Stroke,
-    StrokeKind, Ui, pos2, vec2,
+    Align, Color32, CursorIcon, FontId, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui,
+    pos2, vec2,
 };
 
 use super::settings_page::{builtin_search, page_heading, setting_row};
 use super::{
-    ChromeContext, UiAction, builtin_card, builtin_page_rect, centre_builtin_column,
-    internal_glyph, paint_builtin_page, stat_tiles,
+    ChromeContext, UiAction, activity_filter, activity_heading, builtin_card, builtin_page_rect,
+    centre_builtin_column, internal_glyph, paint_builtin_page,
 };
 use crate::glass;
 use crate::icons::{self, Icon};
@@ -47,18 +47,18 @@ pub(crate) fn sleep_after_choice(
     chrome: &mut ChromeContext,
     actions: &mut Vec<UiAction>,
 ) {
+    sleep_choice(ui, &mut chrome.settings.suspend_tabs_after, actions);
+}
+
+fn sleep_choice(ui: &mut Ui, after: &mut u32, actions: &mut Vec<UiAction>) {
     use crate::overlay_glass::ComboBoxGlassExt as _;
     egui::ComboBox::from_id_salt("tabs_sleep_after")
-        .selected_text(sleep_after_label(chrome.settings.suspend_tabs_after))
-        .width(170.0)
+        .selected_text(sleep_after_label(*after))
+        .width(170.0_f32.min(ui.available_width()))
         .show_glass(ui, |ui| {
             for minutes in SLEEP_AFTER {
                 if ui
-                    .selectable_value(
-                        &mut chrome.settings.suspend_tabs_after,
-                        minutes,
-                        sleep_after_label(minutes),
-                    )
+                    .selectable_value(after, minutes, sleep_after_label(minutes))
                     .changed()
                 {
                     actions.push(UiAction::SettingsChanged);
@@ -138,102 +138,225 @@ pub(super) fn draw(
     );
     ui.shrink_clip_rect(page);
 
-    let awake_in_back = !chrome.browser.suspendable_tabs().is_empty();
-    page_heading(
-        &mut ui,
-        &palette,
-        tr("tabs-title"),
-        Some(tr("tabs-description")),
-        |ui| {
-            let workspace = chrome.browser.active_workspace;
-            if action_button(ui, &palette, Icon::Plus, tr("common-new-tab"), true).clicked() {
-                actions.push(UiAction::NewTab { workspace });
-            }
-            ui.add_space(6.0);
-            let sleep = ui.add_enabled_ui(awake_in_back, |ui| {
-                action_button(ui, &palette, Icon::Moon, tr("tabs-suspend-idle"), false)
+    page_heading(&mut ui, &palette, tr("tabs-title"), None, |ui| {
+        let new = if page.width() < 430.0 {
+            icons::labelled_button(ui, Icon::Plus, 17.0, &palette, true, tr("common-new-tab"))
+        } else {
+            action_button(ui, &palette, Icon::Plus, tr("common-new-tab"), true)
+        };
+        if new.clicked() {
+            actions.push(UiAction::NewTab {
+                workspace: chrome.browser.active_workspace,
             });
-            if sleep.inner.clicked() {
-                actions.push(UiAction::SuspendIdleTabs);
-            }
-        },
-    );
+        }
+    });
 
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(&mut ui, |ui| {
-            overview(ui, chrome);
-            ui.add_space(6.0);
-            sleep_settings(ui, chrome, actions);
-            ui.add_space(18.0);
             filters(ui, chrome);
-            ui.add_space(14.0);
-            lists(ui, chrome, actions);
+            let mut entries = matching_tabs(chrome.browser, chrome.settings.space_colour);
+            let mut memory = egui::collapsing_header::CollapsingState::load_with_default_open(
+                ui.ctx(),
+                ui.scope_id().with("memory"),
+                false,
+            );
+            let states = entries.iter().map(|entry| state_of(chrome, entry.tab));
+            let activity = overview(ui, &palette, states, chrome.memory_footprint, &mut memory);
+            memory.show_body_unindented(ui, |ui| {
+                sleep_settings(
+                    ui,
+                    &palette,
+                    chrome.browser,
+                    &mut chrome.settings.suspend_tabs_after,
+                    actions,
+                );
+            });
+            ui.add_space(10.0);
+            entries.retain(|entry| activity.includes(state_of(chrome, entry.tab)));
+            lists(ui, chrome, entries, activity, actions);
             ui.add_space(24.0);
         });
 }
 
-/// Open tabs, asleep, and the memory Heion is using.
-fn overview(ui: &mut Ui, chrome: &ChromeContext) {
-    let palette = chrome.palette;
-    let tabs = visible_spaces(chrome.browser)
-        .flat_map(|(_, space)| &space.tabs)
-        .filter(|tab| tab.kind != TabKind::Tabs);
-    let open = tabs.clone().count();
-    let asleep = tabs.filter(|tab| tab.is_asleep()).count();
-    // Read by the frame, at most once a second; come back for a newer one.
-    let memory = chrome.memory_footprint;
-    ui.ctx().request_repaint_after(Duration::from_secs(2));
-    let mut tiles = vec![
-        (Icon::Tabs, open.to_string(), tr("tabs-stat-open")),
-        (Icon::Moon, asleep.to_string(), tr("tabs-stat-asleep")),
-    ];
-    if let Some(bytes) = memory {
-        tiles.push((
-            Icon::Memory,
-            crate::downloads::format_bytes(bytes),
-            tr("tabs-stat-memory"),
-        ));
-    }
-    stat_tiles(ui, &palette, &tiles);
+/// Counts and results use exactly the same predicates, within the current
+/// search and Space. Filtering never wakes a tab or touches the engine.
+#[derive(Clone, Copy, PartialEq, Default)]
+enum Activity {
+    #[default]
+    All,
+    Playing,
+    Asleep,
 }
 
-/// When background tabs go to sleep by themselves, and closing duplicates.
-fn sleep_settings(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) {
-    let palette = chrome.palette;
-    let duplicates = chrome.browser.duplicate_tabs().len();
-    let card = builtin_card(&palette);
-    super::show_card(ui, &palette, card, |ui| {
-        ui.set_width(ui.available_width());
-        setting_row(
-            ui,
-            &palette,
-            tr("tabs-sleep-title"),
-            Some(tr("tabs-sleep-description")),
-            |ui| sleep_after_choice(ui, chrome, actions),
-        );
-        let note = if duplicates == 0 {
-            tr("tabs-duplicates-none").to_owned()
+impl Activity {
+    fn includes(self, state: State) -> bool {
+        match self {
+            Self::All => true,
+            Self::Playing => state == State::Playing,
+            Self::Asleep => state == State::Asleep,
+        }
+    }
+}
+
+fn overview(
+    ui: &mut Ui,
+    palette: &Palette,
+    states: impl Iterator<Item = State> + Clone,
+    footprint: Option<u64>,
+    memory: &mut egui::collapsing_header::CollapsingState,
+) -> Activity {
+    let id = ui.scope_id().with("activity");
+    let mut selected = ui
+        .ctx()
+        .data(|d| d.get_temp::<Activity>(id))
+        .unwrap_or_default();
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (filter, label) in [
+            (Activity::All, tr("tabs-stat-open")),
+            (Activity::Playing, tr("tabs-state-playing")),
+            (Activity::Asleep, tr("tabs-stat-asleep")),
+        ] {
+            let count = states
+                .clone()
+                .filter(|&state| filter.includes(state))
+                .count();
+            if activity_filter(ui, palette, label, count, filter == selected).clicked() {
+                selected = filter;
+                ui.ctx().data_mut(|d| d.insert_temp(id, selected));
+                ui.ctx().request_repaint();
+            }
+        }
+        let mut label = tr("tabs-stat-memory").to_owned();
+        if let Some(bytes) = footprint {
+            label.push_str(" · ");
+            label.push_str(&crate::downloads::format_bytes(bytes));
+        }
+        let font = FontId::proportional(12.5);
+        let text = ui
+            .painter()
+            .layout_no_wrap(label.clone(), font.clone(), palette.text);
+        let width = (text.size().x + 56.0).min(ui.max_rect().width());
+        let gap = (ui.available_size_before_wrap().x - width).floor() - 1.0;
+        if gap > 0.0 {
+            ui.add_space(gap);
+        }
+        let (rect, button) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
+        if button.clicked() {
+            memory.toggle(ui);
+        }
+        button.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::Button, true, memory.is_open(), &label)
+        });
+        let ink = if button.hovered() || memory.is_open() {
+            palette.text
         } else {
-            crate::l10n::message(
-                "tabs-duplicates-found",
-                [("count", (duplicates as i64).into())],
-            )
+            palette.text_muted
         };
-        setting_row(
+        if button.hovered() {
+            ui.painter()
+                .rect_filled(rect, palette.corner(Tier::Row), palette.surface_hover);
+        }
+        if button.has_focus() {
+            icons::paint_focus(ui, palette, rect, Tier::Row);
+        }
+        let center = rect.center().y;
+        icons::draw_icon(
+            ui.painter(),
+            Rect::from_center_size(pos2(rect.left() + 14.0, center), vec2(16.0, 16.0)),
+            Icon::Memory,
+            ink,
+        );
+        crate::overlay_glass::row_label(ui, rect.shrink2(vec2(28.0, 0.0)), &label, font, ink);
+        icons::draw_icon_turned(
+            ui.painter(),
+            pos2(rect.right() - 13.0, center),
+            12.0,
+            Icon::CaretDown,
+            ink,
+            1.0,
+            memory.openness(ui.ctx()) * std::f32::consts::PI,
+        );
+        let hint = format!(
+            "{} · {}",
+            tr("tabs-sleep-title"),
+            tr("tabs-duplicates-title")
+        );
+        crate::overlay_glass::tooltip(
+            button.on_hover_cursor(CursorIcon::PointingHand),
+            palette,
+            hint,
+        );
+    });
+    // The frame samples memory at most once a second.
+    ui.ctx().request_repaint_after(Duration::from_secs(2));
+    selected
+}
+
+fn memory_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    title: &str,
+    description: &str,
+    control: impl FnOnce(&mut Ui),
+) {
+    if ui.available_width() >= 440.0 {
+        setting_row(ui, palette, title, Some(description), control);
+    } else {
+        ui.label(RichText::new(title).size(13.5).color(palette.text));
+        ui.label(
+            RichText::new(description)
+                .size(12.0)
+                .color(palette.text_muted),
+        );
+        control(ui);
+        ui.add_space(6.0);
+    }
+}
+
+fn sleep_settings(
+    ui: &mut Ui,
+    palette: &Palette,
+    browser: &BrowserState,
+    after: &mut u32,
+    actions: &mut Vec<UiAction>,
+) {
+    let duplicates = browser.duplicate_tabs().len();
+    let note = if duplicates == 0 {
+        tr("tabs-duplicates-none").to_owned()
+    } else {
+        crate::l10n::message(
+            "tabs-duplicates-found",
+            [("count", (duplicates as i64).into())],
+        )
+    };
+    let card = builtin_card(palette).inner_margin(egui::Margin::same(13));
+    super::show_card(ui, palette, card, |ui| {
+        ui.set_width(ui.available_width());
+        memory_row(
             ui,
-            &palette,
-            tr("tabs-duplicates-title"),
-            Some(&note),
+            palette,
+            tr("tabs-sleep-title"),
+            tr("tabs-sleep-description"),
             |ui| {
-                let close = ui.add_enabled_ui(duplicates > 0, |ui| {
-                    action_button(ui, &palette, Icon::Copy, tr("tabs-duplicates-close"), false)
-                });
-                if close.inner.clicked() {
-                    actions.push(UiAction::CloseDuplicateTabs);
-                }
+                sleep_choice(ui, after, actions);
             },
         );
+        memory_row(ui, palette, tr("tabs-duplicates-title"), &note, |ui| {
+            let close = ui.add_enabled_ui(duplicates > 0, |ui| {
+                action_button(ui, palette, Icon::Copy, tr("tabs-duplicates-close"), false)
+            });
+            if close.inner.clicked() {
+                actions.push(UiAction::CloseDuplicateTabs);
+            }
+        });
+        let sleep = ui.add_enabled_ui(!browser.suspendable_tabs().is_empty(), |ui| {
+            action_button(ui, palette, Icon::Moon, tr("tabs-suspend-idle"), false)
+        });
+        if sleep.inner.clicked() {
+            actions.push(UiAction::SuspendIdleTabs);
+        }
     });
 }
 
@@ -251,6 +374,14 @@ fn clear_stale_filter(browser: &mut BrowserState) {
 fn filters(ui: &mut Ui, chrome: &mut ChromeContext) {
     let palette = chrome.palette;
     clear_stale_filter(chrome.browser);
+    builtin_search(
+        ui,
+        &palette,
+        "tabs_search",
+        &mut chrome.browser.tabs_query,
+        tr("tabs-search"),
+    );
+    ui.add_space(8.0);
     if visible_spaces(chrome.browser).nth(1).is_some() {
         let first = chrome.settings.space_colour;
         let mut chosen = chrome.browser.tabs_space;
@@ -275,13 +406,6 @@ fn filters(ui: &mut Ui, chrome: &mut ChromeContext) {
         chrome.browser.tabs_space = chosen;
         ui.add_space(10.0);
     }
-    builtin_search(
-        ui,
-        &palette,
-        "tabs_search",
-        &mut chrome.browser.tabs_query,
-        tr("tabs-search"),
-    );
 }
 
 fn matching_tabs(browser: &BrowserState, first: usize) -> Vec<Entry<'_>> {
@@ -313,80 +437,59 @@ fn matching_tabs(browser: &BrowserState, first: usize) -> Vec<Entry<'_>> {
                 || entry.tab.title.to_lowercase().contains(&query)
                 || entry.tab.url.to_lowercase().contains(&query)
                 || entry.space_name.to_lowercase().contains(&query)
+                || entry
+                    .folder
+                    .is_some_and(|name| name.to_lowercase().contains(&query))
         })
         .collect()
 }
 
-/// Pinned tabs and those in folders as rows, then the open tabs as cards.
-fn lists(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<UiAction>) {
+/// Keep the same reading order and hit targets in both groups. Only paint
+/// visible thumbnails and never request an engine capture from this page.
+fn lists(
+    ui: &mut Ui,
+    chrome: &ChromeContext,
+    entries: Vec<Entry<'_>>,
+    activity: Activity,
+    actions: &mut Vec<UiAction>,
+) {
     let palette = chrome.palette;
-    let entries = matching_tabs(chrome.browser, chrome.settings.space_colour);
     if entries.is_empty() {
-        ui.add_space(24.0);
+        let empty = chrome.browser.tabs_query.trim().is_empty() && activity == Activity::All;
         ui.vertical_centered(|ui| {
-            ui.label(
-                RichText::new(if chrome.browser.tabs_query.trim().is_empty() {
-                    tr("chrome-nothing-here-yet")
-                } else {
-                    tr("tabs-no-match")
-                })
-                .size(13.0)
-                .color(palette.text_muted),
-            );
+            let message = if empty {
+                tr("chrome-nothing-here-yet")
+            } else {
+                tr("tabs-no-match")
+            };
+            super::history_page::activity_empty(ui, &palette, Icon::Tabs, message);
         });
         return;
     }
-
-    let (kept, open): (Vec<&Entry>, Vec<&Entry>) = entries
-        .iter()
+    let (kept, open): (Vec<_>, Vec<_>) = entries
+        .into_iter()
         .partition(|entry| entry.tab.pinned || entry.folder.is_some());
-
-    if !kept.is_empty() {
-        group_heading(ui, &palette, tr("tabs-pinned-and-folders"), kept.len());
-        let card = builtin_card(&palette);
+    for (label, group) in [
+        (tr("tabs-pinned-and-folders"), kept),
+        (tr("sidebar-open-tabs"), open),
+    ] {
+        if group.is_empty() {
+            continue;
+        }
+        activity_heading(ui, &palette, label, group.len());
+        let card = builtin_card(&palette).inner_margin(egui::Margin::symmetric(8, 5));
         super::show_card(ui, &palette, card, |ui| {
             ui.set_width(ui.available_width());
-            for (index, entry) in kept.iter().enumerate() {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for (index, entry) in group.iter().enumerate() {
                 if index > 0 {
                     super::settings_page::row_divider(ui, &palette);
                 }
                 tab_row(ui, chrome, entry, actions);
             }
         });
-        ui.add_space(18.0);
+        ui.add_space(12.0);
     }
-
-    if !open.is_empty() {
-        group_heading(ui, &palette, tr("sidebar-open-tabs"), open.len());
-        let width = ui.available_width();
-        let columns = if width >= 620.0 {
-            3
-        } else if width >= 380.0 {
-            2
-        } else {
-            1
-        };
-        for row in open.chunks(columns) {
-            ui.columns(columns, |cells| {
-                for (cell, entry) in cells.iter_mut().zip(row) {
-                    tab_card(cell, chrome, entry, actions);
-                }
-            });
-            ui.add_space(4.0);
-        }
-    }
-}
-
-fn group_heading(ui: &mut Ui, palette: &Palette, title: &str, count: usize) {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(title).size(16.5).strong().color(palette.text));
-        ui.label(
-            RichText::new(count.to_string())
-                .size(12.5)
-                .color(palette.text_muted),
-        );
-    });
-    ui.add_space(8.0);
 }
 
 pub(super) fn state_of(chrome: &ChromeContext, tab: &Tab) -> State {
@@ -442,90 +545,134 @@ fn meta(entry: &Entry) -> String {
     meta
 }
 
-/// A tab's icon in a soft square: its favicon, Heion's glyph for its page,
-/// or a globe.
-fn tab_badge(ui: &mut Ui, chrome: &ChromeContext, tab: &Tab, size: f32, asleep: bool) {
+/// Use only the pictures already held for sidebar previews. Check policy
+/// again here in case a tab was just pinned or previews were switched off.
+fn tab_badge(ui: &Ui, chrome: &ChromeContext, entry: &Entry, rect: Rect) {
     let palette = chrome.palette;
-    let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
-    ui.painter().rect_filled(
-        rect,
-        (size * 0.28).min(f32::from(palette.radius(Tier::Control))),
-        palette.field_fill(),
-    );
-    let inner = rect.shrink(size * 0.24);
-    let opacity = if asleep { 0.55 } else { 1.0 };
-    let favicon = chrome.tab_icon(ui.ctx(), tab);
-    if let Some(icon) = favicon.as_ref() {
-        icon.paint(ui.painter(), inner, ui.visuals().dark_mode, opacity);
+    let tab = entry.tab;
+    let radius = palette.corner(Tier::Row);
+    if let Some(&texture) = chrome.tab_previews.get(&tab.id)
+        && crate::tab_previews::allowed(chrome.browser, chrome.settings.tab_previews, tab.id)
+    {
+        ui.painter().add(
+            egui::epaint::RectShape::filled(rect, radius, Color32::WHITE)
+                .with_texture(texture, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))),
+        );
     } else {
-        icons::draw_icon(
-            ui.painter(),
-            inner,
-            internal_glyph(tab.kind).unwrap_or(Icon::Globe),
-            palette.text_muted.gamma_multiply(opacity),
+        ui.painter()
+            .rect_filled(rect, radius, entry.space_colour.gamma_multiply(0.10));
+        let icon = Rect::from_center_size(rect.center(), vec2(19.0, 19.0));
+        if let Some(favicon) = chrome.tab_icon(ui.ctx(), tab) {
+            favicon.paint(
+                ui.painter(),
+                icon,
+                palette.dark,
+                if tab.is_asleep() { 0.7 } else { 1.0 },
+            );
+        } else {
+            icons::draw_icon(
+                ui.painter(),
+                icon,
+                internal_glyph(tab.kind).unwrap_or(Icon::Globe),
+                crate::theme::mix(entry.space_colour, palette.text, 0.48),
+            );
+        }
+    }
+    ui.painter().rect_stroke(
+        rect,
+        radius,
+        Stroke::new(1.0, palette.hairline()),
+        StrokeKind::Inside,
+    );
+}
+
+fn draw_state(ui: &Ui, palette: &Palette, rect: Rect, state: State) {
+    let icon = match state {
+        State::Playing => Icon::Music,
+        State::Asleep => Icon::Moon,
+        State::Awake => Icon::Sun,
+        State::Front | State::Heion => Icon::Browser,
+    };
+    let ink = state.colour(palette);
+    icons::draw_icon(
+        ui.painter(),
+        Rect::from_center_size(pos2(rect.left() + 8.0, rect.center().y), vec2(14.0, 14.0)),
+        icon,
+        ink,
+    );
+    if rect.width() > 45.0 {
+        crate::overlay_glass::row_label(
+            ui,
+            rect.with_min_x(rect.left() + 20.0),
+            state.label(),
+            FontId::proportional(11.5),
+            ink,
         );
     }
 }
 
-/// A short coloured state with a dot, or a moon for a sleeping tab.
-fn state_chip(ui: &mut Ui, palette: &Palette, state: State) {
-    let colour = state.colour(palette);
-    let galley = ui.painter().layout_no_wrap(
-        state.label().to_owned(),
-        FontId::proportional(11.5),
-        palette.text,
-    );
-    let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x + 26.0, 22.0), Sense::hover());
-    ui.painter().rect_filled(
-        rect,
-        palette.rounding(Tier::Pill, rect),
-        colour.gamma_multiply(0.14),
-    );
-    let mark = pos2(rect.left() + 11.0, rect.center().y);
-    if state == State::Asleep {
-        icons::draw_icon(
-            ui.painter(),
-            Rect::from_center_size(mark, vec2(11.0, 11.0)),
-            Icon::Moon,
-            colour,
-        );
-    } else {
-        ui.painter().circle_filled(mark, 3.0, colour);
-    }
-    ui.painter().galley(
-        pos2(rect.left() + 19.0, rect.center().y - galley.size().y * 0.5),
-        galley,
-        palette.text,
-    );
-}
-
-/// The controls every tab has: sleep or wake, pin, send to another Space,
-/// and go to it. Laid right to left.
+/// Fixed slots keep Close, Move and Pin in the same columns across rows.
+/// Every hit target has an identity tied to the tab, independent of order.
 fn tab_controls(
-    ui: &mut Ui,
+    ui: &Ui,
     chrome: &ChromeContext,
     entry: &Entry,
     state: State,
+    tools: Rect,
     actions: &mut Vec<UiAction>,
 ) {
-    let palette = chrome.palette;
     let tab = entry.tab;
-    if state != State::Front
-        && action_button(ui, &palette, Icon::ExternalLink, tr("tabs-switch"), false).clicked()
-    {
-        actions.push(UiAction::SelectTab(tab.id));
-    }
-    let sleep = match state {
+    let palette = chrome.palette;
+    let action = |index: usize, icon, label: &str| {
+        let w = tools.width() / 4.0;
+        let rect = Rect::from_min_size(
+            tools.min + vec2(index as f32 * w, 0.0),
+            vec2(w, tools.height()),
+        );
+        let button = ui.interact(
+            rect,
+            ui.scope_id().with(("tab-tool", tab.id, index)),
+            Sense::click(),
+        );
+        button.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                true,
+                format!("{} · {}", label, tab.title),
+            )
+        });
+        if button.gained_focus() {
+            button.scroll_to_me(None);
+        }
+        if index == 1 && tab.pinned {
+            ui.painter().rect_filled(
+                rect,
+                palette.corner(Tier::Row),
+                palette.accent.gamma_multiply(0.18),
+            );
+        }
+        icons::paint_icon_button(ui, &button, icon, 15.0, &palette);
+        crate::overlay_glass::tooltip(button, &palette, label)
+    };
+    let primary = match state {
         State::Asleep => Some((Icon::Sun, tr("tabs-wake"), UiAction::WakeTab(tab.id))),
         State::Awake if !chrome.browser.protected_from_sleep(tab.id) => {
             Some((Icon::Moon, tr("tabs-suspend"), UiAction::SuspendTab(tab.id)))
         },
+        State::Playing if cfg!(servo_tab_mute) => {
+            let (icon, label) = if tab.muted {
+                (Icon::SpeakerX, tr("sidebar-unmute-tab"))
+            } else {
+                (Icon::Speaker, tr("sidebar-mute-tab"))
+            };
+            Some((icon, label, UiAction::ToggleTabMute(tab.id)))
+        },
         _ => None,
     };
-    if let Some((icon, label, action)) = sleep
-        && icons::labelled_button(ui, icon, 15.0, &palette, true, label).clicked()
+    if let Some((icon, label, event)) = primary
+        && action(0, icon, label).clicked()
     {
-        actions.push(action);
+        actions.push(event);
     }
     if tab.kind == TabKind::Web {
         let label = if tab.pinned {
@@ -533,36 +680,38 @@ fn tab_controls(
         } else {
             tr("tabs-pin")
         };
-        if icons::labelled_button(ui, Icon::Pin, 15.0, &palette, true, label).clicked() {
+        if action(1, Icon::Pin, label).clicked() {
             actions.push(UiAction::TogglePin(tab.id));
         }
-    }
-    let mut targets =
-        crate::state::tab_move_targets(&chrome.browser.workspaces, entry.space).peekable();
-    // Heion's own pages stay put: each Space keeps one of each.
-    if state != State::Front && tab.kind == TabKind::Web && targets.peek().is_some() {
-        let button = icons::labelled_button(ui, Icon::Stack, 15.0, &palette, true, tr("tabs-move"));
-        let popup =
-            egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClick);
-        crate::overlay_glass::popup(popup, ui.ctx(), |ui| {
-            ui.set_width(200.0);
-            let first = chrome.settings.space_colour;
-            for (index, space) in targets {
-                if space_row(
-                    ui,
-                    &palette,
-                    chrome.browser.space_colour(index, first),
-                    &space.name,
-                )
-                .clicked()
-                {
-                    actions.push(UiAction::SendTabToSpace {
-                        tab: tab.id,
-                        workspace: index,
-                    });
+        let mut targets =
+            crate::state::tab_move_targets(&chrome.browser.workspaces, entry.space).peekable();
+        if state != State::Front && targets.peek().is_some() {
+            let button = action(2, Icon::Stack, tr("tabs-move"));
+            let popup =
+                egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClick);
+            crate::overlay_glass::popup(popup, ui.ctx(), |ui| {
+                ui.set_width(200.0);
+                let first = chrome.settings.space_colour;
+                for (index, space) in targets {
+                    if space_row(
+                        ui,
+                        &palette,
+                        chrome.browser.space_colour(index, first),
+                        &space.name,
+                    )
+                    .clicked()
+                    {
+                        actions.push(UiAction::SendTabToSpace {
+                            tab: tab.id,
+                            workspace: index,
+                        });
+                    }
                 }
-            }
-        });
+            });
+        }
+    }
+    if !tab.pinned && action(3, Icon::Close, tr("common-close")).clicked() {
+        actions.push(UiAction::CloseTab(tab.id));
     }
 }
 
@@ -576,8 +725,7 @@ fn space_row(ui: &mut Ui, palette: &Palette, colour: Color32, name: &str) -> egu
     if response.has_focus() {
         icons::paint_focus(ui, palette, row, Tier::Row);
     }
-    ui.painter()
-        .circle_filled(pos2(row.left() + 14.0, row.center().y), 5.0, colour);
+    super::afterglow::marker(ui, pos2(row.left() + 14.0, row.center().y), colour, palette);
     crate::overlay_glass::row_label(
         ui,
         row.with_min_x(row.left() + 30.0)
@@ -590,148 +738,113 @@ fn space_row(ui: &mut Ui, palette: &Palette, colour: Color32, name: &str) -> egu
     response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-/// A pinned tab or one in a folder: one row of the card.
+/// On compact pages move tools below the title, never on top of it.
+fn row_parts(row: Rect, stacked: bool) -> (Rect, Rect, Rect) {
+    let y = if stacked {
+        row.bottom() - 18.0
+    } else {
+        row.center().y
+    };
+    let width = (row.width() - 32.0).clamp(0.0, 124.0);
+    let tools = Rect::from_center_size(pos2(row.right() - width / 2.0, y), vec2(width, 28.0));
+    let state_left = if stacked {
+        row.left() + 6.0
+    } else {
+        tools.left() - 108.0
+    };
+    let state = Rect::from_min_max(
+        pos2(state_left, tools.top()),
+        pos2(tools.left() - 4.0, tools.bottom()),
+    );
+    let lead = if stacked {
+        row.with_max_y(tools.top() - 1.0)
+    } else {
+        row.with_max_x(state.left() - 6.0)
+    };
+    (lead, state, tools)
+}
+
 fn tab_row(ui: &mut Ui, chrome: &ChromeContext, entry: &Entry, actions: &mut Vec<UiAction>) {
     let palette = chrome.palette;
-    let state = state_of(chrome, entry.tab);
-    ui.add_space(4.0);
-    ui.allocate_ui_with_layout(
-        vec2(ui.available_width(), 40.0),
-        Layout::left_to_right(Align::Center),
-        |ui| {
-            tab_badge(ui, chrome, entry.tab, 34.0, state == State::Asleep);
-            ui.add_space(4.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                tab_controls(ui, chrome, entry, state, actions);
-                ui.add_space(6.0);
-                state_chip(ui, &palette, state);
-                ui.add_space(8.0);
-                ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(&entry.tab.title)
-                                .size(13.5)
-                                .color(palette.text),
-                        )
-                        .truncate(),
-                    );
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(format!(
-                                "{} · {}",
-                                meta(entry),
-                                seen(chrome, entry.tab, state)
-                            ))
-                            .size(11.5)
-                            .color(palette.text_muted),
-                        )
-                        .truncate(),
-                    );
-                });
-            });
-        },
-    );
-    ui.add_space(4.0);
-}
-
-/// An open tab: a card with its Space's colour along the top.
-fn tab_card(ui: &mut Ui, chrome: &ChromeContext, entry: &Entry, actions: &mut Vec<UiAction>) {
-    let palette = chrome.palette;
     let tab = entry.tab;
+    let stacked = ui.available_width() < 470.0;
+    let height = if stacked { 89.0 } else { 62.0 };
+    let (_, row) = ui.allocate_space(vec2(ui.available_width(), height));
+    let (lead, status, tools) = row_parts(row.shrink2(vec2(0.0, 3.0)), stacked);
+    let button = ui
+        .interact(lead, ui.scope_id().with(("go", tab.id)), Sense::click())
+        .on_hover_cursor(CursorIcon::PointingHand);
+    if button.gained_focus() {
+        button.scroll_to_me(None);
+    }
+    if button.clicked() {
+        actions.push(UiAction::SelectTab(tab.id));
+    }
     let state = state_of(chrome, tab);
-    let card = builtin_card(&palette);
-    let selected = state == State::Front;
-    let frame = egui::Frame::new()
-        .fill(card.fill)
-        .stroke(if selected {
-            Stroke::new(1.5, palette.accent.gamma_multiply(0.7))
-        } else {
-            card.stroke
-        })
-        .corner_radius(palette.corner(Tier::Card))
-        .inner_margin(egui::Margin::same(12));
-    let shown = super::show_card(ui, &palette, frame, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            tab_badge(ui, chrome, tab, 32.0, state == State::Asleep);
-            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                let close = icons::labelled_button(
-                    ui,
-                    Icon::Close,
-                    13.0,
-                    &palette,
-                    true,
-                    &crate::l10n::message(
-                        "chrome-close-tab",
-                        [("title", tab.title.clone().into())],
-                    ),
-                );
-                if close.clicked() {
-                    actions.push(UiAction::CloseTab(tab.id));
-                }
-                ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.add(
-                        egui::Label::new(RichText::new(&tab.title).size(13.5).color(palette.text))
-                            .truncate(),
-                    );
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(meta(entry))
-                                .size(11.5)
-                                .color(palette.text_muted),
-                        )
-                        .truncate(),
-                    );
-                });
-            });
-        });
-        ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            state_chip(ui, &palette, state);
-            ui.add(
-                egui::Label::new(
-                    RichText::new(seen(chrome, tab, state))
-                        .size(11.5)
-                        .color(palette.text_muted),
-                )
-                .truncate(),
-            );
-        });
-        ui.add_space(8.0);
-        ui.allocate_ui_with_layout(
-            vec2(ui.available_width(), 30.0),
-            Layout::right_to_left(Align::Center),
-            |ui| tab_controls(ui, chrome, entry, state, actions),
-        );
+    let title = super::display_name(&tab.title, &tab.url);
+    button.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            true,
+            format!(
+                "{} · {} · {} · {}",
+                tr("tabs-switch"),
+                title,
+                entry.space_name,
+                state.label()
+            ),
+        )
     });
-    // The Space's colour, a short bar at the card's top-left.
-    let rect = shown.response.rect;
-    ui.painter().rect_filled(
-        Rect::from_min_size(rect.min + vec2(14.0, 0.0), vec2(26.0, 3.0)),
-        CornerRadius {
-            nw: 0,
-            ne: 0,
-            sw: 2,
-            se: 2,
-        },
-        entry.space_colour,
+    if !ui.is_rect_visible(row) {
+        return;
+    }
+    let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
+        button.id.with("hover"),
+        button.hovered() || button.has_focus(),
+        palette.material.animation.min(0.16),
+    ));
+    super::afterglow::selection(ui, lead, &palette, hover);
+    if button.has_focus() {
+        icons::paint_focus(ui, &palette, lead, Tier::Row);
+    }
+
+    let middle = lead.center().y;
+    let picture = Rect::from_center_size(
+        pos2(lead.left() + 39.0, middle),
+        vec2(56.0, 56.0 * super::TAB_PICTURE_ASPECT) * (1.0 + hover * 0.045),
     );
+    tab_badge(ui, chrome, entry, picture);
+    let lines = lead
+        .with_min_x(lead.left() + 78.0)
+        .with_max_x(lead.right() - 13.0);
+    crate::overlay_glass::row_label(
+        ui,
+        lines.translate(vec2(0.0, -8.5)),
+        title,
+        FontId::proportional(13.5),
+        palette.text,
+    );
+    let location = format!("{} · {}", meta(entry), seen(chrome, tab, state));
+    crate::overlay_glass::row_label(
+        ui,
+        lines.translate(vec2(0.0, 9.0)),
+        &location,
+        FontId::proportional(11.5),
+        palette.text_muted,
+    );
+    if button.hovered() {
+        crate::overlay_glass::tooltip(
+            button,
+            &palette,
+            format!("{} · {title}\n{location}", tr("tabs-switch")),
+        );
+    }
+    draw_state(ui, &palette, status, state);
+    tab_controls(ui, chrome, entry, state, tools, actions);
 }
 
-/// The ring round a chip or button that has the keyboard. Text ink, as it has
-/// to show on the accent too.
-fn paint_focus(ui: &Ui, palette: &Palette, rect: Rect, radius: f32) {
-    ui.painter().rect_stroke(
-        rect,
-        radius,
-        Stroke::new(1.5, palette.text.gamma_multiply(0.7)),
-        StrokeKind::Inside,
-    );
-}
-
-/// A Space chip: its colour, its name and count; filled when chosen.
+/// A Space chip: its colour, its name and count. Limit very long names to
+/// one line and keep the original label for keyboard and pointer access.
 fn chip(
     ui: &mut Ui,
     palette: &Palette,
@@ -739,44 +852,62 @@ fn chip(
     label: &str,
     selected: bool,
 ) -> egui::Response {
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), FontId::proportional(12.5), palette.text);
-    let lead = if colour.is_some() { 26.0 } else { 14.0 };
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(galley.size().x + lead + 14.0, 30.0), Sense::click());
-    let hover = ui
-        .ctx()
-        .animate_bool_with_time(response.id, response.hovered(), 0.12);
+    let font = FontId::proportional(12.5);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font.clone(), palette.text);
+    let lead = if colour.is_some() { 32.0 } else { 14.0 };
+    let natural = galley.size().x + lead + 14.0;
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(natural.min(ui.max_rect().width()), 30.0),
+        Sense::click(),
+    );
+    let duration = palette.material.animation.min(0.16);
+    let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
+        response.id.with("hover"),
+        response.hovered(),
+        duration,
+    ));
     let on = glass::ease_out(ui.ctx().animate_bool_with_time(
         response.id.with("on"),
         selected,
-        palette.material.animation.min(0.16),
+        duration,
     ));
-    let radius = palette.rounding(Tier::Pill, rect);
-    crate::widgets::paint_control(ui, rect, radius, palette, hover, 0.0);
-    ui.painter().rect(
-        rect,
-        radius,
-        palette.accent.gamma_multiply(0.18 * on),
-        Stroke::new(1.0, palette.accent.gamma_multiply(0.6 * on)),
-        StrokeKind::Inside,
-    );
+    if hover > 0.0 {
+        ui.painter().rect_filled(
+            rect,
+            palette.corner(Tier::Row),
+            palette.surface_hover.gamma_multiply(hover),
+        );
+    }
+    super::afterglow::selection(ui, rect, palette, on);
     if response.has_focus() {
-        paint_focus(ui, palette, rect, radius);
+        icons::paint_focus(ui, palette, rect, Tier::Row);
     }
     if let Some(colour) = colour {
-        ui.painter()
-            .circle_filled(pos2(rect.left() + 14.0, rect.center().y), 4.5, colour);
+        super::afterglow::marker(
+            ui,
+            pos2(rect.left() + 17.0, rect.center().y),
+            colour,
+            palette,
+        );
     }
-    ui.painter().galley(
-        pos2(rect.left() + lead, rect.center().y - galley.size().y * 0.5),
-        galley,
-        palette.text,
+    crate::overlay_glass::row_label(
+        ui,
+        rect.with_min_x(rect.left() + lead)
+            .with_max_x(rect.right() - 10.0),
+        label,
+        font,
+        crate::theme::mix(palette.text_muted, palette.text, on.max(hover)),
     );
     response
         .widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, label));
-    response.on_hover_cursor(CursorIcon::PointingHand)
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    if natural > rect.width() {
+        crate::overlay_glass::tooltip(response, palette, label)
+    } else {
+        response
+    }
 }
 
 /// A button with an icon and a word. The primary one is filled with the
@@ -788,37 +919,32 @@ fn action_button(
     label: &str,
     primary: bool,
 ) -> egui::Response {
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), FontId::proportional(12.5), palette.text);
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(galley.size().x + 44.0, 30.0), Sense::click());
-    let enabled = ui.is_enabled();
-    let hover = ui
-        .ctx()
-        .animate_bool_with_time(response.id, response.hovered() && enabled, 0.12);
-    let accent = f32::from(primary);
-    let ink = crate::widgets::control_ink(palette, accent);
-    let fade = if enabled { 1.0 } else { 0.45 };
-    let radius = crate::widgets::control_radius(rect);
-    crate::widgets::paint_control(ui, rect, radius, palette, hover, accent);
-    if response.has_focus() {
-        paint_focus(ui, palette, rect, radius);
-    }
+    let font = FontId::proportional(12.5);
+    let text = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font.clone(), palette.text);
+    let natural = text.size().x + 44.0;
+    let width = natural.min(ui.available_width());
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 30.0), Sense::click());
+    let ink = crate::widgets::button_ink(ui, &response, rect, palette, primary);
     icons::draw_icon(
         ui.painter(),
         Rect::from_center_size(pos2(rect.left() + 17.0, rect.center().y), vec2(14.0, 14.0)),
         icon,
-        ink.gamma_multiply(fade),
+        ink,
     );
-    ui.painter().galley_with_override_text_color(
-        pos2(rect.left() + 30.0, rect.center().y - galley.size().y * 0.5),
-        galley,
-        ink.gamma_multiply(fade),
+    crate::overlay_glass::row_label(
+        ui,
+        rect.with_min_x(rect.left() + 30.0)
+            .with_max_x(rect.right() - 9.0),
+        label,
+        font,
+        ink,
     );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
-    if enabled {
-        response.on_hover_cursor(CursorIcon::PointingHand)
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), label));
+    if width < natural {
+        crate::overlay_glass::tooltip(response, palette, label)
     } else {
         response
     }
@@ -868,6 +994,116 @@ mod tests {
         );
         browser.tabs_query = "regular".into();
         assert!(matching_tabs(&browser, 0).is_empty());
+    }
+
+    #[test]
+    fn folder_search_combines_with_space_and_privacy_filters() {
+        let mut browser = BrowserState::new("https://regular.test/");
+        let work = browser.add_workspace("Work");
+        let private = browser.add_private_workspace("Private");
+        for space in [work, private] {
+            let folder = browser.add_folder(space, "Listening".into());
+            let tab = browser.add_tab(space, "https://radio.example/");
+            browser.tab_mut(tab).unwrap().folder = Some(folder);
+        }
+        browser.tabs_query = "  LISTEN  ".into();
+        let results = matching_tabs(&browser, 0);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].space, work);
+        assert_eq!(results[0].folder, Some("Listening"));
+        browser.tabs_space = Some(0);
+        assert!(matching_tabs(&browser, 0).is_empty());
+    }
+
+    #[test]
+    fn activity_filters_keep_internal_pages_out_of_audio_and_sleep_counts() {
+        let states = [
+            State::Front,
+            State::Heion,
+            State::Playing,
+            State::Awake,
+            State::Asleep,
+        ];
+        for state in states {
+            assert!(Activity::All.includes(state));
+            assert_eq!(Activity::Playing.includes(state), state == State::Playing);
+            assert_eq!(Activity::Asleep.includes(state), state == State::Asleep);
+        }
+    }
+
+    #[test]
+    fn activity_toolbar_wraps_and_accepts_keyboard_input_in_both_appearances() {
+        use crate::theme;
+        use egui::Key::{Enter, Tab};
+
+        for (dark, width) in [(false, 280.0), (true, 780.0)] {
+            let ctx = egui::Context::default();
+            crate::redraw::install_fonts(&ctx);
+            let mut palette = theme::resolve(
+                theme::ThemeMode::Auto,
+                dark,
+                theme::AccentColor::Sky,
+                &theme::Appearance::default(),
+            );
+            palette.material.animation = 0.0;
+            theme::apply(&ctx, &palette);
+            let mut selected = Activity::All;
+            let mut expanded = false;
+            for key in [Tab, Tab, Enter, Tab, Tab, Enter] {
+                for pressed in [true, false] {
+                    let input = egui::RawInput {
+                        events: vec![egui::Event::Key {
+                            key,
+                            physical_key: None,
+                            pressed,
+                            repeat: false,
+                            modifiers: egui::Modifiers::NONE,
+                        }],
+                        ..Default::default()
+                    };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        let area = Rect::from_min_size(ui.cursor().min, vec2(width, 480.0));
+                        let mut pane = ui.new_child(egui::UiBuilder::new().max_rect(area));
+                        let mut memory =
+                            egui::collapsing_header::CollapsingState::load_with_default_open(
+                                &ctx,
+                                pane.scope_id().with("memory"),
+                                false,
+                            );
+                        selected = overview(
+                            &mut pane,
+                            &palette,
+                            [State::Playing, State::Asleep].into_iter(),
+                            Some(800_000),
+                            &mut memory,
+                        );
+                        expanded = memory.is_open();
+                        memory.store(&ctx);
+                        assert!(pane.min_rect().width() <= width + 1.0);
+                    });
+                    output.textures_delta.clear();
+                }
+            }
+            assert!(selected == Activity::Playing);
+            assert!(expanded);
+        }
+    }
+
+    #[test]
+    fn tab_switch_target_never_covers_the_action_buttons() {
+        for width in [148.0, 240.0, 320.0, 469.0, 470.0, 720.0, 850.0] {
+            let stacked = width < 470.0;
+            let height = if stacked { 83.0 } else { 56.0 };
+            let row = Rect::from_min_size(pos2(13.0, 55.0), vec2(width, height));
+            let (lead, status, tools) = row_parts(row, stacked);
+            for part in [lead, status, tools] {
+                assert!(part.is_positive() && row.contains_rect(part));
+            }
+            assert!(!lead.intersects(tools));
+            assert!(!lead.intersects(status));
+            assert!(!status.intersects(tools));
+            assert!(tools.width() / 4.0 >= 28.0);
+        }
     }
 
     #[test]

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heion · Fjord tab management study</title>
+<!--
+  Study the manager inside the page frame. Compare an always-visible wall of
+  cards with compact, aligned rows. Keep tab identity, location, recent use and
+  actions in one eye movement. Let the totals filter the list. Try the filters,
+  search for a folder, expand memory settings, or press the sun for daylight.
+  This study uses fictional tabs. All row actions are illustrative.
+-->
+<style>
+@font-face{font-family:Phosphor;src:url(../../assets/fonts/Phosphor.ttf)}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--base:#101524;--ink:#f4f8ff;--muted:#b4bfd2;--edge:#dbedff20;--air:#e0eaff0b;--active:#9feaff;--wash:#79d3ff2a;--glint:#8289fe2b;--mark:#70e1ba}
+body.day{color-scheme:light;--base:#edf3fa;--ink:#152a44;--muted:#475c76;--edge:#1a477e28;--air:#ffffff98;--active:#135885;--wash:#8ad6ff66;--glint:#aab8f64a;--mark:#08705b}
+body{margin:0;color:var(--ink);font:13px -apple-system,system-ui,sans-serif;background:
+radial-gradient(ellipse at 2% 5%,var(--glint),transparent 44%),
+radial-gradient(ellipse at 97% 0%,var(--wash),transparent 41%),var(--base);min-height:100vh}
+main{width:min(92%,820px);margin:auto;padding:28px 0}
+i{font:17px Phosphor} h1{font-size:25px;letter-spacing:-.02em;margin:0 auto 0 0}
+header,nav,button,summary,h2,section,article,.line,.field{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+button,input,summary{appearance:none;background:transparent;border:0;color:inherit;font:inherit;min-width:0}
+button,summary{cursor:pointer;border-radius:11px;padding:8px 11px;transition:background .16s,transform .15s;color:var(--muted)}
+button:hover,summary:hover{background:var(--air);color:var(--ink)}
+button:active{transform:scale(.97)}
+button:focus-visible,summary:focus-visible,.field:focus-within{outline:2px solid var(--active);outline-offset:1px}
+#new{border-radius:18px;background:#8addff;color:#152a44;padding:8px 15px}
+nav{margin:11px 0 13px;gap:6px}header{margin-bottom:16px}
+button[aria-pressed=true],.lead:hover,.lead:focus-visible{position:relative;background:linear-gradient(112deg,var(--wash),var(--glint));box-shadow:inset 0 0 0 1px var(--edge);color:var(--ink)}
+button[aria-pressed=true]:before,.lead:hover:before,.lead:focus-visible:before{content:"";position:absolute;left:2px;height:15px;width:2px;background:var(--active);border-radius:2px}
+nav button[aria-pressed=true] i,b{color:var(--active);font-weight:550}
+#memory{margin-left:auto}
+#memory[aria-expanded=true] i:last-child{transform:rotate(180deg)}
+#settings{padding:9px 14px;margin-bottom:12px}
+.line{justify-content:space-between;min-height:42px}
+.field,.panel{background:var(--air);border:1px solid var(--edge);border-radius:16px}
+.field{padding:0 12px;color:var(--muted);gap:10px}
+input{outline:none;height:38px;flex:1;color:var(--ink)}
+input::placeholder{color:var(--muted)}
+#spaces{margin:9px 0}
+.dot{width:10px;height:10px;background:var(--color);border-radius:50%;box-shadow:0 0 8px color-mix(in srgb,var(--color),transparent 72%),inset 2px 3px 3px #ffffff57}
+h2{font-size:15px;font-weight:550;margin:19px 0 9px}
+h2:after{content:"";height:1px;flex:1;background:var(--edge)}h2 span,small{font-size:12px;color:var(--muted);font-weight:400}
+.panel{padding:5px 8px}
+article{min-height:62px;gap:4px;padding:3px 0}
+article+article{border-top:1px solid var(--edge)}
+article button{padding:7px;flex-wrap:nowrap}
+.lead{flex:1;gap:11px;text-align:left;overflow:hidden;color:var(--ink)}
+.lead span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.lead small{display:block;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
+.lead i,.thumb{width:55px;height:35px;display:grid;place-items:center;flex:none;border-radius:8px;background:var(--air);color:var(--color);border:1px solid var(--edge)}
+.lead .thumb{background:var(--scene) center/cover}
+.state{display:flex;align-items:center;gap:6px;min-width:79px;color:var(--mark);font-size:12px}
+.state i{font-size:14px}
+.Playing{color:var(--active)}
+.Asleep{color:var(--muted)}
+#theme{margin-top:18px;margin-left:auto}
+@media(max-width:550px){#memory{margin-left:0}article{gap:0}article button{padding:6px}article .lead{flex-basis:100%}.state{margin-left:8px;margin-right:auto}h1{font-size:21px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<main>
+<header><h1>Tab Management</h1><button id="new"><i>&#xe3d4;</i>New Tab</button></header>
+<label class="field"><i>&#xe30c;</i><input id="query" type="search" placeholder="Filter tabs, sites or Spaces" aria-label="Filter tabs, sites or Spaces"></label>
+<nav id="spaces" aria-label="Spaces"></nav>
+<nav id="stats" aria-label="Activity">
+<button aria-pressed="true"><i>&#xe778;</i>Open tabs <b></b></button>
+<button aria-pressed="false"><i>&#xe44a;</i>Playing <b></b></button>
+<button aria-pressed="false"><i>&#xe330;</i>Asleep <b></b></button>
+<button id="memory" aria-controls="settings" aria-expanded="false"><i>&#xe9c4;</i>Heion memory · 486 MB<i>&#xe136;</i></button>
+</nav>
+<div class="panel" id="settings" hidden>
+<div class="line">Put tabs to sleep <select aria-label="Put tabs to sleep"><option>After 30 min</option><option>Never</option></select></div>
+<div class="line">No page is open twice in the same Space. <button disabled>Close Duplicates</button></div>
+<button><i>&#xe330;</i>Sleep Background Tabs</button>
+</div>
+<div id="results" aria-live="polite"></div>
+<button id="theme" aria-label="Switch appearance"><i>&#xe472;</i></button>
+</main>
+<script>
+const colors={Home:'#67c6eb',Studio:'#a399fa',Travel:'#47cda6'}
+const tabs=[
+ ['Field recordings','radio.example','Home','Playing',1,'night','Listening'],
+ ['Daily notes','journal.example','Studio','Awake',7,'','Ideas'],
+ ['Blue hour in the fjords','map.example','Travel','Awake',3,'day'],
+ ['Autumn collection','archive.example','Studio','Asleep',24],
+ ['Building a better browser','design.example','Studio','Awake',15],
+ ['Walking routes near the harbour','footpaths.example','Travel','Asleep',33],
+ ['Northbound · Morning train','rail.example','Travel','Awake',12],
+ ['Garden notebook','notes.example','Home','Asleep',44]
+]
+let space='', state=0
+const states=['','Playing','Asleep']
+const glyph={Playing:'&#xe44a;',Asleep:'&#xe330;',Awake:'&#xe472;'}
+function row([name,host,place,status,minutes,scene,folder]){
+ const image = scene ? '<em class="thumb" style="--scene:url(../../assets/afterglow/'+scene+'.webp)"></em>' : '<i>&#xe28e;</i>'
+ return '<article style="--color:'+colors[place]+'"><button class="lead" title="Go to Tab">'+image+
+ '<span>'+name+'<small>'+[host,place,folder,'Seen '+minutes+' min ago'].filter(Boolean).join(' · ')+'</small></span></button>'+
+ '<span class="state '+status+'"><i>'+glyph[status]+'</i>'+status+'</span>'+
+ (status==='Playing'?'':'<button title="Sleep or wake"><i>'+(status==='Awake'?glyph.Asleep:glyph.Awake)+'</i></button>')+
+ '<button title="Pin"><i>&#xe3e2;</i></button><button title="Move to Space"><i>&#xe466;</i></button>'+
+ '<button title="Close"><i>&#xe4f6;</i></button></article>'
+}
+function render(){
+ const q=query.value.trim().toLowerCase()
+ const items=tabs.filter(([name,host,place,status,,,folder])=>(!space||place===space)&&[name,host,place,folder].some(s=>s?.toLowerCase().includes(q)))
+ document.querySelectorAll('#stats b').forEach((el,i)=>{
+  el.textContent=items.filter(t=>!i||t[3]===states[i]).length
+  el.parentElement.setAttribute('aria-pressed',i===state)
+ })
+ const visible=items.filter(t=>!state||t[3]===states[state])
+ results.innerHTML=['Pinned and in folders','Open tabs'].map((title,i)=>{
+  const group=visible.filter(t=>Boolean(t[6])!==Boolean(i))
+  return group.length?'<h2>'+title+' <span>'+group.length+'</span></h2><div class="panel">'+group.map(row).join('')+'</div>':''
+ }).join('')||'No tabs match that search.'
+}
+for(const place of ['',...Object.keys(colors)]){
+ const button=document.createElement('button')
+ button.setAttribute('aria-pressed',!place)
+ button.innerHTML=place?'<span class="dot" style="--color:'+colors[place]+'"></span>'+place+'  '+tabs.filter(t=>t[2]===place).length:'All Spaces'
+ button.onclick=()=>{
+  spaces.querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',el===button))
+  space=place
+  render()
+ }
+ spaces.append(button)
+}
+document.querySelectorAll('#stats b').forEach((el,i)=>el.parentElement.onclick=()=>{state=i;render()})
+memory.onclick=()=>{settings.hidden=!settings.hidden;memory.setAttribute('aria-expanded',!settings.hidden)}
+theme.onclick=()=>document.body.classList.toggle('day')
+query.oninput=render
+render()
+</script>
+</html>
