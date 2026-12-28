@@ -4,8 +4,8 @@
 //! same accent, same animation timings.
 
 use egui::{
-    Align2, Color32, CornerRadius, CursorIcon, FontId, Rect, Response, Role, Sense, Stroke,
-    StrokeKind, Ui, WidgetInfo, pos2, vec2,
+    Color32, CornerRadius, CursorIcon, FontId, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui,
+    WidgetInfo, pos2, vec2,
 };
 
 use crate::glass;
@@ -209,19 +209,25 @@ pub fn toggle_row(
     palette: &Palette,
 ) -> bool {
     let width = ui.available_width();
-    let text_width = (width - 62.0).max(60.0);
+    // Wrap the title as well as its explanation. Both share the same
+    // reserved space for the thumb even in narrow translated layouts.
+    let text_width = (width - 57.).max(1.);
+    let title = ui.painter().layout(
+        label.to_owned(),
+        FontId::proportional(13.5),
+        palette.text,
+        text_width,
+    );
     let described = description.filter(|text| !text.is_empty()).map(|text| {
         ui.painter().layout(
             text.to_owned(),
-            FontId::proportional(12.0),
+            FontId::proportional(12.5),
             palette.text_muted,
             text_width,
         )
     });
-    let height = match &described {
-        Some(galley) => (16.0 + 3.0 + galley.size().y + 14.0).max(ROW_HEIGHT),
-        None => ROW_HEIGHT,
-    };
+    let text_height = title.size().y + described.as_ref().map_or(0., |text| text.size().y + 3.);
+    let height = (text_height + 12.).max(ROW_HEIGHT);
     let (rect, mut response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     let changed = response.clicked();
     if changed {
@@ -236,57 +242,72 @@ pub fn toggle_row(
     // fills in the role, label and value from here and nowhere else.
     response.widget_info(|| WidgetInfo::selected(Role::CheckBox, ui.is_enabled(), *value, label));
 
-    let on = glass::ease_out(
-        ui.ctx()
-            .animate_bool_with_time(response.id.with("on"), *value, 0.16),
-    );
-    let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
-        response.id.with("hover"),
-        response.hovered(),
-        0.12,
-    ));
-
+    let ease = |part, state| {
+        glass::ease_out(ui.ctx().animate_bool_with_time(
+            response.id.with(part),
+            state,
+            palette.material.animation.min(0.18),
+        ))
+    };
+    let on = ease("on", *value);
+    let hover = ease("hover", response.hovered());
+    let press = ease("press", response.is_pointer_button_down_on());
     let painter = ui.painter();
-    match described {
-        Some(galley) => {
-            let top = rect.center().y - (16.0 + 3.0 + galley.size().y) * 0.5;
-            painter.text(
-                pos2(rect.min.x, top),
-                Align2::LEFT_TOP,
-                label,
-                FontId::proportional(13.5),
-                palette.text,
-            );
-            painter.galley(pos2(rect.min.x, top + 19.0), galley, palette.text_muted);
-        },
-        None => {
-            painter.text(
-                pos2(rect.min.x, rect.center().y),
-                Align2::LEFT_CENTER,
-                label,
-                FontId::proportional(13.0),
-                // The switch shows the state. The label stays readable either way.
-                palette.text,
-            );
-        },
+    let top = rect.center().y - text_height * 0.5;
+    let below = top + title.size().y + 3.;
+    painter.galley(pos2(rect.left(), top), title, palette.text);
+    if let Some(text) = described {
+        painter.galley(pos2(rect.left(), below), text, palette.text_muted);
     }
 
-    // Track.
-    let track = Rect::from_center_size(pos2(rect.max.x - 20.0, rect.center().y), vec2(38.0, 22.0));
-    // Half the track's own height, which is what makes a capsule a capsule.
-    // It must not follow the material: a switch rounded to a smaller corner is
-    // a rectangle with a circle sliding inside it.
-    // By day the track is white glass, and its knob would be white on white: it
-    // is sunk into the page while it is off.
-    let sunk = if palette.dark { 0.0 } else { 1.6 * (1.0 - on) };
-    let round = track.height() * 0.5;
-    paint_control(ui, track, round, palette, hover + sunk, on);
-    // Knob slides across as the value animates.
-    let knob_x = track.min.x + 11.0 + on * (track.width() - 22.0);
-    paint_knob(painter, pos2(knob_x, track.center().y), palette, hover);
+    // Grow the thumb towards the other state during a press. It remains
+    // inside its track, including on an immediate, reduced-motion toggle.
+    let track = Rect::from_center_size(pos2(rect.right() - 21., rect.center().y), vec2(40., 23.));
+    let radius = track.height() * 0.5;
+    let off = theme::mix(palette.bg, palette.text, 0.26 + 0.07 * hover);
+    let tint = theme::mix(off, palette.accent, on);
+    painter.rect(
+        track,
+        radius,
+        tint,
+        Stroke::new(1., palette.text.gamma_multiply(0.13)),
+        StrokeKind::Inside,
+    );
+    let thumb = switch_thumb(track, on, press);
+    painter.rect_filled(
+        thumb.translate(vec2(0., 1.0)).expand(0.7),
+        radius,
+        Color32::from_black_alpha(42),
+    );
+    painter.rect_filled(thumb, radius, Color32::WHITE);
+    // Keep an on-state cue on light accent colours, too.
+    if on > 0.0 {
+        let inset = Rect::from_center_size(thumb.center(), vec2(12., 12.));
+        crate::icons::draw_icon(
+            painter,
+            inset,
+            crate::icons::Icon::Check,
+            theme::mix(palette.accent, Color32::BLACK, 0.43).gamma_multiply(on),
+        );
+    }
+    if response.has_focus() {
+        painter.rect_stroke(
+            track.expand(2.5),
+            radius + 2.5,
+            Stroke::new(1.5, palette.accent_ink()),
+            StrokeKind::Inside,
+        );
+    }
 
     response.on_hover_cursor(CursorIcon::PointingHand);
     changed
+}
+
+fn switch_thumb(track: Rect, on: f32, press: f32) -> Rect {
+    let inner = track.shrink(2.5);
+    let width = inner.height() + 3. * press;
+    let left = inner.left() + on * (inner.width() - width);
+    Rect::from_min_size(pos2(left, inner.top()), vec2(width, inner.height()))
 }
 
 /// What a slider did this frame.
@@ -326,7 +347,7 @@ pub fn slider(
     );
 
     let (min, max) = (*range.start(), *range.end());
-    let track = Rect::from_center_size(rect.center(), vec2(rect.width(), 5.0));
+    let track = Rect::from_center_size(rect.center(), vec2((rect.width() - 20.).max(1.), 6.));
 
     let mut changed = false;
     // A click lands on its value at once and is over; a drag is only worth
@@ -375,7 +396,7 @@ pub fn slider(
     let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
         response.id.with("hover"),
         response.hovered() || response.dragged(),
-        0.12,
+        palette.material.animation.min(0.12),
     ));
 
     let painter = ui.painter();
@@ -400,7 +421,18 @@ pub fn slider(
         painter.rect_filled(filled, groove, palette.accent);
     }
     let knob = pos2(track.min.x + track.width() * t, track.center().y);
+    if hover > 0. || response.has_focus() {
+        painter.circle_filled(knob, 13., palette.accent.gamma_multiply(0.18 * hover));
+        if response.has_focus() {
+            painter.circle_stroke(knob, 11.5, Stroke::new(1.7, palette.accent_ink()));
+        }
+    }
     paint_knob(painter, knob, palette, hover);
+    painter.circle_filled(
+        knob,
+        2.4 + hover,
+        theme::mix(palette.accent, Color32::BLACK, 0.15),
+    );
 
     response.on_hover_cursor(CursorIcon::ResizeHorizontal);
     SliderOut { settled }
@@ -417,14 +449,29 @@ pub fn segmented(
     if options.is_empty() {
         return None;
     }
-    let height = 32.0;
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let width = ui.available_width();
+    let slot = width / options.len() as f32;
+    let labels: Vec<_> = options
+        .iter()
+        .map(|text| {
+            ui.painter().layout(
+                (*text).to_owned(),
+                FontId::proportional(12.5),
+                Color32::PLACEHOLDER,
+                (slot - 12.).max(1.),
+            )
+        })
+        .collect();
+    let height = labels
+        .iter()
+        .map(|label| label.size().y + 14.)
+        .fold(34., f32::max);
+    let (rect, rail) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let radius = control_radius(rect);
     // The choices stand three points inside it, round the same centre.
     let inside = (radius - 3.0).max(2.0);
     paint_control(ui, rect, radius, palette, 0.0, 0.0);
 
-    let slot = rect.width() / options.len() as f32;
     let slot_at = |index: f32| {
         Rect::from_min_size(
             pos2(rect.min.x + slot * index, rect.min.y),
@@ -434,8 +481,7 @@ pub fn segmented(
     };
     // The thumb slides from one choice to the next.
     let thumb = ui.ctx().animate_value_with_time(
-        ui.scope_id()
-            .with(("segment_thumb", options[0], options.len())),
+        rail.id.with(("segment_thumb", options.len())),
         selected as f32,
         palette.material.animation.min(0.2),
     );
@@ -445,14 +491,14 @@ pub fn segmented(
         let slot_rect = slot_at(index as f32);
         let response = ui.interact(
             slot_rect.expand(3.0),
-            ui.scope_id().with(("segment", index, *option)),
+            rail.id.with(("segment", index)),
             Sense::click(),
         );
         let on = (1.0 - (thumb - index as f32).abs()).max(0.0);
         let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
-            ui.scope_id().with(("segment_hover", index, *option)),
+            response.id.with("segment_hover"),
             response.hovered() && index != selected,
-            0.12,
+            palette.material.animation.min(0.12),
         ));
         if hover > 0.0 {
             ui.painter()
@@ -466,11 +512,10 @@ pub fn segmented(
                 StrokeKind::Inside,
             );
         }
-        ui.painter().text(
-            slot_rect.center(),
-            Align2::CENTER_CENTER,
-            *option,
-            FontId::proportional(12.5),
+        let label = labels[index].clone();
+        ui.painter().galley(
+            slot_rect.center() - label.size() * 0.5,
+            label,
             theme::mix(
                 theme::mix(palette.text_muted, palette.text, hover),
                 palette.ink_on(palette.accent).0,
@@ -492,4 +537,20 @@ pub fn segmented(
         }
     }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn switch_press_stays_inside_track_and_anchors_at_either_end() {
+        let track = Rect::from_min_size(pos2(7., 11.), vec2(40., 23.));
+        for press in [0., 0.4, 1.] {
+            assert_eq!(switch_thumb(track, 0., press).left(), track.left() + 2.5);
+            assert_eq!(switch_thumb(track, 1., press).right(), track.right() - 2.5);
+            for on in [0., 0.25, 0.5, 0.75, 1.] {
+                assert!(track.contains_rect(switch_thumb(track, on, press)));
+            }
+        }
+    }
 }
