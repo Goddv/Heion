@@ -233,9 +233,12 @@ fn fjord_preview(ui: &mut Ui, palette: &Palette) {
         Sense::click(),
     );
     let id = response.id.with(palette.dark);
+    // Pointer activation reads egui input. Finish that read before taking
+    // the same context's data lock to change the preview.
+    let clicked = response.clicked();
     let dark = ui.ctx().data_mut(|data| {
         let dark = data.get_temp_mut_or(id, palette.dark);
-        if response.clicked() {
+        if clicked {
             *dark = !*dark;
         }
         *dark
@@ -885,6 +888,46 @@ mod tests {
                     assert_eq!(focus.corner_radius, button.corner_radius);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_pointer_click_switches_the_fjord_picture_once() {
+        use crate::theme::{self, ThemeMode};
+
+        let ctx = egui::Context::default();
+        crate::redraw::install_fonts(&ctx);
+        let palette = theme::resolve(
+            ThemeMode::Dark,
+            true,
+            theme::AccentColor::Sky,
+            &theme::Appearance::default(),
+        );
+        let pos = egui::pos2(80.0, 60.0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for (events, expected) in [
+            (vec![egui::Event::PointerMoved(pos)], true),
+            (vec![button(true)], true),
+            (vec![button(false)], false),
+            (vec![], false),
+            (vec![button(true)], false),
+            (vec![button(false)], true),
+        ] {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let id = ui.next_auto_id().with(palette.dark);
+                super::fjord_preview(ui, &palette);
+                assert_eq!(ctx.data(|d| d.get_temp::<bool>(id)), Some(expected));
+            });
+            output.textures_delta.clear();
         }
     }
 
