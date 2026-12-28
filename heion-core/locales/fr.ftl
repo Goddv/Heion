@@ -907,3 +907,162 @@ menu-minimize = Placer dans le Dock
 menu-zoom-window = Zoom
 menu-bring-all-to-front = Tout ramener au premier plan
 updates-fjord-summary = Changez d’espace dans la barre latérale. La barre d’adresse permet de chercher sur le Web, de retrouver un onglet ou de lancer une action. Cliquez sur l’image pour voir le fjord de jour ou de nuit.
+
+## Outils de développement
+
+settings-developer-tools = Outils de développement
+settings-developer-tools-allow = Autoriser Firefox à inspecter les pages
+settings-developer-tools-detail = Démarre le serveur de développement de Servo uniquement sur cet ordinateur. Dans Firefox, ouvrez about:debugging, ajoutez l’adresse ci-dessous dans les emplacements réseau, puis connectez-vous. Heion demande votre accord à chaque connexion.
+settings-developer-tools-listening = En écoute sur { $address }.
+settings-developer-tools-failed = Le serveur de développement n’a pas pu démarrer. Un autre programme utilise peut-être son port.
+settings-developer-tools-restart-note = Le changement prendra effet au prochain démarrage de Heion.
+settings-developer-tools-restart = Redémarrer Heion
+devtools-prompt-title = Autoriser un outil de développement à inspecter les pages ?
+devtools-prompt-detail = Un programme sur cet ordinateur, généralement about:debugging de Firefox, souhaite inspecter et modifier les pages ouvertes dans Heion. N’acceptez que si vous avez lancé ce programme.
+devtools-prompt-deny = Refuser
+devtools-prompt-allow = Autoriser
+
+## Données de navigation
+
+browsing-data-title = Données de navigation
+browsing-data-description = Effacez les cookies, le stockage local et le stockage de session. Les bases IndexedDB et les fichiers des sites en cache restent sur cet appareil.
+browsing-data-cookies-and-storage = Cookies et stockage web
+browsing-data-all-cookies = Tous les cookies
+browsing-data-session-cookies = Cookies de session
+browsing-data-clear = Effacer les données de navigation…
+browsing-data-confirm = Vous risquez d’être déconnecté de certains sites et de perdre les préférences qui y sont enregistrées.
+browsing-data-confirm-button = Effacer les données
+browsing-data-cleared = Les données de navigation sélectionnées ont été effacées.
+
+## Lecture, onglets et espaces
+
+chrome-enter-quiet = Mode lecture
+chrome-leave-quiet = Quitter le mode lecture
+quiet-no-article = Aucun article à afficher en mode lecture sur cette page.
+menu-quiet-mode = Mode lecture
+menu-split-view = Vue partagée
+sidebar-open-in-split-view = Ouvrir en vue partagée
+sidebar-close-split-view = Fermer la vue partagée
+split-needs-two-pages = Ouvrez une seconde page web dans cet espace pour utiliser la vue partagée.
+quiet-summary-label = Résumé
+quiet-summary-pending = Résumé en cours sur ce Mac…
+settings-quiet-mode = Mode lecture
+settings-quiet-summary = Résumer les articles
+settings-quiet-summary-detail = En mode lecture, les points clés apparaissent au début de l’article. Apple Intelligence génère le résumé sur ce Mac sans envoyer de données à l’extérieur. Le résumé peut contenir des erreurs.
+connection-compatibility = Compatibilité
+connection-present-as = Se présenter comme
+connection-present-as-detail = Certains sites refusent un navigateur à cause de son nom. La page se recharge et le choix s’applique aussi aux sous-domaines du site.
+connection-report-broken-site = Signaler un problème avec ce site…
+site-identity-automatic = Automatique ({ $browser })
+site-identity-firefox = Firefox
+site-identity-chrome = Chrome
+site-identity-safari = Safari
+site-identity-servo = Servo
+split-divider = Séparateur de la vue partagée
+split-side-by-side = Côte à côte
+split-stacked = L’un au-dessus de l’autre
+split-swap = Permuter les volets
+split-even = Égaliser les volets
+tab-preview-in-split = En vue partagée
+settings-tab-previews = Afficher un aperçu au survol des onglets
+share-menu = Partager…
+share-link-copied = Lien copié
+space-private-name = Privé
+space-new-private = Nouvel espace privé
+space-close-private = Fermer l’espace privé
+
+## Mises à jour
+
+settings-updates-description = Version de Heion et réglages de mise à jour.
+settings-updates-status = Cet exemplaire
+settings-updates-installed = Version installée
+settings-updates-latest = Dernière version
+settings-updates-preferences = Recherche et installation
+settings-open-updates = Mises à jour…
+updates-whats-new = Nouveautés de Heion
+updates-save-summary = Si une modification est interrompue, Heion conserve la dernière sauvegarde complète. Après un plantage, les sites peuvent réessayer de configurer leur stockage. Changez la couleur et la taille du texte, puis simulez un échec de sauvegarde.
+updates-save-demo = Simulation hors ligne
+updates-save-original = Préférences enregistrées
+updates-save-edited = Modifications non enregistrées
+updates-save-restored = Les deux valeurs ont été restaurées
+updates-save-change = Modifier les deux valeurs
+updates-save-fail = Simuler un échec de sauvegarde
+updates-save-retry = Réessayer
+updates-save-blue = Bleu · 16 px
+updates-save-amber = Ambre · 20 px
+updates-save-settings = Après un déplacement ou une copie, les sites utilisent les données du profil concerné. Vérifiez ici les cookies et le stockage web.
+updates-youtube-heading = Icônes et navigation sur YouTube
+updates-youtube-summary = Les icônes et les liens du menu de YouTube sont de retour. Essayez de revenir à un passage qui n’est pas encore chargé. Sur macOS, l’icône de Heion dans le Dock conserve sa taille en mode sombre.
+updates-preview-play = Afficher l’icône de pause
+updates-preview-pause = Afficher l’icône de lecture
+updates-try-youtube = Essayer dans un nouvel onglet
+updates-youtube-watch = Lire une vidéo
+updates-youtube-menu = Ouvrir l’accueil de YouTube
+updates-install-required = Copiez Heion dans Applications et ouvrez-le depuis ce dossier pour recevoir les mises à jour.
+updates-store = Votre boutique d’applications tient Heion à jour.
+
+## Nouvel onglet
+
+newtab-created-widget = Widget personnalisé
+newtab-widget-creation-failed = Heion n’a pas pu ajouter le widget. Raccourcissez la description ou libérez de la place dans la grille.
+newtab-composer-speak = Dicter
+newtab-composer-write = Écrire
+newtab-composer-speak-help = Dicter la description d’un widget
+newtab-composer-write-help = Saisir la description d’un widget
+newtab-composer-placeholder = Décrivez le widget souhaité…
+newtab-composer-generate = Générer
+newtab-composer-add = Ajouter le widget
+newtab-composer-creating = Création de l’aperçu sur ce Mac…
+newtab-widget-fit-content = Ajuster au contenu
+newtab-widget-fetching-photo = Recherche d’une photo…
+newtab-widget-photo = Photo du widget
+newtab-widget-photo-failed = Heion n’a pas trouvé de photo correspondante. Essayez un sujet plus court ou un lien HTTPS vers une image.
+newtab-widget-zone-unavailable = Fuseau horaire indisponible
+newtab-widget-photo-unavailable = Photo indisponible
+newtab-widget-grid-size = { $columns } × { $rows }
+newtab-widget-generation-failed = Heion n’a pas pu créer d’aperçu. Précisez ce que le widget doit afficher ou faire.
+newtab-dictation-starting = En attente de la dictée…
+newtab-dictation-listening = À l’écoute…
+newtab-dictation-finishing = Fin de la transcription…
+newtab-dictation-stop = Arrêter la dictée
+newtab-dictation-failed = La dictée n’a pas pu démarrer. Vous pouvez saisir votre demande ici.
+newtab-dictation-microphone = Autorisez l’accès au micro dans Réglages Système ou saisissez votre demande.
+newtab-dictation-permission = Autorisez la reconnaissance vocale dans Réglages Système ou saisissez votre demande.
+newtab-dictation-unavailable = La dictée sur l’appareil n’est pas disponible dans cette langue.
+newtab-dictation-empty = Aucune parole reconnue. Réessayez ou saisissez votre demande.
+newtab-write-note = Écrire une note…
+newtab-decrease-counter = Diminuer le compteur
+newtab-increase-counter = Augmenter le compteur
+newtab-date-passed = Date passée
+newtab-date-today = Aujourd’hui
+newtab-days-left = { $days ->
+    [one] { $days } jour restant
+   *[other] { $days } jours restants
+  }
+newtab-start-countdown = Démarrer
+newtab-reset-countdown = Réinitialiser
+newtab-widget-options = Options du widget
+newtab-drag-widget = Faire glisser pour déplacer
+newtab-resize-widget = Faire glisser pour redimensionner
+newtab-move-left = Déplacer vers la gauche
+newtab-move-right = Déplacer vers la droite
+newtab-move-up = Déplacer vers le haut
+newtab-move-down = Déplacer vers le bas
+newtab-customize-page = Personnaliser le nouvel onglet
+newtab-customize-widgets = Afficher les widgets du tableau de bord
+newtab-edit-widgets = Modifier les widgets
+newtab-size-small = Petit (1 × 1)
+newtab-size-pill = Compact (2 × 1)
+newtab-size-medium = Moyen (2 × 2)
+newtab-size-wide = Large (4 × 2)
+newtab-size-large = Grand (4 × 4)
+newtab-wallpaper-aurora = Aurore
+newtab-wallpaper-tidelight = Reflets de marée
+newtab-wallpaper-afterglow = Crépuscule
+newtab-wallpaper-photo = Image personnalisée
+newtab-wallpaper-generate = Créer avec Image Playground…
+newtab-playground-unavailable = Image Playground n’est pas disponible sur ce Mac.
+newtab-wallpaper-animate = Animer les fonds d’écran
+newtab-wallpaper-read-error = Heion n’a pas pu lire cette image.
+newtab-wallpaper-format-error = Choisissez une image PNG, JPEG ou WebP de moins de 32 Mo.
+newtab-wallpaper-save-error = Heion n’a pas pu enregistrer le fond d’écran.
