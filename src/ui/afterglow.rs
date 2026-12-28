@@ -80,7 +80,7 @@ pub(super) fn page(painter: &egui::Painter, rect: Rect, p: &Palette) {
     }
 }
 
-pub(super) fn selection(ui: &Ui, rect: Rect, p: &Palette, t: f32) {
+fn plate(ui: &Ui, rect: Rect, p: &Palette, t: f32) {
     if !rect.is_positive() || t <= 0.0 {
         return;
     }
@@ -117,12 +117,44 @@ pub(super) fn selection(ui: &Ui, rect: Rect, p: &Palette, t: f32) {
                 .no_shadow(),
         ));
     }
-    let centre = pos2(rect.left() + 4.0, rect.center().y);
-    let bar = Rect::from_center_size(centre, vec2(2.5, 16.0 * t));
+}
+
+fn beam(ui: &Ui, rect: Rect, p: &Palette, t: f32, offset: f32) {
+    let edge = theme::mix(p.accent_ink(), p.text, 0.30);
+    let painter = ui.painter();
+    let centre = pos2(rect.left() + 4.0, rect.center().y + offset);
+    let bar = Rect::from_center_size(centre, vec2(2.5, (16.0 + offset.abs().min(8.0)) * t));
     if p.translucency.is_translucent() {
         painter.rect_filled(bar.expand(1.5), 3, edge.gamma_multiply(0.14 * t));
     }
     painter.rect_filled(bar, 2, edge.gamma_multiply(t));
+}
+
+pub(super) fn selection(ui: &Ui, rect: Rect, p: &Palette, t: f32) {
+    plate(ui, rect, p, t);
+    beam(ui, rect, p, t, 0.0);
+}
+
+/// Exactly one light follows the active tab. Its path lives in scroll
+/// coordinates, so scrolling never pulls it away from its row. The second
+/// split pane keeps a dim, stationary marker of its own.
+pub(super) fn tab(ui: &Ui, rect: Rect, p: &Palette, t: f32, style: &TabRowStyle<'_>) {
+    plate(ui, rect, p, t);
+    if style.selected {
+        let origin = ui
+            .ctx()
+            .data(|d| d.get_temp::<f32>(spaces::tab_list_origin_id()))
+            .unwrap_or_default();
+        let id = Id::unique(("active_tab_light", style.workspace, style.folder));
+        let offset = motion::slide(ui.ctx(), id, rect.center().y - origin, p.material.animation);
+        // Long jumps can cross a heading, or span several screens. Limit
+        // travel to the neighbouring three rows.
+        let reach = 3.0 * rect.height();
+        let offset = offset.clamp(-reach, reach) * (1.0 - t);
+        beam(ui, rect, p, 1.0, offset);
+    } else if style.split == TabSplit::Beside {
+        beam(ui, rect, p, t, 0.0);
+    }
 }
 
 pub(super) fn marker(ui: &Ui, center: egui::Pos2, colour: Color32, p: &Palette) {

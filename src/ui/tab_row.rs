@@ -479,8 +479,8 @@ pub(super) fn tab_row(
     // a separate native glass plate makes background tabs look selected.
     let painter = ui.painter();
 
-    if select_t > 0.0 {
-        paint_tab_selection(ui, rect, palette, select_t);
+    if select_t > 0.0 || style.selected {
+        afterglow::tab(ui, rect, palette, select_t, &style);
     } else if hover_t > 0.0 {
         painter.rect_filled(
             rect,

@@ -964,7 +964,7 @@ fn favourite_columns(width: f32, count: usize) -> usize {
     if count > capacity && count <= capacity * 2 {
         count.div_ceil(2)
     } else {
-        capacity
+        capacity.min(count.max(4))
     }
 }
 
