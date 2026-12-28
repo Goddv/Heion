@@ -69,12 +69,13 @@ pub(crate) enum Command {
     PreviousSpace,
     NextSpace,
     ShowAllTabs,
+    SwitchTab,
     NextTab,
     PreviousTab,
 }
 
 impl Command {
-    const ALL: [Command; 40] = [
+    const ALL: [Command; 41] = [
         Command::About,
         Command::Settings,
         Command::Quit,
@@ -115,6 +116,7 @@ impl Command {
         Command::QuietMode,
         Command::SplitView,
         Command::Share,
+        Command::SwitchTab,
     ];
 
     /// The item's tag: its place in [`Command::ALL`], from one, since AppKit
@@ -172,6 +174,7 @@ impl Command {
             Command::PreviousSpace => "menu-previous-space",
             Command::NextSpace => "menu-next-space",
             Command::ShowAllTabs => "menu-show-all-tabs",
+            Command::SwitchTab => "command-switch-tab",
             Command::NextTab => "menu-next-tab",
             Command::PreviousTab => "menu-previous-tab",
         };
@@ -220,6 +223,7 @@ impl Command {
             // NSUpArrowFunctionKey and NSDownArrowFunctionKey.
             Command::PreviousSpace => ("\u{f700}", cmd_option),
             Command::NextSpace => ("\u{f701}", cmd_option),
+            Command::SwitchTab => ("a", cmd_shift),
             Command::NextTab => ("\t", control),
             Command::PreviousTab => ("\t", control_shift),
             Command::About
@@ -478,6 +482,7 @@ pub(crate) fn install(proxy: EventLoopProxy<WakerEvent>) {
         NSEventModifierFlags(0),
     );
     add_separator(&window, mtm);
+    add_command(&window, mtm, &target, Command::SwitchTab);
     add_command(&window, mtm, &target, Command::NextTab);
     add_command(&window, mtm, &target, Command::PreviousTab);
     add_separator(&window, mtm);
@@ -575,6 +580,9 @@ impl RunningApp {
             },
             Command::NextSpace => self.apply_gesture(gestures::GestureAction::NextWorkspace),
             Command::ShowAllTabs => self.apply_action(UiAction::OpenTabManager),
+            Command::SwitchTab => {
+                self.apply_action(UiAction::OpenCommand(ui::CommandMode::TabSearch))
+            },
             Command::NextTab | Command::PreviousTab => {
                 let tab = state
                     .browser
