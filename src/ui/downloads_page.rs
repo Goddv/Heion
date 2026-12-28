@@ -387,7 +387,12 @@ pub(crate) fn downloads_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &
         if !ui.is_rect_visible(slot.union(rect)) {
             continue;
         }
-        let mut row_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+        // Keep focus on the same file when rows above it scroll out of view.
+        let mut row_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .scope_id(list.with(("row", item.id)))
+                .max_rect(rect),
+        );
         if intro < 1.0 {
             row_ui.set_clip_rect(ui.clip_rect().intersect(slot.expand2(vec2(0.0, 1.0))));
             row_ui.multiply_opacity(intro);

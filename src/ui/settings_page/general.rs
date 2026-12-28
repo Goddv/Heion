@@ -298,7 +298,7 @@ pub(super) fn profile_badge(
     let hover = ui.ctx().animate_bool_with_time(
         response.id,
         response.hovered() || response.has_focus(),
-        0.12,
+        palette.material.animation.min(0.12),
     );
     if response.has_focus() {
         ui.painter().circle_stroke(

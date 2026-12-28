@@ -226,12 +226,11 @@ fn release_card(
     let id = ui.make_persistent_id(("release", version));
     let mut state = CollapsingState::load_with_default_open(ui.ctx(), id, open);
     let card = builtin_card(palette).inner_margin(Margin::symmetric(18, 14));
-    // Under the header's own drawing, and known only once it is laid out.
-    let highlight = ui.painter().add(Shape::Noop);
     let mut hit = Rect::NOTHING;
-    let mut hover = 0.0;
     let mut focused = false;
     super::show_card(ui, palette, card, |ui| {
+        // Above the card fill and below the header text.
+        let highlight = ui.painter().add(Shape::Noop);
         ui.set_min_width(ui.available_width());
         let header = ui
             .horizontal(|ui| {
@@ -281,11 +280,21 @@ fn release_card(
                 },
             )
         });
-        hover = glass::ease_out(ui.ctx().animate_bool_with_time(
+        let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
             header.id.with("hover"),
             header.hovered(),
             palette.material.animation.min(0.12),
         ));
+        if hover > 0.0 {
+            ui.painter().set(
+                highlight,
+                Shape::rect_filled(
+                    hit,
+                    card.corner_radius,
+                    palette.text.gamma_multiply(0.04 * hover),
+                ),
+            );
+        }
         focused = header.has_focus();
         if header.clicked() {
             state.toggle(ui);
@@ -302,16 +311,6 @@ fn release_card(
             release_body(ui, palette, body);
         });
     });
-    if hover > 0.0 {
-        ui.painter().set(
-            highlight,
-            Shape::rect_filled(
-                hit,
-                card.corner_radius,
-                palette.text.gamma_multiply(0.04 * hover),
-            ),
-        );
-    }
     if focused {
         icons::paint_focus(ui, palette, hit, Tier::Card);
     }

@@ -221,7 +221,8 @@ pub(super) fn site_data_settings(
                 palette.text_muted,
             );
             let id = Id::unique("heion_site_data_remove").with(&site.name);
-            if remove_button(ui, palette, row, id, tr("site-data-remove")) {
+            let hint = format!("{} · {}", tr("site-data-remove"), site.name);
+            if remove_button(ui, palette, row, id, &hint) {
                 actions.push(UiAction::ClearSite(site.name.clone()));
             }
         }
@@ -457,8 +458,9 @@ pub(crate) fn settings_passwords(
                 palette.text_muted,
             );
             let id = Id::unique("heion_pw_remove").with((&site, &username));
-            if remove_button(ui, &palette, row, id, tr("settings-forget-this-login")) {
-                actions.push(UiAction::RemovePassword(site.clone(), username.clone()));
+            let hint = format!("{} · {site} · {username}", tr("settings-forget-this-login"));
+            if remove_button(ui, &palette, row, id, &hint) {
+                actions.push(UiAction::RemovePassword(site, username));
             }
         }
     });

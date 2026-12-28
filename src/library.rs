@@ -55,9 +55,13 @@ impl Visit {
 }
 
 pub fn local_time(seconds: i64) -> ZonedDateTime {
+    time_in(seconds, TimeZone::system())
+}
+
+fn time_in(seconds: i64, zone: TimeZone) -> ZonedDateTime {
     Timestamp::new(seconds, 0)
         .unwrap_or(Timestamp::UNIX_EPOCH)
-        .to_zoned_datetime(TimeZone::system())
+        .to_zoned_datetime(zone)
 }
 
 /// How far back a group of visits reaches.
@@ -109,11 +113,11 @@ pub struct Library {
     /// history does.
     #[serde(skip)]
     searched: Option<(String, Vec<usize>)>,
-    /// The last answer of `browse`, with the query and the day it was for.
+    /// The last answer of `browse`, with its query, local day and time zone.
     /// The History page asks on every frame, and finding the local day of
     /// each visit is slow.
     #[serde(skip)]
-    browsed: Option<(String, Date, Browsed)>,
+    browsed: Option<(String, Date, TimeZone, Browsed)>,
 }
 
 /// Visits by how long ago they were, newest first, as indices into the
@@ -336,22 +340,27 @@ impl Library {
     /// History newest first, filtered by `query`, grouped into buckets in the
     /// order they should be shown. Indices are into `self.history`, so a row
     /// can be removed without a second lookup. The answer is kept until the
-    /// query, the history or the day changes.
+    /// query, the history, the day or the time zone changes.
     pub fn browse(&mut self, query: &str, now: i64) -> Browsed {
+        self.browse_in(query, now, TimeZone::system())
+    }
+
+    fn browse_in(&mut self, query: &str, now: i64, zone: TimeZone) -> Browsed {
         let needle = query.trim().to_lowercase();
-        let today = local_time(now).date();
-        if let Some((asked, day, groups)) = &self.browsed
+        let today = time_in(now, zone.clone()).date();
+        if let Some((asked, day, previous_zone, groups)) = &self.browsed
             && *asked == needle
             && *day == today
+            && *previous_zone == zone
         {
             return groups.clone();
         }
-        let groups = self.group_by_age(&needle, today);
-        self.browsed = Some((needle, today, groups.clone()));
+        let groups = self.group_by_age(&needle, today, &zone);
+        self.browsed = Some((needle, today, zone, groups.clone()));
         groups
     }
 
-    fn group_by_age(&self, needle: &str, today: Date) -> Browsed {
+    fn group_by_age(&self, needle: &str, today: Date, zone: &TimeZone) -> Browsed {
         let mut grouped: HashMap<Bucket, Vec<usize>> = HashMap::new();
         for (index, visit) in self.history.iter().enumerate().rev() {
             if !needle.is_empty()
@@ -360,7 +369,7 @@ impl Library {
             {
                 continue;
             }
-            let when = visit.local_time().date();
+            let when = time_in(visit.at, zone.clone()).date();
             let days = today.duration_since(when).as_secs() / 86_400;
             let bucket = if days <= 0 {
                 Bucket::Today
@@ -628,6 +637,18 @@ mod tests {
         assert!(library.browse("alpha", now).is_empty());
         // The same visit is yesterday's once the day has passed.
         assert_eq!(library.browse("", now + 86_400)[0].0, Bucket::Yesterday);
+    }
+
+    #[test]
+    fn changing_zones_can_move_a_visit_to_yesterday_on_the_same_day() {
+        let now = DAY + 12 * 3600;
+        let mut library = library(&[("https://a.example/", "Alpha", DAY + 3600)]);
+        assert_eq!(
+            library.browse_in("", now, TimeZone::UTC)[0].0,
+            Bucket::Today
+        );
+        let west = TimeZone::fixed(jiff::tz::offset(-7));
+        assert_eq!(library.browse_in("", now, west)[0].0, Bucket::Yesterday);
     }
 
     #[test]
