@@ -733,6 +733,9 @@ sidebar-tab-playing = { $title }, playing
 sidebar-tab-muted = { $title }, muted
 sidebar-mute-tab = Mute tab
 sidebar-unmute-tab = Unmute tab
+sidebar-tab-volume = Tab volume
+sidebar-volume-adjust = Tab volume { $volume }. Click to adjust
+sidebar-muted-adjust = Tab muted. Click to adjust the volume
 
 ## Layout editor
 

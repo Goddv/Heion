@@ -664,6 +664,9 @@ sidebar-tab-playing = { $title }, en lecture
 sidebar-tab-muted = { $title }, son coupé
 sidebar-mute-tab = Couper le son de l’onglet
 sidebar-unmute-tab = Réactiver le son de l’onglet
+sidebar-tab-volume = Volume de l’onglet
+sidebar-volume-adjust = Volume de l’onglet : { $volume }. Cliquez pour régler
+sidebar-muted-adjust = Son de l’onglet coupé. Cliquez pour régler le volume
 
 ## Éditeur de disposition
 

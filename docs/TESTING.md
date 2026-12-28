@@ -161,6 +161,10 @@ clear site data or terminate the app.
 - [ ] Open [the gradient text fixture](../tests/rendering/gradient-text.html).
       The green text on the left matches the text on the right, and the colours
       below appear only inside the letters, also while they move and fade.
+- [ ] Open [the numbered lists fixture](../tests/rendering/numbered-lists.html).
+      In every group the numbers on the left match those written on the right,
+      also in the last four, which the page's script changes after the first
+      paint.
 - [ ] Open [the `:has()` fixture](../tests/rendering/has-selector.html).
       Every box is green and says PASS, including the rows the page's script
       changes after the first paint.
@@ -673,25 +677,42 @@ holds permission. Any local file with a few buttons on it does.
       seek beyond the buffer, then back to 0:12. Switch tabs again and check
       that sound continues. Pause and resume. Record any stalls and whether
       the test used a watch page or an embedded player.
-- [ ] In a build with tab mute, open [Listen across tabs](../tests/rendering/tab-audio.html).
-      Follow the steps on the page. Repeat with a pinned tab. Right-click a
+- [ ] Serve this repository as described under “Page rendering”. Open
+      [Listen across tabs](http://127.0.0.1:8000/tests/rendering/tab-audio.html)
+      and follow the steps on the page. Repeat with a pinned tab. Right-click a
       silent tab to mute it before starting playback. Reload while muted
       and confirm that a new player stays silent. The muted speaker should
       remain available while paused. Other tabs should be unaffected.
+- [ ] Click a playing tab's speaker. The slider opens in the row without
+      moving the speaker, and over the tiles for a pinned tab. The speaker
+      loses a wave below two thirds and the other below one third. Drag to
+      the end to mute the tab, then click the speaker to bring back the
+      level from before the drag. A click on the page, elsewhere in the
+      sidebar or on another tab's speaker closes the slider. Check the
+      narrowest and the floating sidebar, Split View, light and dark.
+- [ ] Reach the speaker with Tab and open it with Space. The arrow keys move
+      the slider by five percent, Tab goes on to the speaker, and Escape
+      closes the slider and returns to the speaker. VoiceOver reads the
+      slider's value and can change it.
+- [ ] Set a tab to half volume and mute another. Quit and open Heion again.
+      Both keep their volume, also after they sleep, reload or open a new page.
 - [ ] A local or progressive `.mp4` plays, with sound.
-- [ ] An unmuted playing tab shows a speaker in its sidebar row (left of
-      the close button when that shows) and on its pinned tile; it goes
-      when playback pauses. VoiceOver reads the row as "…, playing".
+- [ ] A tab that plays something you can hear shows a speaker in its sidebar
+      row (left of the close button when that shows) and on its pinned tile;
+      it goes when playback pauses, or when the page mutes its player or turns
+      the volume to zero. VoiceOver reads the row as "…, playing". A muted
+      video, or one without sound, shows no speaker, but the tab manager still
+      lists the tab as playing and it stays awake.
 - [ ] Play media in two tabs and open the tab manager. Both tabs keep
       their speakers and stay awake through bulk and automatic sleep. Pause
       one, then check only that tab becomes eligible for sleep. Changing
       the title or playback position in the paused tab leaves the other
       speaker in place.
-- [ ] Run both modes in [Two media players](../tests/rendering/media-frames.html).
-      The speaker stays on when only one player pauses. It disappears when
-      the remaining player's frame is removed or its source is cleared,
-      returns when playback starts again, and disappears at the end.
-      Repeat with another tab playing.
+- [ ] Run both modes in [Two media players](http://127.0.0.1:8000/tests/rendering/media-frames.html).
+      The speaker stays on when only one player pauses. It disappears while
+      the remaining player is muted and when that player's frame is removed or
+      its source is cleared, returns when playback starts again, and disappears
+      at the end. Repeat with another tab playing.
 - [ ] A playing tab keeps its speaker through a same-page route change.
       Navigating to a new page, closing it or crashing its content process
       clears its speaker. Any other playing tab keeps its own.

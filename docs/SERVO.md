@@ -56,6 +56,18 @@ either.
 - [Appending after `abort()`](https://github.com/Goddv/servo/commit/e1e142dbf63)
   clears `updating` at once and gives the cancelled append its own `abort`
   and `updateend`.
+- [Silent playback](https://github.com/Goddv/servo/commit/92b801844684) adds
+  `MediaSessionPlaybackState::PlayingSilently` for a webview that plays only
+  media that is muted, has a volume of zero or has no audio track. Media sources
+  and streams count as audible, since they can get audio at any time. Heion
+  shows a tab's speaker only for `Playing`, but keeps the tab awake for both.
+- [The volume of a webview](https://github.com/Goddv/servo/commit/2a377780901)
+  adds `WebView::set_volume()`, which scales the players and audio contexts of
+  a page and its frames on top of what the page sets. Each player has its own
+  GStreamer `volume` element, since the volume of an audio sink can belong to
+  the whole application. `build.rs` looks for this function and sets
+  `servo_tab_volume`. With an engine that lacks it, a tab's speaker can't be
+  clicked.
 - [The Opus parser on macOS](https://github.com/Goddv/servo/commit/bb78d8bb500)
   is in the plugin list both macOS and Windows load, for Opus in WebM.
 - [Inline SVG color](https://github.com/Goddv/servo/commit/5e8ff4d06950)
@@ -278,6 +290,16 @@ either.
 - [Bodies inserted later](https://github.com/Goddv/servo/commit/101166093f2) no
   longer put a loaded page back to `LoadStatus::HeadParsed`, from which it never
   completed again. `DOMParser` and script that replaces the body did that.
+- [List numbers and counters](https://github.com/Goddv/servo/commit/6aebef877973)
+  gives CSS counters their values, which were always zero. Boxes are built in
+  parallel and often for a part of the page only, so a pass of its own counts
+  through the whole flat tree. It first runs when a box shows a number, then
+  before boxes are rebuilt, and dirties the elements that show an outdated one.
+  Scopes follow the current CSS Lists draft, except that `ol`, `ul` and `menu`
+  number their items even if the page replaces their `counter-reset`, as in
+  Chrome and Safari. `@counter-style` rules and `contain: style` are not
+  supported. Upstream tracks counters in
+  [Servo issue #30365](https://github.com/servo/servo/issues/30365).
 
 ## Stylo patches
 

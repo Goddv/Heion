@@ -5,6 +5,26 @@
 - Debian, RPM and Arch packages declare the X11 libraries loaded by winit.
   The AppImage CI runner installs the same libraries. Launch checks wait
   for the local test page and tolerate legacy X11 window title encoding.
+- Numbered lists and CSS counters count. Servo gave every counter the value
+  zero, so each item showed “0.”. Layout now counts through the whole page
+  once a box shows a number, and again only when boxes change. It rebuilds
+  just the boxes whose number is outdated. `start`, `reversed` and `value`
+  work, and so do all predefined number styles and `symbols()`.
+  `@counter-style` rules and `contain: style` are not supported.
+- A tab wears a speaker only while something in it can be heard. Media that
+  is muted, has a volume of zero or has no audio track reports silent
+  playback, and the constellation combines the frames of each tab. Playing
+  tabs stay awake either way. Sound from Web Audio alone still shows no
+  speaker.
+- Each tab has its own volume. Its speaker has fewer waves at a lower
+  volume and opens a slider in place, like the zoom figure in the address
+  field. A second click on the speaker mutes the tab. The arrow keys, a
+  screen reader and the far end of the slider work too, and unmuting brings
+  back the last level. The choice is saved with the tab. The engine gives
+  every player its own GStreamer volume element and scales the output of
+  Web Audio, on top of what the page sets. The slider’s position is squared
+  first, so half way sounds about half as loud. Without
+  `WebView::set_volume()` in the engine the speaker is only a sign.
 
 ## 0.2.9.3 — 28 December 2026
 
