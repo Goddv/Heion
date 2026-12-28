@@ -774,18 +774,16 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         && !chrome.uses_native_sidebar()
         && chrome.palette.appearance.seam.chrome_floats()
         && matches!(active_kind, Some(TabKind::NewTab));
-    let native_sidebar = chrome.uses_native_sidebar() && present >= 1.0;
-    let new_tab_native_backdrop = chrome.native_glass.new_tab_backdrop;
-    let chrome_tint = window_chrome_tint(
-        &chrome.palette,
-        chrome.native_glass.window_backdrop,
-        chrome.settings.sidebar_material,
-    );
-    if !new_tab_native_backdrop && (!native_sidebar || chrome.native_glass.window_backdrop) {
-        paint_chrome_base(root, &chrome.palette, chrome_tint, None);
-    } else if new_tab_native_backdrop && day_wash(&chrome.palette) > 0.0 {
-        paint_chrome_base(root, &chrome.palette, day_wash(&chrome.palette), None);
-    }
+    let chrome_tint = if chrome.native_glass.new_tab_backdrop {
+        day_wash(&chrome.palette)
+    } else {
+        window_chrome_tint(
+            &chrome.palette,
+            chrome.native_glass.window_backdrop,
+            chrome.settings.sidebar_material,
+        )
+    };
+    paint_chrome_base(root, &chrome.palette, chrome_tint, present);
     // The docked and revealed sidebar share widget IDs. Draw only one per frame.
     let sidebar_docked = present > 0.0;
     let toolbar = toolbar::available(root.ctx(), chrome);
@@ -804,28 +802,6 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     };
 
     let outer = root.available_rect_before_wrap();
-    if native_sidebar && !chrome.native_glass.window_backdrop && !new_tab_native_backdrop {
-        if chrome.native_glass.sidebar_captured
-            && let Some(sidebar) = chrome.native_glass.sidebar
-        {
-            // The pane sits beside the page. Give the native glass some
-            // colour to sample through the empty part of the WebRender surface.
-            let palette = &chrome.palette;
-            let painter = root.ctx().layer_painter(egui::LayerId::background());
-            eased_gradient(
-                &painter,
-                sidebar,
-                theme::mix(palette.bg, palette.accent, 0.18).gamma_multiply(0.42),
-                palette.bg.gamma_multiply(0.16),
-            );
-        }
-        paint_chrome_base(
-            root,
-            &chrome.palette,
-            chrome_tint,
-            chrome.native_glass.sidebar.map(|sidebar| sidebar.right()),
-        );
-    }
     let row = chrome.window_row(present);
     #[cfg(target_os = "macos")]
     let top_margin = theme::content_margin(&chrome.palette) * present;
@@ -837,7 +813,6 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         active_kind == Some(TabKind::Web),
     );
     let top_margin = if toolbar {
-        afterglow::toolbar(root, &chrome.palette, outer, present);
         egui::lerp(top_margin..=toolbar::HEIGHT, present)
     } else {
         top_margin
@@ -1054,6 +1029,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
                         .max_rect(inner)
                         .layout(egui::Layout::top_down(egui::Align::Min)),
                 );
+                afterglow::chrome(ui.painter(), &chrome.palette, over, 1.0);
                 sidebar_body(&mut body, chrome, &mut actions, false, toolbar);
                 ui.advance_cursor_after_rect(over);
             });

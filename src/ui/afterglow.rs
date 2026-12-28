@@ -23,28 +23,52 @@ fn tones(p: &Palette) -> [Color32; 3] {
     ]
 }
 
-pub(super) fn sidebar(ui: &Ui, p: &Palette, rect: Rect) {
-    if !tinted(p) || !rect.is_positive() {
-        return;
-    }
-    // A long shallow trough lets the tab titles sit on the quietest colour.
-    // The alpha keeps the native glass visible under the colour.
-    let [iris, middle, ice] = tones(p);
-    let mut mesh = Mesh::default();
-    for (i, (y, tint)) in [(0.0, iris), (0.46, middle), (0.64, middle), (1.0, ice)]
-        .into_iter()
-        .enumerate()
-    {
-        let y = rect.top() + rect.height() * y;
-        mesh.colored_vertex(pos2(rect.left(), y), tint.gamma_multiply(0.82));
-        mesh.colored_vertex(pos2(rect.right(), y), tint.gamma_multiply(0.66));
-        if i > 0 {
-            let b = i as u32 * 2;
-            mesh.add_triangle(b - 2, b - 1, b);
-            mesh.add_triangle(b, b - 1, b + 1);
+/// The docked sidebar and frame occupy one material. Use window coordinates
+/// even for the parts that have to be repainted after a webview blit.
+pub(super) struct WindowWash {
+    bounds: Rect,
+    colors: [Color32; 4],
+}
+
+impl WindowWash {
+    const STOPS: [f32; 4] = [0.0, 0.46, 0.64, 1.0];
+
+    pub(super) fn new(p: &Palette, bounds: Rect, presence: f32) -> Option<Self> {
+        if !tinted(p) || !bounds.is_positive() || presence <= 0.0 {
+            return None;
         }
+        let [iris, middle, ice] = tones(p);
+        let colors = [iris, middle, middle, ice].map(|c| c.gamma_multiply(0.78 * presence));
+        Some(Self { bounds, colors })
     }
-    ui.painter().add(Shape::mesh(mesh));
+
+    pub(super) fn at(&self, y: f32) -> Color32 {
+        let t = ((y - self.bounds.top()) / self.bounds.height()).clamp(0.0, 1.0);
+        let i = Self::STOPS[1..3].partition_point(|&stop| t > stop);
+        let fraction = egui::remap(t, Self::STOPS[i]..=Self::STOPS[i + 1], 0.0..=1.0);
+        self.colors[i].lerp_to_gamma(self.colors[i + 1], fraction)
+    }
+
+    fn mesh(&self) -> Mesh {
+        let mut mesh = Mesh::default();
+        for (i, (stop, tint)) in Self::STOPS.into_iter().zip(self.colors).enumerate() {
+            let y = self.bounds.top() + self.bounds.height() * stop;
+            mesh.colored_vertex(pos2(self.bounds.left(), y), tint);
+            mesh.colored_vertex(pos2(self.bounds.right(), y), tint);
+            if i > 0 {
+                let b = i as u32 * 2;
+                mesh.add_triangle(b - 2, b - 1, b);
+                mesh.add_triangle(b, b - 1, b + 1);
+            }
+        }
+        mesh
+    }
+}
+
+pub(super) fn chrome(painter: &egui::Painter, p: &Palette, rect: Rect, presence: f32) {
+    if let Some(wash) = WindowWash::new(p, rect, presence) {
+        painter.add(Shape::mesh(wash.mesh()));
+    }
 }
 
 /// Use the same curve as the stroke, including where the platform clamps
@@ -59,22 +83,6 @@ fn wash(rect: Rect, radius: f32, from: Color32, to: Color32) -> Shape {
         }
     }
     Shape::mesh(mesh)
-}
-
-/// The same cool upper edge as the sidebar, fading towards the page's
-/// action cluster. A solid theme keeps its own window background.
-pub(super) fn toolbar(ui: &Ui, p: &Palette, rect: Rect, presence: f32) {
-    if !tinted(p) || !rect.is_positive() {
-        return;
-    }
-    let [iris, middle, ice] = tones(p);
-    let alpha = (0.78 + daylight(p) * 0.14) * presence;
-    ui.painter().add(wash(
-        rect,
-        0.,
-        theme::mix(iris, middle, 0.4).gamma_multiply(alpha),
-        theme::mix(middle, ice, 0.42).gamma_multiply(alpha),
-    ));
 }
 
 pub(super) fn page(painter: &egui::Painter, rect: Rect, p: &Palette) {
@@ -256,6 +264,39 @@ mod tests {
                     .zip(b.to_array())
                     .all(|(x, y)| x.abs_diff(y) <= 4)
             );
+        }
+    }
+
+    #[test]
+    fn corner_samples_follow_the_full_width_wash_as_the_sidebar_moves() {
+        let bounds = Rect::from_min_size(pos2(7.0, 23.0), vec2(1120.0, 760.0));
+        for mode in [theme::ThemeMode::Light, theme::ThemeMode::Dark] {
+            let mut p = theme::resolve(
+                mode,
+                true,
+                theme::AccentColor::Blue,
+                &theme::Appearance::default(),
+            );
+            p.appearance.base = theme::Base::Neutral;
+            p.translucency = theme::Translucency::LiquidGlass;
+            assert!(WindowWash::new(&p, bounds, 0.0).is_none());
+            for presence in [0.25, 0.5, 1.0] {
+                let wash = WindowWash::new(&p, bounds, presence).unwrap();
+                let mesh = wash.mesh();
+                assert!(mesh.is_valid());
+                assert_eq!(mesh.vertices.len(), 8);
+                for pair in mesh.vertices.chunks_exact(2) {
+                    assert_eq!(pair[0].pos.x, bounds.left());
+                    assert_eq!(pair[1].pos.x, bounds.right());
+                    assert_eq!(pair[0].color, pair[1].color);
+                    assert_eq!(wash.at(pair[0].pos.y), pair[0].color);
+                }
+                assert_eq!(wash.at(bounds.top() - 1.5), wash.colors[0]);
+                assert_eq!(wash.at(bounds.bottom() + 1.5), wash.colors[3]);
+                assert_eq!(wash.at(bounds.center().y), wash.colors[1]);
+            }
+            p.translucency = theme::Translucency::Solid;
+            assert!(WindowWash::new(&p, bounds, 1.0).is_none());
         }
     }
 

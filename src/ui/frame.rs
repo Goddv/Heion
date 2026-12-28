@@ -191,24 +191,17 @@ pub fn window_chrome_tint(
 }
 
 /// Paint the chrome background beneath the page and sidebar.
-pub(crate) fn paint_chrome_base(
-    root: &Ui,
-    palette: &Palette,
-    opacity: f32,
-    sidebar_right: Option<f32>,
-) {
+pub(crate) fn paint_chrome_base(root: &Ui, palette: &Palette, opacity: f32, presence: f32) {
     let window = root.ctx().content_rect();
-    let mut painter = root.ctx().layer_painter(egui::LayerId::background());
-    if let Some(right) = sidebar_right {
-        // Leave the framebuffer clear over the AppKit sidebar material.
-        let clip = Rect::from_min_max(pos2(right, window.top()), window.max);
-        painter = painter.with_clip_rect(clip);
+    let painter = root.ctx().layer_painter(egui::LayerId::background());
+    if opacity > 0.0 {
+        painter.rect_filled(
+            window,
+            CornerRadius::ZERO,
+            palette.bg.gamma_multiply(opacity),
+        );
     }
-    painter.rect_filled(
-        window,
-        CornerRadius::ZERO,
-        palette.bg.gamma_multiply(opacity),
-    );
+    super::afterglow::chrome(&painter, palette, window, presence);
 }
 
 /// Compute the inset card rect. Full Page mode leaves the top edge clear.
@@ -301,6 +294,7 @@ pub struct CardFrame {
     pub window_cuts_lower: bool,
     /// The same backing tint as the surround, for the cut webview corners.
     pub backdrop_tint: f32,
+    pub sidebar_presence: f32,
     pub border: bool,
     /// Spread, when the card casts a shadow.
     pub shadow: Option<f32>,
@@ -317,6 +311,7 @@ pub fn finish_content_frame(
         #[cfg(all(unix, not(target_os = "macos")))]
         window_cuts_lower,
         backdrop_tint,
+        sidebar_presence,
         border,
         shadow,
     } = frame;
@@ -398,6 +393,20 @@ pub fn finish_content_frame(
     // retraced afterwards with a stroked line — which epaint *does*
     // antialias — in the same colour, feathering the boundary.
     if corners_style != Corners::NoMask {
+        // A cut corner reveals the same backing as the rest of the window.
+        // On an opaque surface the mask must cover the page completely.
+        let opacity = if corners_style == Corners::Cut {
+            backdrop_tint
+        } else {
+            1.0
+        };
+        let base_color = palette.bg.gamma_multiply(opacity);
+        let wash =
+            super::afterglow::WindowWash::new(palette, root.ctx().content_rect(), sidebar_presence);
+        let fill = |y| {
+            wash.as_ref()
+                .map_or(base_color, |w| base_color.blend(w.at(y)))
+        };
         let mut mesh = Mesh::default();
         let mut arc_edges: Vec<(Vec<egui::Pos2>, Color32)> = Vec::new();
         for (radius, corner, center, start_angle, outward) in corners {
@@ -434,24 +443,10 @@ pub fn finish_content_frame(
                 last.y += outward.y * pad;
             }
 
-            // Tint each vertex with the chrome color at its own height, so
-            // the masks disappear into the top gradient instead of stamping
-            // flat background patches over it.
             let base = mesh.vertices.len() as u32;
-            // Over a cut corner the chrome's own tint is exactly right: it is
-            // the same paint on the same backdrop as the chrome beside it.
-            // Over an uncut one it would be a thin wash over the page's white
-            // square, so there it has to be opaque — that is the whole job.
-            //
-            let opacity = if corners_style == Corners::Cut {
-                backdrop_tint
-            } else {
-                1.0
-            };
-            let fill = palette.bg.gamma_multiply(opacity);
-            mesh.colored_vertex(corner_out, fill);
+            mesh.colored_vertex(corner_out, fill(corner_out.y));
             for point in &arc {
-                mesh.colored_vertex(*point, fill);
+                mesh.colored_vertex(*point, fill(point.y));
             }
             for segment in 0..segments as u32 {
                 mesh.add_triangle(base, base + 1 + segment, base + 2 + segment);
@@ -468,7 +463,7 @@ pub fn finish_content_frame(
                 })
                 .collect();
 
-            arc_edges.push((true_arc, fill));
+            arc_edges.push((true_arc, fill((center.y + corner.y) * 0.5)));
         }
         fan_painter.add(Shape::mesh(mesh));
         // Feather just the arc edge. A wider stroke clips into the page.

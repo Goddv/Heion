@@ -187,12 +187,9 @@ pub(super) fn draw_sidebar(
                     );
                     chrome.native_glass.sidebar_captured = glass.is_native();
                     sidebar_body(ui, chrome, actions, glass.is_native(), toolbar);
-                    let role = if chrome.native_glass.window_backdrop {
-                        crate::overlay_glass::Role::DockedSidebar
-                    } else {
-                        crate::overlay_glass::Role::Sidebar
-                    };
-                    glass.finish(ui, rect, role);
+                    // AppKit already supplies one backdrop for the entire window,
+                    // including the fallback when Liquid Glass is unavailable.
+                    glass.finish(ui, rect, crate::overlay_glass::Role::DockedSidebar);
                 } else {
                     sidebar_body(ui, chrome, actions, false, toolbar);
                 }
@@ -343,9 +340,6 @@ pub(super) fn sidebar_body(
     toolbar: bool,
 ) {
     let palette = chrome.palette;
-    // The titlebar, tabs and shelf sit on one continuous surface, even
-    // during the transition from a narrow rail to a full sidebar.
-    afterglow::sidebar(ui, &palette, ui.max_rect() + SIDEBAR_MARGIN);
     super::title_bar(
         ui,
         ui.max_rect(),
@@ -922,6 +916,7 @@ pub(super) fn draw_sidebar_peek(
     if !surface.is_native() {
         chrome.palette = chrome.palette.reaching(PANEL_REACH).over(drawn);
     }
+    afterglow::chrome(ui.painter(), &chrome.palette, drawn, 1.0);
     sidebar_body(&mut body, chrome, actions, surface.is_native(), false);
     chrome.palette = restore;
     surface.finish(ui, drawn, crate::overlay_glass::Role::Sidebar);

@@ -34,7 +34,6 @@ pub struct Vibrancy {
     view: Retained<NSVisualEffectView>,
     glass: Option<Retained<NSGlassEffectView>>,
     content: Retained<NSView>,
-    sidebar: Retained<NSVisualEffectView>,
     address: Retained<NSVisualEffectView>,
     fullscreen_controls: Option<FullscreenControls>,
     /// The appearance last given to the window, so native materials follow
@@ -102,16 +101,6 @@ impl Vibrancy {
         };
         let appearance = objc2_app_kit::NSAppearance::appearanceNamed(name);
         objc2_app_kit::NSAppearanceCustomization::setAppearance(&*window, appearance.as_deref());
-    }
-
-    pub fn update_sidebar(&self, rect: Option<egui::Rect>, zoom: f32) {
-        update_surface(
-            &self.content,
-            &self.sidebar,
-            rect,
-            zoom,
-            NSWindowOrderingMode::Below,
-        );
     }
 
     pub fn update_address(&self, rect: Option<(egui::Rect, f32)>, zoom: f32) {
@@ -406,17 +395,6 @@ pub fn install(
         );
     }
 
-    let sidebar = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), NSRect::ZERO);
-    sidebar.setMaterial(NSVisualEffectMaterial::Sidebar);
-    sidebar.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
-    sidebar.setState(NSVisualEffectState::FollowsWindowActiveState);
-    sidebar.setHidden(true);
-    frame_view.addSubview_positioned_relativeTo(
-        &sidebar,
-        NSWindowOrderingMode::Below,
-        Some(&content),
-    );
-
     let address = frosted_field(mtm);
     frame_view.addSubview_positioned_relativeTo(
         &address,
@@ -428,7 +406,6 @@ pub fn install(
         view: effect,
         glass,
         content,
-        sidebar,
         address,
         fullscreen_controls: FullscreenControls::new(&ns_window, mtm),
         dark: std::cell::Cell::new(None),
