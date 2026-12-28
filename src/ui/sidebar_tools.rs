@@ -379,6 +379,9 @@ pub(super) fn menu_row_inset(
 ) -> egui::Response {
     let width = ui.available_width().max(170.0);
     let (row, response) = ui.allocate_exact_size(vec2(width, 30.), Sense::click());
+    if response.gained_focus() {
+        response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+    }
     let over = glass::ease_out(ui.ctx().animate_bool_with_time(
         response.id.with("menu_hover"),
         response.hovered() || response.has_focus(),
@@ -420,6 +423,43 @@ fn menu_label(ui: &Ui, palette: &Palette, row: Rect, left: f32, right: f32, text
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_menu_reveals_its_last_command_when_it_gains_focus() {
+        let ctx = egui::Context::default();
+        let palette = theme::resolve(
+            theme::ThemeMode::Dark,
+            true,
+            theme::AccentColor::Blue,
+            &theme::Appearance::default(),
+        );
+        let mut last = None;
+        let mut visible = false;
+        for frame in 0..4 {
+            let mut output = ctx.run_ui(Default::default(), |ui| {
+                if frame == 1
+                    && let Some(id) = last
+                {
+                    ui.memory_mut(|memory| memory.request_focus(id));
+                }
+                egui::ScrollArea::vertical()
+                    .max_height(90.0)
+                    .show(ui, |ui| {
+                        for _ in 0..10 {
+                            menu_row(ui, &palette, Icon::Search, "Menu item");
+                        }
+                        let row = menu_row(ui, &palette, Icon::Gear, "Settings");
+                        last = Some(row.id);
+                        visible = ui.clip_rect().contains_rect(row.rect);
+                    });
+            });
+            output.textures_delta.clear();
+            if frame == 0 {
+                assert!(!visible);
+            }
+        }
+        assert!(visible);
+    }
 
     #[test]
     fn tools_leave_the_profile_reachable_at_every_sidebar_width() {

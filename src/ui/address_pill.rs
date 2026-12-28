@@ -189,6 +189,9 @@ pub(super) fn draw_address_pill(
             );
             icons::draw_icon(lead.painter(), badge, icon, tint);
         }
+        if response.has_focus() {
+            icons::paint_focus(&lead, &palette, response.rect, Tier::Pill);
+        }
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, hint));
         let response = response
             .on_hover_cursor(CursorIcon::PointingHand)
@@ -369,6 +372,9 @@ pub(super) fn draw_address_pill(
             .truncate()
             .frame(false),
     );
+    if result.has_focus() {
+        icons::paint_focus(&inner, &palette, result.rect, Tier::Field);
+    }
     let tooltip = if empty {
         tr("chrome-search-or-enter-an-address")
     } else {

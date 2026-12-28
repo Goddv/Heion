@@ -436,6 +436,14 @@ pub(super) fn tab_row(
         )
     });
 
+    // Reveal the whole title before a keyboard user can act on its close
+    // or mute control. Clipped rows still participate in Tab navigation.
+    if response.gained_focus()
+        || close_response.gained_focus()
+        || mute.as_ref().is_some_and(egui::Response::gained_focus)
+    {
+        ui.scroll_to_rect_animation(rect, None, egui::style::ScrollAnimation::none());
+    }
     tab_context_menu(&response, &style, actions);
     let out = TabRowOut {
         clicked: response.clicked()
