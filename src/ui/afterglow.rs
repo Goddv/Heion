@@ -285,7 +285,7 @@ mod tests {
                 let mesh = wash.mesh();
                 assert!(mesh.is_valid());
                 assert_eq!(mesh.vertices.len(), 8);
-                for pair in mesh.vertices.chunks_exact(2) {
+                for pair in mesh.vertices.as_chunks::<2>().0 {
                     assert_eq!(pair[0].pos.x, bounds.left());
                     assert_eq!(pair[1].pos.x, bounds.right());
                     assert_eq!(pair[0].color, pair[1].color);
