@@ -1369,6 +1369,7 @@ impl ApplicationHandler<WakerEvent> for App {
             largest_contentful_paint_enabled: true,
             layout_css_aspect_ratio_enabled: true,
             layout_css_backdrop_filter_enabled: true,
+            layout_css_background_clip_text_enabled: true,
             layout_css_columns_enabled: true,
             layout_css_container_queries_enabled: true,
             layout_css_ellipse_corners_enabled: true,

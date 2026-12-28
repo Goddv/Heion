@@ -5,6 +5,11 @@
 - Animations that a page runs from its own code are now drawn from start to
   finish. Menus, cards and banners on many modern sites used to jump straight
   to their final position; they now fade, slide and grow as intended.
+- Headlines and buttons with gradient colours show their text. Many sites
+  colour letters this way, and Heion used to show a solid block of colour in
+  their place.
+- Pictures that a site blends with a background colour now show the right
+  colours.
 - When several tabs play media, each shows its own speaker and stays awake.
   Pausing or closing one leaves the others playing.
 - A video holds its last frame when it finishes. You can play it again from

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Gradient text</title>
+<!-- Many sites colour headlines and buttons by clipping a gradient to the text
+     (background-clip: text). Without support each one is a solid block of colour
+     with no readable text. The first group has the clipped text on the left and
+     ordinary text of the same colour on the right; the two should match. The
+     second group shows real gradients, which should only be seen inside the
+     letters. -->
+<style>
+  body { font: 14px/20px system-ui, sans-serif; margin: 16px; }
+  .row { display: flex; align-items: center; gap: 16px; margin: 8px 0; }
+  .row > span { width: 26ch; }
+  .row > div { width: 260px; font-size: 24px; line-height: 32px; }
+  .clip { background: linear-gradient(#1a7f37, #1a7f37); background-clip: text; color: transparent; }
+  .webkit { background: linear-gradient(#1a7f37, #1a7f37); -webkit-background-clip: text; -webkit-text-fill-color: transparent; color: transparent; }
+  .ref { color: #1a7f37; }
+  .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .under { text-decoration: underline; }
+  .rainbow { background: linear-gradient(90deg, #d1242f, #bf8700, #1a7f37, #0969da); background-clip: text; color: transparent; }
+  h1 { font-size: 48px; line-height: 56px; margin: 16px 0; width: fit-content; }
+  .moving { background-size: 200% 100%; animation: move 3s linear infinite alternate; }
+  .fading { animation: fade 1.5s ease-in-out infinite alternate; }
+  .button { display: inline-block; padding: 8px 20px; border-radius: 12px; background: #24292f; font-size: 20px; line-height: 28px; }
+  @keyframes move { to { background-position: 100% 0; } }
+  @keyframes fade { from { opacity: 0.2; transform: translateX(24px); } }
+</style>
+<div class="row"><span>background-clip: text</span><div class="clip">Plain words</div><div class="ref">Plain words</div></div>
+<div class="row"><span>-webkit-background-clip</span><div class="webkit">Plain words</div><div class="ref">Plain words</div></div>
+<div class="row"><span>nested elements</span><div class="clip">A <b>bold</b> <i>part</i></div><div class="ref">A <b>bold</b> <i>part</i></div></div>
+<div class="row"><span>underline</span><div class="clip under">Underlined</div><div class="ref under">Underlined</div></div>
+<div class="row"><span>ellipsis</span><div class="clip ellipsis">Too long for the space it has</div><div class="ref ellipsis">Too long for the space it has</div></div>
+<h1 class="rainbow">Gradient headline</h1>
+<h1 class="rainbow moving">Moving colours</h1>
+<h1 class="rainbow fading">Fading in</h1>
+<p>An <span class="rainbow" style="font-size: 24px">inline gradient</span> in a sentence.</p>
+<div class="button"><span class="rainbow">Button label</span></div>
+</html>

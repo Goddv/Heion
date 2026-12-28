@@ -13,11 +13,11 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The fork last [merged upstream](https://github.com/Goddv/servo/commit/b743d9380e8)
+The fork last [merged upstream](https://github.com/Goddv/servo/commit/36e4f579c9d)
 on 28 December 2026, at upstream's
-[470b8783f0a](https://github.com/servo/servo/commit/470b8783f0a), without
-clashes. The [merge before it](https://github.com/Goddv/servo/commit/9ca05150a65),
-the same day and for Heion 0.2.9.2, was at
+[a52317ab928](https://github.com/servo/servo/commit/a52317ab928), without
+clashes. The [merge for Heion 0.2.9.2](https://github.com/Goddv/servo/commit/9ca05150a65),
+the same day, was at
 [3033ba4e93f](https://github.com/servo/servo/commit/3033ba4e93f). It clashed
 with the fork's patches in six files, over text
 decorations, the ellipsis of a clamped line and Web Locks in workers. An
@@ -161,6 +161,16 @@ either.
   icons this way. Gradient masks, several mask layers, and a mask repeated into
   a larger area are not painted yet. Heion turns on
   `layout.css.masking.enabled`.
+- [Gradient text](https://github.com/Goddv/servo/commit/a4098fb6bed1)
+  paints `background-clip: text`. Layout collects the glyphs, decorations and
+  ellipses of a box and its in-flow and floated descendants, the fonts crate
+  draws them into an alpha mask with WebRender's glyph rasterizer, so they
+  match ordinary text, and the image cache keeps the masks that recent display
+  lists use, up to 32 MB. WebRender takes image masks only on stacking contexts,
+  so the background layers sit in one clipped to the mask. Dotted, dashed and
+  wavy lines are drawn solid, rounded and polygon clips of descendants are
+  ignored, and so is perspective. Heion turns on
+  `layout.css.background-clip.text.enabled`.
 - [SVG masks and backgrounds without a size](https://github.com/Goddv/servo/commit/9c6a6b14cb7a)
   sizes an SVG that has a `viewBox` but no `width` or `height` as `contain`
   when `mask-size` or `background-size` is `auto`. The image cache reads the
