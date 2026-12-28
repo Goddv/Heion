@@ -626,6 +626,10 @@ impl RunningApp {
                 page_zoom,
             };
             let mut output = ui::draw(root, &mut chrome);
+            // UI knows the actual titlebar height after deciding whether
+            // navigation fits. Carry that decision into the webview masks.
+            #[cfg(not(target_os = "macos"))]
+            let palette = chrome.palette;
             // Split View: the page area holds two panes side by side. The
             // engine paints both into the one context, each at its own
             // place; the active page takes its pane as the content area, so

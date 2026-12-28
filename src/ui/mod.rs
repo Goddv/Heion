@@ -1,8 +1,6 @@
-//! The Heion chrome, drawn with egui. Everything lives in the left
-//! sidebar — nav icons beside the traffic lights, a large search pill,
-//! a grid of pinned "essential" tabs, workspaces with tab rows, and a
-//! bottom utility bar — around a floating rounded card holding the web
-//! content (or the heion://settings tab). Pure UI — emits `UiAction`s.
+//! Window chrome, the workspace sidebar and Heion's built-in pages.
+//! UI emits actions. The host routes input to the same content rectangle
+//! used to size and composite the active webview.
 
 use crate::l10n::text as tr;
 use crate::overlay_glass::ComboBoxGlassExt;
@@ -42,6 +40,7 @@ mod notifications_ui;
 mod sidebar;
 mod sidebar_tools;
 mod tab_preview;
+mod toolbar;
 
 /// The shape of a tab's picture on its hover card: height over width.
 pub const TAB_PICTURE_ASPECT: f32 = 10.0 / 16.0;
@@ -683,6 +682,9 @@ fn language_picker(
 
 pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     let mut actions = Vec::new();
+    // A hidden or half-clipped toolbar cannot anchor the next command.
+    root.ctx()
+        .data_mut(|data| data.remove::<Rect>(address_pill_id()));
     crate::rim::Light::follow(root, &chrome.palette, chrome.palette.accent);
 
     // First run takes the whole frame, chrome and page both. There is nothing
@@ -778,6 +780,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     }
     // The docked and revealed sidebar share widget IDs. Draw only one per frame.
     let sidebar_docked = present > 0.0;
+    let toolbar = toolbar::available(root.ctx(), chrome);
     let floating_sidebar = if sidebar_docked {
         draw_sidebar(
             root,
@@ -785,6 +788,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             &mut actions,
             present,
             will_float || docking_from_peek,
+            toolbar,
         )
         .filter(|_| will_float)
     } else {
@@ -824,6 +828,16 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         present,
         active_kind == Some(TabKind::Web),
     );
+    let top_margin = if toolbar {
+        afterglow::toolbar(root, &chrome.palette, outer, present);
+        egui::lerp(top_margin..=toolbar::HEIGHT, present)
+    } else {
+        top_margin
+    };
+    #[cfg(not(target_os = "macos"))]
+    if toolbar && active_kind == Some(TabKind::Web) {
+        chrome.palette = chrome.palette.below_row(true);
+    }
     let content_rect = paint_content_backdrop(root, outer, &chrome.palette, top_margin);
     // Reveal a top-left crop at native scale to keep input aligned with text.
     let webview_size = if present != f32::from(layout.is_sidebar()) {
@@ -908,7 +922,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     // click. The window buttons are drawn later still. Not while a page is
     // fullscreen. Under the window's top row the page keeps its own top edge:
     // the row is there to drag.
-    let drag_band = if chrome.page_fullscreen || row > 0.0 {
+    let drag_band = if toolbar || chrome.page_fullscreen || row > 0.0 {
         0.0
     } else {
         WINDOW_DRAG_EDGE
@@ -922,6 +936,11 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             Id::unique("heion_window_top_edge"),
             &mut actions,
         );
+    }
+    // Register controls after the window drag target. The space between
+    // them remains available for moving or double-clicking the window.
+    if toolbar {
+        toolbar::draw(root, chrome, &mut actions, content_rect);
     }
     // ── The page that is leaving, over the one that has arrived.
     //
@@ -1027,7 +1046,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
                         .max_rect(inner)
                         .layout(egui::Layout::top_down(egui::Align::Min)),
                 );
-                sidebar_body(&mut body, chrome, &mut actions, false);
+                sidebar_body(&mut body, chrome, &mut actions, false, toolbar);
                 ui.advance_cursor_after_rect(over);
             });
     }

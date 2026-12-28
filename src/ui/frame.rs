@@ -14,10 +14,10 @@ use crate::rim::{self, Light};
 use crate::theme::{self, Palette, Tier};
 
 /// The built-in pages' column on an ordinary window.
-pub(crate) const BUILTIN_COLUMN: f32 = 680.0;
+pub(crate) const BUILTIN_COLUMN: f32 = 760.0;
 /// The widest the column grows on a large window. Past this a line of text is
 /// too long to read in one sweep.
-const BUILTIN_COLUMN_MAX: f32 = 860.0;
+const BUILTIN_COLUMN_MAX: f32 = 960.0;
 
 /// How wide the column is with `available` points to sit in: the ordinary
 /// width, growing by half of whatever room there is beyond it, up to the

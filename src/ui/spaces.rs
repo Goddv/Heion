@@ -167,11 +167,21 @@ pub(crate) fn animate_folder_creation(ctx: &egui::Context, id: FolderId) {
     ctx.animate_bool_with_time(folder_intro_id(id), false, 0.0);
 }
 
-fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) {
+fn workspace_popup(response: &egui::Response) -> egui::Popup<'_> {
+    // Primary and context menus share an anchor, never their open state.
+    egui::Popup::menu(response).id(response.id.with("space_picker"))
+}
+
+pub(super) fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) {
     let active = chrome.browser.active_workspace;
     let browser = &mut chrome.browser;
     let palette = &chrome.palette;
-    let (_, row) = ui.allocate_space(vec2(ui.available_width(), 34.0));
+    let height = if chrome.settings.compact_sidebar {
+        39.
+    } else {
+        46.
+    };
+    let (_, row) = ui.allocate_space(vec2(ui.available_width(), height));
     let shown = browser.space_colour(active, chrome.settings.space_colour);
     let editing = browser
         .workspace_edit
@@ -182,10 +192,35 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
         paint_tab_selection(ui, row, palette, 1.0);
         surface
     });
-    let dot = pos2(row.left() + 15.0, row.center().y);
+    let radius = palette.rounding(Tier::Field, row);
+    let dot = pos2(row.left() + 21.0, row.center().y);
+    if editing.is_none() {
+        let over = ui.rect_contains_pointer(row);
+        let lit = ui.ctx().animate_bool_with_time(
+            ui.scope_id().with("picker_light"),
+            over,
+            palette.material.animation,
+        );
+        ui.painter().rect(
+            row,
+            radius,
+            palette.text.gamma_multiply(0.044 + 0.035 * lit),
+            Stroke::new(
+                1.0,
+                theme::mix(palette.text, shown, 0.5).gamma_multiply(0.14 + 0.16 * lit),
+            ),
+            StrokeKind::Inside,
+        );
+    }
+    let chip = Rect::from_center_size(dot, vec2(28., 28.));
+    ui.painter().rect_filled(
+        chip,
+        palette.rounding(Tier::Control, chip),
+        shown.gamma_multiply(0.15),
+    );
     afterglow::marker(ui, dot, shown, palette);
     let mut name_rect = row;
-    name_rect.min.x += 29.0;
+    name_rect.min.x += 41.0;
     let editor_id = ui.scope_id().with(("workspace_name", active));
     if let (Some((_, name)), Some(material)) = (editing, material) {
         let done = edit_name(
@@ -222,7 +257,7 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
     let space = &browser.workspaces[active];
     let mut tools = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(row)
+            .max_rect(row.shrink2(vec2(5., 0.)))
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     tools.spacing_mut().item_spacing.x = 1.0;
@@ -242,33 +277,19 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
             ui.close();
         }
     });
-    if browser.workspaces.len() > 1 {
-        if button(
-            &mut tools,
-            Icon::Forward,
-            tr("gesture-next-workspace"),
-            palette,
-        )
-        .clicked()
-        {
-            actions.push(UiAction::CycleWorkspace { forward: true });
-        }
-        if button(
-            &mut tools,
-            Icon::Back,
-            tr("gesture-previous-workspace"),
-            palette,
-        )
-        .clicked()
-        {
-            actions.push(UiAction::CycleWorkspace { forward: false });
-        }
-    }
-    name_rect.max.x = tools.min_rect().left() - 4.0;
+    name_rect.max.x = tools.min_rect().left() - 3.;
     let name = &space.name;
-    let response = ui.interact(name_rect, editor_id.with("heading"), Sense::click());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    let hit = Rect::from_min_max(row.min, name_rect.max);
+    let response = ui
+        .interact(hit, editor_id.with("heading"), Sense::click())
+        .on_hover_cursor(CursorIcon::PointingHand);
+    let label = format!("{} · {}", tr("newtab-workspaces"), name);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let mut label_rect = name_rect;
+    let caret =
+        Rect::from_center_size(pos2(name_rect.right() - 8., row.center().y), vec2(13., 13.));
+    icons::draw_icon(ui.painter(), caret, Icon::CaretDown, palette.text_muted);
+    label_rect.max.x -= 20.;
     if chrome.settings.show_tab_counts {
         let count = ui.painter().text(
             pos2(label_rect.right() - 2.0, label_rect.center().y),
@@ -301,11 +322,50 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
         palette.text,
     );
     if response.has_focus() {
-        icons::paint_focus(ui, palette, name_rect, Tier::Control);
+        icons::paint_focus(ui, palette, hit, Tier::Field);
     }
-    let mut rename = response.double_clicked()
-        || (response.has_focus()
-            && ui.input(|input| input.key_pressed(Key::Enter) || input.key_pressed(Key::Space)));
+    let mut rename = response.double_clicked();
+    crate::overlay_glass::popup(workspace_popup(&response), ui.ctx(), |ui| {
+        ui.set_width(row.width().max(214.));
+        egui::ScrollArea::vertical()
+            .max_height((ui.ctx().content_rect().height() - row.bottom() - 160.).clamp(72., 240.))
+            .show(ui, |ui| {
+                for (index, item) in browser.workspaces.iter().enumerate() {
+                    let icon = if item.private {
+                        Icon::Lock
+                    } else {
+                        Icon::Stack
+                    };
+                    let choice = sidebar_tools::menu_row_inset(ui, palette, icon, &item.name, 28.);
+                    let center = pos2(choice.rect.right() - 13., choice.rect.center().y);
+                    let colour = browser.space_colour(index, chrome.settings.space_colour);
+                    afterglow::marker(ui, center, colour, palette);
+                    if index == active {
+                        ui.painter()
+                            .circle_stroke(center, 8., Stroke::new(1., colour));
+                    }
+                    if choice.clicked() {
+                        if index != active {
+                            actions.push(UiAction::SelectWorkspace(index));
+                        }
+                        ui.close();
+                    }
+                }
+            });
+        ui.separator();
+        if menu_row(ui, palette, Icon::Pencil, tr("common-rename")).clicked() {
+            rename = true;
+            ui.close();
+        }
+        if menu_row(ui, palette, Icon::Plus, tr("chrome-new-workspace")).clicked() {
+            actions.push(UiAction::NewWorkspace);
+            ui.close();
+        }
+        if menu_row(ui, palette, Icon::Lock, tr("space-new-private")).clicked() {
+            actions.push(UiAction::NewPrivateWorkspace);
+            ui.close();
+        }
+    });
     let chosen = space.colour;
     crate::overlay_glass::context_menu(&response, |ui| {
         if ui.button(tr("common-rename")).clicked() {
@@ -689,6 +749,51 @@ fn folder_row(
     )
 }
 
+/// Keep the overview reachable even after scrolling a long tab list.
+pub(super) fn overview(
+    ui: &mut Ui,
+    chrome: &ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    let selected = chrome
+        .browser
+        .active_tab()
+        .is_some_and(|tab| tab.kind == TabKind::Tabs);
+    let (slot, response) = ui.allocate_exact_size(vec2(29., 26.), Sense::click());
+    let ink = icons::tool_ink(ui, &response, palette, selected);
+    icons::draw_icon(
+        ui.painter(),
+        Rect::from_center_size(slot.center(), vec2(17., 17.)),
+        Icon::Tabs,
+        ink,
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Tab, true, selected, tr("tabs-title"))
+    });
+    let response = if response.hovered() {
+        let asleep = tabs_page::visible_spaces(chrome.browser)
+            .flat_map(|(_, space)| &space.tabs)
+            .filter(|tab| tab.is_asleep())
+            .count();
+        crate::overlay_glass::tooltip(
+            response,
+            palette,
+            format!(
+                "{} · {} {}",
+                tr("tabs-title"),
+                asleep,
+                tr("tabs-stat-asleep")
+            ),
+        )
+    } else {
+        response
+    };
+    if response.clicked() {
+        actions.push(UiAction::OpenTabManager);
+    }
+}
+
 /// The fixed row that opens tab management: its icon and name, how many
 /// tabs are asleep, and the accent bar when its page is in front.
 fn manager_row(
@@ -729,11 +834,8 @@ fn manager_row(
         Icon::Tabs,
         if selected { ink } else { palette.text_muted },
     );
-    let asleep = chrome
-        .browser
-        .workspaces
-        .iter()
-        .flat_map(|space| &space.tabs)
+    let asleep = tabs_page::visible_spaces(chrome.browser)
+        .flat_map(|(_, space)| &space.tabs)
         .filter(|tab| tab.is_asleep())
         .count();
     let mut trailing = 9.0;
@@ -968,7 +1070,7 @@ fn favourite_columns(width: f32, count: usize) -> usize {
     }
 }
 
-pub(super) fn favourites(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<UiAction>) {
+fn favourites(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<UiAction>) {
     let sites = &chrome.library.favourites;
     if !chrome.settings.show_essentials || sites.is_empty() {
         return;
@@ -1034,11 +1136,8 @@ pub(super) fn favourites(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<
                 if response.has_focus() {
                     icons::paint_focus(ui, palette, rect, Tier::Row);
                 }
-                let open = chrome
-                    .browser
-                    .workspaces
-                    .iter()
-                    .flat_map(|space| &space.tabs)
+                let open = tabs_page::visible_spaces(chrome.browser)
+                    .flat_map(|(_, space)| &space.tabs)
                     .find(|tab| tab.url == site.url);
                 let icon_rect = Rect::from_center_size(rect.center(), vec2(18.0, 18.0));
                 if let Some(favicon) = open.and_then(|tab| chrome.tab_icon(ui.ctx(), tab)) {
@@ -1102,12 +1201,13 @@ pub(super) fn body(
     chrome: &mut ChromeContext,
     actions: &mut Vec<UiAction>,
     native_overlay: bool,
+    dock: Rect,
+    toolbar: bool,
 ) {
     let active = chrome.browser.active_workspace;
     let palette = chrome.palette;
     note_tab_changes(ui.ctx(), &chrome.browser.workspaces, active);
-    header(ui, chrome, actions);
-    ui.add_space(7.0);
+
     let space = &chrome.browser.workspaces[active];
     let mut folder_edit = chrome.browser.folder_edit.take();
     let ctx = ui.ctx().clone();
@@ -1201,6 +1301,7 @@ pub(super) fn body(
     // The address and Space controls stay anchored while the
     // incoming list slides in. Move its hit targets with its ink.
     let (shift, opacity) = workspace_motion(ui, &palette);
+    let ghost = ui.painter().clone();
     let viewport = ui.available_rect_before_wrap();
     let mut list = ui.new_child(
         egui::UiBuilder::new()
@@ -1218,6 +1319,9 @@ pub(super) fn body(
             // which moves with scrolling, so scrolling never reads as motion.
             ctx.data_mut(|data| data.insert_temp(tab_list_origin_id(), ui.max_rect().top()));
             paint_closing_tabs(ui, &palette);
+            // Keep at least a tab's worth of scrolling room even with
+            // two rows of favourites and a fully populated tool shelf.
+            favourites(ui, chrome, actions);
             let mut target = None;
             let mut pins = space
                 .tabs
@@ -1287,11 +1391,13 @@ pub(super) fn body(
             // Tab management heads the open tabs, always there: it is not a
             // tab, so it cannot be closed, dragged or put in a folder.
             if chrome.settings.show_open_tabs
-                && heading(ui, tr("sidebar-open-tabs"), &palette, true)
+                && heading(ui, tr("sidebar-open-tabs"), &palette, !toolbar)
             {
                 actions.push(UiAction::OpenCommand(CommandMode::TabSearch));
             }
-            manager_row(ui, chrome, &palette, actions);
+            if !toolbar {
+                manager_row(ui, chrome, &palette, actions);
+            }
             if chrome.settings.show_open_tabs {
                 let tabs = space
                     .tabs
@@ -1303,58 +1409,7 @@ pub(super) fn body(
                 }
                 ui.add_space(8.0);
             }
-            let (row, new) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
-            let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
-                new.id.with("new_tab_hover"),
-                new.hovered() || new.has_focus(),
-                palette.material.animation,
-            ));
-            ui.painter().rect_filled(
-                row,
-                palette.corner(Tier::Row),
-                palette.text.gamma_multiply(0.035 + 0.06 * hover),
-            );
-            ui.painter().rect_stroke(
-                row,
-                palette.corner(Tier::Row),
-                Stroke::new(1.0, palette.text.gamma_multiply(0.08 + 0.08 * hover)),
-                StrokeKind::Inside,
-            );
-            if new.has_focus() {
-                icons::paint_focus(ui, &palette, row, Tier::Row);
-            }
-            icons::draw_icon(
-                ui.painter(),
-                Rect::from_center_size(pos2(row.left() + 19.0, row.center().y), vec2(14.0, 14.0)),
-                Icon::Plus,
-                theme::mix(palette.text_muted, palette.accent_ink(), hover),
-            );
-            let key = if cfg!(target_os = "macos") {
-                "⌘T"
-            } else {
-                "Ctrl+T"
-            };
-            afterglow::shortcut(ui, row.shrink2(vec2(9.0, 0.0)), &palette, key);
-            let mut title = egui::text::LayoutJob::simple_singleline(
-                tr("common-new-tab").to_owned(),
-                FontId::proportional(13.0),
-                palette.text,
-            );
-            title.wrap = egui::text::TextWrapping::truncate_at_width((row.width() - 93.0).max(0.0));
-            let title = ui.painter().layout_job(title);
-            ui.painter().galley(
-                pos2(row.left() + 34.0, row.center().y - title.size().y / 2.0),
-                title,
-                palette.text,
-            );
-            new.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, true, tr("sidebar-shortcut-new-tab"))
-            });
-            if new.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                actions.push(UiAction::OpenCommand(CommandMode::NewTab));
-            }
-            if drag_at.is_some_and(|pos| row.intersect(ui.clip_rect()).contains(pos)) {
+            if drag_at.is_some_and(|pos| dock.contains(pos)) {
                 target = Some(TabDrop::Insert(space.tabs.len(), None));
             }
             if let (Some(tab), Some(pos)) = (
@@ -1370,7 +1425,7 @@ pub(super) fn body(
                     }
                 }
                 paint_tab_ghost(
-                    ui.painter(),
+                    &ghost,
                     Rect::from_min_size(
                         pos2(viewport.left() + 4.0, pos.y - 15.0),
                         vec2(viewport.width() - 8.0, 30.0),
@@ -1402,6 +1457,60 @@ pub(super) fn body(
             }
         });
     chrome.browser.folder_edit = folder_edit;
+}
+
+pub(super) fn new_tab(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) -> Rect {
+    let (row, new) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
+    let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
+        new.id.with("new_tab_hover"),
+        new.hovered() || new.has_focus(),
+        palette.material.animation,
+    ));
+    ui.painter().rect_filled(
+        row,
+        palette.corner(Tier::Row),
+        palette.accent.gamma_multiply(0.11 + 0.09 * hover),
+    );
+    ui.painter().rect_stroke(
+        row,
+        palette.corner(Tier::Row),
+        Stroke::new(1.0, palette.accent.gamma_multiply(0.22 + 0.15 * hover)),
+        StrokeKind::Inside,
+    );
+    if new.has_focus() {
+        icons::paint_focus(ui, palette, row, Tier::Row);
+    }
+    icons::draw_icon(
+        ui.painter(),
+        Rect::from_center_size(pos2(row.left() + 19.0, row.center().y), vec2(14.0, 14.0)),
+        Icon::Plus,
+        palette.accent_ink(),
+    );
+    let key = if cfg!(target_os = "macos") {
+        "⌘T"
+    } else {
+        "Ctrl+T"
+    };
+    afterglow::shortcut(ui, row.shrink2(vec2(9.0, 0.0)), palette, key);
+    let mut title = egui::text::LayoutJob::simple_singleline(
+        tr("common-new-tab").to_owned(),
+        FontId::proportional(13.0),
+        palette.text,
+    );
+    title.wrap = egui::text::TextWrapping::truncate_at_width((row.width() - 93.0).max(0.0));
+    let title = ui.painter().layout_job(title);
+    ui.painter().galley(
+        pos2(row.left() + 34.0, row.center().y - title.size().y / 2.0),
+        title,
+        palette.text,
+    );
+    new.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, true, tr("sidebar-shortcut-new-tab"))
+    });
+    if new.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+        actions.push(UiAction::OpenCommand(CommandMode::NewTab));
+    }
+    row.intersect(ui.clip_rect())
 }
 
 enum TabDrop {
@@ -1777,6 +1886,47 @@ pub(crate) fn folder_icon(name: &str) -> Option<Icon> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn primary_and_context_click_open_only_their_own_space_menu() {
+        for button in [egui::PointerButton::Primary, egui::PointerButton::Secondary] {
+            let ctx = egui::Context::default();
+            let at = pos2(45., 16.);
+            let mut shown = (false, false);
+            for pressed in [None, Some(true), Some(false), None] {
+                let mut events = vec![egui::Event::PointerMoved(at)];
+                if let Some(pressed) = pressed {
+                    events.push(egui::Event::PointerButton {
+                        pos: at,
+                        button,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                }
+                let mut frame = ctx.run_ui(
+                    egui::RawInput {
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        let (_, anchor) = ui.allocate_exact_size(vec2(180., 40.), Sense::click());
+                        let picker = workspace_popup(&anchor).show(|ui| ui.label("Space"));
+                        let context =
+                            egui::Popup::context_menu(&anchor).show(|ui| ui.label("Edit"));
+                        shown = (picker.is_some(), context.is_some());
+                    },
+                );
+                frame.textures_delta.clear();
+            }
+            assert_eq!(
+                shown,
+                (
+                    button == egui::PointerButton::Primary,
+                    button == egui::PointerButton::Secondary
+                )
+            );
+        }
+    }
 
     #[test]
     fn favourite_tiles_fit_the_narrowest_sidebar_and_wrap_in_balance() {

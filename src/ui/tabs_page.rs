@@ -2,7 +2,7 @@
 //! and which asleep, what Heion is using, and the means to put tabs to
 //! sleep, wake them, pin them, send them to another Space or close them.
 //!
-//! Reached from the fixed row at the top of the sidebar's open tabs, which
+//! Reached from the overview control, which
 //! cannot be closed or moved, and by typing its address.
 
 use std::time::Duration;
@@ -108,7 +108,9 @@ impl State {
 }
 
 /// Keep the original indices for Space colours, filters and move actions.
-fn visible_spaces(browser: &BrowserState) -> impl Iterator<Item = (usize, &Workspace)> + Clone {
+pub(super) fn visible_spaces(
+    browser: &BrowserState,
+) -> impl Iterator<Item = (usize, &Workspace)> + Clone {
     let private = browser.workspaces[browser.active_workspace].private;
     browser
         .workspaces

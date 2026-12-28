@@ -38,10 +38,15 @@ pub(super) fn draw_address_pill(
     let (pill_rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     // Where the address bar is, for the bar that grows out of it when a
     // new tab is opened.
-    ctx.data_mut(|data| data.insert_temp(address_pill_id(), pill_rect));
+    if ui.is_enabled() && ui.clip_rect().contains_rect(pill_rect) {
+        ctx.data_mut(|data| data.insert_temp(address_pill_id(), pill_rect));
+    }
 
     let radius = palette.rounding(Tier::Field, pill_rect);
-    let docked_glass = chrome.native_glass.sidebar.is_some()
+    let docked_glass = chrome
+        .native_glass
+        .sidebar
+        .is_some_and(|sidebar| sidebar.contains_rect(pill_rect))
         && !chrome.native_glass.sidebar_captured
         && palette.translucency == theme::Translucency::LiquidGlass;
     let material = (!docked_glass).then(|| crate::overlay_glass::Surface::begin(ui));

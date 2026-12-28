@@ -114,6 +114,7 @@ pub(super) fn draw_sidebar_tools(
             SidebarTool::Settings => active_kind == Some(TabKind::Settings),
             SidebarTool::History => active_kind == Some(TabKind::History),
             SidebarTool::Downloads => active_kind == Some(TabKind::Downloads),
+            SidebarTool::Updates => active_kind == Some(TabKind::Updates),
             _ => false,
         };
         if current {
@@ -366,22 +367,40 @@ pub(super) fn profile_switcher(
 /// One row of a small menu: an icon in its own column, then the label, with
 /// a hover fill across the row.
 pub(crate) fn menu_row(ui: &mut Ui, palette: &Palette, icon: Icon, label: &str) -> egui::Response {
+    menu_row_inset(ui, palette, icon, label, 6.)
+}
+
+pub(super) fn menu_row_inset(
+    ui: &mut Ui,
+    palette: &Palette,
+    icon: Icon,
+    label: &str,
+    end: f32,
+) -> egui::Response {
     let width = ui.available_width().max(170.0);
-    let (row, response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
-    if response.hovered() {
-        ui.painter()
-            .rect_filled(row, palette.corner(Tier::Row), palette.surface_hover);
+    let (row, response) = ui.allocate_exact_size(vec2(width, 30.), Sense::click());
+    let over = glass::ease_out(ui.ctx().animate_bool_with_time(
+        response.id.with("menu_hover"),
+        response.hovered() || response.has_focus(),
+        palette.material.animation.min(0.11),
+    ));
+    if over > 0. {
+        ui.painter().rect_filled(
+            row,
+            palette.rounding(Tier::Row, row),
+            palette.accent.gamma_multiply(over * 0.16),
+        );
     }
     icons::draw_icon(
         ui.painter(),
-        Rect::from_center_size(pos2(row.left() + 14.0, row.center().y), vec2(15.0, 15.0)),
+        Rect::from_center_size(pos2(row.left() + 15., row.center().y), vec2(16., 16.)),
         icon,
-        palette.text_muted,
+        theme::mix(palette.text_muted, palette.accent_ink(), over),
     );
     if response.has_focus() {
         icons::paint_focus(ui, palette, row, Tier::Row);
     }
-    menu_label(ui, palette, row, 32.0, 6.0, label);
+    menu_label(ui, palette, row, 34., end, label);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MenuItem, true, label));
     response.on_hover_cursor(CursorIcon::PointingHand)
 }

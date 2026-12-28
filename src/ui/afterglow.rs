@@ -61,6 +61,22 @@ fn wash(rect: Rect, radius: f32, from: Color32, to: Color32) -> Shape {
     Shape::mesh(mesh)
 }
 
+/// The same cool upper edge as the sidebar, fading towards the page's
+/// action cluster. A solid theme keeps its own window background.
+pub(super) fn toolbar(ui: &Ui, p: &Palette, rect: Rect, presence: f32) {
+    if !tinted(p) || !rect.is_positive() {
+        return;
+    }
+    let [iris, middle, ice] = tones(p);
+    let alpha = (0.78 + daylight(p) * 0.14) * presence;
+    ui.painter().add(wash(
+        rect,
+        0.,
+        theme::mix(iris, middle, 0.4).gamma_multiply(alpha),
+        theme::mix(middle, ice, 0.42).gamma_multiply(alpha),
+    ));
+}
+
 pub(super) fn page(painter: &egui::Painter, rect: Rect, p: &Palette) {
     if tinted(p) && rect.is_positive() {
         let [iris, middle, ice] = tones(p);

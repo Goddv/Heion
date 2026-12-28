@@ -689,7 +689,7 @@ pub(super) fn tab_row(
 
 /// Two panes in a rounded frame, the tab's own filled: in the accent for the
 /// one in front, in the row's ink for the one beside it.
-fn paint_split_badge(
+pub(super) fn paint_split_badge(
     painter: &egui::Painter,
     badge: Rect,
     first: bool,

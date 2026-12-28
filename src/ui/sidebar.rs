@@ -94,6 +94,7 @@ pub(super) fn draw_sidebar(
     actions: &mut Vec<UiAction>,
     reveal: f32,
     floating: bool,
+    toolbar: bool,
 ) -> Option<Rect> {
     let stored = chrome
         .settings
@@ -185,7 +186,7 @@ pub(super) fn draw_sidebar(
                             || chrome.native_glass.window_backdrop,
                     );
                     chrome.native_glass.sidebar_captured = glass.is_native();
-                    sidebar_body(ui, chrome, actions, glass.is_native());
+                    sidebar_body(ui, chrome, actions, glass.is_native(), toolbar);
                     let role = if chrome.native_glass.window_backdrop {
                         crate::overlay_glass::Role::DockedSidebar
                     } else {
@@ -193,7 +194,7 @@ pub(super) fn draw_sidebar(
                     };
                     glass.finish(ui, rect, role);
                 } else {
-                    sidebar_body(ui, chrome, actions, false);
+                    sidebar_body(ui, chrome, actions, false, toolbar);
                 }
                 return;
             }
@@ -211,7 +212,7 @@ pub(super) fn draw_sidebar(
             body.multiply_opacity(0.6 + 0.4 * reveal);
             // Halfway through leaving is not something to click on.
             body.disable();
-            sidebar_body(&mut body, chrome, actions, false);
+            sidebar_body(&mut body, chrome, actions, false, toolbar);
         });
     root.set_style(style);
 
@@ -246,12 +247,100 @@ pub(super) fn sidebar_nav_offset(
     }
 }
 
+fn toggle_sidebar(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<UiAction>) {
+    let palette = chrome.palette;
+    let sidebar_label = if chrome.settings.layout.is_sidebar() {
+        tr("chrome-hide-sidebar")
+    } else {
+        tr("chrome-show-sidebar")
+    };
+    if nav_button(
+        ui,
+        &palette,
+        (Icon::Sidebar, SIDEBAR_ICON),
+        true,
+        sidebar_label,
+        ("⌘S", "Ctrl+S"),
+    )
+    .clicked()
+    {
+        actions.push(UiAction::ToggleSidebar);
+    }
+}
+
+pub(super) fn navigation(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<UiAction>) {
+    let palette = chrome.palette;
+    let (can_go_back, can_go_forward, is_settings, loading) = chrome
+        .browser
+        .active_tab()
+        .map(|tab| {
+            (
+                tab.can_go_back,
+                tab.can_go_forward,
+                // Reload is offered on a web page and on the four
+                // pages that stand in for one. `heion://offline` is
+                // the case that makes it necessary: 7b gives it no
+                // button of its own — "it retries on its own when the
+                // interface comes back. No button to press" — and
+                // Heion cannot yet watch the interface, so a greyed
+                // toolbar Reload left the page with no way to try
+                // again at all.
+                !reloadable(tab.kind),
+                tab.loading && reloadable(tab.kind),
+            )
+        })
+        .unwrap_or_default();
+
+    if icons::labelled_button(
+        ui,
+        Icon::Back,
+        18.0,
+        &palette,
+        can_go_back,
+        tr("common-back"),
+    )
+    .clicked()
+    {
+        actions.push(UiAction::Back);
+    }
+    if chrome.settings.show_forward_button
+        && icons::labelled_button(
+            ui,
+            Icon::Forward,
+            18.0,
+            &palette,
+            can_go_forward,
+            tr("common-forward"),
+        )
+        .clicked()
+    {
+        actions.push(UiAction::Forward);
+    }
+    if chrome.settings.show_reload_button {
+        let swap = ui.ctx().animate_bool_with_time(
+            egui::Id::unique("heion_reload_swap"),
+            loading,
+            RELOAD_SWAP.min(palette.material.animation * 2.0),
+        );
+        let (stop, action) = reload_button(swap);
+        let (icon, label, keys) = if stop {
+            (Icon::Close, tr("chrome-stop-loading"), ("⌘.", "Esc"))
+        } else {
+            (Icon::Reload, tr("chrome-reload"), ("⌘R", "Ctrl+R"))
+        };
+        if nav_button(ui, &palette, (icon, 17.0), !is_settings, label, keys).clicked() {
+            actions.extend(action);
+        }
+    }
+}
+
 /// Draw the sidebar in its docked panel or its Full Page overlay.
 pub(super) fn sidebar_body(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
     actions: &mut Vec<UiAction>,
     native_overlay: bool,
+    toolbar: bool,
 ) {
     let palette = chrome.palette;
     // The titlebar, tabs and shelf sit on one continuous surface, even
@@ -265,6 +354,7 @@ pub(super) fn sidebar_body(
     );
 
     // Bottom utility bar first, so the scroll area gets the rest.
+    let mut dock = Rect::NOTHING;
     Panel::bottom("heion_sidebar_bottom")
         .frame(Frame::NONE.inner_margin(Margin {
             left: 0,
@@ -274,6 +364,8 @@ pub(super) fn sidebar_body(
         }))
         .show_separator_line(false)
         .show(ui, |ui| {
+            dock = spaces::new_tab(ui, &palette, actions);
+            ui.add_space(4.);
             if chrome.settings.show_sidebar_tools {
                 // On a pill of the address bar's material, so the shortcuts,
                 // and the one marking the page in front, read over any page
@@ -315,8 +407,46 @@ pub(super) fn sidebar_body(
             }
         });
 
-    // Navigation sits clear of the macOS window controls.
-    {
+    // The titlebar switches jobs at the same breakpoint as the address.
+    if toolbar {
+        let mut row = Rect::from_min_size(
+            ui.max_rect().min,
+            vec2(ui.max_rect().width(), toolbar::HEIGHT - 16.0),
+        );
+        let reserved = row;
+        if let Some(controls) = chrome.window_controls {
+            let left = row.left().max(controls.right() + 6.);
+            if chrome.settings.appearance.align_nav && row.right() - left >= 93. {
+                row.min.x = left;
+                row.min.y = (controls.center().y - 14.).max(0.);
+                row.max.y = row.min.y + 28.;
+            } else {
+                row.min.y = controls.bottom() + 4.;
+                row.max.y = row.min.y + 30.;
+            }
+        }
+        let mut tools = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(row)
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        tools.spacing_mut().item_spacing.x = 2.;
+        spaces::overview(&mut tools, chrome, &palette, actions);
+        if icons::labelled_button(
+            &mut tools,
+            Icon::Search,
+            17.,
+            &palette,
+            true,
+            tr("command-switch-tab"),
+        )
+        .clicked()
+        {
+            actions.push(UiAction::OpenCommand(CommandMode::TabSearch));
+        }
+        toggle_sidebar(&mut tools, chrome, actions);
+        ui.advance_cursor_after_rect(reserved.union(row));
+    } else {
         let row_top = ui.cursor().top();
         // The overlay moves its whole body. Use the settled origin to choose
         // a row and inset so the controls travel with it from the first frame.
@@ -384,86 +514,8 @@ pub(super) fn sidebar_body(
                 ui.add_space(offset.x);
             }
 
-            let (can_go_back, can_go_forward, is_settings, loading) = chrome
-                .browser
-                .active_tab()
-                .map(|tab| {
-                    (
-                        tab.can_go_back,
-                        tab.can_go_forward,
-                        // Reload is offered on a web page and on the four
-                        // pages that stand in for one. `heion://offline` is
-                        // the case that makes it necessary: 7b gives it no
-                        // button of its own — "it retries on its own when the
-                        // interface comes back. No button to press" — and
-                        // Heion cannot yet watch the interface, so a greyed
-                        // toolbar Reload left the page with no way to try
-                        // again at all.
-                        !reloadable(tab.kind),
-                        tab.loading && reloadable(tab.kind),
-                    )
-                })
-                .unwrap_or_default();
-
-            let sidebar_label = if chrome.settings.layout.is_sidebar() {
-                tr("chrome-hide-sidebar")
-            } else {
-                tr("chrome-show-sidebar")
-            };
-            if nav_button(
-                ui,
-                &palette,
-                (Icon::Sidebar, SIDEBAR_ICON),
-                true,
-                sidebar_label,
-                ("⌘S", "Ctrl+S"),
-            )
-            .clicked()
-            {
-                actions.push(UiAction::ToggleSidebar);
-            }
-
-            if icons::labelled_button(
-                ui,
-                Icon::Back,
-                18.0,
-                &palette,
-                can_go_back,
-                tr("common-back"),
-            )
-            .clicked()
-            {
-                actions.push(UiAction::Back);
-            }
-            if chrome.settings.show_forward_button
-                && icons::labelled_button(
-                    ui,
-                    Icon::Forward,
-                    18.0,
-                    &palette,
-                    can_go_forward,
-                    tr("common-forward"),
-                )
-                .clicked()
-            {
-                actions.push(UiAction::Forward);
-            }
-            if chrome.settings.show_reload_button {
-                let swap = ui.ctx().animate_bool_with_time(
-                    egui::Id::unique("heion_reload_swap"),
-                    loading,
-                    RELOAD_SWAP,
-                );
-                let (stop, action) = reload_button(swap);
-                let (icon, label, keys) = if stop {
-                    (Icon::Close, tr("chrome-stop-loading"), ("⌘.", "Esc"))
-                } else {
-                    (Icon::Reload, tr("chrome-reload"), ("⌘R", "Ctrl+R"))
-                };
-                if nav_button(ui, &palette, (icon, 17.0), !is_settings, label, keys).clicked() {
-                    actions.extend(action);
-                }
-            }
+            toggle_sidebar(ui, chrome, actions);
+            navigation(ui, chrome, actions);
             star = draw_favourite_star(ui, chrome, actions);
         }
         ui.advance_cursor_after_rect(row);
@@ -482,8 +534,9 @@ pub(super) fn sidebar_body(
         draw_favourites_card(ui, chrome, actions, star);
     }
 
-    spaces::favourites(ui, chrome, actions);
-    spaces::body(ui, chrome, actions, native_overlay);
+    spaces::header(ui, chrome, actions);
+    ui.add_space(6.);
+    spaces::body(ui, chrome, actions, native_overlay, dock, toolbar);
 }
 
 /// How far into the window's left edge the pointer must reach to reveal a
@@ -869,7 +922,7 @@ pub(super) fn draw_sidebar_peek(
     if !surface.is_native() {
         chrome.palette = chrome.palette.reaching(PANEL_REACH).over(drawn);
     }
-    sidebar_body(&mut body, chrome, actions, surface.is_native());
+    sidebar_body(&mut body, chrome, actions, surface.is_native(), false);
     chrome.palette = restore;
     surface.finish(ui, drawn, crate::overlay_glass::Role::Sidebar);
     Some(drawn.intersect(ctx.content_rect()))
