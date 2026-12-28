@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Playback state belongs to each tab. A title or position update in one
+  tab can no longer move another tab's speaker or make it eligible for sleep.
+- The GStreamer player keeps the last frame and playback position at the
+  end of the stream. It defers the backend pause that rewound the video
+  until the page actually seeks. Looping and replay remain available.
+- The offline fixture in `tests/animation` checks eleven JavaScript animation
+  libraries during playback and tab switches. Its npm dependencies stay
+  outside the app.
+
 ## 0.2.9.2 — 28 December 2026
 
 - (Windows) Adaptive video plays: Media Source Extensions, which YouTube and

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- When several tabs play media, each shows its own speaker and stays awake.
+  Pausing or closing one leaves the others playing.
+- A video holds its last frame when it finishes. You can play it again from
+  the start or seek back and resume when you choose.
+
 ## 0.2.9.2 — 28 December 2026
 
 - Sites that stream their video now play on Windows, in HD too, and AV1
