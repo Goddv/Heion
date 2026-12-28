@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.2.9.3 — 28 December 2026
+
+- The interactive Updates page follows Heion’s light or dark appearance.
+  Its action buttons use the platform field radius for the fill, hover
+  outline and keyboard focus ring.
 - The macOS dark Dock icon and the fallback ICNS now use the same margins
   as the layered app icon at each packaged size.
 - After a seek, the GStreamer Media Source feed waits for the requested
@@ -51,7 +56,6 @@
   The tab stays muted through reloads and navigation.
 - Press ⇧⌘A (Ctrl+Shift+A elsewhere) to find open tabs by title, address
   or Space. Regular and private Spaces have separate results.
-
 - `Element.animate()` and `new Animation()` draw their in-between values, and
   `getComputedStyle()` reports them. The Servo fork computes keyframes against
   the element's style and combines all script animations of an element before
@@ -117,6 +121,8 @@
   inline `<svg>`, backgrounds and masks. It was stretched to the box, so a
   wide logo in a square box came out narrow and tall. Percentages for the
   `width` and `height` of an SVG with a `viewBox` no longer distort it.
+- Merged Servo upstream through `d82a0d1d8e0`, including the getter for
+  `RTCPeerConnection.connectionState`.
 
 ## 0.2.9.2 — 28 December 2026
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.9.3 — 28 December 2026
+
+- Updates follows your light or dark theme. The Privacy & Passwords button
+  keeps the same rounded corners when you move the pointer over it.
 - Heion’s Dock icon stays the same size when you switch between light and
   dark on macOS.
 - When you skip back to part of a video that is still loading, playback
@@ -17,9 +21,15 @@
 - If a site cancels a save or you leave halfway through it, Heion keeps the
   last complete version. Two saves at once now get separate record numbers.
   Sites stuck rejecting new records after a failed save can save again.
+  This fix cannot recover records already lost. If you switch back to an
+  older version, some newly saved records may appear without their IDs.
 - Try a failed save in Updates and see both settings return to their original
   values. The example runs offline and leaves your own settings alone.
 - Fixed a crash when closing a video stream or quitting during playback.
+- Click the speaker on a tab to mute it while the video keeps playing.
+  Click again to bring the sound back.
+- Press ⇧⌘A on Mac or Ctrl+Shift+A on Windows and Linux to find open tabs
+  by title, address or Space.
 - Close Duplicate Tabs keeps pages with distinct addresses, including paths
   that differ only by a final slash.
 - Open the menu next to the YouTube logo to see Home, Shorts and your
@@ -29,7 +39,7 @@
   The same fix restores missing icons and diagrams on other sites.
 - Animations that a page runs from its own code are now drawn from start to
   finish. Menus, cards and banners on many modern sites used to jump straight
-  to their final position; they now fade, slide and grow as intended.
+  to their final position. They now fade, slide and grow as intended.
 - Headlines and buttons with gradient colours show their text. Many sites
   colour letters this way, and Heion used to show a solid block of colour in
   their place.

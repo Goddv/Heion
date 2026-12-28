@@ -30,7 +30,7 @@ body:
     attributes:
       label: Heion version
       description: Settings → About shows it.
-      placeholder: 0.2.9.2
+      placeholder: 0.2.9.3
     validations:
       required: true
   - type: dropdown
