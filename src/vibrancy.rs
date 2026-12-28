@@ -336,7 +336,8 @@ fn frosted_field(mtm: MainThreadMarker) -> Retained<NSVisualEffectView> {
     let view = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), NSRect::ZERO);
     view.setMaterial(NSVisualEffectMaterial::Popover);
     view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
-    view.setState(NSVisualEffectState::FollowsWindowActiveState);
+    // Match the full-window backdrop when another window has focus.
+    view.setState(NSVisualEffectState::Active);
     view.setWantsLayer(true);
     view.setHidden(true);
     view

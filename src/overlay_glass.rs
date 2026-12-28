@@ -622,7 +622,9 @@ mod macos {
                     NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), NSRect::ZERO);
                 frost.setMaterial(material);
                 frost.setBlendingMode(NSVisualEffectBlendingMode::WithinWindow);
-                frost.setState(NSVisualEffectState::FollowsWindowActiveState);
+                // Fields and tabs sample the same material as the window,
+                // including when AppKit dims the window controls.
+                frost.setState(NSVisualEffectState::Active);
                 frost.setWantsLayer(true);
                 Some(Self::Frost(frost))
             } else {

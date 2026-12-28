@@ -967,8 +967,10 @@ impl RunningApp {
             // In Split View, a ring in the accent marks the pane that has
             // the keyboard and the address bar.
             if split.is_some() {
+                // Reuse the border's path. A fractional inset rounds in
+                // opposite directions at the leading and trailing edges.
                 root.layer_painter(LayerId::background()).rect_stroke(
-                    content_rect.shrink(0.75),
+                    content_rect,
                     theme::content_corners(&palette),
                     egui::Stroke::new(1.5, palette.accent.gamma_multiply(0.85)),
                     egui::StrokeKind::Inside,
