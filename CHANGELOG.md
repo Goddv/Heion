@@ -18,6 +18,11 @@
   into the box, and `srcset` density no longer shrinks it. In a CSS grid an
   inline `<svg>` like this fills its cell too, instead of being 300 pixels
   wide.
+- An SVG in a box of another shape than its `viewBox` keeps its proportions
+  and follows `preserveAspectRatio`, as in Chromium. This covers `<img>`,
+  inline `<svg>`, backgrounds and masks. It was stretched to the box, so a
+  wide logo in a square box came out narrow and tall. Percentages for the
+  `width` and `height` of an SVG with a `viewBox` no longer distort it.
 
 ## 0.2.9.2 — 28 December 2026
 

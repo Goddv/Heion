@@ -8,6 +8,8 @@
   the start or seek back and resume when you choose.
 - Logos and drawings that some sites showed far too small now fill the space
   meant for them.
+- Icons and logos keep their proportions. Many looked squashed or stretched
+  when the space for them had another shape.
 
 ## 0.2.9.2 — 28 December 2026
 

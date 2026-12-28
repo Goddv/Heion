@@ -170,8 +170,17 @@ either.
   gives `<img>` the same natural dimensions, so an SVG with only a `viewBox`
   is laid out by its aspect ratio like an inline `<svg>`. A grid item without
   a natural width takes it from its aspect ratio as well. An image from the
-  CSS `content` property still takes the size of the `viewBox`, and one shown
-  at another shape than its `viewBox` is stretched rather than fitted.
+  CSS `content` property still takes the size of the `viewBox`.
+- [SVG proportions](https://github.com/Goddv/servo/commit/d08226ab2f1a)
+  draws an SVG at the size of its box by `preserveAspectRatio`. The image cache
+  reverts the `viewBox` transform that usvg applied for the document's own
+  size and applies the one for the box. It also paints the root element's
+  `background-color` over the whole box, where usvg only covers the `viewBox`.
+  An SVG without a `viewBox` is still stretched, as it should be, except
+  inline, where it is not scaled. Links into a `<view>` element are not
+  supported, so its `preserveAspectRatio` has no effect. An `<img>` whose SVG
+  has `preserveAspectRatio="none"` still takes an automatic height from the
+  `viewBox`, where Chromium uses 150 pixels.
 - [Mouse click events](https://github.com/Goddv/servo/commit/44f3d130b96c)
   exposes `click` and `auxclick` from mouse input as `PointerEvent` instances.
 - [Inline SVG paint variables](https://github.com/Goddv/servo/commit/fa44c843967a)
