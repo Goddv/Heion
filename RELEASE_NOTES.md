@@ -8,8 +8,9 @@
   can also retry if Heion quits while setting up storage.
 - This fix cannot recover records already lost. If you switch back to an
   older version, some newly saved records may appear without their IDs.
-- Sites can find and delete saved databases after a restart. If you move
-  or copy a profile, sites use the data in that folder.
+- After a restart, sites can find and delete saved databases even if a
+  write was interrupted. When you move or copy a profile, sites use the
+  data in that folder.
 - Skipping back now waits for the scene to load. Videos hold their last
   frame at the end. We fixed a crash when closing a video during playback.
 - YouTube’s menu shows Home, Shorts and your other links again. Missing
