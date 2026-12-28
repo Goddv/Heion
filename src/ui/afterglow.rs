@@ -194,6 +194,12 @@ pub(super) fn shortcut(ui: &Ui, rect: Rect, p: &Palette, shortcut: &str) -> f32 
         p.text_muted,
     );
     let w = text.size().x + 11.0;
+    let key = keycap(painter, rect, p, w);
+    painter.galley(key.center() - text.size() * 0.5, text, p.text_muted);
+    w
+}
+
+fn keycap(painter: &egui::Painter, rect: Rect, p: &Palette, w: f32) -> Rect {
     let key = Rect::from_center_size(pos2(rect.right() - w / 2.0, rect.center().y), vec2(w, 19.0));
     let radius = p.rounding(Tier::Control, key);
     painter.rect_filled(key, radius, p.text.gamma_multiply(0.04));
@@ -203,7 +209,23 @@ pub(super) fn shortcut(ui: &Ui, rect: Rect, p: &Palette, shortcut: &str) -> f32 
         Stroke::new(1.0, p.text.gamma_multiply(0.14)),
         StrokeKind::Inside,
     );
-    painter.galley(key.center() - text.size() * 0.5, text, p.text_muted);
+    key
+}
+
+/// The macOS and Linux default UI fonts don't always have a return glyph.
+pub(super) fn return_key(ui: &Ui, rect: Rect, p: &Palette) -> f32 {
+    let painter = ui.painter();
+    let w = 24.;
+    let c = keycap(painter, rect, p, w).center();
+    let stroke = Stroke::new(1.25, p.text_muted);
+    painter.add(Shape::line(
+        vec![c + vec2(5., -4.), c + vec2(5., 1.), c + vec2(-5., 1.)],
+        stroke,
+    ));
+    painter.add(Shape::line(
+        vec![c + vec2(-2., -2.), c + vec2(-5., 1.), c + vec2(-2., 4.)],
+        stroke,
+    ));
     w
 }
 

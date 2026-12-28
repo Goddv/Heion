@@ -16,8 +16,16 @@ pub enum CommandMode {
     TabSearch,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Scope {
+    Search,
+    Tabs,
+    Actions,
+}
+
 pub struct CommandBar {
     mode: CommandMode,
+    scope: Scope,
     query: String,
     completion: Option<Completion>,
     selection: usize,
@@ -54,6 +62,11 @@ impl CommandBar {
     pub fn new(mode: CommandMode, address: &str) -> Self {
         Self {
             mode,
+            scope: if matches!(mode, CommandMode::TabSearch) {
+                Scope::Tabs
+            } else {
+                Scope::Search
+            },
             query: match mode {
                 CommandMode::NewTab | CommandMode::TabSearch => String::new(),
                 CommandMode::CurrentTab => address.to_owned(),
@@ -80,6 +93,46 @@ impl CommandBar {
 
     pub(crate) fn opened_from_home(&self) -> bool {
         self.transition.is_some()
+    }
+
+    fn scope(&self) -> Scope {
+        if self.scope == Scope::Search && self.query.trim_start().starts_with('>') {
+            Scope::Actions
+        } else {
+            self.scope
+        }
+    }
+
+    fn change_scope(&mut self, next: Scope, address: &str) {
+        if let Some(completion) = self.completion.take() {
+            self.query.truncate(completion.typed);
+        }
+        // Never feed an initially selected address to the action picker.
+        // Keep what the person typed when they change where to search.
+        if self.scope == Scope::Search && self.query == address {
+            self.query.clear();
+        } else if self.scope() == Scope::Actions {
+            self.query = self
+                .query
+                .trim_start()
+                .trim_start_matches('>')
+                .trim_start()
+                .to_owned();
+        }
+        self.scope = next;
+        self.selection = 0;
+        self.reset_scroll = true;
+        self.select_all = true;
+    }
+
+    fn result_mode(&self) -> CommandMode {
+        if self.scope == Scope::Tabs {
+            CommandMode::TabSearch
+        } else if matches!(self.mode, CommandMode::NewTab) {
+            CommandMode::NewTab
+        } else {
+            CommandMode::CurrentTab
+        }
     }
 
     fn prepare_editor(&mut self, ctx: &egui::Context, id: Id) -> bool {
@@ -224,6 +277,68 @@ fn opening_radius(palette: &Palette, open: f32) -> f32 {
     )
 }
 
+/// Keep the modes visible beside the close button. The current/new tab
+/// destination stays separate from the choice of where to look.
+fn scope_buttons(ui: &mut Ui, area: Rect, palette: &Palette, bar: &mut CommandBar, address: &str) {
+    let scopes = [
+        (Scope::Search, Icon::Search, tr("common-search")),
+        (Scope::Tabs, Icon::Tabs, tr("sidebar-open-tabs")),
+        (Scope::Actions, Icon::Sliders, tr("command-actions")),
+    ];
+    let widths = scopes.map(|(_, _, label)| {
+        ui.painter()
+            .layout_no_wrap(label.to_owned(), FontId::proportional(12.), palette.text)
+            .size()
+            .x
+            + 33.
+    });
+    let labels = widths.iter().sum::<f32>() + 6. <= area.width();
+    let mut x = area.left();
+    for (index, (scope, icon, label)) in scopes.into_iter().enumerate() {
+        let w = if labels {
+            widths[index]
+        } else {
+            ((area.width() - 6.) / 3.).min(32.)
+        };
+        let rect = Rect::from_min_size(pos2(x, area.top()), vec2(w, area.height()));
+        let response = ui.interact(rect, ui.scope_id().with(("scope", index)), Sense::click());
+        let selected = bar.scope() == scope;
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, label)
+        });
+        let ink = icons::tool_ink(ui, &response, palette, selected);
+        let centre = if labels {
+            rect.left_center() + vec2(14., 0.)
+        } else {
+            rect.center()
+        };
+        icons::draw_icon(
+            ui.painter(),
+            Rect::from_center_size(centre, vec2(14., 14.)),
+            icon,
+            ink,
+        );
+        if labels {
+            ui.painter().text(
+                rect.left_center() + vec2(25., 0.),
+                Align2::LEFT_CENTER,
+                label,
+                FontId::proportional(12.),
+                ink,
+            );
+        }
+        let response = if labels {
+            response
+        } else {
+            response.on_hover_text(label)
+        };
+        if response.clicked() {
+            bar.change_scope(scope, address);
+        }
+        x += w + 3.;
+    }
+}
+
 pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) -> bool {
     let Some(mut bar) = chrome.browser.command_bar.take() else {
         return false;
@@ -313,17 +428,6 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                     ui.disable();
                 }
                 let edit_id = id.with("query");
-                // Leave Enter to a focused result.
-                let editing = bar.prepare_editor(ctx, edit_id);
-                let consume =
-                    |mods, key| editing && ui.input_mut(|input| input.consume_key(mods, key));
-                let down = consume(egui::Modifiers::NONE, Key::ArrowDown);
-                let up = consume(egui::Modifiers::NONE, Key::ArrowUp);
-                let new_tab = consume(egui::Modifiers::COMMAND, Key::Enter);
-                let enter = new_tab || consume(egui::Modifiers::NONE, Key::Enter);
-                let switching = matches!(bar.mode, CommandMode::TabSearch);
-                let open_copy =
-                    !switching && (new_tab || ui.input(|input| input.modifiers.command));
                 let caption = match bar.mode {
                     CommandMode::NewTab => tr("common-new-tab"),
                     CommandMode::CurrentTab => tr("command-current-tab"),
@@ -353,13 +457,23 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                             ink.gamma_multiply(alpha),
                         );
                     }
-                    ui.painter().text(
-                        title.left_center() + vec2(24.0, 0.0),
-                        Align2::LEFT_CENTER,
-                        caption,
-                        FontId::proportional(12.0),
-                        ink,
-                    );
+                    if eased >= 0.97 && width >= 176. {
+                        let mut modes = title.shrink2(vec2(29., 0.));
+                        // Keep the destination visible when there is room.
+                        if width >= 490. && !matches!(bar.mode, CommandMode::TabSearch) {
+                            let mut dest = modes;
+                            dest.max.x = dest.left() + 123.;
+                            crate::overlay_glass::row_label(
+                                ui,
+                                dest,
+                                caption,
+                                FontId::proportional(12.),
+                                ink,
+                            );
+                            modes.min.x = dest.right() + 8.;
+                        }
+                        scope_buttons(ui, modes, &palette, &mut bar, &chrome.browser.address_bar);
+                    }
                     let close = Rect::from_center_size(
                         title.right_center() - vec2(13.0, 0.0),
                         vec2(24.0, caption_height),
@@ -388,10 +502,25 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                         ink,
                     );
                 }
+                // Leave Enter to a focused result.
+                let editing = bar.prepare_editor(ctx, edit_id);
+                let consume =
+                    |mods, key| editing && ui.input_mut(|input| input.consume_key(mods, key));
+                let down = consume(egui::Modifiers::NONE, Key::ArrowDown);
+                let up = consume(egui::Modifiers::NONE, Key::ArrowUp);
+                let new_tab = consume(egui::Modifiers::COMMAND, Key::Enter);
+                let enter = new_tab || consume(egui::Modifiers::NONE, Key::Enter);
+
+                let switching = bar.scope == Scope::Tabs;
+                let actions_only = bar.scope == Scope::Actions;
+                let open_copy =
+                    !switching && (new_tab || ui.input(|input| input.modifiers.command));
                 let query_font = FontId::proportional(15.0 + 4.0 * eased);
                 // The engine while this is a search, before anything is typed
                 // as well, and a globe once it reads as an address.
-                let (mark, hint) = if switching {
+                let (mark, hint) = if actions_only {
+                    (Mark::Icon(Icon::Sliders), tr("command-actions"))
+                } else if switching {
                     (Mark::Icon(Icon::Tabs), tr("tabs-search"))
                 } else {
                     (
@@ -431,7 +560,7 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 let private = chrome.browser.workspaces[chrome.browser.active_workspace].private;
                 let prefix = bar.completion.as_ref().map_or(bar.query.len(), |c| c.typed);
                 let query = bar.query[..prefix].trim();
-                let history = if switching || private || query.starts_with('>') {
+                let history = if switching || actions_only || private || query.starts_with('>') {
                     Vec::new()
                 } else {
                     chrome.library.search(query, MAX_ROWS).to_vec()
@@ -454,10 +583,11 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                         )));
                     editor.state.store(ctx, editor.response.id);
                 }
+                let commands = actions_only.then(|| format!(">{}", bar.query));
                 let rows = results(
-                    &bar.query,
+                    commands.as_deref().unwrap_or(&bar.query),
                     bar.completion.as_ref(),
-                    bar.mode,
+                    bar.result_mode(),
                     chrome,
                     &history,
                 );
@@ -933,6 +1063,11 @@ fn result_row(
     let detail =
         ui.painter()
             .layout_no_wrap(row.detail.to_owned(), FontId::proportional(11.0), muted);
+    let key = if selected && rect.width() >= 325. {
+        afterglow::return_key(ui, rect.shrink2(vec2(10., 0.)), palette) + 7.
+    } else {
+        0.
+    };
     let detail_width = if detail.size().x < rect.width() * 0.4 {
         detail.size().x
     } else {
@@ -941,7 +1076,7 @@ fn result_row(
     if detail_width > 0.0 {
         ui.painter().galley(
             pos2(
-                rect.right() - detail_width - 10.0,
+                rect.right() - key - detail_width - 10.0,
                 rect.center().y - detail.size().y * 0.5,
             ),
             detail,
@@ -949,7 +1084,7 @@ fn result_row(
         );
     }
     let x = rect.left() + 38.0;
-    let available = (rect.right() - x - detail_width - 24.0).max(0.0);
+    let available = (rect.right() - x - key - detail_width - 24.0).max(0.0);
     let label = |text: &str, y: f32, size: f32, ink| {
         let mut job = egui::text::LayoutJob::simple_singleline(
             text.to_owned(),
@@ -987,6 +1122,27 @@ fn site_origin(address: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changing_scope_preserves_the_typed_query_and_destination() {
+        let address = "https://example.test/";
+        let mut current = CommandBar::new(CommandMode::CurrentTab, address);
+        current.change_scope(Scope::Tabs, address);
+        assert!(current.query.is_empty());
+        current.query = "Résumé".into();
+        current.change_scope(Scope::Actions, address);
+        assert_eq!(current.query, "Résumé");
+        assert!(matches!(current.result_mode(), CommandMode::CurrentTab));
+        let mut new = CommandBar::new(CommandMode::NewTab, address);
+        new.query = "> settings".into();
+        assert_eq!(new.scope(), Scope::Actions);
+        new.change_scope(Scope::Tabs, address);
+        assert_eq!(new.query, "settings");
+        assert!(matches!(new.result_mode(), CommandMode::TabSearch));
+        new.change_scope(Scope::Search, address);
+        assert!(matches!(new.result_mode(), CommandMode::NewTab));
+        assert!(new.select_all && new.reset_scroll);
+    }
 
     #[test]
     fn tab_switcher_finds_open_tabs_in_the_same_privacy_mode() {
