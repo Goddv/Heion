@@ -860,26 +860,20 @@ pub(super) fn draw_sidebar_peek(
     let ui = &mut overlay;
     ui.set_clip_rect(ctx.content_rect());
     let surface = crate::overlay_glass::Surface::begin(ui);
+    let radius = crate::overlay_glass::Role::Sidebar.radius();
+    let panel = crate::overlay_glass::Role::Sidebar.paint_rect(drawn);
     if surface.is_native() {
-        // The reveal floats over whatever the page is, and AppKit's glass
-        // lets its shapes and colours through: a white page under dark ink,
-        // or headings and pictures blurred behind the rows. A wash of the
-        // appearance's own ground behind the ink keeps the text readable
-        // over any page, light or dark.
+        // Keep the text readable over both bright and dark pages.
         let wash = if chrome.palette.dark {
             Color32::from_black_alpha(120)
         } else {
             theme::mix(Color32::WHITE, chrome.palette.bg, 0.7).gamma_multiply(150.0 / 255.0)
         };
+        ui.painter().rect_filled(panel, radius, wash);
+    } else {
         ui.painter().rect_filled(
-            drawn.with_min_x(drawn.left() - 18.0),
-            crate::overlay_glass::Role::Sidebar.radius(),
-            wash,
-        );
-    } else if !surface.is_native() {
-        ui.painter().rect_filled(
-            drawn,
-            CornerRadius::ZERO,
+            panel,
+            radius,
             chrome
                 .palette
                 .bg
@@ -888,19 +882,12 @@ pub(super) fn draw_sidebar_peek(
         if chrome.palette.translucency.is_translucent() {
             glass::paint(
                 ui.painter(),
-                drawn,
+                panel,
                 &chrome.palette.reaching(PANEL_REACH),
-                Glass::of(Surface::Menu).radius_exact(0).no_shadow(),
+                Glass::of(Surface::Menu).radius_exact(radius).no_shadow(),
             );
         }
-        paint_edge_shadow(
-            ui.painter(),
-            Rect::from_min_max(
-                pos2(drawn.max.x, drawn.min.y),
-                pos2(drawn.max.x + 12.0, drawn.max.y),
-            ),
-            chrome.palette.shadow,
-        );
+        paint_edge_shadow(ui.painter(), panel, radius, chrome.palette.shadow);
     }
 
     let inner = Rect::from_min_max(
@@ -916,7 +903,7 @@ pub(super) fn draw_sidebar_peek(
     if !surface.is_native() {
         chrome.palette = chrome.palette.reaching(PANEL_REACH).over(drawn);
     }
-    afterglow::chrome(ui.painter(), &chrome.palette, drawn, 1.0);
+    afterglow::chrome(ui.painter(), &chrome.palette, panel, radius, 1.0);
     sidebar_body(&mut body, chrome, actions, surface.is_native(), false);
     chrome.palette = restore;
     surface.finish(ui, drawn, crate::overlay_glass::Role::Sidebar);
@@ -930,23 +917,14 @@ pub(super) fn draw_sidebar_peek(
 /// read as an alarm rather than as progress.
 pub(super) const SWEEP_PERIOD: f64 = 1.5;
 
-/// A horizontal fade, for the outer edge of a floating panel.
-pub(super) fn paint_edge_shadow(painter: &egui::Painter, rect: Rect, colour: Color32) {
-    const STEPS: usize = 12;
-    let mut mesh = Mesh::default();
-    for step in 0..=STEPS {
-        let t = step as f32 / STEPS as f32;
-        let shade = colour.gamma_multiply((1.0 - t).powi(2) * 0.9);
-        let x = rect.min.x + rect.width() * t;
-        mesh.colored_vertex(pos2(x, rect.min.y), shade);
-        mesh.colored_vertex(pos2(x, rect.max.y), shade);
-    }
-    for step in 0..STEPS as u32 {
-        let base = step * 2;
-        mesh.add_triangle(base, base + 1, base + 3);
-        mesh.add_triangle(base, base + 3, base + 2);
-    }
-    painter.add(Shape::mesh(mesh));
+pub(super) fn paint_edge_shadow(painter: &egui::Painter, rect: Rect, radius: u8, colour: Color32) {
+    painter.add(glass::shadow(
+        rect,
+        f32::from(radius),
+        colour.gamma_multiply(0.9),
+        12.0,
+        glass::Inner::Outside,
+    ));
 }
 
 #[cfg(test)]

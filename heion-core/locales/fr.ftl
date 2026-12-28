@@ -910,7 +910,7 @@ menu-window = Fenêtre
 menu-minimize = Placer dans le Dock
 menu-zoom-window = Zoom
 menu-bring-all-to-front = Tout ramener au premier plan
-updates-fjord-summary = Changez d’espace dans la barre latérale. La barre d’adresse permet de chercher sur le Web, de retrouver un onglet ou de lancer une action. Cliquez sur l’image pour voir le fjord de jour ou de nuit.
+updates-fjord-summary = Le verre de Fjord reprend votre couleur d’accentuation. Les coins de la barre latérale flottante sont arrondis et la page s’aligne sur la barre en mode bord à bord. Sélectionnez l’image pour passer du jour à la nuit.
 
 ## Outils de développement
 

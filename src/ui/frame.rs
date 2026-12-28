@@ -201,7 +201,7 @@ pub(crate) fn paint_chrome_base(root: &Ui, palette: &Palette, opacity: f32, pres
             palette.bg.gamma_multiply(opacity),
         );
     }
-    super::afterglow::chrome(&painter, palette, window, presence);
+    super::afterglow::chrome(&painter, palette, window, 0, presence);
 }
 
 /// Compute the inset card rect. Full Page mode leaves the top edge clear.
@@ -250,13 +250,13 @@ pub(crate) fn spread_note(amount: f32) -> String {
 pub(crate) fn paint_card_shadow(
     painter: &egui::Painter,
     rect: Rect,
-    radius: f32,
+    corners: CornerRadius,
     palette: &Palette,
     amount: f32,
 ) {
     painter.add(glass::shadow(
         rect,
-        radius,
+        corners,
         palette.shadow.gamma_multiply((0.9 * amount).min(1.0)),
         9.0 * amount,
         glass::Inner::Outside,
@@ -476,10 +476,10 @@ pub fn finish_content_frame(
     // Drawn AFTER the corner masks: filling it beforehand works on internal
     // pages but not on web pages, where the blit wipes the square content rect
     // and leaves unshadowed patches in the corners.
-    // The shadow ring follows the card's widest corner.
-    let ring_radius = [nw, ne, se, sw].iter().copied().fold(0.0_f32, f32::max);
+    // The rim and shadow must follow the same four corners as the page mask.
+    let frame_corners = theme::content_corners(palette);
     if let Some(amount) = shadow {
-        paint_card_shadow(&painter, content_rect, ring_radius, palette, amount);
+        paint_card_shadow(&painter, content_rect, frame_corners, palette, amount);
     }
 
     // The outline also antialiases the hard edges of the corner meshes.
@@ -489,12 +489,7 @@ pub fn finish_content_frame(
         } else {
             Stroke::new(1.2_f32, theme::mix(palette.border, palette.accent, 0.55))
         };
-        painter.rect_stroke(
-            content_rect,
-            theme::content_corners(palette),
-            stroke,
-            StrokeKind::Middle,
-        );
-        rim::touch(&painter, content_rect, ring_radius, palette.dark);
+        painter.rect_stroke(content_rect, frame_corners, stroke, StrokeKind::Middle);
+        rim::touch(&painter, content_rect, frame_corners, palette.dark);
     }
 }

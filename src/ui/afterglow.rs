@@ -14,12 +14,13 @@ pub(super) fn daylight(p: &Palette) -> f32 {
 
 fn tones(p: &Palette) -> [Color32; 3] {
     let light = daylight(p);
-    let rgb = |n: u32| Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8);
-    let shade = |night, day| theme::mix(rgb(night), rgb(day), light);
+    // Keep the middle quiet behind text. Daylight needs less colour to
+    // preserve contrast. The palette already resolves system and Space accents.
+    let strength = 1.0 - 0.4 * light;
     [
-        theme::mix(shade(0x22284b, 0xe2e7fb), p.accent, 0.055),
-        theme::mix(shade(0x0d1220, 0xf3f6fc), p.bg, 0.20),
-        theme::mix(shade(0x1b3248, 0xd4eafa), p.accent, 0.10),
+        theme::mix(p.surface, p.accent, 0.14 * strength),
+        theme::mix(p.bg, p.accent, 0.035 * strength),
+        theme::mix(p.bg, p.accent, 0.24 * strength),
     ]
 }
 
@@ -37,8 +38,8 @@ impl WindowWash {
         if !tinted(p) || !bounds.is_positive() || presence <= 0.0 {
             return None;
         }
-        let [iris, middle, ice] = tones(p);
-        let colors = [iris, middle, middle, ice].map(|c| c.gamma_multiply(0.78 * presence));
+        let [top, middle, bottom] = tones(p);
+        let colors = [top, middle, middle, bottom].map(|c| c.gamma_multiply(0.78 * presence));
         Some(Self { bounds, colors })
     }
 
@@ -49,12 +50,34 @@ impl WindowWash {
         self.colors[i].lerp_to_gamma(self.colors[i + 1], fraction)
     }
 
-    fn mesh(&self) -> Mesh {
+    // Keep the colour stops between the curved caps, even on a short
+    // panel. The docked window needs only the original four rows.
+    fn mesh(&self, radius: f32) -> Mesh {
+        const STEPS: usize = 16;
+        let rect = self.bounds;
+        let r = radius.min(rect.size().min_elem() * 0.5);
+        let mut samples = [0.0; Self::STOPS.len() + 2 * STEPS];
+        let (stops, arcs) = samples.split_at_mut(Self::STOPS.len());
+        stops.copy_from_slice(&Self::STOPS.map(|t| rect.top() + rect.height() * t));
+        let rows = if r > 0.0 {
+            for (step, pair) in arcs.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                let angle = std::f32::consts::FRAC_PI_2 * (step + 1) as f32 / STEPS as f32;
+                let dy = r * (1.0 - angle.cos());
+                pair[0] = rect.top() + dy;
+                pair[1] = rect.bottom() - dy;
+            }
+            samples.sort_unstable_by(f32::total_cmp);
+            &samples[..]
+        } else {
+            &stops[..]
+        };
         let mut mesh = Mesh::default();
-        for (i, (stop, tint)) in Self::STOPS.into_iter().zip(self.colors).enumerate() {
-            let y = self.bounds.top() + self.bounds.height() * stop;
-            mesh.colored_vertex(pos2(self.bounds.left(), y), tint);
-            mesh.colored_vertex(pos2(self.bounds.right(), y), tint);
+        for (i, &y) in rows.iter().enumerate() {
+            let dy = (r - (y - rect.top()).min(rect.bottom() - y)).max(0.0);
+            let inset = r - (r * r - dy * dy).max(0.0).sqrt();
+            let tint = self.at(y);
+            mesh.colored_vertex(pos2(rect.left() + inset, y), tint);
+            mesh.colored_vertex(pos2(rect.right() - inset, y), tint);
             if i > 0 {
                 let b = i as u32 * 2;
                 mesh.add_triangle(b - 2, b - 1, b);
@@ -65,9 +88,9 @@ impl WindowWash {
     }
 }
 
-pub(super) fn chrome(painter: &egui::Painter, p: &Palette, rect: Rect, presence: f32) {
+pub(super) fn chrome(painter: &egui::Painter, p: &Palette, rect: Rect, radius: u8, presence: f32) {
     if let Some(wash) = WindowWash::new(p, rect, presence) {
-        painter.add(Shape::mesh(wash.mesh()));
+        painter.add(Shape::mesh(wash.mesh(f32::from(radius))));
     }
 }
 
@@ -87,19 +110,19 @@ fn wash(rect: Rect, radius: f32, from: Color32, to: Color32) -> Shape {
 
 pub(super) fn page(painter: &egui::Painter, rect: Rect, p: &Palette) {
     if tinted(p) && rect.is_positive() {
-        let [iris, middle, ice] = tones(p);
+        let [top, middle, bottom] = tones(p);
         let corners = theme::content_corners(p);
         if corners != CornerRadius::same(corners.nw) {
             // Flush seams and native title rows can have square corners
             // on just one side. Preserve all four corners of their mask.
-            painter.rect_filled(rect, corners, theme::mix(middle, iris, 0.30));
+            painter.rect_filled(rect, corners, theme::mix(middle, top, 0.30));
             return;
         }
         painter.add(wash(
             rect,
             f32::from(corners.nw),
-            theme::mix(middle, iris, 0.45),
-            theme::mix(middle, ice, 0.4),
+            theme::mix(middle, top, 0.45),
+            theme::mix(middle, bottom, 0.4),
         ));
     }
 }
@@ -113,7 +136,7 @@ fn plate(ui: &Ui, rect: Rect, p: &Palette, t: f32) {
     let edge = theme::mix(p.accent_ink(), p.text, 0.30);
     if p.translucency == theme::Translucency::LiquidGlass {
         let a = theme::mix(p.accent, edge, 0.33);
-        let b = theme::mix(p.accent, Color32::from_rgb(143, 145, 246), 0.7);
+        let b = theme::mix(p.accent, p.surface, 0.4);
         let alpha = if p.dark { 0.23 } else { 0.17 };
         painter.add(wash(
             rect,
@@ -282,7 +305,7 @@ mod tests {
             assert!(WindowWash::new(&p, bounds, 0.0).is_none());
             for presence in [0.25, 0.5, 1.0] {
                 let wash = WindowWash::new(&p, bounds, presence).unwrap();
-                let mesh = wash.mesh();
+                let mesh = wash.mesh(0.0);
                 assert!(mesh.is_valid());
                 assert_eq!(mesh.vertices.len(), 8);
                 for pair in mesh.vertices.as_chunks::<2>().0 {
@@ -297,6 +320,58 @@ mod tests {
             }
             p.translucency = theme::Translucency::Solid;
             assert!(WindowWash::new(&p, bounds, 1.0).is_none());
+        }
+    }
+
+    #[test]
+    fn sidebar_wash_follows_the_glass_throughout_the_slide() {
+        let p = theme::resolve(
+            theme::ThemeMode::Dark,
+            true,
+            theme::AccentColor::Mint,
+            &theme::Appearance::default(),
+        )
+        .with_translucency(theme::Translucency::LiquidGlass);
+        let radius = crate::overlay_glass::Role::Sidebar.radius();
+        for offset in [0.0, -117.5, -244.0] {
+            for height in [800.0, 27.0] {
+                let rect = Rect::from_min_size(pos2(offset, 0.0), vec2(248.0, height));
+                let panel = crate::overlay_glass::Role::Sidebar.paint_rect(rect);
+                let wash = WindowWash::new(&p, panel, 1.0).unwrap();
+                let mesh = wash.mesh(f32::from(radius));
+                assert!(mesh.is_valid());
+                let r = f32::from(radius).min(height * 0.5);
+                let core = panel.shrink(r);
+                for v in &mesh.vertices {
+                    assert!(core.distance_to_pos(v.pos) <= r + 0.001);
+                    assert_eq!(v.color, wash.at(v.pos.y));
+                }
+                // Bleed off the left window edge. Leave both outer corners clear.
+                assert!(mesh.vertices[0].pos.x <= rect.left());
+                assert_eq!(mesh.vertices[1].pos.x, rect.right() - r);
+                assert_eq!(mesh.vertices.last().unwrap().pos.x, rect.right() - r);
+                assert!(mesh.vertices.iter().any(|v| v.pos.x == rect.right()));
+            }
+        }
+    }
+
+    #[test]
+    fn all_glass_stops_follow_the_live_accent_in_both_themes() {
+        for dark in [false, true] {
+            let resolve = |accent| {
+                theme::resolve(
+                    theme::ThemeMode::Auto,
+                    dark,
+                    accent,
+                    &theme::Appearance::default(),
+                )
+            };
+            let red = resolve(theme::AccentColor::Custom(230, 40, 40));
+            let blue = resolve(theme::AccentColor::Custom(40, 40, 230));
+            for (warm, cool) in tones(&red).into_iter().zip(tones(&blue)) {
+                assert!(warm.r() > warm.b() && cool.b() > cool.r());
+                assert_eq!(warm.a(), cool.a());
+            }
         }
     }
 

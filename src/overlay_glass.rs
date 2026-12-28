@@ -53,6 +53,16 @@ impl Role {
         CORNERS.of(tier)
     }
 
+    /// The window owns the left corners. Extend the material and its
+    /// lighting past that edge, leaving the capture and hit area unchanged.
+    pub(crate) fn paint_rect(self, rect: Rect) -> Rect {
+        if self == Self::Sidebar {
+            rect.with_min_x(rect.left() - f32::from(self.radius()))
+        } else {
+            rect
+        }
+    }
+
     #[cfg(target_os = "macos")]
     fn is_sidebar(self) -> bool {
         matches!(self, Self::Sidebar | Self::DockedSidebar)
@@ -148,7 +158,7 @@ impl Surface {
         if self.lit && self.is_native() && !matches!(role, Role::Tooltip | Role::DockedSidebar) {
             let radius = f32::from(role.radius()).min(rect.size().min_elem() * 0.5);
             let dark = painter.ctx().theme() == egui::Theme::Dark;
-            crate::rim::touch(painter, rect, radius, dark);
+            crate::rim::touch(painter, role.paint_rect(rect), radius, dark);
         }
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         if let Some(capture) = self.capture {
@@ -518,6 +528,7 @@ mod windows {
             if !visible.is_positive() || !visible.is_finite() {
                 return;
             }
+            let rect = role.paint_rect(rect);
             let radius = f32::from(role.radius());
             let eraser = self.eraser;
             painter.set(

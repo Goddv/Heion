@@ -997,22 +997,17 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
             .constrain(false)
             .show(&ctx, |ui| {
                 ui.set_clip_rect(clip);
+                let radius = crate::overlay_glass::Role::Sidebar.radius();
+                let panel = crate::overlay_glass::Role::Sidebar.paint_rect(over);
                 ui.painter().extend(glass::shapes(
-                    over,
+                    panel,
                     &chrome.palette.reaching(PANEL_REACH),
                     Glass::of(Surface::Menu)
-                        .radius_exact(0)
+                        .radius_exact(radius)
                         .no_shadow()
                         .tint(chrome.palette.pane_tint()),
                 ));
-                paint_edge_shadow(
-                    ui.painter(),
-                    Rect::from_min_max(
-                        pos2(over.max.x, over.min.y),
-                        pos2(over.max.x + 12.0, over.max.y),
-                    ),
-                    chrome.palette.shadow,
-                );
+                paint_edge_shadow(ui.painter(), panel, radius, chrome.palette.shadow);
                 let inner = Rect::from_min_max(
                     over.min
                         + vec2(
@@ -1030,7 +1025,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
                         .max_rect(inner)
                         .layout(egui::Layout::top_down(egui::Align::Min)),
                 );
-                afterglow::chrome(ui.painter(), &chrome.palette, over, 1.0);
+                afterglow::chrome(ui.painter(), &chrome.palette, panel, radius, 1.0);
                 sidebar_body(&mut body, chrome, &mut actions, false, toolbar);
                 ui.advance_cursor_after_rect(over);
             });

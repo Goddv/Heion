@@ -639,6 +639,32 @@ mod tests {
     };
     use egui::{Rect, TextureId, pos2};
 
+    #[test]
+    fn asymmetric_shadow_stays_outside_the_square_page_join() {
+        let rect = Rect::from_min_size(pos2(248.0, 54.0), vec2(952.0, 746.0));
+        let corners = CornerRadius {
+            nw: 0,
+            ne: 16,
+            sw: 0,
+            se: 16,
+        };
+        let Shape::Mesh(mesh) = shadow(rect, corners, Color32::BLACK, 9.0, Inner::Outside) else {
+            panic!("expected a shadow mesh");
+        };
+        assert!(mesh.is_valid());
+        for v in &mesh.vertices {
+            if v.pos.x < rect.center().x {
+                assert!(!rect.shrink(0.001).contains(v.pos));
+            }
+        }
+        // The window side still follows the curved outline.
+        assert!(
+            mesh.vertices
+                .iter()
+                .any(|v| rect.shrink(1.0).contains(v.pos))
+        );
+    }
+
     /// A page filling 100,100 → 900,700, as the content rect does.
     fn frosting_palette() -> Palette {
         let mut palette = resolve(

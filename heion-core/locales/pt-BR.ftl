@@ -1056,4 +1056,4 @@ settings-updates-installed = Instalada
 settings-updates-latest = Mais recente
 settings-updates-preferences = Verificação e instalação
 settings-open-updates = Atualizações…
-updates-fjord-summary = Alterne entre os espaços na barra lateral. Use a barra de endereço para pesquisar na web, encontrar uma aba aberta ou executar uma ação. Selecione a imagem para ver o fiorde de dia ou à noite.
+updates-fjord-summary = O vidro do Fjord acompanha a cor de destaque. A barra lateral flutuante tem cantos arredondados e a página se alinha à barra no modo de ponta a ponta. Selecione a imagem para alternar entre dia e noite.

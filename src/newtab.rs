@@ -2562,6 +2562,24 @@ fn glass_surface(ui: &Ui, rect: Rect, palette: &Palette, role: Role) -> Surface 
     glass_surface_at(ui, rect, palette, role, 1.0)
 }
 
+/// AppKit supplies the glass itself. The fallback includes the tint in its
+/// core, which already carries the accent except on clear glass in daylight.
+fn glass_tint(palette: &Palette, native: bool) -> Color32 {
+    let clear = palette.translucency == Translucency::LiquidGlass;
+    let share = if clear && palette.appearance.base != theme::Base::Basic {
+        0.08 + 0.04 * palette.appearance.candy_t()
+    } else {
+        0.0
+    };
+    if native {
+        palette.accent.gamma_multiply(share)
+    } else if clear && !palette.dark {
+        theme::mix(Color32::WHITE, palette.accent, share)
+    } else {
+        palette.surface
+    }
+}
+
 /// A surface that is `there` of the way in.
 pub(crate) fn glass_surface_at(
     ui: &Ui,
@@ -2572,21 +2590,20 @@ pub(crate) fn glass_surface_at(
 ) -> Surface {
     let clear = palette.translucency == Translucency::LiquidGlass;
     let native = Surface::begin_page(ui, clear).fade(there);
-    if !native.is_native() {
-        let mut painter = ui.painter().clone();
+    let tint = glass_tint(palette, native.is_native());
+    let radius = f32::from(role.radius()).min(rect.size().min_elem() * 0.5);
+    let mut painter = ui.painter().clone();
+    if native.is_native() {
+        // The native capture fades the wash and its contents together.
+        painter.set_opacity(1.0);
+        painter.rect_filled(rect, radius, tint);
+    } else {
         painter.multiply_opacity(there);
-        let radius = f32::from(role.radius()).min(rect.size().min_elem() * 0.5);
         let solid = palette.translucency == Translucency::Solid;
         let edge = if solid {
             palette.border
         } else {
             Color32::TRANSPARENT
-        };
-        // Clear glass over a light page is white, not the grey of a surface.
-        let tint = if clear && !palette.dark {
-            Color32::WHITE
-        } else {
-            palette.surface
         };
         glass::paint(
             &painter,
@@ -2799,4 +2816,39 @@ fn centered_text(ui: &Ui, rect: Rect, label: &str, size: f32, ink: Color32) {
     let galley = ui.painter().layout_job(job);
     ui.painter()
         .galley(rect.center() - galley.size() * 0.5, galley, ink);
+}
+
+#[test]
+fn dashboard_glass_follows_the_accent_without_tinting_plain_or_solid_surfaces() {
+    use theme::{AccentColor, Appearance, Base, ThemeMode};
+
+    for dark in [false, true] {
+        let palette = |base, accent| {
+            let appearance = Appearance {
+                base,
+                translucency: Translucency::LiquidGlass,
+                ..Appearance::default()
+            };
+            theme::resolve(ThemeMode::Auto, dark, accent, &appearance)
+        };
+        for base in [Base::Neutral, Base::Crisp] {
+            let red = palette(base, AccentColor::Custom(230, 40, 40));
+            let blue = palette(base, AccentColor::Custom(40, 40, 230));
+            for native in [false, true] {
+                let warm = glass_tint(&red, native);
+                let cool = glass_tint(&blue, native);
+                assert!(warm.r() > warm.b() && cool.b() > cool.r());
+                assert_eq!(warm.a(), cool.a());
+                assert_eq!(warm.a() < 255, native);
+            }
+            for material in [Translucency::Solid, Translucency::Frosted] {
+                let p = red.with_translucency(material);
+                assert_eq!(glass_tint(&p, false), p.surface);
+            }
+        }
+        let plain = palette(Base::Basic, AccentColor::Rose);
+        assert_eq!(glass_tint(&plain, true), Color32::TRANSPARENT);
+        let fallback = glass_tint(&plain, false);
+        assert_eq!(fallback, if dark { plain.surface } else { Color32::WHITE });
+    }
 }

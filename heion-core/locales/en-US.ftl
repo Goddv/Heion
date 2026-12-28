@@ -1056,4 +1056,4 @@ settings-updates-installed = Installed
 settings-updates-latest = Latest
 settings-updates-preferences = Checking and installing
 settings-open-updates = Updates…
-updates-fjord-summary = Switch Spaces from the sidebar. Use the address bar to search the web, find an open tab or run an action. Select the picture to see Fjord in daylight or at night.
+updates-fjord-summary = Fjord’s glass follows your accent. The floating sidebar has clean, rounded corners and the page meets it neatly in edge-to-edge mode. Select the picture to switch between day and night.

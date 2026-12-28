@@ -222,6 +222,71 @@ fn feature_button(
     response.clicked()
 }
 
+/// Sample the actual window wash over the landscape. The example uses the
+/// current accent even when the picture is showing the other time of day.
+fn preview_sidebar(painter: &egui::Painter, rect: Rect, palette: &Palette, night: f32) {
+    if rect.width() < 150.0 {
+        return;
+    }
+    let accent = palette.accent;
+    let resolve = |dark| {
+        theme::resolve(
+            theme::ThemeMode::Auto,
+            dark,
+            theme::AccentColor::Custom(accent.r(), accent.g(), accent.b()),
+            &palette.appearance,
+        )
+    };
+    let p = theme::lerp(&resolve(false), &resolve(true), night);
+    let panel = rect
+        .shrink(12.0)
+        .with_max_x(rect.left() + (rect.width() * 0.26).clamp(72.0, 112.0));
+    let radius = p.radius(Tier::Control);
+    painter.rect_filled(
+        panel,
+        radius,
+        p.bg.gamma_multiply(if p.translucency.is_translucent() {
+            0.72
+        } else {
+            1.0
+        }),
+    );
+    super::afterglow::chrome(painter, &p, panel, radius, 1.0);
+    painter.rect_stroke(
+        panel,
+        radius,
+        Stroke::new(1.0, p.hairline()),
+        StrokeKind::Inside,
+    );
+    for (i, icon) in [Icon::Sidebar, Icon::Globe, Icon::Star, Icon::Clock]
+        .into_iter()
+        .enumerate()
+    {
+        let center = panel.left_top() + vec2(16.0, 17.0 + 23.0 * i as f32);
+        if i == 1 {
+            let row = Rect::from_center_size(
+                egui::pos2(panel.center().x, center.y),
+                vec2(panel.width() - 10.0, 20.0),
+            );
+            painter.rect_filled(row, p.corner(Tier::Row), p.active);
+        }
+        icons::draw_icon(
+            painter,
+            Rect::from_center_size(center, vec2(12.0, 12.0)),
+            icon,
+            p.text,
+        );
+        let width = (panel.width() - 38.0) * [0.0, 1.0, 0.72, 0.86][i];
+        if width > 0.0 {
+            painter.rect_filled(
+                Rect::from_min_size(center + vec2(11.0, -1.5), vec2(width, 3.0)),
+                2,
+                p.text_muted.gamma_multiply(0.65),
+            );
+        }
+    }
+}
+
 /// The picture has a private day/night switch. It never writes a setting
 /// or changes the wallpaper in another tab.
 fn fjord_preview(ui: &mut Ui, palette: &Palette) {
@@ -271,6 +336,7 @@ fn fjord_preview(ui: &mut Ui, palette: &Palette) {
             look.there = alpha;
             crate::scene::picture(painter, rect, radius, look);
         }
+        preview_sidebar(painter, rect, palette, night);
         let center = rect.right_top() + vec2(-25.0, 25.0);
         painter.circle_filled(center, 15.0, Color32::from_black_alpha(158));
         icons::draw_icon(

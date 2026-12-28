@@ -5,6 +5,10 @@
 - Fjord is an experimental interface with its own macOS app, profile
   and keychain namespace. Its toolbar moves above the page when there
   is room. Space switching and New Tab stay in reach while tabs scroll.
+- Fjord glass follows the current accent, including Space colours. The
+  floating sidebar clips its tint to its rounded edge. Page highlights
+  and shadows use the same corners as the frame, including flush seams.
+  Hover light stays inside rounded Settings cards.
 - Filter History by date or site, search Downloads by file or site, and
   find a playing or sleeping tab by Space or folder. Page and tab
   searches stay within the current browsing mode.
