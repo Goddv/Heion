@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tab audio · Heion</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.55 system-ui; }
+  body { max-width: 38rem; margin: 8vh auto; padding: 0 1.5rem; }
+  h1 { margin: 0; font-size: 2rem; letter-spacing: -.03em; }
+  output { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+  progress { display: block; width: 100%; margin: .5rem 0 1rem; }
+  section { border: 1px solid #80808066; border-radius: 1rem; padding: 1.25rem; }
+  button { font: inherit; margin: .25rem .25rem .25rem 0; padding: .5rem 1rem; border-radius: .6rem; border: 1px solid #80808066; }
+  button:enabled { cursor: pointer; }
+  #play { background: #245cbe; color: white; }
+  li { margin-bottom: .75rem; }
+</style>
+<h1>Listen across tabs</h1>
+<p>Play a minute of soft notes, one per second. The sound is generated locally.</p>
+<section>
+  <output id="status">Ready</output>
+  <progress aria-label="Playback position" value="0" max="60"></progress>
+  <button id="play">Play</button>
+  <button id="mute" aria-pressed="false">Mute player</button>
+  <button id="seek">Skip 10 seconds</button>
+</section>
+<ol>
+  <li>Open another tab. The notes should continue. Click the speaker on this
+    tab in the sidebar. The notes should stop and the other tab should stay selected.</li>
+  <li>Return here. The clock should have advanced. Skip ahead, then unmute the tab.
+    The notes should resume at the new position.</li>
+  <li>Mute the player on this page. Mute and unmute the tab in the sidebar.
+    The notes should stay silent until you unmute the player.</li>
+</ol>
+<script>
+  // Mono 16-bit PCM. Taper both ends of each note to avoid clicks.
+  const rate = 8000, frames = 60 * rate;
+  const bytes = new ArrayBuffer(44 + 2 * frames);
+  const header = new DataView(bytes);
+  function tag(i, text) {
+    for (const letter of text) header.setUint8(i++, letter.charCodeAt(0));
+  }
+  tag(0, 'RIFF');
+  header.setUint32(4, bytes.byteLength - 8, true);
+  tag(8, 'WAVEfmt ');
+  header.setUint32(16, 16, true);
+  header.setUint16(20, 1, true);
+  header.setUint16(22, 1, true);
+  header.setUint32(24, rate, true);
+  header.setUint32(28, 2 * rate, true);
+  header.setUint16(32, 2, true);
+  header.setUint16(34, 16, true);
+  tag(36, 'data');
+  header.setUint32(40, frames * 2, true);
+  for (let second = 0; second < 60; second++) {
+    const hz = [392, 494, 587, 659][second % 4];
+    for (let i = 0; i < rate / 4; i++) {
+      const t = i / rate;
+      const amplitude = 2000 * Math.sin(4 * Math.PI * t) ** 2;
+      header.setInt16(44 + 2 * (second * rate + i), amplitude * Math.sin(2 * Math.PI * hz * t), true);
+    }
+  }
+  const audio = new Audio(URL.createObjectURL(new Blob([bytes], {type: 'audio/wav'})));
+  const play = document.querySelector('#play');
+  const mute = document.querySelector('#mute');
+  const statusLine = document.querySelector('#status');
+  const timeline = document.querySelector('progress');
+  function update() {
+    play.textContent = audio.ended ? 'Replay' : audio.paused ? 'Play' : 'Pause';
+    mute.textContent = audio.muted ? 'Unmute player' : 'Mute player';
+    mute.setAttribute('aria-pressed', String(audio.muted));
+    timeline.value = audio.currentTime;
+    statusLine.textContent = audio.currentTime.toFixed(1) + ' / 60 s · Player ' + (audio.muted ? 'muted' : 'unmuted');
+  }
+  for (const name of ['play', 'pause', 'timeupdate', 'volumechange', 'ended']) {
+    audio.addEventListener(name, update);
+  }
+  play.onclick = async () => {
+    try {
+      if (audio.paused || audio.ended) await audio.play();
+      else audio.pause();
+    } catch (error) {
+      statusLine.textContent = error.message;
+    }
+  };
+  mute.onclick = () => { audio.muted = !audio.muted; };
+  document.querySelector('#seek').onclick = () => { audio.currentTime = Math.min(60, audio.currentTime + 10); };
+</script>
+</html>

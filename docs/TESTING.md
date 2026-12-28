@@ -11,6 +11,10 @@ clear site data or terminate the app.
 - [ ] Sidebar toggle collapses and restores; with autohide on, pushing the
       pointer to the left edge reveals it.
 - [ ] Tabs: open (⌘T), close (⌘W), reopen (⌘⇧T) into its Space and folder, switch, right-click → Pin as Essential.
+- [ ] Press ⇧⌘A (Ctrl+Shift+A elsewhere). Search for an open tab by
+      title, address or Space. Use the arrow keys to reach a match below
+      the first screen and press Return. The existing tab should open.
+      Check Escape, duplicate addresses and separate regular and private results.
 - [ ] Workspaces: create, switch, tab counts update.
 - [ ] Address bar: ⌘L focuses; a URL navigates; a phrase searches.
 - [ ] Address bar: `localhost:8000`, `[::1]:8000` and `devbox:8080` open over
@@ -169,6 +173,9 @@ clear site data or terminate the app.
       corner triangle. The last three rows show no red.
 - [ ] Open [the non-wrapping float fixture](../tests/rendering/nowrap-float.html).
       Expect `PASS`. A non-wrapping preview stays beside its leading float.
+- [ ] Open [Copied inline SVGs](../tests/rendering/svg-viewbox-copies.html).
+      Expect PASS and five identical green circles. Removing and replacing
+      the viewBox should update the intrinsic size.
 - [ ] Open [the inline SVG color fixture](../tests/rendering/svg-current-color.html).
       Toggle the inherited color. Verify that the first two samples in the top
       row and the first three in the bottom row turn green. The remaining
@@ -619,8 +626,18 @@ holds permission. Any local file with a few buttons on it does.
 
 - [ ] On YouTube, click Pause and Play. Check that the video and the button
       icon switch state together after each click.
+- [ ] With sound enabled on a public YouTube video, switch to another
+      tab for 30 seconds. Return after the first minute, seek past the
+      buffered range, then seek back to 0:12. Switch tabs again and check
+      that sound continues. Pause and resume. Record any stalls and whether
+      the test used a watch page or an embedded player.
+- [ ] In a build with tab mute, open [Listen across tabs](../tests/rendering/tab-audio.html).
+      Follow the steps on the page. Repeat with a pinned tab. Right-click a
+      silent tab to mute it before starting playback. Reload while muted
+      and confirm that a new player stays silent. The muted speaker should
+      remain available while paused. Other tabs should be unaffected.
 - [ ] A local or progressive `.mp4` plays, with sound.
-- [ ] The tab that is playing shows a speaker in its sidebar row (left of
+- [ ] An unmuted playing tab shows a speaker in its sidebar row (left of
       the close button when that shows) and on its pinned tile; it goes
       when playback pauses. VoiceOver reads the row as "…, playing".
 - [ ] Play media in two tabs and open the tab manager. Both tabs keep
