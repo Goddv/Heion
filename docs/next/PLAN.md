@@ -25,3 +25,10 @@ In the study, use the bottom-right buttons for light and compact modes. Click a 
 ## Preview name
 
 Fjord is the name of the experiment and the new landscape. Afterglow was the working title. The earlier wallpaper of that name remains available and keeps its saved identity.
+
+## Whole-window pass
+
+1. Test a second arrangement on a real task. Move navigation out of the expanded sidebar into a horizontal toolbar. Leave room for window controls at both ends, with the site identity in the middle. Put the tab overview, tab search, Split View and favourite control within reach. Keep the narrow and overlay layouts usable.
+2. Give the sidebar one job, switching context. Put a direct Space picker above favourites and pinned sites, then open tabs. Anchor New Tab above the profile and library shelf. Retain drag targets, keyboard access, private indicators and folder editing.
+3. Rework built-in pages as a family. Use quick filters to narrow history, files and open tabs. Give Settings navigation, search and controls the same visual hierarchy. Make active, pressed, focused and disabled states distinct throughout. Use system curves and theme motion.
+4. Compare the [window prototype](window.html), [tab overview](tabs.html), [library](library.html) and [Settings](settings.html) in both appearances. Check the real app's transitions, content geometry and keyboard paths at small and wide sizes. Capture the native UI on a working page and when switching tasks.

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fjord · Window study</title>
+<style>
+@font-face{font-family:Phosphor;src:url(../../assets/fonts/Phosphor.ttf)}
+*{box-sizing:border-box}
+body{margin:0;display:grid;grid-template-columns:246px 1fr;height:100dvh;background:#111522;color:#edf3ff;font:13px -apple-system,system-ui,sans-serif;--tint:#76ddff;--faint:#b5c3d7;--glass:#ccdeff0b;--edge:#dbedff1f;--wash:#79d3ff1e;transition:grid-template-columns .25s ease}
+aside,main{display:flex;flex-direction:column;min-width:0;overflow:hidden}
+aside{padding:0 12px 10px;background:linear-gradient(165deg,#262d4d,transparent 55%,#1d3348)}
+main{padding:0 9px 9px 0}
+i{font:18px Phosphor}
+button,.field,header,.bar{display:flex;align-items:center;gap:8px}
+button{color:inherit;background:transparent;border:none;height:34px;padding:0 8px;cursor:pointer;font:inherit;border-radius:10px;transition:background .18s ease,scale .16s ease}
+button:hover{background:#e2edff10}button:active{scale:.95}
+button:focus-visible{outline:2px solid var(--tint)}
+header{height:56px;gap:2px;flex-shrink:0}aside header{justify-content:end}
+header b{width:13px;height:13px;border-radius:50%;background:#ff645d;margin-right:5px}
+header b+b{background:#ffc344}header b+b+b{background:#36d15f;margin-right:auto}
+.field{background:var(--glass);border:1px solid var(--edge);border-radius:13px}
+#space{padding:6px;margin:2px 0 12px}
+#space button:first-child{flex:1}
+#space b{color:var(--tint);background:var(--wash);width:29px;height:29px;display:grid;place-items:center;border-radius:9px}
+small,.section{font-size:11.5px;color:var(--faint)}.section{display:flex;align-items:center;gap:10px;padding:0 6px;margin:9px 0}
+.section:after{content:'';flex:1;height:1px;background:var(--edge)}
+.bar>*{flex:1;height:40px;justify-content:center}
+nav{display:grid;gap:3px;overflow:auto}nav button{height:37px;gap:11px;padding:0 12px}
+nav button.active{background:linear-gradient(100deg,#67e3ff34,#a6acff18);box-shadow:inset 0 0 0 1px #bdeeff30}
+nav .active:before{content:'';position:absolute;left:13px;width:3px;height:16px;border-radius:5px;background:var(--tint);box-shadow:0 0 12px var(--tint)}
+nav button i{font-size:16px}.new{margin:auto 0 8px;min-height:36px;color:var(--tint);background:var(--wash)}
+.new small{margin-left:auto;border:1px solid var(--edge);padding:2px 5px;border-radius:7px}
+footer.bar{gap:0}footer button{padding:0}
+#location{width:100%;margin:0 16px;justify-content:center;max-width:670px}
+main header{justify-content:space-between}
+iframe{flex:1;border:1px solid #9edbff45;border-radius:18px;width:100%;color-scheme:dark}
+body.hide{grid-template-columns:0 1fr}body.hide aside{padding:0}
+@media(max-width:750px){body{grid-template-columns:200px 1fr}main header .aux{display:none}#location{margin:0 4px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<aside>
+<header><b></b><b></b><b></b><button title="Find a tab" id="find"><i>&#xe30c;</i></button><button title="Tab management" data-view="0"><i>&#xe778;</i></button></header>
+<div id="space" class="field"><button title="Switch Space"><b><i>&#xe466;</i></b><span>Studio</span><i>&#xe136;</i></button><small>8</small><button title="New Space"><i>&#xe3d4;</i></button></div>
+<div class="section">Favourites</div>
+<div class="bar"><button class="field"><i>&#xe7ae;</i></button><button class="field"><i>&#xe28c;</i></button><button class="field"><i>&#xe2c2;</i></button><button class="field"><i>&#xe256;</i></button></div>
+<div class="section">Open tabs</div>
+<nav>
+<button class="active" data-view="0"><i>&#xe778;</i>Tab Management</button>
+<button data-view="1"><i>&#xe1a0;</i>History</button>
+<button data-view="2"><i>&#xe20c;</i>Downloads</button>
+<button data-view="3"><i>&#xe272;</i>Settings</button>
+</nav>
+<button class="new field" data-view="4"><i>&#xe3d4;</i>New Tab<small>⌘ T</small></button>
+<footer class="bar field">
+<button title="History" data-view="1"><i>&#xe1a0;</i></button>
+<button title="Downloads" data-view="2"><i>&#xe20c;</i></button>
+<button title="Settings" data-view="3"><i>&#xe272;</i></button>
+<button title="Tabs" data-view="0"><i>&#xe778;</i></button>
+</footer></aside>
+<main><header>
+<button title="Toggle sidebar" id="rail"><i>&#xec24;</i></button>
+<button title="Back" id="back"><i>&#xe058;</i></button>
+<button title="Forward" id="forward"><i>&#xe06c;</i></button>
+<button class="field" id="location">Tab Management</button>
+<button title="Favourite" id="save"><i>&#xe46a;</i></button>
+<button class="aux" title="Split View"><i>&#xec24;</i></button>
+<button title="Settings" data-view="3"><i>&#xe434;</i></button>
+</header><iframe title="Page study" src="tabs.html"></iframe></main>
+<script>
+const frame=document.querySelector('iframe'), trail=[0]
+let at=0
+function show(n){
+ document.querySelectorAll('nav button').forEach(el=>el.classList.toggle('active',Number(el.dataset.view)===n))
+ document.getElementById('location').textContent=['Tab Management','History','Downloads','Settings','New Tab'][n]
+ frame.src=['tabs.html','library.html','library.html#downloads','settings.html','index.html'][n]
+}
+document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{
+ const n=Number(el.dataset.view)
+ if(trail[at]!==n){trail.splice(++at,trail.length,n);show(n)}
+})
+back.onclick=()=>at&&show(trail[--at])
+forward.onclick=()=>at+1<trail.length&&show(trail[++at])
+rail.onclick=()=>document.body.classList.toggle('hide')
+find.onclick=()=>document.querySelector('[data-view]').click()
+save.onclick=()=>save.style.color=save.style.color?'':'gold'
+document.querySelector('#space button').onclick=()=>{
+ const label=document.querySelector('#space span')
+ label.textContent=label.textContent==='Studio'?'Personal':'Studio'
+}
+</script>
+</html>
