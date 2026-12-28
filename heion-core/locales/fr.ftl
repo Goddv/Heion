@@ -360,6 +360,7 @@ newtab-clock = Heure locale
 newtab-good-morning = Bonjour
 newtab-good-afternoon = Bon après-midi
 newtab-good-evening = Bonsoir
+newtab-wallpaper-fjord = Fjord
 newtab-wallpaper-horizon = Horizon
 newtab-wallpaper-wave = Vague
 newtab-checklist = Liste de tâches

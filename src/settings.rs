@@ -231,6 +231,8 @@ pub enum NewTabPage {
 /// Background treatment of the heion://newtab page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NewTabBackground {
+    /// A fjord at dusk, and in the morning under the light theme.
+    Fjord,
     /// A planet's edge with an aurora over it.
     Horizon,
     /// Points of light that rise and fall like hills.
@@ -248,7 +250,8 @@ pub enum NewTabBackground {
 
 impl NewTabBackground {
     /// The ones that move.
-    pub const MOVING: [Self; 5] = [
+    pub const MOVING: [Self; 6] = [
+        Self::Fjord,
         Self::Horizon,
         Self::Wave,
         Self::Aurora,
@@ -279,6 +282,7 @@ impl NewTabBackground {
     /// The moving scene behind the page, for the backgrounds that are one.
     pub fn scene(self) -> Option<crate::scene::Scene> {
         match self {
+            Self::Fjord => Some(crate::scene::Scene::Fjord),
             Self::Horizon => Some(crate::scene::Scene::Horizon),
             Self::Wave => Some(crate::scene::Scene::Wave),
             _ => None,
@@ -291,6 +295,7 @@ impl NewTabBackground {
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Fjord => tr("newtab-wallpaper-fjord"),
             Self::Horizon => tr("newtab-wallpaper-horizon"),
             Self::Wave => tr("newtab-wallpaper-wave"),
             Self::Grid => tr("options-grid"),
@@ -306,7 +311,8 @@ impl NewTabBackground {
     pub fn material(self) -> Translucency {
         match self {
             Self::Frosted => Translucency::Frosted,
-            Self::Horizon
+            Self::Fjord
+            | Self::Horizon
             | Self::Wave
             | Self::Grid
             | Self::LiquidGlass
@@ -565,7 +571,7 @@ impl Default for Settings {
             homepage: "https://servo.org".to_owned(),
             search_engine: SearchEngine::DuckDuckGo,
             new_tab_page: NewTabPage::HeionPage,
-            new_tab_background: NewTabBackground::Horizon,
+            new_tab_background: NewTabBackground::Fjord,
             new_tab_animate_background: true,
             new_tab_show_widgets: true,
             new_tab_widgets: crate::newtab_widgets::defaults(),
@@ -619,6 +625,9 @@ impl Settings {
         {
             Self {
                 seen_setup: false,
+                // A new tab opens on the landscape alone. The cards are a
+                // switch away in the page's own menu.
+                new_tab_show_widgets: false,
                 ..Self::default()
             }
         }
@@ -769,7 +778,7 @@ fn migrate(settings: &mut Settings) {
         // foot of the page. Cards nobody moved take their new places; an
         // arrangement somebody made stays as they made it. The dot grid was
         // the background everyone started with, so it gives way to the one
-        // everyone starts with now.
+        // that came with the redesign.
         if settings.new_tab_widgets == crate::newtab_widgets::first_defaults() {
             settings.new_tab_widgets = crate::newtab_widgets::defaults();
         }
@@ -814,6 +823,30 @@ mod tests {
         .unwrap();
         assert_eq!(settings.new_tab_background, NewTabBackground::Grid);
         assert_eq!(settings.search_engine, SearchEngine::Bing);
+    }
+
+    #[test]
+    fn a_new_install_opens_on_the_fjord_and_nothing_over_it() {
+        let mut settings = Settings::new_install();
+        migrate(&mut settings);
+        assert_eq!(settings.new_tab_background, NewTabBackground::Fjord);
+        assert!(!settings.new_tab_show_widgets);
+        // Whoever turns the cards on finds them laid out.
+        assert_eq!(settings.new_tab_widgets, crate::newtab_widgets::defaults());
+    }
+
+    #[test]
+    fn a_profile_keeps_the_start_page_it_was_saved_with() {
+        for background in NewTabBackground::MOVING {
+            let mut settings: Settings = serde_json::from_value(serde_json::json!({
+                "defaults_revision": DEFAULTS_REVISION,
+                "new_tab_background": background,
+            }))
+            .unwrap();
+            migrate(&mut settings);
+            assert_eq!(settings.new_tab_background, background);
+            assert!(settings.new_tab_show_widgets, "its cards were showing");
+        }
     }
 
     #[test]

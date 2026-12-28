@@ -373,6 +373,7 @@ newtab-clock = Local time
 newtab-good-morning = Good morning
 newtab-good-afternoon = Good afternoon
 newtab-good-evening = Good evening
+newtab-wallpaper-fjord = Fjord
 newtab-wallpaper-horizon = Horizon
 newtab-wallpaper-wave = Wave
 newtab-checklist = Checklist

@@ -158,8 +158,8 @@ pub(crate) fn gallery(
 ) {
     const GAP: f32 = 8.0;
     let room = ui.available_width();
-    // Narrow enough that Settings fits the five animated ones in one row.
-    let columns = ((room + GAP) / (92.0 + GAP)).floor().clamp(2.0, 5.0);
+    // Narrow enough that Settings fits the six animated ones in one row.
+    let columns = ((room + GAP) / (92.0 + GAP)).floor().clamp(2.0, 6.0);
     let columns = if room >= 265.0 {
         columns.max(3.0)
     } else {

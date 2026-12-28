@@ -362,6 +362,7 @@ newtab-clock = Местное время
 newtab-good-morning = Доброе утро
 newtab-good-afternoon = Добрый день
 newtab-good-evening = Добрый вечер
+newtab-wallpaper-fjord = Фьорд
 newtab-wallpaper-horizon = Горизонт
 newtab-wallpaper-wave = Волна
 newtab-checklist = Список задач

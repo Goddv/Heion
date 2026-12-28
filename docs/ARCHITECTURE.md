@@ -182,8 +182,10 @@ checks. Older six-column placements migrate on load. The dotted backdrop
 paints the pointer glow in the background layer before the glass surfaces
 sample it. Its trail requests frames until it fades.
 
-`scene` draws the Horizon and Wave backdrops on the GPU in an egui paint
-callback, and keeps their clock and camera. `newtab_hero.rs` lays out and
+`scene` draws the Fjord, Horizon and Wave backdrops on the GPU in an egui
+paint callback, and keeps their clock and camera. Fjord moves the water and
+the light of two bundled pictures, night and day. They are read on a thread
+and only the one that shows stays in memory. `newtab_hero.rs` lays out and
 draws the clock, date and greeting. First-run setup (`ui/setup.rs`) paints the
 chosen backdrop through the same code and shares the scene's clock, so the
 first new tab page carries on where setup ends. A scene restores the draw

@@ -66,7 +66,12 @@ pub fn draw(
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     let can_create = content.height() >= 250.0
         && content.width() >= 190.0
-        && (chrome.widget_composer.tab.is_some() || crate::macos_sheet::widget_available());
+        && (chrome.widget_composer.tab.is_some()
+            || crate::macos_sheet::widget_available()
+                // Over the fjord it goes with the cards it makes, and leaves
+                // only the landscape.
+                && (chrome.settings.new_tab_show_widgets
+                    || background != NewTabBackground::Fjord));
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     let viewport = if can_create {
         viewport.with_max_y(viewport.bottom() - 65.0)
@@ -96,16 +101,24 @@ pub fn draw(
             ui.add_space(chrome.window_controls_room(content));
             header(ui, chrome, &palette, width, has_wallpaper, &stage, actions);
             let style = hero::Style {
-                ink: hero::bare_ink(&palette, has_wallpaper),
+                ink: if stage.land {
+                    hero::sky_ink(stage.look.day)
+                } else {
+                    hero::bare_ink(&palette, has_wallpaper)
+                },
                 shade: has_wallpaper.then(|| palette.ink_on(Color32::WHITE).0),
-                glow: (background.scene().is_some() && palette.dark).then_some(stage.look.tint[0]),
+                glow: (background.scene().is_some() && !stage.land && palette.dark)
+                    .then_some(stage.look.tint[0]),
                 weight: match () {
                     () if stage.wave => 700.0,
                     () if has_wallpaper => 300.0,
+                    () if stage.land && palette.dark => 200.0,
+                    () if stage.land => 240.0,
                     () if palette.dark => 100.0,
                     () => 170.0,
                 },
                 left: stage.wave,
+                plain: stage.land,
             };
             if let Some(split) = stage.split {
                 beside(ui, chrome, &palette, &stage, split, style, actions);
@@ -160,6 +173,8 @@ struct Stage {
     plan: Plan,
     /// Over the wave, set from the left in a heavy face.
     wave: bool,
+    /// Over the fjord, set plainly in its sky, with nothing else up there.
+    land: bool,
     split: Option<Split>,
     stand: Stand,
     columns: u8,
@@ -194,6 +209,7 @@ impl Stage {
     ) -> Self {
         let scene = background.scene();
         let wave = scene == Some(Scene::Wave);
+        let land = scene == Some(Scene::Fjord);
         let motion = chrome.settings.new_tab_animate_background && palette.material.animation > 0.0;
         let key = chrome
             .browser
@@ -240,7 +256,8 @@ impl Stage {
                 );
             }
         }
-        let mut plan = Plan::new(area.height(), area.width(), head, cards);
+        let lay_out = if land { Plan::over_land } else { Plan::new };
+        let mut plan = lay_out(area.height(), area.width(), head, cards);
         plan.rim += area.top() - page.top();
         // The planet moves to make room rather than jumping to it, and comes
         // here from wherever setup left it.
@@ -254,11 +271,13 @@ impl Stage {
         );
         look.zoom = part("zoom", 1.0, 4.0);
         look.sun = part("sun", 0.0, 2.2);
+        look.day = part("day", look.day, 6.0);
         Self {
             moment,
             light: Light::follow(ui, palette, palette.accent),
             plan,
             wave,
+            land,
             split,
             stand,
             columns,
@@ -841,8 +860,10 @@ fn header(
     let (rect, _) = ui.allocate_exact_size(vec2(width, HEADER), Sense::hover());
     let ui = &mut ui.new_child(UiBuilder::new().id_salt("newtab_header").max_rect(rect));
     ui.multiply_opacity(stage.moment.enter(0.0, 0.9));
-    let badge = Rect::from_center_size(rect.left_center() + vec2(19.0, 0.0), vec2(38.0, 38.0));
-    crate::ui::paint_application_icon(ui, badge, palette.dark);
+    if !stage.land {
+        let badge = Rect::from_center_size(rect.left_center() + vec2(19.0, 0.0), vec2(38.0, 38.0));
+        crate::ui::paint_application_icon(ui, badge, palette.dark);
+    }
     let settings = Rect::from_center_size(rect.right_center() - vec2(19.0, 0.0), vec2(38.0, 38.0));
     let label = tr("newtab-customize-page");
     let round = palette.rounding(Tier::Pill, settings);
@@ -851,7 +872,9 @@ fn header(
     stage.light.over(ui.painter(), settings, round, 0.0);
     let name = rect.shrink2(vec2(46.0, 0.0));
     let draw_labels = |offset, ink| {
-        text(ui, name.translate(offset), heion_core::APP_NAME, 20.0, ink);
+        if !stage.land {
+            text(ui, name.translate(offset), heion_core::APP_NAME, 20.0, ink);
+        }
         draw_icon(ui, settings.center() + offset, Icon::Sliders, ink);
     };
     let ink = if has_wallpaper {
@@ -991,7 +1014,7 @@ fn search(
     actions: &mut Vec<UiAction>,
 ) {
     let entered = stage.moment.enter(0.6, 1.1);
-    let full = slot.width().min(660.0);
+    let full = slot.width().min(if stage.land { 600.0 } else { 660.0 });
     // It opens from its middle, and from its start where it is set from one.
     let width = full * (0.84 + 0.16 * entered);
     let bounds = if stage.wave {
@@ -1092,10 +1115,10 @@ fn search(
     }
     text(ui, title, hint, 15.0, palette.text);
     light.over(ui.painter(), bounds, round, 0.0);
-    // Over a scene a light goes round the field for as long as the scene
-    // moves. Over anything that keeps still it goes round once, as the page
-    // opens, and then lets the page rest.
-    let (turn, strength) = if stage.moment.time != Moment::STILL.time {
+    // Over a scene of light one goes round the field for as long as the scene
+    // moves. Over the fjord, and anything that keeps still, it goes round once,
+    // as the page opens, and then lets the page rest.
+    let (turn, strength) = if stage.moment.time != Moment::STILL.time && !stage.land {
         (stage.moment.time / 6.0, 1.0)
     } else {
         let part = ((stage.moment.intro - 0.7) / (scene::OPENING - 0.7)).clamp(0.0, 1.0);

@@ -1,10 +1,11 @@
 //! What the new tab page is built round: a clock large enough to read across
 //! a room, the date and a greeting, and where they and the cards go.
 //!
-//! There are two arrangements. The page is one centred column, with the cards
-//! along its foot; over the wave, where there is room, the clock and the
-//! search field stand on the left and the cards gather on the right, over the
-//! hills.
+//! There are three arrangements. The page is one centred column, with the
+//! cards along its foot. Over the fjord that column stands in the open sky, set
+//! plainly, and the land keeps below it. Over the wave, where there is room,
+//! the clock and the search field stand on the left and the cards gather on
+//! the right, over the hills.
 
 use egui::epaint::text::VariationCoords;
 use egui::text::{LayoutJob, TextFormat};
@@ -43,21 +44,18 @@ pub(crate) struct Plan {
     pub rim: f32,
 }
 
+/// The least there is above the clock, and below the search field.
+const ABOVE: f32 = 12.0;
+const BELOW: f32 = 24.0;
+
 impl Plan {
     /// Lay out a page `room` high, with `header` at its top and `cards` of
     /// height at its foot. What is left over goes above the clock and, more
     /// of it, below the search field, where the scene shows. A short page
     /// makes the clock smaller first, and then scrolls.
     pub fn new(room: f32, width: f32, header: f32, cards: f32) -> Self {
-        const ABOVE: f32 = 12.0;
-        const BELOW: f32 = 24.0;
         let wanted = clock_size(width.min(room * 1.5) * 0.142, 72.0, 200.0);
-        let rest = header + ABOVE + UNDER_CLOCK + DATE + UNDER_DATE + SEARCH + BELOW + cards;
-        let fits = ((room - rest) / CLOCK_LINE).max(56.0);
-        let clock = clock_size(wanted.min(fits), 56.0, 200.0);
-        // A point is kept back: each part is rounded on its own as it is laid
-        // out, and a page a hair too tall would grow a scroll bar.
-        let spare = (room - rest - clock * CLOCK_LINE - 1.0).max(0.0);
+        let (clock, spare) = Self::fitted(room, header, cards, wanted);
         let above = ABOVE + spare * 0.40;
         let below = BELOW + spare * 0.60;
         let search_foot = header + above + hero_height(clock);
@@ -72,6 +70,35 @@ impl Plan {
             below,
             rim,
         }
+    }
+
+    /// The same for a page with a landscape across its lower half: the words
+    /// stand in the sky, their middle about a third of the way down.
+    pub fn over_land(room: f32, width: f32, header: f32, cards: f32) -> Self {
+        const MIDDLE: f32 = 0.34;
+        const UNDER_SEARCH: f32 = 28.0;
+        let wanted = clock_size((width * 0.14).min(room * 0.17), 72.0, 176.0);
+        let (clock, spare) = Self::fitted(room, header, cards, wanted);
+        let hero = hero_height(clock);
+        let above = (room * MIDDLE - hero * 0.5 - header).clamp(ABOVE, ABOVE + spare);
+        Self {
+            clock,
+            above,
+            below: ABOVE + spare + BELOW - above,
+            rim: header + above + hero + UNDER_SEARCH,
+        }
+    }
+
+    /// The clock at `wanted`, or as near it as there is room for, and the
+    /// height that leaves over.
+    fn fitted(room: f32, header: f32, cards: f32, wanted: f32) -> (f32, f32) {
+        let rest = header + ABOVE + UNDER_CLOCK + DATE + UNDER_DATE + SEARCH + BELOW + cards;
+        let fits = ((room - rest) / CLOCK_LINE).max(56.0);
+        let clock = clock_size(wanted.min(fits), 56.0, 200.0);
+        // A point is kept back: each part is rounded on its own as it is laid
+        // out, and a page a hair too tall would grow a scroll bar.
+        let spare = (room - rest - clock * CLOCK_LINE - 1.0).max(0.0);
+        (clock, spare)
     }
 }
 
@@ -97,6 +124,9 @@ pub(crate) struct Style {
     pub weight: f32,
     /// Set from the left edge rather than in the middle.
     pub left: bool,
+    /// The digits close together, and under them the date alone, as it is
+    /// written.
+    pub plain: bool,
 }
 
 /// The clock, the date and the greeting. Returns where the search field goes.
@@ -214,7 +244,12 @@ fn digits(ui: &Ui, line: Rect, time: &str, size: f32, style: Style, moment: &Mom
 
     // Every digit gets the same room, so the time does not shuffle about as
     // it changes. A colon gets its own.
-    let spacing = size * if style.weight < 400.0 { 0.035 } else { -0.02 };
+    let spacing = size
+        * match style.weight {
+            _ if style.plain => -0.03,
+            weight if weight < 400.0 => 0.035,
+            _ => -0.02,
+        };
     let wide = |text: &str| thin(painter, text, size, style.weight, style.ink).size().x + spacing;
     let digit = ["0", "2", "4", "8"]
         .into_iter()
@@ -278,7 +313,14 @@ fn glyph(
         style.weight,
         style.ink,
     );
-    let at = slot.center() - galley.size() * 0.5 + vec2(0.0, down);
+    // A colon is made for small letters. Between digits it goes up a little,
+    // to the middle of them.
+    let up = if style.plain && each == ':' {
+        size * 0.075
+    } else {
+        0.0
+    };
+    let at = slot.center() - galley.size() * 0.5 + vec2(0.0, down - up);
     let ring = |painter: &egui::Painter, radius: f32, ink: Color32| {
         const COPIES: usize = 12;
         for copy in 0..COPIES {
@@ -322,19 +364,21 @@ fn glyph(
     let galley = if style.shade.is_some() || style.weight >= 400.0 {
         galley
     } else {
-        lit_from_above(galley, size, style.ink)
+        let sunk = if style.plain { 0.25 } else { 0.55 };
+        lit_from_above(galley, size, style.ink, sunk)
     };
     painter.galley(at, galley, style.ink);
 }
 
-/// `galley` sinking into the sky at its foot, as if lit from above.
-fn lit_from_above(mut galley: Arc<Galley>, size: f32, ink: Color32) -> Arc<Galley> {
+/// `galley` with that much of it sunk into the sky at its foot, as if lit from
+/// above.
+fn lit_from_above(mut galley: Arc<Galley>, size: f32, ink: Color32, sunk: f32) -> Arc<Galley> {
     let middle = galley.size().y * 0.5;
     for row in &mut Arc::make_mut(&mut galley).rows {
         let top = row.pos.y;
         for vertex in &mut Arc::make_mut(&mut row.row).visuals.mesh.vertices {
             let down = (top + vertex.pos.y - middle) / (size * 0.74) + 0.5;
-            vertex.color = ink.gamma_multiply(1.0 - 0.55 * down.clamp(0.0, 1.0));
+            vertex.color = ink.gamma_multiply(1.0 - sunk * down.clamp(0.0, 1.0));
         }
     }
     galley
@@ -358,18 +402,21 @@ fn caption(ui: &Ui, rect: Rect, now: &jiff::ZonedDateTime, style: Style, moment:
             },
         ))
     };
+    let written = crate::newtab::calendar_date(now);
+    let y = rect.center().y + 8.0 * (1.0 - shown);
+    if style.plain {
+        let date = set(sentence(&written), 17.0, 0.0, style.ink);
+        let at = pos2(rect.center().x, y) - date.size() * 0.5;
+        painter.galley(at, date, style.ink);
+        return;
+    }
     let greeting = tr(match now.hour() {
         4..12 => "newtab-good-morning",
         12..18 => "newtab-good-afternoon",
         _ => "newtab-good-evening",
     });
     let quiet = style.ink.gamma_multiply(0.80);
-    let date = set(
-        crate::newtab::calendar_date(now).to_uppercase(),
-        12.5,
-        1.1,
-        quiet,
-    );
+    let date = set(written.to_uppercase(), 12.5, 1.1, quiet);
     let hello = set(greeting.to_owned(), 14.0, 0.0, quiet);
     const GAP: f32 = 13.0;
     let both = date.size().x + 2.0 * GAP + hello.size().x;
@@ -380,7 +427,6 @@ fn caption(ui: &Ui, rect: Rect, now: &jiff::ZonedDateTime, style: Style, moment:
     } else {
         rect.center().x - total * 0.5
     };
-    let y = rect.center().y + 8.0 * (1.0 - shown);
     let put = |x: f32, galley: Arc<Galley>| {
         let at = pos2(x, y - galley.size().y * 0.5);
         if let Some(shade) = style.shade {
@@ -409,6 +455,15 @@ fn caption(ui: &Ui, rect: Rect, now: &jiff::ZonedDateTime, style: Style, moment:
     }
 }
 
+/// `words` as a line begins. Some languages write the days of the week small.
+fn sentence(words: &str) -> String {
+    let mut letters = words.chars();
+    letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
+}
+
 /// How the cards stand off the grid they are placed on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Stand {
@@ -435,6 +490,16 @@ impl Stand {
             Self::Stagger => 0.0,
         }
     }
+}
+
+/// The ink for the clock and the date in the fjord's sky: white at night, a
+/// deep blue by day. It turns with the sky, so it can be read on the way.
+pub(crate) fn sky_ink(day: f32) -> Color32 {
+    crate::theme::mix(
+        Color32::from_rgb(243, 244, 249),
+        Color32::from_rgb(19, 34, 54),
+        day.clamp(0.0, 1.0),
+    )
 }
 
 /// The ink for text on the bare page.
@@ -467,6 +532,44 @@ mod tests {
                 "{plan:?}"
             );
         }
+    }
+
+    #[test]
+    fn over_land_the_words_stand_a_third_of_the_way_down() {
+        for (room, width) in [(860.0, 1080.0), (1300.0, 1320.0), (836.0, 480.0)] {
+            for cards in [0.0, 170.0] {
+                let plan = Plan::over_land(room, width, 40.0, cards);
+                let hero = hero_height(plan.clock);
+                let middle = 40.0 + plan.above + hero * 0.5;
+                assert!((middle / room - 0.34).abs() < 0.01, "{plan:?} in {room}");
+                let used = 40.0 + plan.above + hero + plan.below + cards;
+                assert!((0.5..1.5).contains(&(room - used)), "{plan:?} in {room}");
+                assert!(plan.rim > middle + hero * 0.5);
+            }
+        }
+    }
+
+    #[test]
+    fn over_land_a_short_page_packs_and_nothing_overlaps() {
+        for (room, width, cards) in [(520.0, 1000.0, 170.0), (400.0, 1000.0, 0.0)] {
+            let plan = Plan::over_land(room, width, 40.0, cards);
+            assert!(plan.clock >= 56.0 && plan.clock <= 88.0, "{plan:?}");
+            assert!(plan.above >= 12.0 && plan.below >= 24.0, "{plan:?}");
+        }
+        // Too short for all of it, the page scrolls from the top.
+        let plan = Plan::over_land(300.0, 1000.0, 40.0, 200.0);
+        assert_eq!((plan.clock, plan.above, plan.below), (56.0, 12.0, 24.0));
+    }
+
+    #[test]
+    fn a_date_starts_with_a_capital_in_every_language() {
+        assert_eq!(
+            sentence("понедельник, 28 декабря"),
+            "Понедельник, 28 декабря"
+        );
+        assert_eq!(sentence("été"), "Été");
+        assert_eq!(sentence("12月28日 月曜日"), "12月28日 月曜日");
+        assert_eq!(sentence(""), "");
     }
 
     #[test]

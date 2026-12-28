@@ -1,11 +1,10 @@
 //! First run.
 //!
 //! The window is the stage. Behind everything is the background new tabs will
-//! open on, moving: with the one the browser comes with, a planet seen from
-//! orbit, which comes nearer the camera's view with every step until the sun
-//! rises over it on the last. Choosing a colour changes the light; choosing
-//! another background brings that one up in its place, and the rest of setup
-//! happens in front of it.
+//! open on, moving: with the one the browser comes with, a fjord, which comes
+//! up into view with every step until the sun rises over it on the last.
+//! Choosing a colour changes the light; choosing another background brings
+//! that one up in its place, and the rest of setup happens in front of it.
 //!
 //! There is no card. Each step is words and things to choose from standing on
 //! that background; the step before drifts up and away, and the next one
@@ -340,13 +339,11 @@ fn backdrop(
     let painter = root.painter().clone();
     let chosen = chrome.settings.new_tab_background;
     let (before, there) = changing(root.ctx(), chosen, motion);
-    let shown = |scene: Scene| {
-        chosen.scene() == Some(scene) || (there < 1.0 && before.scene() == Some(scene))
-    };
+    let moving = chosen.scene().is_some() || (there < 1.0 && before.scene().is_some());
     // The clock is the new tab page's, so that page finds the sky as setup
     // left it.
     const SETUP: u64 = u64::MAX;
-    let moment = if shown(Scene::Horizon) || shown(Scene::Wave) {
+    let moment = if moving {
         scene::advance(root, newtab::scene_id(), window, SETUP, motion)
     } else {
         scene::arrive(root, newtab::scene_id(), SETUP, motion)
@@ -378,6 +375,7 @@ fn backdrop(
         f32::from(u8::from(Step::at(now) == Step::Ready)),
         2.0,
     );
+    look.day = part("day", look.day, 6.0);
 
     let grid =
         chosen == NewTabBackground::Grid || (there < 1.0 && before == NewTabBackground::Grid);
@@ -725,6 +723,7 @@ fn welcome(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>,
         glow: palette.dark.then_some(view.colour),
         weight: if palette.dark { 80.0 } else { 150.0 },
         left: false,
+        plain: false,
     };
     // Letter by letter, out of the dark and into focus.
     let elapsed = {
@@ -1048,11 +1047,11 @@ fn backdrops(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction
     const GAP: f32 = 16.0;
     const CAPTION: f32 = 24.0;
     const LABEL: f32 = 26.0;
-    const WIDEST_ROW: usize = 5;
+    const WIDEST_ROW: usize = 6;
     let palette = &view.palette;
     heading(ui, view, tr("setup-pick-a-backdrop"));
     let room = ui.available_width();
-    let columns = ((room + GAP) / (124.0 + GAP))
+    let columns = ((room + GAP) / (104.0 + GAP))
         .floor()
         .clamp(2.0, WIDEST_ROW as f32) as usize;
     let widest = if view.short { 168.0 } else { 204.0 };
@@ -1575,9 +1574,13 @@ fn limits(ui: &mut Ui, view: &View) {
 fn ready(ui: &mut Ui, chrome: &ChromeContext, view: &View) {
     let palette = &view.palette;
     let name = space_called(chrome);
-    // Over the planet the sun is the flourish. Anywhere else there is a tick,
-    // which draws itself, and a burst of the Space's colour.
-    if chrome.settings.new_tab_background.scene() != Some(Scene::Horizon) && !view.short {
+    // Over the planet and the fjord the sun is the flourish. Anywhere else
+    // there is a tick, which draws itself, and a burst of the Space's colour.
+    let sunrise = matches!(
+        chrome.settings.new_tab_background.scene(),
+        Some(Scene::Fjord | Scene::Horizon)
+    );
+    if !sunrise && !view.short {
         let (mark, _) = ui.allocate_exact_size(vec2(96.0, 96.0), Sense::hover());
         done(ui, mark.center(), view);
         ui.add_space(14.0);

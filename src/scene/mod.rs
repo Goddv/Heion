@@ -1,9 +1,11 @@
 //! Moving scenes drawn on the GPU, behind the new tab page and first run.
 //!
-//! Two of them. The horizon is a planet's edge seen from orbit, with an aurora
-//! standing on it and stars above. The wave is a sheet of points of light that
-//! rises like a range of hills. Both follow the pointer, answer a click with a
-//! ring of light, and come together when the page they are on opens.
+//! Three of them. The horizon is a planet's edge seen from orbit, with an
+//! aurora standing on it and stars above. The wave is a sheet of points of
+//! light that rises like a range of hills. The fjord is a painted landscape
+//! with moving water, night or morning as the theme is. All follow the
+//! pointer, answer a click with a ring of light, and come together when the
+//! page they are on opens.
 //!
 //! The aurora and the planet's clouds are soft, so they are drawn into a small
 //! texture and stretched; the stars, the rim and the towns are drawn at full
@@ -13,7 +15,10 @@
 //! and nothing asks for another frame.
 //!
 //! Where the driver cannot build the shaders, or would run them on the CPU, a
-//! small picture made here stands in for the scene.
+//! small picture made here stands in for the scene, and the fjord is only its
+//! painting.
+
+mod fjord;
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -26,6 +31,7 @@ use crate::theme;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Scene {
+    Fjord,
     Horizon,
     Wave,
 }
@@ -35,9 +41,13 @@ pub(crate) enum Scene {
 pub(crate) struct Look {
     pub scene: Scene,
     pub light: bool,
+    /// How far the morning has come over the night, from 0 to 1, in the scene
+    /// that has both. It is on its way after the theme has changed.
+    pub day: f32,
     /// The colours at the foot, the middle and the top of the light.
     pub tint: [Color32; 3],
-    /// How far down the page the planet's edge comes at its highest, in points.
+    /// How far down the page the planet's edge comes at its highest, in points,
+    /// and the far peaks of the fjord.
     pub rim: f32,
     /// The sun coming up over the rim, from 0 to 1.
     pub sun: f32,
@@ -73,6 +83,7 @@ impl Look {
         Self {
             scene,
             light: !dark,
+            day: Self::day(dark),
             tint,
             rim,
             sun: 0.0,
@@ -80,6 +91,11 @@ impl Look {
             zoom: 1.0,
             there: 1.0,
         }
+    }
+
+    /// What [`Look::day`] is once the theme has settled.
+    pub fn day(dark: bool) -> f32 {
+        if dark { 0.0 } else { 1.0 }
     }
 
     /// The planet's radius on a page of this size.
@@ -354,19 +370,29 @@ pub(crate) fn paint(
     });
     // Under the callback, so a page is never see-through while the driver
     // makes up its mind.
-    let ground = if look.light {
-        theme::mix(Color32::from_rgb(240, 245, 250), look.tint[2], 0.18)
-    } else {
-        Color32::from_rgb(5, 8, 15)
+    let ground = match look.scene {
+        Scene::Fjord => fjord::ground(look.light),
+        _ if look.light => theme::mix(Color32::from_rgb(240, 245, 250), look.tint[2], 0.18),
+        _ => Color32::from_rgb(5, 8, 15),
     };
     painter.rect_filled(rect, corners, ground.gamma_multiply(look.there));
+    let plates = if look.scene == Scene::Fjord {
+        let Some(plates) = fjord::Plates::wanted(painter.ctx(), &look) else {
+            return;
+        };
+        Some(plates)
+    } else {
+        None
+    };
     let broken = renderer
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .state
-        .is_broken();
+        .is_broken(look.scene);
     if broken {
-        picture(painter, rect, corners, look);
+        match plates {
+            Some(plates) => plates.still(painter, rect, corners, &look),
+            None => picture(painter, rect, corners, look),
+        }
         return;
     }
     let context = painter.ctx().clone();
@@ -374,25 +400,21 @@ pub(crate) fn paint(
         rect,
         callback: Arc::new(egui_glow::CallbackFn::new(move |info, painter| {
             let view = info.viewport_in_pixels();
+            let at = Place {
+                view: [
+                    view.left_px,
+                    view.from_bottom_px,
+                    view.width_px,
+                    view.height_px,
+                ],
+                scale: info.pixels_per_point,
+                corners,
+            };
             let mut renderer = renderer.lock().unwrap_or_else(PoisonError::into_inner);
             // SAFETY: egui runs its callbacks with the window's context
             // current, on the thread that owns it.
-            let drawn = unsafe {
-                renderer.draw(
-                    painter.gl(),
-                    [
-                        view.left_px,
-                        view.from_bottom_px,
-                        view.width_px,
-                        view.height_px,
-                    ],
-                    info.pixels_per_point,
-                    corners,
-                    look,
-                    moment,
-                )
-            };
-            if !drawn {
+            let done = unsafe { renderer.draw(painter, at, look, moment, plates.as_ref()) };
+            if !done {
                 context.request_repaint();
             }
         })),
@@ -403,6 +425,10 @@ pub(crate) fn paint(
 /// the scene itself where the GPU cannot draw it.
 pub(crate) fn picture(painter: &Painter, rect: Rect, corners: CornerRadius, look: Look) {
     const SIZE: [usize; 2] = [256, 160];
+    if look.scene == Scene::Fjord {
+        fjord::swatch(painter, rect, corners, &look);
+        return;
+    }
     let id = Id::unique(("heion_scene_picture", look.scene, look.light));
     let key = (look.tint, (look.rim / rect.height() * 100.0) as i32);
     let kept = painter
@@ -435,6 +461,8 @@ fn still(look: Look, size: Vec2, [width, height]: [usize; 2]) -> egui::ColorImag
         .map(|colour| [colour.r(), colour.g(), colour.b()].map(f32::from));
     let mut light = vec![[0.0_f32; 3]; width * height];
     match look.scene {
+        // It has pictures of its own.
+        Scene::Fjord => {},
         Scene::Horizon => still_horizon(&mut light, look.rim, size, [width, height], tint),
         Scene::Wave => still_wave(&mut light, [width, height], tint),
     }
@@ -590,25 +618,82 @@ fn still_wave(
     }
 }
 
+/// What a scene is drawn with, made the first time it is.
 #[derive(Default)]
-enum State {
+enum State<T> {
     /// Not tried yet: it needs a current context, which only a draw has.
     #[default]
     Untried,
-    Ready(Box<Programs>),
+    Ready(Box<T>),
     /// Not retried: a driver that cannot today cannot on the next frame.
     Broken,
 }
 
-impl State {
+impl<T> State<T> {
     fn is_broken(&self) -> bool {
         matches!(self, Self::Broken)
     }
+
+    fn get(&mut self, make: impl FnOnce() -> Option<T>) -> Option<&mut T> {
+        if matches!(self, Self::Untried) {
+            *self = make().map_or(Self::Broken, |made| Self::Ready(Box::new(made)));
+        }
+        match self {
+            Self::Ready(made) => Some(made),
+            Self::Untried | Self::Broken => None,
+        }
+    }
 }
 
+/// The fjord is kept apart from the other two, so that a page only ever
+/// builds the shaders it shows.
 #[derive(Default)]
 struct Renderer {
-    state: State,
+    state: State<Programs>,
+    fjord: State<fjord::Land>,
+}
+
+/// Where a scene is drawn: the pixels it takes up, how many of them there are
+/// to a point, and how its corners are rounded.
+#[derive(Clone, Copy)]
+struct Place {
+    view: [i32; 4],
+    scale: f32,
+    corners: CornerRadius,
+}
+
+impl Place {
+    /// The page's size, in points.
+    fn page(&self) -> Vec2 {
+        vec2(self.view[2] as f32, self.view[3] as f32) / self.scale
+    }
+
+    fn edges(&self) -> [f32; 4] {
+        self.view.map(|edge| edge as f32)
+    }
+
+    fn corner(&self) -> [f32; 4] {
+        let CornerRadius { nw, ne, sw, se } = self.corners;
+        [nw, ne, se, sw].map(f32::from)
+    }
+}
+
+/// Whether the driver draws on the CPU, where a scene would take a good part
+/// of a second a frame, and typing over it with it.
+///
+/// # Safety
+///
+/// A GL context must be current.
+unsafe fn drawn_by_the_cpu(gl: &glow::Context) -> bool {
+    // SAFETY: a current context, which the caller promises.
+    let device = unsafe { gl.get_parameter_string(glow::RENDERER) }.to_lowercase();
+    let software = ["llvmpipe", "softpipe", "swiftshader", "basic render"]
+        .iter()
+        .any(|name| device.contains(name));
+    if software {
+        log::info!("scene: still pictures on {device}");
+    }
+    software
 }
 
 struct Programs {
@@ -745,14 +830,7 @@ impl Programs {
     unsafe fn new(gl: &glow::Context) -> Option<Self> {
         // SAFETY: a current context, which the caller promises.
         unsafe {
-            // Drawn by the CPU, a scene would take a good part of a second a
-            // frame, and typing over it with it.
-            let device = gl.get_parameter_string(glow::RENDERER).to_lowercase();
-            if ["llvmpipe", "softpipe", "swiftshader", "basic render"]
-                .iter()
-                .any(|name| device.contains(name))
-            {
-                log::info!("scene: still pictures on {device}");
+            if drawn_by_the_cpu(gl) {
                 return None;
             }
             let sky = Program::new(
@@ -876,23 +954,9 @@ impl Programs {
     ///
     /// The context these were made on must be current, with the framebuffer to
     /// draw into bound and its scissor set.
-    unsafe fn draw(
-        &mut self,
-        gl: &glow::Context,
-        view: [i32; 4],
-        scale: f32,
-        corners: CornerRadius,
-        look: Look,
-        moment: Moment,
-    ) {
-        let page = vec2(view[2] as f32, view[3] as f32) / scale;
-        let edges = [
-            view[0] as f32,
-            view[1] as f32,
-            view[2] as f32,
-            view[3] as f32,
-        ];
-        let corner = [corners.nw, corners.ne, corners.se, corners.sw].map(f32::from);
+    unsafe fn draw(&mut self, gl: &glow::Context, at: Place, look: Look, moment: Moment) {
+        let Place { view, scale, .. } = at;
+        let (page, edges, corner) = (at.page(), at.edges(), at.corner());
         // SAFETY: the caller promises the context.
         unsafe {
             gl.bind_vertex_array(Some(self.array));
@@ -966,33 +1030,44 @@ impl Programs {
 }
 
 impl Renderer {
-    /// Returns whether the scene was drawn.
+    fn is_broken(&self, scene: Scene) -> bool {
+        match scene {
+            Scene::Fjord => self.fjord.is_broken(),
+            Scene::Horizon | Scene::Wave => self.state.is_broken(),
+        }
+    }
+
+    /// Returns whether that is all there is to draw until the scene moves.
+    /// `plates` are the fjord's.
     ///
     /// # Safety
     ///
     /// As [`Programs::draw`].
     unsafe fn draw(
         &mut self,
-        gl: &glow::Context,
-        view: [i32; 4],
-        scale: f32,
-        corners: CornerRadius,
+        painter: &egui_glow::Painter,
+        at: Place,
         look: Look,
         moment: Moment,
+        plates: Option<&fjord::Plates>,
     ) -> bool {
-        if view[2] <= 0 || view[3] <= 0 {
+        if at.view[2] <= 0 || at.view[3] <= 0 {
             return true;
         }
-        if matches!(self.state, State::Untried) {
-            // SAFETY: a current context, as the caller promises.
-            self.state = unsafe { Programs::new(gl) }
-                .map_or(State::Broken, |programs| State::Ready(Box::new(programs)));
+        let gl = painter.gl();
+        // SAFETY: a current context, as the caller promises.
+        unsafe {
+            if let Some(plates) = plates {
+                return self
+                    .fjord
+                    .get(|| fjord::Land::new(gl, &moment))
+                    .is_some_and(|land| land.draw(painter, at, &look, &moment, plates));
+            }
+            let Some(programs) = self.state.get(|| Programs::new(gl)) else {
+                return false;
+            };
+            programs.draw(gl, at, look, moment);
         }
-        let State::Ready(programs) = &mut self.state else {
-            return false;
-        };
-        // SAFETY: as the caller promises.
-        unsafe { programs.draw(gl, view, scale, corners, look, moment) };
         true
     }
 }

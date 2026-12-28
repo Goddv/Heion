@@ -276,12 +276,36 @@ chrome-download-failed = ダウンロードに失敗しました — { $error }
 chrome-hide-notifications = 通知を隠す
 chrome-notification-count = { $count } 件の通知
 
+## 時計と日付
+
+clock-date = { $month }{ $day }日 { $weekday }
+clock-weekday-monday = 月曜日
+clock-weekday-tuesday = 火曜日
+clock-weekday-wednesday = 水曜日
+clock-weekday-thursday = 木曜日
+clock-weekday-friday = 金曜日
+clock-weekday-saturday = 土曜日
+clock-weekday-sunday = 日曜日
+clock-month-january = 1月
+clock-month-february = 2月
+clock-month-march = 3月
+clock-month-april = 4月
+clock-month-may = 5月
+clock-month-june = 6月
+clock-month-july = 7月
+clock-month-august = 8月
+clock-month-september = 9月
+clock-month-october = 10月
+clock-month-november = 11月
+clock-month-december = 12月
+
 ## 新しいタブ
 
 newtab-clock = 現地時刻
 newtab-good-morning = おはようございます
 newtab-good-afternoon = こんにちは
 newtab-good-evening = こんばんは
+newtab-wallpaper-fjord = フィヨルド
 newtab-wallpaper-horizon = 地平線
 newtab-wallpaper-wave = 波
 newtab-checklist = チェックリスト

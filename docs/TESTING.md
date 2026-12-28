@@ -273,13 +273,17 @@ clear site data or terminate the app.
 
 ## New Tab
 
-- [ ] Horizon is the initial backdrop. Open Customize New Tab from the sliders
-      in the top-right corner and switch among all eight presets. Reopen New
-      Tab and verify the selected wallpaper persists.
-- [ ] On Horizon and Wave, in both themes, the scene follows the pointer and a
-      click on it sends out a ripple. The first page of a session opens
+- [ ] In a new profile Fjord is the initial backdrop, with no cards on it. A
+      profile from an older version keeps its own backdrop and its cards.
+- [ ] Open Customize New Tab from the sliders in the top-right corner and
+      switch among all nine presets. Reopen New Tab and verify the selected
+      wallpaper persists. Turn the cards on over Fjord and off again.
+- [ ] On Fjord, Horizon and Wave, in both themes, the scene follows the pointer
+      and a click on it sends out a ripple. The first page of a session opens
       slowly, later ones faster, and switching back to a page shows it at
       once. Cards stand along the rim on Horizon and staggered on Wave.
+- [ ] Change the theme with Fjord showing. Morning spreads up from the water,
+      the clock can be read all the way, and nothing blinks.
 - [ ] Shorten and narrow the window: the clock shrinks before the search pill
       moves, and the cards go to two columns, then scroll.
 - [ ] Import a local image. Remove the source file and verify the saved wallpaper
