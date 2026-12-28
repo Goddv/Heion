@@ -601,7 +601,7 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 let mut chosen = None;
                 let reveal = ((eased - 0.22) / 0.78).clamp(0.0, 1.0);
                 let available = window.bottom() - ui.cursor().top() - f32::from(padding) - 16.0;
-                // Tab search keeps every match reachable in the same compact palette.
+                // Tab and action search keep every match reachable in the same compact palette.
                 let natural_height = rows
                     .iter()
                     .take(MAX_ROWS)
@@ -635,7 +635,7 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                     scroll = scroll.vertical_scroll_offset(0.0);
                 }
                 scroll
-                    .animated(!switching)
+                    .animated(!switching && !actions_only && palette.material.animation > 0.0)
                     .max_height(results_height)
                     .min_scrolled_height(0.0)
                     .auto_shrink([false, false])
@@ -867,7 +867,9 @@ fn results<'a>(
         }
     }
     for (title, icon, action) in commands(chrome.browser.active_tab(), workspace) {
-        if results.len() >= MAX_ROWS {
+        // The mixed list is a short set of suggestions. The Actions scope
+        // is the full menu, including actions below the first screenful.
+        if !command_only && results.len() >= MAX_ROWS {
             break;
         }
         if matches(title, "") {
