@@ -40,12 +40,15 @@ pub(crate) fn load_settled(status: LoadStatus) -> bool {
     }
 }
 
-/// A position update or a title change says nothing about playback.
-fn playback_change(event: servo::MediaSessionEvent) -> Option<bool> {
-    use servo::{MediaSessionEvent, MediaSessionPlaybackState};
+/// Whether media is playing, and whether it can be heard. A position update or
+/// a title change says nothing about playback.
+fn playback_change(event: servo::MediaSessionEvent) -> Option<(bool, bool)> {
+    use servo::MediaSessionPlaybackState::{None_, Paused, Playing};
     match event {
-        MediaSessionEvent::PlaybackStateChange(state) => {
-            Some(matches!(state, MediaSessionPlaybackState::Playing))
+        // Silent playback has a state of its own, which only Heion's engine
+        // knows, so it is told from the others by what it is not.
+        servo::MediaSessionEvent::PlaybackStateChange(state) => {
+            Some((!matches!(state, None_ | Paused), matches!(state, Playing)))
         },
         _ => None,
     }
@@ -580,14 +583,9 @@ impl AppState {
             .hidpi_scale_factor(self.hidpi_scale_factor())
             .delegate(self.clone());
         let webview = self.with_location(builder).build();
-        #[cfg(servo_tab_mute)]
-        if self
-            .browser
-            .borrow()
-            .tab(tab_id)
-            .is_some_and(|tab| tab.muted)
-        {
-            webview.set_muted(true);
+        #[cfg(servo_tab_volume)]
+        if let Some(tab) = self.browser.borrow().tab(tab_id) {
+            webview.set_volume(tab.sound.gain());
         }
         webview.notify_theme_change(engine_theme(self.dark_theme.get()));
         {
@@ -2008,12 +2006,12 @@ impl servo::WebViewDelegate for AppState {
     }
 
     fn notify_media_session_event(&self, webview: WebView, event: servo::MediaSessionEvent) {
-        if let Some(playing) = playback_change(event)
+        if let Some(playback) = playback_change(event)
             && let Some(tab) = self.browser.borrow_mut().tab_for_webview_mut(&webview)
             && tab.kind == TabKind::Web
-            && tab.playing != playing
+            && (tab.playing, tab.audible) != playback
         {
-            tab.playing = playing;
+            (tab.playing, tab.audible) = playback;
             self.window.request_redraw();
         }
     }
@@ -2174,9 +2172,13 @@ mod tests {
 
     #[test]
     fn only_playback_changes_affect_the_speaker() {
-        assert_eq!(playback_change(PlaybackStateChange(Playing)), Some(true));
-        assert_eq!(playback_change(PlaybackStateChange(Paused)), Some(false));
-        assert_eq!(playback_change(PlaybackStateChange(None_)), Some(false));
+        for (state, playback) in [
+            (Playing, (true, true)),
+            (Paused, (false, false)),
+            (None_, (false, false)),
+        ] {
+            assert_eq!(playback_change(PlaybackStateChange(state)), Some(playback));
+        }
         assert_eq!(
             playback_change(SetMetadata(MediaMetadata::new("Track".into()))),
             None

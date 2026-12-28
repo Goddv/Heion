@@ -13,6 +13,7 @@ use egui::{
 };
 
 use super::settings_page::{builtin_search, page_heading, page_heading_icon, setting_row};
+use super::tab_volume::Source;
 use super::{
     ChromeContext, UiAction, activity_filter, activity_heading, builtin_card, builtin_page_rect,
     centre_builtin_column, internal_glyph, paint_builtin_page,
@@ -617,14 +618,14 @@ fn tab_badge(ui: &Ui, chrome: &ChromeContext, entry: &Entry, rect: Rect) {
     );
 }
 
-fn draw_state(ui: &Ui, palette: &Palette, rect: Rect, state: State) {
+fn draw_state(ui: &Ui, palette: &Palette, rect: Rect, state: State, opacity: f32) {
     let icon = match state {
         State::Playing => Icon::Music,
         State::Asleep => Icon::Moon,
         State::Awake => Icon::Sun,
         State::Front | State::Heion => Icon::Browser,
     };
-    let ink = state.colour(palette);
+    let ink = state.colour(palette).gamma_multiply(opacity);
     icons::draw_icon(
         ui.painter(),
         Rect::from_center_size(pos2(rect.left() + 8.0, rect.center().y), vec2(14.0, 14.0)),
@@ -642,6 +643,10 @@ fn draw_state(ui: &Ui, palette: &Palette, rect: Rect, state: State) {
     }
 }
 
+fn speaker_id(tab: TabId) -> egui::Id {
+    egui::Id::unique(("tab_page_speaker", tab))
+}
+
 /// Fixed slots keep Close, Move and Pin in the same columns across rows.
 /// Every hit target has an identity tied to the tab, independent of order.
 fn tab_controls(
@@ -654,12 +659,15 @@ fn tab_controls(
 ) {
     let tab = entry.tab;
     let palette = chrome.palette;
-    let action = |index: usize, icon, label: &str| {
+    let slot = |index: usize| {
         let w = tools.width() / 4.0;
-        let rect = Rect::from_min_size(
+        Rect::from_min_size(
             tools.min + vec2(index as f32 * w, 0.0),
             vec2(w, tools.height()),
-        );
+        )
+    };
+    let action = |index: usize, icon, label: &str| {
+        let rect = slot(index);
         let button = ui.interact(
             rect,
             ui.scope_id().with(("tab-tool", tab.id, index)),
@@ -690,16 +698,29 @@ fn tab_controls(
         State::Awake if !chrome.browser.protected_from_sleep(tab.id) => {
             Some((Icon::Moon, tr("tabs-suspend"), UiAction::SuspendTab(tab.id)))
         },
-        State::Playing if cfg!(servo_tab_mute) => {
-            let (icon, label) = if tab.muted {
-                (Icon::SpeakerX, tr("sidebar-unmute-tab"))
-            } else {
-                (Icon::Speaker, tr("sidebar-mute-tab"))
-            };
-            Some((icon, label, UiAction::ToggleTabMute(tab.id)))
-        },
         _ => None,
     };
+    if state == State::Playing {
+        let source = Source {
+            id: speaker_id(tab.id),
+            tab: tab.id,
+            title: &tab.title,
+            sound: tab.sound,
+            shown: tab.audible || tab.sound.muted,
+            dragging: false,
+        };
+        let place = Rect::from_center_size(slot(0).center(), vec2(22.0, 22.0));
+        let badge = (Color32::TRANSPARENT, palette.text_muted);
+        if let Some(speaker) = super::tab_volume::over(ui, source, place, badge, &palette, actions)
+        {
+            if speaker.button.gained_focus() {
+                speaker.button.scroll_to_me(None);
+            }
+            if speaker.is_folded() {
+                speaker.paint(ui, &palette, palette.text_muted);
+            }
+        }
+    }
     if let Some((icon, label, event)) = primary
         && action(0, icon, label).clicked()
     {
@@ -870,7 +891,9 @@ fn tab_row(ui: &mut Ui, chrome: &ChromeContext, entry: &Entry, actions: &mut Vec
             format!("{} · {title}\n{location}", tr("tabs-switch")),
         );
     }
-    draw_state(ui, &palette, status, state);
+    // An open volume slider takes the place of the state.
+    let opacity = 1.0 - super::tab_volume::openness(ui.ctx(), speaker_id(tab.id), &palette);
+    draw_state(ui, &palette, status, state, opacity);
     tab_controls(ui, chrome, entry, state, tools, actions);
 }
 

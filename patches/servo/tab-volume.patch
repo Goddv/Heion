@@ -1,0 +1,633 @@
+diff --git a/components/constellation/constellation.rs b/components/constellation/constellation.rs
+index c06c2207094..c5d3681ddee 100644
+--- a/components/constellation/constellation.rs
++++ b/components/constellation/constellation.rs
+@@ -1567,6 +1567,14 @@ where
+                     self.broadcast_webview_state(state);
+                 }
+             },
++            EmbedderToConstellationMessage::SetWebViewVolume(webview_id, volume) => {
++                if let Some(webview) = self.webviews.get_mut(&webview_id)
++                    && webview.set_volume(volume)
++                {
++                    let state = webview.state();
++                    self.broadcast_webview_state(state);
++                }
++            },
+             EmbedderToConstellationMessage::SetScrollStates(pipeline_id, scroll_states) => {
+                 self.handle_set_scroll_states(pipeline_id, scroll_states)
+             },
+diff --git a/components/constellation/constellation_webview.rs b/components/constellation/constellation_webview.rs
+index b8dbb286ef8..4daa51ebeee 100644
+--- a/components/constellation/constellation_webview.rs
++++ b/components/constellation/constellation_webview.rs
+@@ -93,6 +93,10 @@ pub(crate) struct ConstellationWebView {
+     /// Whether the embedder has silenced this WebView and its frames.
+     muted: bool,
+ 
++    /// How loud the embedder has made this WebView and its frames, from 0 to 1.
++    /// Kept while it is muted.
++    volume: f64,
++
+     /// Whether or not this [`ConstellationWebView`] has system focus. This is
+     /// a distinct piece of state from [`Self::focused_browsing_context_id`] which
+     /// tracks the frame with focus regardless of system focus state.
+@@ -136,6 +140,7 @@ impl ConstellationWebView {
+             theme: Theme::Light,
+             hidden: false,
+             muted: false,
++            volume: 1.,
+             has_system_focus: true,
+             accessibility_active: false,
+             screenshot_readiness_requests: Default::default(),
+@@ -169,7 +174,7 @@ impl ConstellationWebView {
+             id: self.webview_id,
+             theme: Cell::new(self.theme),
+             has_system_focus: Cell::new(self.has_system_focus),
+-            muted: Cell::new(self.muted),
++            volume: Cell::new(if self.muted { 0. } else { self.volume }),
+         }
+     }
+ 
+@@ -193,6 +198,11 @@ impl ConstellationWebView {
+         std::mem::replace(&mut self.muted, muted) != muted
+     }
+ 
++    /// Returns whether the output state changed.
++    pub(crate) fn set_volume(&mut self, volume: f64) -> bool {
++        std::mem::replace(&mut self.volume, volume) != volume && !self.muted
++    }
++
+     /// Set whether or not this [`ConstellationWebView`] has system focus, returning true
+     /// if the value changed.
+     pub(crate) fn set_has_system_focus(&mut self, has_system_focus: bool) -> bool {
+diff --git a/components/constellation/tracing.rs b/components/constellation/tracing.rs
+index 719467af612..f8974964f11 100644
+--- a/components/constellation/tracing.rs
++++ b/components/constellation/tracing.rs
+@@ -69,6 +69,7 @@ mod from_embedder {
+                 Self::MediaSessionAction(_) => target!("MediaSessionAction"),
+                 Self::SetWebViewHidden(_, _) => target!("SetWebViewHidden"),
+                 Self::SetWebViewMuted(_, _) => target!("SetWebViewMuted"),
++                Self::SetWebViewVolume(_, _) => target!("SetWebViewVolume"),
+                 Self::SetScrollStates(..) => target!("SetScrollStates"),
+                 Self::PaintMetric(..) => target!("PaintMetric"),
+                 Self::EvaluateJavaScript(..) => target!("EvaluateJavaScript"),
+diff --git a/components/media/audio/block.rs b/components/media/audio/block.rs
+index b0428cfcc44..baa69a3b71f 100644
+--- a/components/media/audio/block.rs
++++ b/components/media/audio/block.rs
+@@ -165,6 +165,20 @@ impl Block {
+         &mut self.buffer
+     }
+ 
++    /// Scale the samples, going from one gain to the other over the length of the block.
++    /// A sudden change would be heard as a click.
++    pub fn fade(&mut self, from: f32, to: f32) {
++        if from == 1. && to == 1. {
++            return;
++        }
++        for channel in self.buffer.chunks_mut(FRAMES_PER_BLOCK_USIZE) {
++            for (frame, sample) in channel.iter_mut().enumerate() {
++                let progress = (frame + 1) as f32 / FRAMES_PER_BLOCK_USIZE as f32;
++                *sample *= from + (to - from) * progress;
++            }
++        }
++    }
++
+     pub fn explicit_repeat(&mut self) {
+         if self.repeat {
+             debug_assert!(self.buffer.len() == FRAMES_PER_BLOCK_USIZE);
+@@ -686,3 +700,36 @@ impl Tick {
+         self.0 += 1;
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::{Block, FRAMES_PER_BLOCK_USIZE};
++
++    #[test]
++    fn fade_scales_every_channel_and_ends_at_the_new_gain() {
++        let last = FRAMES_PER_BLOCK_USIZE - 1;
++        let mut block = Block::for_vec(vec![0.5; 2 * FRAMES_PER_BLOCK_USIZE]);
++        block.fade(1., 0.5);
++        for channel in 0..2 {
++            let samples = block.data_chan(channel);
++            assert!(samples[0] > 0.49 && samples[0] < 0.5);
++            assert_eq!(samples[last], 0.25);
++            assert!(samples.is_sorted_by(|a, b| a > b));
++        }
++
++        block.fade(0.5, 0.);
++        assert_eq!(block.data_chan(1)[last], 0.);
++        assert_eq!(block.chan_count(), 2);
++    }
++
++    #[test]
++    fn fade_leaves_full_volume_and_silence_alone() {
++        let mut block = Block::for_vec(vec![0.3; FRAMES_PER_BLOCK_USIZE]);
++        block.fade(1., 1.);
++        assert!(block.data_chan(0).iter().all(|sample| *sample == 0.3));
++
++        let mut silence = Block::default();
++        silence.fade(0.2, 0.7);
++        assert!(silence.is_silence());
++    }
++}
+diff --git a/components/media/audio/context.rs b/components/media/audio/context.rs
+index d67045d7ece..36e92a49f2a 100644
+--- a/components/media/audio/context.rs
++++ b/components/media/audio/context.rs
+@@ -358,6 +358,12 @@ impl MediaInstance for AudioContext {
+         Ok(())
+     }
+ 
++    fn set_output_volume(&self, volume: f64) -> Result<(), MediaInstanceError> {
++        self.sender
++            .send(AudioRenderThreadMsg::SetOutputVolume(volume as f32))
++            .map_err(|_| MediaInstanceError)
++    }
++
+     fn suspend(&self) -> Result<(), MediaInstanceError> {
+         let (tx, _) = mpsc::channel();
+         self.sender
+diff --git a/components/media/audio/render_thread.rs b/components/media/audio/render_thread.rs
+index 8adacd644bd..c02968eec7a 100644
+--- a/components/media/audio/render_thread.rs
++++ b/components/media/audio/render_thread.rs
+@@ -55,6 +55,7 @@ pub enum AudioRenderThreadMsg {
+     SetSinkEosCallback(#[ignore_malloc_size_of = "Fn"] SinkEosCallback),
+ 
+     SetMute(bool),
++    SetOutputVolume(f32),
+ }
+ 
+ pub enum Sink {
+@@ -142,6 +143,10 @@ pub struct AudioRenderThread {
+     pub current_time: f64,
+     pub current_frame: Tick,
+     pub muted: bool,
++    /// How loud the output is, on top of the gain of any node.
++    pub output_volume: f32,
++    /// What the last block was scaled with, to fade to a new volume from there.
++    output_gain: f32,
+ }
+ 
+ impl AudioRenderThread {
+@@ -175,6 +180,8 @@ impl AudioRenderThread {
+             current_time: 0.,
+             current_frame: Tick(0),
+             muted: false,
++            output_volume: 1.,
++            output_gain: 1.,
+         })
+     }
+ 
+@@ -278,14 +285,21 @@ impl AudioRenderThread {
+             frame: self.current_frame,
+             time: self.current_time,
+         };
+-        // Muting must keep scheduled sources and analysers running, and must
+-        // never change the result of an offline render.
++        // Changing the volume must keep scheduled sources and analysers running,
++        // and must never change the result of an offline render.
+         let mut output = self.graph.process(&info);
+-        if self.muted && matches!(self.sink, Sink::RealTime(_)) {
+-            // Keep the channel layout stable across mute transitions.
++        if matches!(self.sink, Sink::RealTime(_)) {
++            let gain = if self.muted { 0. } else { self.output_volume };
++            // There is nothing to fade from before the first block.
++            let previous = if self.current_frame == Tick(0) {
++                gain
++            } else {
++                self.output_gain
++            };
+             for block in &mut output.blocks {
+-                block.data_mut().fill(0.0);
++                block.fade(previous, gain);
+             }
++            self.output_gain = gain;
+         }
+         output
+     }
+@@ -347,6 +361,9 @@ impl AudioRenderThread {
+                 AudioRenderThreadMsg::SetMute(val) => {
+                     context.set_mute(val);
+                 },
++                AudioRenderThreadMsg::SetOutputVolume(volume) => {
++                    context.output_volume = volume;
++                },
+             };
+ 
+             break_loop
+diff --git a/components/media/backends/gstreamer/lib.rs b/components/media/backends/gstreamer/lib.rs
+index 0d516539b4b..2140f5649db 100644
+--- a/components/media/backends/gstreamer/lib.rs
++++ b/components/media/backends/gstreamer/lib.rs
+@@ -354,6 +354,13 @@ impl Backend for GStreamerBackend {
+         );
+     }
+ 
++    fn set_output_volume(&self, id: &ClientContextId, volume: f64) {
++        self.media_instance_action(
++            id,
++            &(move |instance: &dyn MediaInstance| instance.set_output_volume(volume)),
++        );
++    }
++
+     fn suspend(&self, id: &ClientContextId) {
+         self.media_instance_action(id, &|instance: &dyn MediaInstance| instance.suspend());
+     }
+diff --git a/components/media/backends/gstreamer/player.rs b/components/media/backends/gstreamer/player.rs
+index 77204dda04b..32a256e5b26 100644
+--- a/components/media/backends/gstreamer/player.rs
++++ b/components/media/backends/gstreamer/player.rs
+@@ -40,6 +40,7 @@ use crate::media_stream_source::{ServoMediaStreamSrc, register_servo_media_strea
+ use crate::render::GStreamerRender;
+ use crate::source::{ServoSrc, register_servo_src};
+ 
++const DEFAULT_MUTED: bool = false;
+ const DEFAULT_PAUSED: bool = true;
+ const DEFAULT_CAN_RESUME: bool = false;
+ const DEFAULT_PLAYBACK_RATE: f64 = 1.0;
+@@ -153,6 +154,7 @@ struct PlayerInner {
+     at_end: bool,
+     can_resume: Cell<bool>,
+     playback_rate: Cell<f64>,
++    muted: Cell<bool>,
+     volume: Cell<f64>,
+     stream_type: StreamType,
+     last_metadata: Option<Metadata>,
+@@ -298,6 +300,20 @@ impl PlayerInner {
+         Ok(())
+     }
+ 
++    pub fn set_mute(&mut self, muted: bool) -> Result<(), PlayerError> {
++        if self.muted.get() == muted {
++            return Ok(());
++        }
++
++        self.muted.set(muted);
++        self.player.set_mute(muted);
++        Ok(())
++    }
++
++    pub fn muted(&self) -> bool {
++        self.muted.get()
++    }
++
+     pub fn set_volume(&mut self, volume: f64) -> Result<(), PlayerError> {
+         if self.volume.get() == volume {
+             return Ok(());
+@@ -481,29 +497,6 @@ impl SeekChannel {
+     }
+ }
+ 
+-/// A tab can be muted before the pipeline exists. Keep the page's own
+-/// setting independent so unmuting the tab restores the latest page choice.
+-#[derive(Default, MallocSizeOf)]
+-struct MuteState {
+-    page: Cell<bool>,
+-    tab: Cell<bool>,
+-}
+-
+-impl MuteState {
+-    fn effective(&self) -> bool {
+-        self.page.get() || self.tab.get()
+-    }
+-
+-    /// Return the new output state only when the pipeline needs updating.
+-    fn set_page(&self, muted: bool) -> Option<bool> {
+-        (self.page.replace(muted) != muted && !self.tab.get()).then_some(muted)
+-    }
+-
+-    fn set_tab(&self, muted: bool) -> Option<bool> {
+-        (self.tab.replace(muted) != muted && !self.page.get()).then_some(muted)
+-    }
+-}
+-
+ #[derive(MallocSizeOf)]
+ pub struct GStreamerPlayer {
+     /// The player unique ID.
+@@ -515,7 +508,11 @@ pub struct GStreamerPlayer {
+     backend_chan: Arc<Mutex<Sender<BackendMsg>>>,
+     #[conditional_malloc_size_of]
+     inner: RefCell<Option<Arc<Mutex<PlayerInner>>>>,
+-    mute_state: MuteState,
++    /// How loud the client context makes this player, apart from the page's own volume and mute
++    /// state. It has an element of its own, since the volume of an audio sink can be shared with
++    /// the whole application or be remembered by the system.
++    #[ignore_malloc_size_of = "External Type"]
++    output_volume: Option<gstreamer::Element>,
+     #[conditional_malloc_size_of]
+     observer: Arc<Mutex<GenericCallback<PlayerEvent>>>,
+     #[ignore_malloc_size_of = "External Type"]
+@@ -575,12 +572,23 @@ impl GStreamerPlayer {
+             Some("Servo player"),
+         );
+ 
++        // A MediaElementAudioSourceNode feeds a Web Audio graph. Its destination
++        // applies the output volume, leaving analysers upstream live.
++        let output_volume = if audio_renderer.is_some() {
++            None
++        } else {
++            gstreamer::ElementFactory::make("volume")
++                .build()
++                .inspect_err(|error| log::warn!("No output volume for a player: {error:?}"))
++                .ok()
++        };
++
+         Self {
+             id,
+             context_id: *context_id,
+             backend_chan,
+             inner: RefCell::new(None),
+-            mute_state: MuteState::default(),
++            output_volume,
+             observer: Arc::new(Mutex::new(observer)),
+             audio_renderer,
+             video_renderer,
+@@ -593,12 +601,6 @@ impl GStreamerPlayer {
+         }
+     }
+ 
+-    fn apply_mute(&self, muted: bool) {
+-        if let Some(inner) = &*self.inner.borrow() {
+-            inner.lock().unwrap().player.set_mute(muted);
+-        }
+-    }
+-
+     fn setup(&self) -> Result<(), PlayerError> {
+         if self.inner.borrow().is_some() {
+             return Ok(());
+@@ -717,6 +719,10 @@ impl GStreamerPlayer {
+             );
+         }
+ 
++        if let Some(output_volume) = &self.output_volume {
++            pipeline.set_property("audio-filter", output_volume);
++        }
++
+         let video_sink = self.render.lock().unwrap().setup_video_sink(&pipeline)?;
+ 
+         // There's a known bug in gstreamer that may cause a wrong transition
+@@ -747,9 +753,6 @@ impl GStreamerPlayer {
+             StreamType::MediaSource => return Err(PlayerError::SetStreamFailed),
+         };
+         player.set_property("uri", &uri);
+-        if self.mute_state.effective() {
+-            player.set_mute(true);
+-        }
+ 
+         // No video_renderers no video
+         if self.video_renderer.is_none() {
+@@ -768,6 +771,7 @@ impl GStreamerPlayer {
+             at_end: false,
+             can_resume: Cell::new(DEFAULT_CAN_RESUME),
+             playback_rate: Cell::new(DEFAULT_PLAYBACK_RATE),
++            muted: Cell::new(DEFAULT_MUTED),
+             volume: Cell::new(DEFAULT_VOLUME),
+             stream_type: self.stream_type,
+             last_metadata: None,
+@@ -1198,6 +1202,8 @@ impl Player for GStreamerPlayer {
+     inner_player_proxy_getter!(playback_rate, f64, DEFAULT_PLAYBACK_RATE);
+     inner_player_proxy!(push_data, data, Vec<u8>);
+     inner_player_proxy!(seek, time, f64);
++    inner_player_proxy!(set_mute, muted, bool);
++    inner_player_proxy_getter!(muted, bool, DEFAULT_MUTED);
+     inner_player_proxy!(set_volume, volume, f64);
+     inner_player_proxy_getter!(volume, f64, DEFAULT_VOLUME);
+     inner_player_proxy_getter!(buffered, Vec<Range<f64>>, DEFAULT_TIME_RANGES);
+@@ -1206,17 +1212,6 @@ impl Player for GStreamerPlayer {
+     inner_player_proxy!(set_audio_track, stream_index, i32, enabled, bool);
+     inner_player_proxy!(set_video_track, stream_index, i32, enabled, bool);
+ 
+-    fn set_mute(&self, muted: bool) -> Result<(), PlayerError> {
+-        if let Some(output) = self.mute_state.set_page(muted) {
+-            self.apply_mute(output);
+-        }
+-        Ok(())
+-    }
+-
+-    fn muted(&self) -> bool {
+-        self.mute_state.page.get()
+-    }
+-
+     fn set_download_buffering_enabled(&self, enable: bool) -> Result<(), PlayerError> {
+         // We can't use the default implementation because we need to set the
+         // download_buffering_enabled flag before calling setup, which is where
+@@ -1239,13 +1234,12 @@ impl MediaInstance for GStreamerPlayer {
+     }
+ 
+     fn mute(&self, val: bool) -> Result<(), MediaInstanceError> {
+-        // A MediaElementAudioSourceNode feeds a Web Audio graph. Its
+-        // destination applies the tab mute, leaving analysers upstream live.
+-        if self.audio_renderer.is_some() {
+-            return Ok(());
+-        }
+-        if let Some(output) = self.mute_state.set_tab(val) {
+-            self.apply_mute(output);
++        self.set_mute(val).map_err(|_| MediaInstanceError)
++    }
++
++    fn set_output_volume(&self, volume: f64) -> Result<(), MediaInstanceError> {
++        if let Some(output_volume) = &self.output_volume {
++            output_volume.set_property("volume", volume);
+         }
+         Ok(())
+     }
+@@ -1321,28 +1315,3 @@ impl Drop for GStreamerPlayer {
+         }
+     }
+ }
+-
+-#[cfg(test)]
+-mod tests {
+-    use super::MuteState;
+-
+-    #[test]
+-    fn tab_mute_preserves_the_latest_page_choice() {
+-        let state = MuteState::default();
+-        assert_eq!(state.set_tab(true), Some(true));
+-        assert_eq!(state.set_page(false), None);
+-        assert!(state.effective());
+-        assert!(!state.page.get());
+-
+-        assert_eq!(state.set_page(true), None);
+-        assert_eq!(state.set_tab(false), None);
+-        assert!(state.effective());
+-        assert!(state.page.get());
+-
+-        assert_eq!(state.set_tab(true), None);
+-        assert_eq!(state.set_page(false), None);
+-        assert!(state.effective());
+-        assert_eq!(state.set_tab(false), Some(false));
+-        assert!(!state.effective());
+-    }
+-}
+diff --git a/components/media/servo-media/lib.rs b/components/media/servo-media/lib.rs
+index 2404ea9df84..3c33405c289 100644
+--- a/components/media/servo-media/lib.rs
++++ b/components/media/servo-media/lib.rs
+@@ -82,6 +82,12 @@ pub trait Backend: Send + Sync {
+     /// and the media instances created for these contexts.
+     /// The client context identifier is currently an abstraction of Servo's PipelineId.
+     fn mute(&self, _id: &ClientContextId, _val: bool) {}
++    /// Set how loud the media instances associated with the given client context identifier
++    /// are, from 0 to 1, on top of the volume that each of them has.
++    /// Backend implementations without support for it only fall silent.
++    fn set_output_volume(&self, id: &ClientContextId, volume: f64) {
++        self.mute(id, volume == 0.)
++    }
+     /// Allow suspending the activity of all media instances associated with the given client
+     /// context identifier.
+     /// Note that suspending does not involve releasing any resources, so media playback can
+diff --git a/components/media/traits/lib.rs b/components/media/traits/lib.rs
+index 29ebbab3f41..039d2839a11 100644
+--- a/components/media/traits/lib.rs
++++ b/components/media/traits/lib.rs
+@@ -33,6 +33,11 @@ impl std::error::Error for MediaInstanceError {}
+ pub trait MediaInstance: Send {
+     fn get_id(&self) -> usize;
+     fn mute(&self, val: bool) -> Result<(), MediaInstanceError>;
++    /// Set how loud the output of this instance is, from 0 to 1, on top of the volume and
++    /// mute state that a page gives a player. Instances without support for it only fall silent.
++    fn set_output_volume(&self, volume: f64) -> Result<(), MediaInstanceError> {
++        self.mute(volume == 0.)
++    }
+     fn suspend(&self) -> Result<(), MediaInstanceError>;
+     fn resume(&self) -> Result<(), MediaInstanceError>;
+ }
+diff --git a/components/script/dom/audio/audiocontext.rs b/components/script/dom/audio/audiocontext.rs
+index 87f17ef03e4..ed679a6552e 100644
+--- a/components/script/dom/audio/audiocontext.rs
++++ b/components/script/dom/audio/audiocontext.rs
+@@ -104,9 +104,10 @@ impl AudioContext {
+         let pipeline_id = window.pipeline_id();
+         let context = AudioContext::new_inherited(options, pipeline_id)?;
+         let context = reflect_dom_object_with_proto(cx, Box::new(context), window, proto);
+-        if window.webview_state().muted.get() {
++        let volume = window.webview_state().volume.get();
++        if volume != 1. {
+             let audio = context.context.audio_context_impl();
+-            let _ = audio.lock().unwrap().mute(true);
++            let _ = audio.lock().unwrap().set_output_volume(volume);
+         }
+         context.resume(cx.no_gc());
+         window.Document().register_audio_context(context.upcast());
+diff --git a/components/script/dom/html/embedded_content/htmlmediaelement.rs b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+index 71abee7542c..a230a16b01c 100644
+--- a/components/script/dom/html/embedded_content/htmlmediaelement.rs
++++ b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+@@ -2352,10 +2352,11 @@ impl HTMLMediaElement {
+ 
+         let player_id = {
+             let player_guard = player.lock().unwrap();
+-            if window.webview_state().muted.get()
+-                && let Err(error) = player_guard.mute(true)
++            let volume = window.webview_state().volume.get();
++            if volume != 1.
++                && let Err(error) = player_guard.set_output_volume(volume)
+             {
+-                warn!("Could not mute new media player: {error:?}");
++                warn!("Could not set the output volume of a new media player: {error:?}");
+             }
+ 
+             // We flag the media to enable download buffering when it's supposed to be big and
+diff --git a/components/script/dom/window/windowproxy.rs b/components/script/dom/window/windowproxy.rs
+index a11bb59c7fe..70904697c89 100644
+--- a/components/script/dom/window/windowproxy.rs
++++ b/components/script/dom/window/windowproxy.rs
+@@ -403,7 +403,7 @@ impl WindowProxy {
+             theme: Cell::new(window.webview_theme()),
+             // WebViews start focused by default for now.
+             has_system_focus: Cell::new(true),
+-            muted: Cell::new(false),
++            volume: Cell::new(1.),
+         };
+ 
+         let details = InitialBrowsingContextDetails {
+diff --git a/components/script/event_loop/script_thread.rs b/components/script/event_loop/script_thread.rs
+index 046813ba671..c890365b22e 100644
+--- a/components/script/event_loop/script_thread.rs
++++ b/components/script/event_loop/script_thread.rs
+@@ -2876,9 +2876,9 @@ impl ScriptThread {
+         let system_focus_changed =
+             webview_state.has_system_focus.replace(new_has_system_focus) != new_has_system_focus;
+ 
+-        let muted = new_state.muted.get();
+-        let mute_changed = webview_state.muted.replace(muted) != muted;
+-        if !theme_changed && !system_focus_changed && !mute_changed {
++        let volume = new_state.volume.get();
++        let volume_changed = webview_state.volume.replace(volume) != volume;
++        if !theme_changed && !system_focus_changed && !volume_changed {
+             return;
+         }
+ 
+@@ -2896,11 +2896,11 @@ impl ScriptThread {
+             if document.webview_id() != new_state.id {
+                 continue;
+             }
+-            if mute_changed && let Some(media) = servo_media::ServoMedia::try_get() {
++            if volume_changed && let Some(media) = servo_media::ServoMedia::try_get() {
+                 let id = document.window().pipeline_id();
+                 let context =
+                     servo_media::ClientContextId::build(id.namespace_id.0, id.index.0.get());
+-                media.mute(&context, muted);
++                media.set_output_volume(&context, volume);
+             }
+             if theme_changed {
+                 document.window().refresh_theme();
+diff --git a/components/servo/webview.rs b/components/servo/webview.rs
+index 430f8041164..88dc3f06946 100644
+--- a/components/servo/webview.rs
++++ b/components/servo/webview.rs
+@@ -596,6 +596,19 @@ impl WebView {
+             ))
+     }
+ 
++    /// Set how loud this WebView is, including child frames, from 0 (silent) to 1.
++    /// This scales what each page plays at the volume it chose, without the page
++    /// noticing. It is kept while the WebView is muted with [`Self::set_muted`].
++    pub fn set_volume(&self, volume: f64) {
++        self.servo()
++            .constellation_proxy()
++            .send(EmbedderToConstellationMessage::SetWebViewVolume(
++                self.id(),
++                // The last step turns a value that is not a number into silence.
++                volume.clamp(0., 1.).max(0.),
++            ))
++    }
++
+     /// Notify this [`WebView`] of a change to the system theme (e.g. light or dark mode).
+     pub fn notify_theme_change(&self, theme: Theme) {
+         self.servo()
+diff --git a/components/shared/constellation/lib.rs b/components/shared/constellation/lib.rs
+index 1330e2c9c31..e58323d6e00 100644
+--- a/components/shared/constellation/lib.rs
++++ b/components/shared/constellation/lib.rs
+@@ -100,6 +100,8 @@ pub enum EmbedderToConstellationMessage {
+     SetWebViewHidden(WebViewId, bool),
+     /// Silence media output from this WebView, including child frames.
+     SetWebViewMuted(WebViewId, bool),
++    /// Set how loud media output from this WebView is, from 0 to 1, including child frames.
++    SetWebViewVolume(WebViewId, f64),
+     /// The Servo renderer scrolled and is updating the scroll states of the nodes in the
+     /// given pipeline via the constellation.
+     SetScrollStates(PipelineId, ScrollStateUpdate),
+diff --git a/components/shared/script/lib.rs b/components/shared/script/lib.rs
+index 6d7233a2d49..50021462d50 100644
+--- a/components/shared/script/lib.rs
++++ b/components/shared/script/lib.rs
+@@ -76,8 +76,8 @@ pub struct WebViewState {
+     /// Whether or not the `WebView` has system focus. More than one `WebView` may have
+     /// system focus at one time.
+     pub has_system_focus: Cell<bool>,
+-    /// Silence output independently of the media controls in each document.
+-    pub muted: Cell<bool>,
++    /// How loud output is, from 0 to 1, on top of the media controls in each document.
++    pub volume: Cell<f64>,
+ }
+ 
+ /// The initial data required to create a new `Pipeline` attached to an existing `ScriptThread`.

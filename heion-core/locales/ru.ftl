@@ -680,6 +680,9 @@ sidebar-tab-playing = { $title }, воспроизводится
 sidebar-tab-muted = { $title }, звук выключен
 sidebar-mute-tab = Выключить звук на вкладке
 sidebar-unmute-tab = Включить звук на вкладке
+sidebar-tab-volume = Громкость вкладки
+sidebar-volume-adjust = Громкость вкладки: { $volume }. Нажмите, чтобы изменить
+sidebar-muted-adjust = Звук вкладки выключен. Нажмите, чтобы изменить громкость
 
 ## Редактор компоновки
 

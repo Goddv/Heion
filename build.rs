@@ -10,7 +10,7 @@ fn version<'a>(lock: &'a str, name: &str) -> &'a str {
 
 fn main() {
     println!("cargo:rustc-check-cfg=cfg(servo_tooltip)");
-    println!("cargo:rustc-check-cfg=cfg(servo_tab_mute)");
+    println!("cargo:rustc-check-cfg=cfg(servo_tab_volume)");
     println!("cargo:rerun-if-env-changed=HEION_SERVO_CHECKOUT");
     // The release key the Linux updater checks feeds against.
     println!("cargo:rerun-if-env-changed=HEION_UPDATE_PUBLIC_KEY");
@@ -25,8 +25,8 @@ fn main() {
         }
         let webview = servo.join("webview.rs");
         println!("cargo:rerun-if-changed={}", webview.display());
-        if fs::read_to_string(webview).is_ok_and(|source| source.contains("pub fn set_muted(")) {
-            println!("cargo:rustc-cfg=servo_tab_mute");
+        if fs::read_to_string(webview).is_ok_and(|source| source.contains("pub fn set_volume(")) {
+            println!("cargo:rustc-cfg=servo_tab_volume");
         }
     }
 

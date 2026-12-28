@@ -1019,36 +1019,27 @@ fn pinned_tile(
             ink,
         );
     }
-    let centre = rect.right_bottom() - vec2(10.0, 10.0);
-    let mute = style.mute_button(
-        ui,
-        Rect::from_center_size(centre, vec2(20.0, 20.0)),
-        palette,
-        actions,
-    );
-    let on_mute = mute.as_ref().is_some_and(egui::Response::hovered);
-    if let Some(icon) = style.speaker() {
-        let colour = if style.muted {
-            palette.text
-        } else {
-            palette.accent
-        };
-        let hover = mute
-            .as_ref()
-            .map_or(0.0, |button| mute_hover(button, palette));
+    let place = Rect::from_center_size(rect.right_bottom() - vec2(10.0, 10.0), vec2(20.0, 20.0));
+    let colour = if style.sound.muted {
+        palette.text
+    } else {
+        palette.accent
+    };
+    let badge = (colour, palette.ink_on(colour).0);
+    let speaker = tab_volume::over(ui, style.source(), place, badge, palette, actions);
+    let on_speaker = speaker.as_ref().is_some_and(tab_volume::Speaker::hovered);
+    if speaker.as_ref().is_none_or(tab_volume::Speaker::is_folded)
+        && let Some(icon) = style.speaker()
+    {
+        let hover = f32::from(on_speaker);
         ui.painter()
-            .circle_filled(centre, 8.5 + 1.5 * hover, colour);
+            .circle_filled(place.center(), 8.5 + 1.5 * hover, badge.0);
         icons::draw_icon(
             ui.painter(),
-            Rect::from_center_size(centre, vec2(12.0, 12.0)),
+            Rect::from_center_size(place.center(), vec2(12.0, 12.0)),
             icon,
-            palette.ink_on(colour).0,
+            badge.1,
         );
-        if let Some(button) = &mute
-            && button.has_focus()
-        {
-            icons::paint_focus(ui, palette, button.rect, Tier::Control);
-        }
     }
     if let Some(material) = material {
         material.finish(ui, rect, crate::overlay_glass::Role::Tab);
@@ -1089,12 +1080,12 @@ fn pinned_tile(
         );
     }
     let out = TabRowOut {
-        clicked: response.clicked() && !mute.as_ref().is_some_and(egui::Response::clicked),
+        clicked: response.clicked(),
         close_clicked: response.middle_clicked(),
         drag_started: response.drag_started(),
         drop_at,
     };
-    if style.dragging.is_none() && !on_mute {
+    if style.dragging.is_none() && !on_speaker {
         crate::overlay_glass::tooltip(response, palette, style.title);
     }
     out
@@ -1311,8 +1302,8 @@ pub(super) fn body(
             url: &tab.url,
             selected: chrome.browser.active_tab == Some(tab.id),
             loading: tab.loading,
-            playing: tab.playing,
-            muted: tab.muted && tab.kind == TabKind::Web,
+            audible: tab.playing && tab.audible,
+            sound: tab.sound,
             asleep: tab.kind == TabKind::Web && tab.webview.is_none() && !tab.pinned,
             web: tab.kind == TabKind::Web,
             pinned: tab.pinned,
@@ -1934,6 +1925,7 @@ pub(crate) fn folder_icon(name: &str) -> Option<Icon> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::TabSound;
 
     #[test]
     fn primary_and_context_click_open_only_their_own_space_menu() {
@@ -1990,83 +1982,201 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_speaker_click_only_changes_sound_on_the_target_tab() {
-        let browser = BrowserState::new("https://example.org/");
-        let tab_id = browser.active_tab.unwrap();
-        let mut palette = theme::resolve(
-            theme::ThemeMode::Dark,
-            true,
-            theme::AccentColor::Blue,
-            &theme::Appearance::default(),
-        );
-        palette.material.animation = 0.0;
-        for pinned in [false, true] {
+    /// A single tab, in a row or a pinned tile, for trying its speaker.
+    struct Stage {
+        ctx: egui::Context,
+        browser: BrowserState,
+        palette: Palette,
+        pinned: bool,
+    }
+
+    impl Stage {
+        fn new(pinned: bool) -> Self {
             let ctx = egui::Context::default();
             crate::redraw::install_fonts(&ctx);
-            let area = Rect::from_min_size(pos2(40.0, 40.0), vec2(240.0, 42.0));
-            let pos = if pinned {
-                area.min + vec2(32.0, 32.0)
-            } else {
-                area.right_top() + vec2(-40.0, 17.0)
-            };
-            let mut actions = Vec::new();
-            for pressed in [None, Some(true), Some(false)] {
-                let mut events = vec![egui::Event::PointerMoved(pos)];
-                if let Some(pressed) = pressed {
-                    events.push(egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: egui::Modifiers::NONE,
-                    });
-                }
-                let input = egui::RawInput {
-                    events,
-                    ..Default::default()
-                };
-                let mut frame = ctx.run_ui(input, |ui| {
-                    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(area));
-                    let style = TabRowStyle {
-                        tab_id,
-                        title: "Test",
-                        url: "https://example.org/",
-                        selected: false,
-                        loading: false,
-                        playing: !pinned || !cfg!(servo_tab_mute),
-                        muted: pinned && cfg!(servo_tab_mute),
-                        asleep: false,
-                        web: true,
-                        pinned,
-                        workspace: 0,
-                        folder: None,
-                        spaces: &browser.workspaces,
-                        glyph: None,
-                        always_show_close: false,
-                        compact: false,
-                        dragging: None,
-                        native_overlay: false,
-                        split: TabSplit::No,
-                        split_pane: None,
-                        preview: None,
-                    };
-                    let out = if pinned {
-                        pinned_tile(&mut row, style, &palette, None, &mut actions)
-                    } else {
-                        tab_row(&mut row, style, &palette, || None, &mut actions)
-                    };
-                    if cfg!(servo_tab_mute) {
-                        assert!(!out.clicked && !out.close_clicked && !out.drag_started);
-                    }
-                });
-                frame.textures_delta.clear();
-            }
-            if cfg!(servo_tab_mute) {
-                assert!(matches!(actions[..], [UiAction::ToggleTabMute(id)] if id == tab_id));
-            } else {
-                assert!(actions.is_empty());
+            let mut palette = theme::resolve(
+                theme::ThemeMode::Dark,
+                true,
+                theme::AccentColor::Blue,
+                &theme::Appearance::default(),
+            );
+            palette.material.animation = 0.0;
+            Self {
+                ctx,
+                browser: BrowserState::new("https://example.org/"),
+                palette,
+                pinned,
             }
         }
+
+        fn tab(&self) -> TabId {
+            self.browser.active_tab.unwrap()
+        }
+
+        /// Draw one frame, and return what it asks for.
+        fn frame(&self, sound: TabSound, events: Vec<egui::Event>) -> Vec<UiAction> {
+            let mut actions = Vec::new();
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut frame = self.ctx.run_ui(input, |ui| {
+                let area = Rect::from_min_size(pos2(40.0, 40.0), vec2(240.0, 42.0));
+                let mut row = ui.new_child(egui::UiBuilder::new().max_rect(area));
+                let style = TabRowStyle {
+                    tab_id: self.tab(),
+                    title: "Test",
+                    url: "https://example.org/",
+                    selected: false,
+                    loading: false,
+                    audible: true,
+                    sound,
+                    asleep: false,
+                    web: true,
+                    pinned: self.pinned,
+                    workspace: 0,
+                    folder: None,
+                    spaces: &self.browser.workspaces,
+                    glyph: None,
+                    always_show_close: false,
+                    compact: false,
+                    dragging: None,
+                    native_overlay: false,
+                    split: TabSplit::No,
+                    split_pane: None,
+                    preview: None,
+                };
+                let out = if self.pinned {
+                    pinned_tile(&mut row, style, &self.palette, None, &mut actions)
+                } else {
+                    tab_row(&mut row, style, &self.palette, || None, &mut actions)
+                };
+                if cfg!(servo_tab_volume) {
+                    assert!(!out.clicked && !out.close_clicked && !out.drag_started);
+                }
+            });
+            frame.textures_delta.clear();
+            actions
+        }
+
+        fn click(&self, sound: TabSound, pos: egui::Pos2) -> Vec<UiAction> {
+            let button = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let mut actions = self.frame(sound, vec![egui::Event::PointerMoved(pos)]);
+            actions.extend(self.frame(sound, vec![button(true)]));
+            actions.extend(self.frame(sound, vec![button(false)]));
+            actions.extend(self.frame(sound, Vec::new()));
+            actions
+        }
+
+        fn press(&self, sound: TabSound, key: egui::Key) -> Vec<UiAction> {
+            let event = |pressed| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let mut actions = self.frame(sound, vec![event(true)]);
+            actions.extend(self.frame(sound, vec![event(false)]));
+            actions
+        }
+    }
+
+    #[test]
+    fn a_speaker_opens_its_slider_and_only_changes_the_target_tab() {
+        for pinned in [false, true] {
+            let stage = Stage::new(pinned);
+            let speaker = if pinned {
+                pos2(72.0, 72.0)
+            } else {
+                pos2(240.0, 57.0)
+            };
+            let mut sound = TabSound::default();
+
+            // The first click opens the slider and leaves the sound alone.
+            assert!(stage.click(sound, speaker).is_empty());
+            if !cfg!(servo_tab_volume) {
+                continue;
+            }
+            // The next one mutes the tab.
+            let actions = stage.click(sound, speaker);
+            assert!(matches!(
+                actions[..],
+                [UiAction::SetTabSound(id, TabSound { level: 1.0, muted: true })]
+                    if id == stage.tab()
+            ));
+            sound.muted = true;
+            // The slider turns the sound on again, at the level under the pointer.
+            let towards = if pinned { 60.0 } else { -60.0 };
+            let actions = stage.click(sound, speaker + vec2(towards, 0.0));
+            assert!(!actions.is_empty());
+            for action in &actions {
+                assert!(matches!(
+                    action,
+                    UiAction::SetTabSound(id, TabSound { level, muted: false })
+                        if *id == stage.tab() && (0.3..0.7).contains(level)
+                ));
+            }
+            // A press on the page closes it, so the next click opens it again.
+            note_page_pressed(&stage.ctx);
+            assert!(stage.click(sound, speaker).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_speaker_works_with_the_keyboard() {
+        if !cfg!(servo_tab_volume) {
+            return;
+        }
+        let stage = Stage::new(false);
+        let speaker = Id::unique(("tab_speaker", stage.tab()));
+        let focused = || stage.ctx.memory(egui::Memory::focused);
+        let mut sound = TabSound::default();
+        stage.frame(sound, Vec::new());
+        for _ in 0..4 {
+            if focused() != Some(speaker) {
+                stage.press(sound, egui::Key::Tab);
+            }
+        }
+        assert_eq!(focused(), Some(speaker));
+
+        assert!(stage.press(sound, egui::Key::Space).is_empty());
+        assert_eq!(focused(), Some(speaker.with("slider")));
+        let actions = stage.press(sound, egui::Key::ArrowLeft);
+        assert!(matches!(
+            actions[..],
+            [UiAction::SetTabSound(
+                _,
+                TabSound {
+                    level: 0.95,
+                    muted: false
+                }
+            )]
+        ));
+        sound.level = 0.95;
+        // Tab goes on to the speaker, which is the mute button now.
+        stage.press(sound, egui::Key::Tab);
+        assert_eq!(focused(), Some(speaker));
+        let actions = stage.press(sound, egui::Key::Space);
+        assert!(matches!(
+            actions[..],
+            [UiAction::SetTabSound(
+                _,
+                TabSound {
+                    level: 0.95,
+                    muted: true
+                }
+            )]
+        ));
+
+        // Once closed, the arrow keys no longer change anything.
+        stage.press(sound, egui::Key::Escape);
+        assert!(stage.press(sound, egui::Key::ArrowLeft).is_empty());
     }
 
     #[test]

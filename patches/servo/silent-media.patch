@@ -1,0 +1,304 @@
+diff --git a/components/constellation/constellation.rs b/components/constellation/constellation.rs
+index a789e93ef42..c06c2207094 100644
+--- a/components/constellation/constellation.rs
++++ b/components/constellation/constellation.rs
+@@ -529,7 +529,8 @@ pub struct Constellation<STF, SWF> {
+     active_media_session: Option<PipelineId>,
+ 
+     /// Playing documents, in the order they started. Several can share a WebView.
+-    playing_media_sessions: Vec<(WebViewId, PipelineId)>,
++    /// The last field is whether any of what they play can be heard.
++    playing_media_sessions: Vec<(WebViewId, PipelineId, bool)>,
+ 
+     /// Aggregate screen wake lock count across all webviews. The provider is notified
+     /// only when this transitions 0→1 (acquire) or N→0 (release).
+@@ -2252,16 +2253,14 @@ where
+                     new_value,
+                 );
+             },
+-            ScriptToConstellationMessage::MediaSessionEvent(pipeline_id, event) => {
++            ScriptToConstellationMessage::MediaSessionEvent(pipeline_id, mut event) => {
+                 // The target for media keys is global, but each WebView needs
+                 // its own stop notification even when another tab is playing.
+-                if let MediaSessionEvent::PlaybackStateChange(state) = &event {
++                if let MediaSessionEvent::PlaybackStateChange(state) = &mut event {
+                     if !self.pipelines.contains_key(&pipeline_id) {
+                         return;
+                     }
+-                    if !self.update_media_session(webview_id, pipeline_id, state) {
+-                        return;
+-                    }
++                    *state = self.update_media_session(webview_id, pipeline_id, *state);
+                 }
+                 self.constellation_to_embedder_proxy.send(
+                     ConstellationToEmbedderMsg::MediaSessionEvent(webview_id, event),
+@@ -3522,18 +3521,21 @@ where
+         // A frame can disappear without its player sending a final stop.
+         if self
+             .playing_media_sessions
+-            .contains(&(pipeline.webview_id, pipeline_id))
++            .iter()
++            .any(|&(_, id, _)| id == pipeline_id)
+             || self.active_media_session == Some(pipeline_id)
+         {
+-            let stopped = MediaSessionPlaybackState::None_;
+-            if self.update_media_session(pipeline.webview_id, pipeline_id, &stopped) {
+-                self.constellation_to_embedder_proxy.send(
+-                    ConstellationToEmbedderMsg::MediaSessionEvent(
+-                        pipeline.webview_id,
+-                        MediaSessionEvent::PlaybackStateChange(stopped),
+-                    ),
+-                );
+-            }
++            let state = self.update_media_session(
++                pipeline.webview_id,
++                pipeline_id,
++                MediaSessionPlaybackState::None_,
++            );
++            self.constellation_to_embedder_proxy.send(
++                ConstellationToEmbedderMsg::MediaSessionEvent(
++                    pipeline.webview_id,
++                    MediaSessionEvent::PlaybackStateChange(state),
++                ),
++            );
+         }
+ 
+         self.stop_waiting_for_pending_service_worker_state_update(&pipeline_id);
+@@ -6934,35 +6936,36 @@ where
+         );
+     }
+ 
+-    /// Return whether this playback change applies to the whole WebView.
++    /// Update the playback state of a document and return that of its whole WebView.
+     fn update_media_session(
+         &mut self,
+         webview_id: WebViewId,
+         pipeline_id: PipelineId,
+-        state: &MediaSessionPlaybackState,
+-    ) -> bool {
++        state: MediaSessionPlaybackState,
++    ) -> MediaSessionPlaybackState {
+         self.playing_media_sessions
+-            .retain(|&(_, id)| id != pipeline_id);
+-        if matches!(state, MediaSessionPlaybackState::Playing) {
+-            self.playing_media_sessions.push((webview_id, pipeline_id));
++            .retain(|&(_, id, _)| id != pipeline_id);
++        let is_audible = state == MediaSessionPlaybackState::Playing;
++        if is_audible || state == MediaSessionPlaybackState::PlayingSilently {
++            self.playing_media_sessions
++                .push((webview_id, pipeline_id, is_audible));
+             self.active_media_session = Some(pipeline_id);
+-            return true;
+-        }
+-
+-        if self.active_media_session == Some(pipeline_id) {
++        } else if self.active_media_session == Some(pipeline_id) {
+             self.active_media_session = self
+                 .playing_media_sessions
+                 .last()
+-                .map(|&(_, id)| id)
+-                .or_else(|| {
+-                    matches!(state, MediaSessionPlaybackState::Paused).then_some(pipeline_id)
+-                });
++                .map(|&(_, id, _)| id)
++                .or_else(|| (state == MediaSessionPlaybackState::Paused).then_some(pipeline_id));
+         }
+-        // A paused or stopped iframe must not silence another playing frame.
+-        !self
+-            .playing_media_sessions
+-            .iter()
+-            .any(|&(id, _)| id == webview_id)
++
++        // A paused, stopped or silent iframe must not silence another playing frame.
++        let sessions = self.playing_media_sessions.iter();
++        MediaSessionPlaybackState::of_playing(
++            sessions
++                .filter(|&&(id, ..)| id == webview_id)
++                .map(|&(.., is_audible)| is_audible),
++        )
++        .unwrap_or(state)
+     }
+ 
+     #[servo_tracing::instrument(skip_all)]
+diff --git a/components/script/dom/html/embedded_content/htmlmediaelement.rs b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+index ae7ba797240..71abee7542c 100644
+--- a/components/script/dom/html/embedded_content/htmlmediaelement.rs
++++ b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+@@ -3185,18 +3185,40 @@ impl HTMLMediaElement {
+         }
+     }
+ 
+-    fn send_media_session_event(&self, cx: &mut JSContext, event: MediaSessionEvent) {
++    fn send_media_session_event(&self, cx: &mut JSContext, mut event: MediaSessionEvent) {
+         let global = self.global();
+         let media_session = global.as_window().Navigator(cx).MediaSession(cx);
+ 
+-        if let MediaSessionEvent::PlaybackStateChange(state) = &event &&
+-            !media_session.update_playback(self, state)
+-        {
+-            return;
++        if let MediaSessionEvent::PlaybackStateChange(state) = &mut event {
++            let Some(document_state) = media_session.update_playback(self, *state) else {
++                return;
++            };
++            *state = document_state;
+         }
+         media_session.send_event(event);
+     }
+ 
++    /// Whether this element can be heard while it plays.
++    pub(crate) fn is_audible(&self) -> bool {
++        !self.is_muted() &&
++            self.volume.get() > 0. &&
++            // Media sources and streams can get audio at any time.
++            (self.attached_media_source.get().is_some() ||
++                matches!(*self.src_object.borrow(), Some(SrcObject::MediaStream(_))) ||
++                self.audio_tracks_list
++                    .get()
++                    .is_some_and(|tracks| tracks.len() > 0))
++    }
++
++    /// Report the playback state again, now that the element may have become audible or silent.
++    fn audibility_changed(&self, cx: &mut JSContext) {
++        let global = self.global();
++        let media_session = global.as_window().Navigator(cx).MediaSession(cx);
++        if let Some(state) = media_session.playing_state() {
++            media_session.send_event(MediaSessionEvent::PlaybackStateChange(state));
++        }
++    }
++
+     /// <https://html.spec.whatwg.org/multipage/#concept-media-load-resource>
+     pub(crate) fn origin_is_clean(&self) -> bool {
+         // Step 5.local (media provider object).
+@@ -3410,7 +3432,7 @@ impl HTMLMediaElementMethods<crate::DomTypeHolder> for HTMLMediaElement {
+     }
+ 
+     /// <https://html.spec.whatwg.org/multipage/#dom-media-muted>
+-    fn SetMuted(&self, _cx: &mut JSContext, value: bool) {
++    fn SetMuted(&self, cx: &mut JSContext, value: bool) {
+         // > The muted setter steps are to set the muted state of this to the given value.
+         // https://html.spec.whatwg.org/multipage/#set-the-muted-state
+         let idl_value_changed = self.Muted() != value;
+@@ -3428,6 +3450,7 @@ impl HTMLMediaElementMethods<crate::DomTypeHolder> for HTMLMediaElement {
+         {
+             warn!("Could not set mute state: {error:?}");
+         }
++        self.audibility_changed(cx);
+ 
+         // Step 3. If element is not allowed to play,
+         // then run the internal pause steps for element.
+@@ -3768,7 +3791,7 @@ impl HTMLMediaElementMethods<crate::DomTypeHolder> for HTMLMediaElement {
+     }
+ 
+     /// <https://html.spec.whatwg.org/multipage/#dom-media-volume>
+-    fn SetVolume(&self, _cx: &mut JSContext, value: Finite<f64>) -> ErrorResult {
++    fn SetVolume(&self, cx: &mut JSContext, value: Finite<f64>) -> ErrorResult {
+         // If the new value is outside the range 0.0 to 1.0 inclusive, then, on setting, an
+         // "IndexSizeError" DOMException must be thrown instead.
+         let minimum_volume = 0.0;
+@@ -3790,6 +3813,7 @@ impl HTMLMediaElementMethods<crate::DomTypeHolder> for HTMLMediaElement {
+         {
+             warn!("Could not set the volume: {error:?}");
+         }
++        self.audibility_changed(cx);
+ 
+         // The user agent must queue a media element task given the media element to fire an event
+         // named volumechange at the media element.
+diff --git a/components/script/dom/media/mediasession.rs b/components/script/dom/media/mediasession.rs
+index 165e7d72306..046238ae8f5 100644
+--- a/components/script/dom/media/mediasession.rs
++++ b/components/script/dom/media/mediasession.rs
+@@ -71,9 +71,20 @@ impl MediaSession {
+         reflect_dom_object(cx, Box::new(MediaSession::new_inherited()), window)
+     }
+ 
+-    /// Return whether this player's change applies to the whole document.
++    /// The state of the document while any of its players plays.
++    pub(crate) fn playing_state(&self) -> Option<PlayerState> {
++        let playing = self.playing.borrow();
++        let elements = playing.iter().filter_map(MediaElementWeakRef::root);
++        PlayerState::of_playing(elements.map(|element| element.is_audible()))
++    }
++
++    /// Return the state of the whole document, if this player's change applies to it.
+     /// A player may report Paused during preroll without ever having played.
+-    pub(crate) fn update_playback(&self, element: &HTMLMediaElement, state: &PlayerState) -> bool {
++    pub(crate) fn update_playback(
++        &self,
++        element: &HTMLMediaElement,
++        state: PlayerState,
++    ) -> Option<PlayerState> {
+         let mut playing = self.playing.borrow_mut();
+         let mut was_playing = false;
+         playing.retain(|entry| {
+@@ -86,26 +97,26 @@ impl MediaSession {
+             }
+             true
+         });
+-        if matches!(state, PlayerState::Playing) {
++        if state == PlayerState::Playing {
+             playing.push(MediaElementWeakRef::new(element));
+             *self.paused.borrow_mut() = None;
+-            return true;
+         }
+-        if !playing.is_empty() {
+-            return false;
++        drop(playing);
++        if let Some(playing_state) = self.playing_state() {
++            return (was_playing || state == PlayerState::Playing).then_some(playing_state);
+         }
+ 
+         let mut paused = self.paused.borrow_mut();
+-        if was_playing && matches!(state, PlayerState::Paused) {
++        if was_playing && state == PlayerState::Paused {
+             *paused = Some(MediaElementWeakRef::new(element));
+-            return true;
++            return Some(state);
+         }
+         let last = paused.as_ref().and_then(MediaElementWeakRef::root);
+-        if matches!(state, PlayerState::None_) && last.as_deref() == Some(element) {
++        if state == PlayerState::None_ && last.as_deref() == Some(element) {
+             *paused = None;
+-            return true;
++            return Some(state);
+         }
+-        was_playing
++        was_playing.then_some(state)
+     }
+ 
+     pub(crate) fn handle_action(
+diff --git a/components/shared/embedder/lib.rs b/components/shared/embedder/lib.rs
+index 7571bbe370f..a1fa714ef06 100644
+--- a/components/shared/embedder/lib.rs
++++ b/components/shared/embedder/lib.rs
+@@ -650,7 +650,7 @@ impl MediaMetadata {
+ 
+ /// <https://w3c.github.io/mediasession/#enumdef-mediasessionplaybackstate>
+ #[repr(i32)]
+-#[derive(Clone, Debug, Deserialize, Serialize)]
++#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+ pub enum MediaSessionPlaybackState {
+     /// The browsing context does not specify whether it’s playing or paused.
+     None_ = 1,
+@@ -658,6 +658,21 @@ pub enum MediaSessionPlaybackState {
+     Playing,
+     /// The browsing context has paused media and it can be resumed.
+     Paused,
++    /// The browsing context is currently playing media, but none of it can be heard.
++    PlayingSilently,
++}
++
++impl MediaSessionPlaybackState {
++    /// The state of a context that plays several things at once, given whether each of them can
++    /// be heard. `None` if it plays nothing.
++    pub fn of_playing(mut audible: impl Iterator<Item = bool>) -> Option<Self> {
++        let first = audible.next()?;
++        Some(if first || audible.any(|is_audible| is_audible) {
++            Self::Playing
++        } else {
++            Self::PlayingSilently
++        })
++    }
+ }
+ 
+ /// <https://w3c.github.io/mediasession/#dictdef-mediapositionstate>

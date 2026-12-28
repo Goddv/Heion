@@ -151,6 +151,41 @@ impl Default for SplitLayout {
     }
 }
 
+/// How loud a tab is, on top of the volume its page chooses.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
+pub struct TabSound {
+    /// From 0 to 1, as the slider shows it. Kept while the tab is muted.
+    pub level: f32,
+    pub muted: bool,
+}
+
+impl Default for TabSound {
+    fn default() -> Self {
+        Self {
+            level: 1.0,
+            muted: false,
+        }
+    }
+}
+
+impl TabSound {
+    /// What the page's sound is multiplied by. A quarter of the amplitude
+    /// sounds about half as loud, which is what half a slider promises.
+    #[cfg(any(servo_tab_volume, test))]
+    pub fn gain(self) -> f64 {
+        if self.muted {
+            0.0
+        } else {
+            f64::from(self.level).powi(2)
+        }
+    }
+
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 pub struct Tab {
     pub id: TabId,
     pub kind: TabKind,
@@ -165,8 +200,10 @@ pub struct Tab {
     pub webview: Option<WebView>,
     /// Whether this tab's current media session is playing.
     pub playing: bool,
-    /// The user's choice for the lifetime of this tab, across loads and sleep.
-    pub muted: bool,
+    /// Whether what is playing can be heard, so that the tab wears a speaker.
+    pub audible: bool,
+    /// The user's choice for this tab, across loads, sleep and restarts.
+    pub sound: TabSound,
     pub loading: bool,
     pub can_go_back: bool,
     pub can_go_forward: bool,
@@ -185,7 +222,8 @@ impl Tab {
             url,
             webview: None,
             playing: false,
-            muted: false,
+            audible: false,
+            sound: TabSound::default(),
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -206,7 +244,8 @@ impl Tab {
             url: "heion://settings".to_owned(),
             webview: None,
             playing: false,
-            muted: false,
+            audible: false,
+            sound: TabSound::default(),
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -227,7 +266,8 @@ impl Tab {
             url: "heion://history".to_owned(),
             webview: None,
             playing: false,
-            muted: false,
+            audible: false,
+            sound: TabSound::default(),
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -248,7 +288,8 @@ impl Tab {
             url: "heion://downloads".to_owned(),
             webview: None,
             playing: false,
-            muted: false,
+            audible: false,
+            sound: TabSound::default(),
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -273,7 +314,8 @@ impl Tab {
             url,
             webview: None,
             playing: false,
-            muted: false,
+            audible: false,
+            sound: TabSound::default(),
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -309,7 +351,8 @@ impl Tab {
             url: "heion://newtab".to_owned(),
             webview: None,
             playing: false,
-            muted: false,
+            audible: false,
+            sound: TabSound::default(),
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -635,6 +678,10 @@ impl BrowserState {
         tab.folder = folder;
         tab.pinned = saved.pinned;
         tab.pin_anchor = saved.pin_anchor;
+        tab.sound = TabSound {
+            level: saved.sound.level.clamp(0.0, 1.0),
+            ..saved.sound
+        };
         // Only once the tab exists, so a saved tab that cannot be restored
         // does not use up an id.
         self.next_tab_id.0 += 1;
@@ -705,6 +752,7 @@ impl BrowserState {
                                 folder: tab.folder.and_then(|id| {
                                     space.folders.iter().position(|folder| folder.id == id)
                                 }),
+                                sound: tab.sound,
                             })
                             .collect(),
                     ),
@@ -889,11 +937,12 @@ impl BrowserState {
 
     /// Change this tab alone. A sleeping tab will apply its choice when it
     /// wakes. For a live one, return the view to update outside the borrow.
-    #[cfg(any(servo_tab_mute, test))]
-    pub fn toggle_tab_mute(&mut self, id: TabId) -> Option<(WebView, bool)> {
+    pub fn set_tab_sound(&mut self, id: TabId, sound: TabSound) -> Option<WebView> {
         let tab = self.tab_mut(id).filter(|tab| tab.kind == TabKind::Web)?;
-        tab.muted = !tab.muted;
-        Some((tab.webview.clone()?, tab.muted))
+        tab.sound = sound;
+        let live = tab.webview.clone();
+        self.session_dirty = true;
+        live
     }
 
     /// Let go of a background web tab's engine view, so the page stops
@@ -1545,6 +1594,8 @@ struct SavedTab {
     pin_anchor: Option<crate::library::Favourite>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     folder: Option<usize>,
+    #[serde(default, skip_serializing_if = "TabSound::is_default")]
+    sound: TabSound,
 }
 
 impl SavedTab {
@@ -1555,6 +1606,7 @@ impl SavedTab {
             pinned,
             pin_anchor: pinned.then_some(site),
             folder: None,
+            sound: TabSound::default(),
         }
     }
 }
@@ -1690,13 +1742,17 @@ mod tests {
     }
 
     #[test]
-    fn mute_stays_with_one_tab_across_playback_navigation_and_sleep() {
+    fn volume_stays_with_one_tab_across_playback_navigation_and_sleep() {
         let mut state = BrowserState::new("https://example.com/");
         let front = state.active_tab.unwrap();
         let other = state.add_tab(0, "https://example.com/");
-        assert!(state.toggle_tab_mute(other).is_none());
-        assert!(state.tab(other).unwrap().muted);
-        assert!(!state.tab(front).unwrap().muted);
+        let quiet = TabSound {
+            level: 0.5,
+            muted: false,
+        };
+        assert!(state.set_tab_sound(other, quiet).is_none());
+        assert_eq!(state.tab(other).unwrap().sound, quiet);
+        assert_eq!(state.tab(front).unwrap().sound, TabSound::default());
         assert_eq!(state.active_tab, Some(front));
 
         let tab = state.tab_mut(other).unwrap();
@@ -1711,12 +1767,37 @@ mod tests {
         tab.url = "https://elsewhere.test/".into();
         state.suspend_tab(other);
         assert!(!state.tab(other).unwrap().loading);
-        assert!(state.tab(other).unwrap().muted);
-        state.toggle_tab_mute(other);
-        assert!(!state.tab(other).unwrap().muted);
+        assert_eq!(state.tab(other).unwrap().sound, quiet);
         let settings = state.find_or_create_settings_tab();
-        state.toggle_tab_mute(settings);
-        assert!(!state.tab(settings).unwrap().muted);
+        state.set_tab_sound(settings, quiet);
+        assert_eq!(state.tab(settings).unwrap().sound, TabSound::default());
+    }
+
+    #[test]
+    fn a_tab_keeps_its_volume_for_the_next_start() {
+        let mut state = BrowserState::new("https://example.com/");
+        let other = state.add_tab(0, "https://example.com/");
+        let quiet = TabSound {
+            level: 0.5,
+            muted: true,
+        };
+        state.set_tab_sound(other, quiet);
+        assert!(state.session_dirty);
+        let saved = serde_json::to_string(&state.saved_spaces()).unwrap();
+        assert_eq!(saved.matches("sound").count(), 1);
+        let saved = serde_json::from_str(&saved).unwrap();
+        let state = BrowserState::from_saved(saved, "heion://newtab", "", false);
+        let tabs = &state.workspaces[0].tabs;
+        let sounds: Vec<_> = tabs.iter().map(|tab| tab.sound).collect();
+        assert_eq!(sounds, [TabSound::default(), quiet]);
+    }
+
+    #[test]
+    fn a_tab_is_silent_when_muted_and_untouched_at_full_volume() {
+        let sound = |level, muted| TabSound { level, muted }.gain();
+        assert_eq!(TabSound::default().gain(), 1.0);
+        assert_eq!(sound(0.5, false), 0.25);
+        assert_eq!(sound(1.0, true), 0.0);
     }
 
     #[test]

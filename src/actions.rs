@@ -962,17 +962,15 @@ impl RunningApp {
                     }
                 }
             },
-            UiAction::ToggleTabMute(tab_id) => {
-                #[cfg(servo_tab_mute)]
-                {
-                    let live = state.browser.borrow_mut().toggle_tab_mute(tab_id);
-                    if let Some((webview, muted)) = live {
-                        webview.set_muted(muted);
-                    }
-                    state.window.request_redraw();
+            UiAction::SetTabSound(tab_id, sound) => {
+                let live = state.browser.borrow_mut().set_tab_sound(tab_id, sound);
+                #[cfg(servo_tab_volume)]
+                if let Some(webview) = live {
+                    webview.set_volume(sound.gain());
                 }
-                #[cfg(not(servo_tab_mute))]
-                let _ = tab_id;
+                #[cfg(not(servo_tab_volume))]
+                let _ = live;
+                state.window.request_redraw();
             },
             UiAction::TogglePin(tab_id) => {
                 let mut browser = state.browser.borrow_mut();

@@ -1,5 +1,6 @@
 //! One row of the tab list, its selection and its context menu.
 
+use super::tab_volume::{Source, Speaker};
 use super::*;
 
 pub(super) struct TabRowStyle<'a> {
@@ -8,9 +9,9 @@ pub(super) struct TabRowStyle<'a> {
     pub(super) url: &'a str,
     pub(super) selected: bool,
     pub(super) loading: bool,
-    /// The tab is playing media, so it wears a speaker.
-    pub(super) playing: bool,
-    pub(super) muted: bool,
+    /// The tab is playing something that can be heard, so it wears a speaker.
+    pub(super) audible: bool,
+    pub(super) sound: crate::state::TabSound,
     /// The tab's page has been put to sleep to save memory, so it wears a
     /// moon. It wakes, reloading, when chosen.
     pub(super) asleep: bool,
@@ -230,77 +231,30 @@ pub(super) fn note_tab_trace(ctx: &egui::Context, style: &TabRowStyle, rect: Rec
     });
 }
 
-/// A muted tab keeps its button even after playback stops.
 impl TabRowStyle<'_> {
+    /// A muted tab keeps its speaker even after playback stops.
     pub(super) fn speaker(&self) -> Option<Icon> {
-        if self.muted {
-            Some(Icon::SpeakerX)
-        } else {
-            self.playing.then_some(Icon::Speaker)
-        }
+        (self.web && (self.audible || self.sound.muted))
+            .then(|| super::tab_volume::speaker_icon(self.sound))
     }
 
-    fn mute_label(&self) -> &'static str {
-        tr(if self.muted {
-            "sidebar-unmute-tab"
-        } else {
-            "sidebar-mute-tab"
-        })
-    }
-
-    /// Use the same control on a row and on a pinned tile. On a stock Servo
-    /// build the speaker remains an indicator.
-    pub(super) fn mute_button(
-        &self,
-        ui: &Ui,
-        rect: Rect,
-        palette: &Palette,
-        actions: &mut Vec<UiAction>,
-    ) -> Option<egui::Response> {
-        if !cfg!(servo_tab_mute) || !self.web || self.speaker().is_none() {
-            return None;
+    pub(super) fn source(&self) -> Source<'_> {
+        Source {
+            id: Id::unique(("tab_speaker", self.tab_id)),
+            tab: self.tab_id,
+            title: self.title,
+            sound: self.sound,
+            shown: self.speaker().is_some(),
+            dragging: self.dragging.is_some(),
         }
-        // Capture drag as well as click so a press on the button cannot
-        // start dragging the tab underneath it.
-        let response = ui.interact(
-            rect,
-            Id::unique(("tab_mute", self.tab_id)),
-            Sense::click_and_drag(),
-        );
-        let label = self.mute_label();
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::Button,
-                response.enabled(),
-                format!("{label} · {}", self.title),
-            )
-        });
-        if self.dragging.is_none() {
-            if response.clicked() {
-                actions.push(UiAction::ToggleTabMute(self.tab_id));
-            }
-            if ui.is_rect_visible(rect) {
-                let button = response.clone().on_hover_cursor(CursorIcon::PointingHand);
-                crate::overlay_glass::tooltip(button, palette, label);
-            }
-        }
-        Some(response)
     }
-}
-
-pub(super) fn mute_hover(button: &egui::Response, palette: &Palette) -> f32 {
-    glass::ease_out(button.ctx.animate_bool_with_time(
-        button.id.with("hover"),
-        button.hovered() || button.has_focus(),
-        palette.material.animation,
-    ))
 }
 
 /// The tab's name and sound state for assistive technology.
 pub(super) fn accessible_title(style: &TabRowStyle) -> String {
-    if style.muted {
+    if style.sound.muted {
         crate::l10n::message("sidebar-tab-muted", [("title", style.title.into())])
-    } else if style.playing {
+    } else if style.audible {
         crate::l10n::message("sidebar-tab-playing", [("title", style.title.into())])
     } else {
         style.title.to_owned()
@@ -403,13 +357,17 @@ pub(super) fn tab_row(
         scope.with(("tab_close", style.tab_id)),
         Sense::click(),
     );
+    let title_x = rect.min.x + 34.0;
     // Keep the speaker still when the close button appears under the pointer.
-    let mute = style.mute_button(
+    let place = Rect::from_center_size(
+        pos2(close_rect.left() - 13.0, rect.center().y),
+        vec2(22.0, 22.0),
+    );
+    let speaker = Speaker::new(
         ui,
-        Rect::from_center_size(
-            pos2(close_rect.left() - 13.0, rect.center().y),
-            vec2(22.0, 22.0),
-        ),
+        style.source(),
+        place,
+        egui::Rangef::new(title_x, place.right() + 1.0),
         palette,
         actions,
     );
@@ -440,15 +398,15 @@ pub(super) fn tab_row(
     // or mute control. Clipped rows still participate in Tab navigation.
     if response.gained_focus()
         || close_response.gained_focus()
-        || mute.as_ref().is_some_and(egui::Response::gained_focus)
+        || speaker
+            .as_ref()
+            .is_some_and(|speaker| speaker.button.gained_focus())
     {
         ui.scroll_to_rect_animation(rect, None, egui::style::ScrollAnimation::none());
     }
     tab_context_menu(&response, &style, actions);
     let out = TabRowOut {
-        clicked: response.clicked()
-            && !close_response.clicked()
-            && !mute.as_ref().is_some_and(egui::Response::clicked),
+        clicked: response.clicked() && !close_response.clicked(),
         close_clicked: close_response.clicked()
             || close_response.middle_clicked()
             || response.middle_clicked(),
@@ -462,8 +420,8 @@ pub(super) fn tab_row(
     }
     note_tab_trace(&ctx, &style, rect);
     let favicon = load_favicon();
-    let on_mute = mute.as_ref().is_some_and(egui::Response::hovered);
-    let hovered = response.hovered() || close_response.hovered() || on_mute;
+    let on_speaker = speaker.as_ref().is_some_and(Speaker::hovered);
+    let hovered = response.hovered() || close_response.hovered() || on_speaker;
     // Keyed by tab identity, not layout position, so closing a tab doesn't
     // shift animation state onto its neighbor.
     let hover_t = glass::ease_out(ui.ctx().animate_bool_with_time(
@@ -554,7 +512,9 @@ pub(super) fn tab_row(
     let show_close =
         hovered || style.selected || style.always_show_close || close_response.has_focus();
     // Passive indicators can share the space taken by the close button.
-    let status = if let Some(icon) = style.speaker() {
+    let status = if speaker.is_some() {
+        None
+    } else if let Some(icon) = style.speaker() {
         Some((icon, ink))
     } else if style.pinned {
         Some((Icon::Pin, ink_muted))
@@ -563,36 +523,39 @@ pub(super) fn tab_row(
     } else {
         None
     };
-    let speaker = status.is_some().then(|| {
-        if let Some(button) = &mute {
-            return button.rect;
-        }
+    let status = status.map(|(icon, tint)| {
         let x = if show_close {
             close_rect.left() - 9.0
         } else {
             close_rect.center().x
         };
-        Rect::from_center_size(pos2(x, rect.center().y), vec2(13.0, 13.0))
+        let place = Rect::from_center_size(pos2(x, rect.center().y), vec2(13.0, 13.0));
+        (place, icon, tint)
     });
+    let sign = speaker
+        .as_ref()
+        .map(|speaker| speaker.rect)
+        .or(status.map(|(place, ..)| place));
     // Split View's two panes, the tab's own filled in.
     let pane_badge = style.split_pane.map(|pane| {
-        let right = speaker.map_or(
+        let right = sign.map_or(
             if show_close {
                 close_rect.left() - 2.0
             } else {
                 close_rect.right()
             },
-            |speaker| speaker.left() - 2.0,
+            |sign| sign.left() - 2.0,
         );
         (
             Rect::from_center_size(pos2(right - 7.0, rect.center().y), vec2(14.0, 11.0)),
             pane,
         )
     });
-    let title_x = rect.min.x + 34.0;
+    // In a narrow sidebar the open volume slider takes the badge's place.
+    let pane_badge = pane_badge.filter(|(badge, _)| badge.left() >= title_x);
     let title_end = pane_badge
         .map(|(badge, _)| badge.left())
-        .or(speaker.map(|speaker| speaker.left()))
+        .or(sign.map(|sign| sign.left()))
         .unwrap_or(close_rect.left())
         .min(close_rect.left());
     let title_width = (title_end - title_x - 4.0).max(0.0);
@@ -602,27 +565,21 @@ pub(super) fn tab_row(
         text_color,
     );
     title.wrap = egui::text::TextWrapping::truncate_at_width(title_width);
-    let title = painter.layout_job(title);
-    painter.galley(
-        pos2(title_x, rect.center().y - title.size().y / 2.0),
-        title,
-        text_color,
-    );
+    // Beside an open volume slider there can be room for a lone ellipsis only.
+    if title_width > 20.0 {
+        let title = painter.layout_job(title);
+        painter.galley(
+            pos2(title_x, rect.center().y - title.size().y / 2.0),
+            title,
+            text_color,
+        );
+    }
 
-    if let (Some(speaker), Some((icon, tint))) = (speaker, status) {
-        if let Some(button) = &mute {
-            // Use this row's contrasting ink even on a custom accent colour.
-            let hover = mute_hover(button, palette);
-            if hover > 0.0 {
-                painter.circle_filled(speaker.center(), 11.0, tint.gamma_multiply(0.12 * hover));
-            }
-            icons::draw_icon(painter, speaker.shrink(3.5), icon, tint);
-            if button.has_focus() {
-                icons::paint_focus(ui, palette, speaker, Tier::Control);
-            }
-        } else {
-            icons::draw_icon(painter, speaker, icon, tint);
-        }
+    if let Some((place, icon, tint)) = status {
+        icons::draw_icon(painter, place, icon, tint);
+    }
+    if let Some(speaker) = &speaker {
+        speaker.paint(ui, palette, ink);
     }
     if let Some((badge, (first, stacked))) = pane_badge {
         paint_split_badge(
@@ -671,7 +628,7 @@ pub(super) fn tab_row(
         None => {},
     }
 
-    if style.dragging.is_none() && !on_mute {
+    if style.dragging.is_none() && !on_speaker {
         let response = response.on_hover_cursor(CursorIcon::PointingHand);
         match &style.preview {
             Some(preview) => {
@@ -757,8 +714,17 @@ pub(super) fn tab_context_menu(
             actions.push(UiAction::TogglePin(style.tab_id));
             ui.close();
         }
-        if cfg!(servo_tab_mute) && style.web && ui.button(style.mute_label()).clicked() {
-            actions.push(UiAction::ToggleTabMute(style.tab_id));
+        if cfg!(servo_tab_volume)
+            && style.web
+            && ui
+                .button(tr(super::tab_volume::mute_label(style.sound)))
+                .clicked()
+        {
+            let sound = crate::state::TabSound {
+                muted: !style.sound.muted,
+                ..style.sound
+            };
+            actions.push(UiAction::SetTabSound(style.tab_id, sound));
             ui.close();
         }
         if !style.pinned {

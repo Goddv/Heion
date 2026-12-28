@@ -737,6 +737,9 @@ sidebar-tab-playing = { $title }, em reprodução
 sidebar-tab-muted = { $title }, sem som
 sidebar-mute-tab = Silenciar aba
 sidebar-unmute-tab = Reativar som da aba
+sidebar-tab-volume = Volume da aba
+sidebar-volume-adjust = Volume da aba: { $volume }. Clique para ajustar
+sidebar-muted-adjust = Aba sem som. Clique para ajustar o volume
 
 ## Layout editor
 
