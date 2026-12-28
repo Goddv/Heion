@@ -158,6 +158,9 @@ clear site data or terminate the app.
       Each masked shape on the left matches its reference on the right: a
       tick, a small centred tick and a disc, never a solid square. The three
       `auto` rows show a tick as tall as its box, not a tiny one.
+- [ ] Open [the gradient text fixture](../tests/rendering/gradient-text.html).
+      The green text on the left matches the text on the right, and the colours
+      below appear only inside the letters, also while they move and fade.
 - [ ] Open [the `:has()` fixture](../tests/rendering/has-selector.html).
       Every box is green and says PASS, including the rows the page's script
       changes after the first paint.

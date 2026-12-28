@@ -21,6 +21,16 @@
   `persist()`, `replaceState` and the `remove` event work, and playback events
   are sent in the order they were scheduled. Effects on pseudo-elements are
   not drawn yet, and `getAnimations()` is still missing.
+- `background-clip: text` and its `-webkit-` form paint a background only
+  inside the letters. The Servo fork draws the text of the box and its
+  descendants, with decorations and ellipses, into a mask with WebRender's own
+  glyph rasterizer, and clips the background layers to it. Layers may mix
+  `text` with other values, and the mask is rebuilt only when the text, its
+  size or its position in the box changes. Emoji become silhouettes in the
+  background's colours. Dotted, dashed and wavy decorations are drawn as
+  solid lines (`layout.css.background-clip.text.enabled`).
+- `background-blend-mode` blends the background images with the element's
+  background colour too, not only with each other.
 - Pinning a tab keeps it in Open tabs when the pinned grid is hidden.
   Sidebar tools wrap at narrow widths, and offscreen tabs no longer wake
   the window to draw loading spinners.
