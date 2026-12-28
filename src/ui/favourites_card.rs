@@ -96,10 +96,14 @@ pub(super) fn hover_card(
         pos2(anchor.left().min(card.left()), top),
         pos2(anchor.right().max(card.right()), bottom),
     );
-    let open = pointer.is_some_and(|pos| {
-        anchor.contains(pos)
-            || (was_open && (card.expand(6.0).contains(pos) || bridge.contains(pos)))
-    });
+    // A row's menu can extend beyond the card. Keep its anchor alive until
+    // egui finishes handling the click, Escape or an outside dismissal.
+    let menu = ctx.data(|data| data.get_temp::<Id>(id.with("menu")));
+    let open = menu.is_some_and(|menu| egui::Popup::is_id_open(&ctx, menu))
+        || pointer.is_some_and(|pos| {
+            anchor.contains(pos)
+                || (was_open && (card.expand(6.0).contains(pos) || bridge.contains(pos)))
+        });
     ctx.data_mut(|data| data.insert_temp(id, open));
 
     let grow = glass::ease_out(ctx.animate_bool_with_time(
@@ -160,68 +164,21 @@ pub(super) fn hover_card(
     Some(drawn)
 }
 
-/// A small floating list, anchored under `at`. Used for right-click menus in
-/// the chrome, which egui's own menus do not cover because these hang off
-/// hand-drawn rows rather than widgets.
-pub(super) fn popup_menu<T: Clone>(
-    ctx: &egui::Context,
-    palette: &Palette,
-    key: Id,
-    at: egui::Pos2,
-    rows: &[(String, T)],
-) -> Option<T> {
-    const ROW: f32 = 28.0;
-    let width = 200.0;
-    let rect = clamp_into(
-        Rect::from_min_size(at, vec2(width, rows.len() as f32 * ROW + 12.0)),
-        ctx.content_rect(),
-    );
-    let mut chosen = None;
-    egui::Area::new(key)
-        .order(egui::Order::Foreground)
-        .fixed_pos(rect.min)
-        .constrain(false)
-        .show(ctx, |ui| {
-            let painter = ui.painter();
-            let surface = crate::overlay_glass::Surface::begin(ui);
-            let fallback = palette.reaching(PANEL_REACH).over(rect);
-            let palette = if surface.is_native() {
-                palette
-            } else {
-                &fallback
-            };
-            if !surface.is_native() {
-                glass::paint(
-                    painter,
-                    rect,
-                    palette,
-                    Glass::of(Surface::Menu)
-                        .opaque(palette.bg)
-                        .border(palette.border),
-                );
-            }
-            crate::overlay_glass::scroll_body(ui, rect.shrink(6.0), |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                for (label, value) in rows {
-                    let (row, response) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-                    let ink = crate::widgets::button_ink(ui, &response, row, palette, false);
-                    crate::overlay_glass::row_label(
-                        ui,
-                        row.shrink2(vec2(8.0, 0.0)),
-                        label,
-                        FontId::proportional(13.0),
-                        ink,
-                    );
-                    if response.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                        chosen = Some(value.clone());
-                    }
-                }
-            });
-            surface.finish(ui, rect, crate::overlay_glass::Role::Menu);
-            ui.advance_cursor_after_rect(rect);
-        });
-    chosen
+/// Keep only the parent card of this menu open.
+pub(super) fn card_context_menu(card: Id, response: &egui::Response, add: impl FnOnce(&mut Ui)) {
+    crate::overlay_glass::context_menu(response, |ui| {
+        let menu = egui::Popup::default_response_id(response);
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(card.with("menu"), menu));
+        add(ui);
+    });
+}
+
+fn tile_title(ui: &Ui, title: &str, width: f32, ink: Color32) -> std::sync::Arc<egui::Galley> {
+    let mut job =
+        egui::text::LayoutJob::simple_singleline(title.to_owned(), FontId::proportional(10.5), ink);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+    ui.painter().layout_job(job)
 }
 
 /// Hovering the star opens a card of the favourites, rather than spending a
@@ -322,7 +279,7 @@ pub(super) fn draw_favourites_card(
                         if !ui.is_rect_visible(tile) {
                             continue;
                         }
-                        let response = ui.interact(tile, id.with(("tile", index)), Sense::click());
+                        let response = ui.interact(tile, id.with(("tile", url)), Sense::click());
                         let over = pointer.is_some_and(|pos| tile.contains(pos));
                         if over {
                             ui.painter().rect_filled(
@@ -349,13 +306,17 @@ pub(super) fn draw_favourites_card(
                                 palette.accent_ink(),
                             );
                         }
-                        ui.painter().text(
-                            pos2(tile.center().x, tile.max.y - 12.0),
-                            Align2::CENTER_CENTER,
-                            ellipsize(display_name(title, url), 9),
-                            FontId::proportional(10.5),
-                            palette.text,
-                        );
+                        let name = display_name(title, url);
+                        response.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::Link, true, name)
+                        });
+                        if response.has_focus() {
+                            icons::paint_focus(ui, &palette, tile, Tier::Card);
+                        }
+                        let title = tile_title(ui, name, tile.width() - 8.0, palette.text);
+                        let center = pos2(tile.center().x, tile.bottom() - 12.0);
+                        ui.painter()
+                            .galley(center - title.size() * 0.5, title, palette.text);
                         if over {
                             let close = Rect::from_center_size(
                                 pos2(tile.max.x - 8.0, tile.min.y + 8.0),
@@ -368,7 +329,7 @@ pub(super) fn draw_favourites_card(
                                 palette.text_muted,
                             );
                             if ui
-                                .interact(close, id.with(("gx", index)), Sense::click())
+                                .interact(close, id.with(("gx", url)), Sense::click())
                                 .clicked()
                             {
                                 actions.push(UiAction::RemoveFavourite(url.clone()));
@@ -392,7 +353,7 @@ pub(super) fn draw_favourites_card(
                         continue;
                     }
                     let being_edited = editing.as_ref().is_some_and(|(at, _)| at == url);
-                    let response = ui.interact(row, id.with(("row", index)), Sense::click());
+                    let editor_id = id.with(("name", url));
                     // Hover from the pointer, not the row's response: the controls sit
                     // on top of the row, which stops the row counting as hovered.
                     let over = pointer.is_some_and(|pos| row.contains(pos));
@@ -425,25 +386,17 @@ pub(super) fn draw_favourites_card(
                         let editor = child.add_sized(
                             field.size(),
                             material.text_edit(
-                                TextEdit::singleline(&mut draft).font(FontId::proportional(12.5)),
+                                TextEdit::singleline(&mut draft)
+                                    .id(editor_id)
+                                    .font(FontId::proportional(12.5)),
                             ),
                         );
                         material.finish(&child, field, crate::overlay_glass::Role::Field);
-                        if !editor.has_focus() && !editor.lost_focus() {
-                            // Once, when the editor opens. Requesting it every frame pins the
-                            // keyboard here: clicking the address bar takes focus for a single
-                            // frame and loses it again, and every keystroke in the window ends up
-                            // in this field until it is dismissed.
-                            let focus_key = Id::unique("heion_ws_focus");
-                            if ui.ctx().data(|data| data.get_temp::<usize>(focus_key))
-                                != Some(index)
-                            {
-                                editor.request_focus();
-                                ui.ctx().data_mut(|data| data.insert_temp(focus_key, index));
-                            }
-                        }
-                        let entered = child.input(|input| input.key_pressed(Key::Enter));
-                        let escaped = child.input(|input| input.key_pressed(Key::Escape));
+                        // A single-line editor surrenders focus on Enter or Escape.
+                        let editing = editor.has_focus() || editor.lost_focus();
+                        let entered = editing && child.input(|input| input.key_pressed(Key::Enter));
+                        let escaped =
+                            editing && child.input(|input| input.key_pressed(Key::Escape));
 
                         // An explicit tick, because committing only on Enter-and-blur
                         // meant a rename was lost far more often than it was kept.
@@ -458,7 +411,7 @@ pub(super) fn draw_favourites_card(
                             palette.accent_ink(),
                         );
                         let saved = ui
-                            .interact(save, id.with(("save", index)), Sense::click())
+                            .interact(save, id.with(("save", url)), Sense::click())
                             .on_hover_text(tr("common-save"))
                             .on_hover_cursor(CursorIcon::PointingHand)
                             .clicked();
@@ -473,7 +426,7 @@ pub(super) fn draw_favourites_card(
                             palette.text_muted,
                         );
                         let cancelled = ui
-                            .interact(cancel, id.with(("cancelrename", index)), Sense::click())
+                            .interact(cancel, id.with(("cancelrename", url)), Sense::click())
                             .on_hover_text(tr("chrome-discard"))
                             .clicked();
 
@@ -488,6 +441,13 @@ pub(super) fn draw_favourites_card(
                         continue;
                     }
 
+                    let response = ui.interact(row, id.with(("row", url)), Sense::click());
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Link, true, display_name(title, url))
+                    });
+                    if response.has_focus() {
+                        icons::paint_focus(ui, &palette, row, Tier::Row);
+                    }
                     crate::overlay_glass::row_label(
                         ui,
                         row.with_min_x(row.left() + 28.0)
@@ -508,10 +468,12 @@ pub(super) fn draw_favourites_card(
                             palette.text_muted,
                         );
                         if ui
-                            .interact(rename, id.with(("edit", index)), Sense::click())
+                            .interact(rename, id.with(("edit", url)), Sense::click())
                             .on_hover_text(tr("common-rename"))
                             .clicked()
                         {
+                            // Request focus once per rename, even when reopening the same row.
+                            ui.memory_mut(|memory| memory.request_focus(editor_id));
                             edit = Some(Some((url.clone(), title.clone())));
                         }
                         let close = Rect::from_center_size(
@@ -525,7 +487,7 @@ pub(super) fn draw_favourites_card(
                             palette.text_muted,
                         );
                         if ui
-                            .interact(close, id.with(("x", index)), Sense::click())
+                            .interact(close, id.with(("x", url)), Sense::click())
                             .on_hover_text(tr("common-remove"))
                             .clicked()
                         {
@@ -546,5 +508,24 @@ pub(super) fn draw_favourites_card(
     }
     if let Some(next) = edit {
         chrome.browser.favourite_edit = next;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn favourite_tile_titles_fit_by_width() {
+        let mut output = egui::Context::default().run_ui(Default::default(), |ui| {
+            let title = |name| tile_title(ui, name, 48.0, Color32::WHITE);
+            assert!(!title("iiiiiiiii").elided);
+            for name in ["WWWWWWWWW", "長い日本語のタイトル"] {
+                let galley = title(name);
+                assert!(galley.elided);
+                assert!(galley.size().x <= 48.0);
+            }
+        });
+        output.textures_delta.clear();
     }
 }
