@@ -34,17 +34,13 @@ either.
 
 ## Changes carried on the fork
 
-Six local patches are under review for the next update. They apply after
+Three local patches are under review for the next update. They apply after
 the upstream merge. [Cache Storage](../patches/servo/cache-storage.patch)
 implements lookups and atomic batch fetches on the existing in-memory
 store. It does not persist responses across restarts. [Media metadata](../patches/servo/media-duration.patch)
 queries a seekable pipeline once when its first duration is unknown.
 [Media Source duration](../patches/servo/media-source-duration.patch)
 reads the page's declared duration when the first player snapshot omits it.
-[CSS counters](../patches/servo/css-counters.patch) number lists and
-generated content. [Silent media](../patches/servo/silent-media.patch) tells
-media that can be heard from media that can't, and [tab volume](../patches/servo/tab-volume.patch)
-lets Heion set how loud each tab is.
 
 - [File downloads](https://github.com/Goddv/servo/commit/7ab8fbfeed26) offers
   attachments, unrenderable responses, and eligible `download` links to
