@@ -186,6 +186,10 @@ clear site data or terminate the app.
       square. The SVG paint should match the reference.
 - [ ] Open [the Web Animations playback fixture](../tests/rendering/web-animation-playback.html).
       Expect `PASS` after the animation pauses, resumes, and cancels.
+- [ ] Build [the animation checks](../tests/animation/README.md) and open
+      the generated page in a second tab while a video plays. Expect all
+      eleven markers to move, replay cleanly and leave the video running.
+      Check the pictures as well as the reported positions.
 - [ ] Open [GitHub's public homepage](https://github.com/) in a clean profile.
       Verify that the introductory headline and sign-up form appear.
       Focus the email field, enter a sample address without submitting, then
