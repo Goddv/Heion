@@ -16,6 +16,7 @@ use egui::{
     TextureHandle, TextureOptions, Vec2, vec2,
 };
 use glow::HasContext as _;
+use image::{RgbImage, imageops};
 
 use super::{Look, Moment, OPENING, Place, Program, SETTLED};
 
@@ -77,14 +78,34 @@ fn decode(light: bool, small: bool) -> Option<ColorImage> {
     let picture = image::load_from_memory_with_format(bytes, image::ImageFormat::WebP)
         .inspect_err(|error| log::warn!("scene fjord: {error}"))
         .ok()?;
-    let picture = if small {
+    let mut picture = if small {
         picture.thumbnail(SMALL, SMALL)
     } else {
         picture
     }
     .into_rgb8();
+    calm_the_top(&mut picture);
     let size = [picture.width() as usize, picture.height() as usize];
     Some(ColorImage::from_rgb(size, picture.as_raw()))
+}
+
+/// Let the sky run out into even colour at the top of the picture. On a narrow
+/// page its top row goes on upwards, and there each speck would be a stripe.
+fn calm_the_top(picture: &mut RgbImage) {
+    let (across, deep) = (picture.width(), picture.height() / 8);
+    let sky = imageops::crop_imm(picture, 0, 0, across, deep).to_image();
+    let few = imageops::resize(&sky, 6, 1, imageops::FilterType::Triangle);
+    let even = imageops::resize(&few, across, 1, imageops::FilterType::Triangle);
+    for (x, y, pixel) in picture
+        .enumerate_pixels_mut()
+        .take((across * deep) as usize)
+    {
+        let there = y as f32 / deep as f32;
+        let there = there * there * (3.0 - 2.0 * there);
+        for (value, even) in pixel.0.iter_mut().zip(even.get_pixel(x, 0).0) {
+            *value = egui::lerp(f32::from(even)..=f32::from(*value), there).round() as u8;
+        }
+    }
 }
 
 /// Where a picture of `picture` size goes on a page of `page` size.
@@ -330,6 +351,11 @@ mod tests {
         assert!(dusk.width().max(dusk.height()) <= 2048);
         let small = decode(true, true).expect("a small one");
         assert_eq!(small.width(), SMALL as usize);
+        // A jump in the top row would be a stripe in the sky above it.
+        for each in [dusk, morning, small] {
+            let smooth = |two: &[Color32]| (0..3).all(|c| two[0][c].abs_diff(two[1][c]) <= 1);
+            assert!(each.pixels()[..each.width()].windows(2).all(smooth));
+        }
     }
 
     #[test]
