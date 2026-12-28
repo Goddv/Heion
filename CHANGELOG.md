@@ -2,10 +2,15 @@
 
 ## Unreleased
 
-- The experimental Fjord build pairs day and night landscapes with a
-  tinted sidebar and an animated command palette. Open tabs has a
-  cross-space search button. The preview uses a separate macOS app,
-  profile directory and keychain namespace.
+- Fjord is an experimental interface with its own macOS app, profile
+  and keychain namespace. Its toolbar moves above the page when there
+  is room. Space switching and New Tab stay in reach while tabs scroll.
+- Filter History by date or site, search Downloads by file or site, and
+  find a playing or sleeping tab by Space or folder. Page and tab
+  searches stay within the current browsing mode.
+- Switch between web search, open tabs and actions in the command
+  palette. Controls respond to keyboard focus, reduced motion and long
+  labels. New Tab follows the system appearance with paired landscapes.
 
 ## 0.2.9.3 — 28 December 2026
 

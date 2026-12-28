@@ -2,9 +2,12 @@
 
 ## Unreleased
 
-- In the Fjord preview, New Tab changes from day to night with your
-  theme. Use the magnifying glass beside Open tabs to search your
-  Spaces. Your regular browser profile stays separate.
+- In Fjord, use the Space name to switch projects and the address bar
+  to search the web, find a tab or run an action. New Tab stays at the
+  bottom of the sidebar while you scroll.
+- Find a playing tab, filter your history by site or search for a file
+  in Downloads. Select the picture in Updates to see Fjord by day and
+  by night. The preview keeps your regular profile separate.
 
 ## 0.2.9.3 — 28 December 2026
 
