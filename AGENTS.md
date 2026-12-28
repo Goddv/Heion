@@ -20,8 +20,10 @@ git worktree add -b heion/short-description .branches/short-description main
 
 - Whenever Heion is updated, present the changelog in `heion://updates` as
   an interactive page. Follow the [working example](docs/changelog-example.html)
-  for the dark gradient, Heion header, large headline, rounded feature preview,
-  sky-blue action and numbered links that stack on narrow screens.
+  for the gradient, Heion header, large headline, rounded feature preview,
+  sky-blue action and numbered links that stack on narrow screens. Follow
+  Heion’s light or dark appearance throughout. Use the platform control
+  radius for the button, hover outline and keyboard focus ring.
 - Show the version and what changed in plain language. Let people try the
   featured change and open relevant demos or settings from the page. Verify
   the actions in Heion with both keyboard and pointer.
