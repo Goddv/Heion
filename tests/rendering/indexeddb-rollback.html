@@ -75,6 +75,22 @@ async function run() {
   const key = await result(next.objectStore('books').put('third'));
   check(await committed === 'complete' && key === 3, 'The next committed book received key 3.');
 
+  const canceled = db.transaction('books', 'readwrite');
+  const settled = outcome(canceled);
+  const errors = [];
+  for (const id of [1, 2, 3]) {
+    const request = canceled.objectStore('books').delete(id);
+    request.onerror = e => {
+      e.preventDefault();
+      errors.push([id, request.error.name]);
+    };
+    request.onsuccess = () => errors.push([id, 'success']);
+  }
+  canceled.abort();
+  check(await settled === 'abort' && canceled.error === null && errors.length === 3 &&
+    errors.every(([id, name], i) => id === i + 1 && name === 'AbortError'),
+    'Canceled requests reported AbortError in order.');
+
   const conflict = db.transaction('books', 'readwrite');
   const store = conflict.objectStore('books');
   const aborted = outcome(conflict);

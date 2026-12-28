@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- After a restart, `indexedDB.databases()` includes committed databases
+  on disk and `deleteDatabase()` removes them even before the first open.
+  A site can start fresh if its database folder was removed externally.
+- Privacy settings explain which storage types the browser clears.
+- After moving or copying a profile, Servo resolves site databases under
+  that profile’s current storage directory. Opening, measuring or deleting
+  a database no longer follows the original profile’s saved path.
+- Aborted IndexedDB transactions reject outstanding requests in order with
+  `AbortError`. Late results cannot fire a success event, and the abort
+  event bubbles from the transaction to its database.
 - Servo now commits IndexedDB records, generated keys, schema changes and
   database versions together. Aborting a transaction or discarding a page
   rolls back unfinished writes. A commit already submitted still finishes.

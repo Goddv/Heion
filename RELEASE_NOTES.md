@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A site can find or delete its saved database after a restart, even
+  before opening it. Privacy settings explain what Clear Data removes.
+- If you move a profile or restore a complete backup, sites use the saved
+  data in that folder. Clearing a copy leaves the original alone.
+- Sites now get an error for each canceled request, even when the browser
+  had already started processing it.
 - If a site cancels a save or you leave halfway through it, Heion keeps the
   last complete version. Two saves at once now get separate record numbers.
   Sites stuck rejecting new records after a failed save can save again.

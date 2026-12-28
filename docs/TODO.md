@@ -36,6 +36,17 @@ regression fixture and run the affected
 
 ## 3. Daily browsing
 
+- [ ] **Site data controls.** Include IndexedDB and Cache Storage in the
+  browser’s site list and clearing actions. Coordinate open connections,
+  stop active transactions and test clearing one origin, all origins and
+  private sessions without affecting other profiles.
+
+- [ ] **IndexedDB indexes.** Implement `IDBIndex.get()` and populate indexes
+  for existing records when a store is upgraded. Check that creating a
+  unique index over duplicate data aborts the upgrade. In Servo’s IndexedDB
+  web platform tests, rerun `idbtransaction_abort` and the index and multiple
+  metadata cases in `transaction-abort-*`.
+
 - [ ] **IndexedDB downgrade compatibility.** Write records with generated
   inline keys at `id` and `meta.id`, then open a copy of the profile in
   0.2.9.2. The old reader can omit those properties. Preserve them on disk
