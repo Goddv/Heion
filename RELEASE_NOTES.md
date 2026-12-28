@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Sites can read files they saved in the cache. If one file in a group
+  fails to download, Heion keeps the previous set.
+- Video players can show the length of a file as soon as its details load.
 - On Linux, installing Heion from a Debian, RPM or Arch package now brings
   in the libraries needed to open a window on a minimal X11 desktop.
 

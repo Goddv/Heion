@@ -34,6 +34,14 @@ either.
 
 ## Changes carried on the fork
 
+Three local patches are under review for the next update. They apply after
+the upstream merge. [Cache Storage](../patches/servo/cache-storage.patch)
+implements lookups and atomic batch fetches on the existing in-memory
+store. It does not persist responses across restarts. [Media metadata](../patches/servo/media-duration.patch)
+queries a seekable pipeline once when its first duration is unknown.
+[Media Source duration](../patches/servo/media-source-duration.patch)
+reads the page's declared duration when the first player snapshot omits it.
+
 - [File downloads](https://github.com/Goddv/servo/commit/7ab8fbfeed26) offers
   attachments, unrenderable responses, and eligible `download` links to
   Heion. After consent, Servo streams the original response so redirects,

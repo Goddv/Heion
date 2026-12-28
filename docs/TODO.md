@@ -60,6 +60,11 @@ regression fixture and run the affected
   and failures separately per platform. Compare the same sequence against
   a local Media Source fixture and log buffer ranges and player errors.
 
+- [ ] **WebRTC data channels.** In both 0.2.9.2 and 0.2.9.3 for Apple
+  silicon, the [Web API fixture](../tests/rendering/web-apis.html) receives
+  an empty offer from Servo's generic WebRTC backend. Check offer and
+  answer generation and transfer a message between two local peers before
+  claiming data channel support. Keep the device permission checks in place.
 - [ ] **Web compatibility.** Reduce failures to small fixtures and fix the
   shared DOM, CSS, JavaScript or embedder behaviour. Check YouTube search
   results, GitHub repository lists and file pages (long commit titles,

@@ -95,6 +95,43 @@
       order.join() === "held exclusive,then shared";
   }
 
+  async function checkCacheStorage() {
+    // A DOMString can contain lone UTF-16 surrogates. When matching by
+    // name they must stay distinct from the replacement character.
+    const prefix = "heion-api-" + Date.now();
+    const name = prefix + "\uD800";
+    const other = prefix + "\uFFFD";
+    const cache = await caches.open(name);
+    const path = "web-apis-worker.js";
+    try {
+      await cache.put(path, new Response("original"));
+      await (await caches.open(other)).put(path, new Response("other"));
+      const request = new Request(path + "?v=1", { method: "POST" });
+      if (await cache.match(request, { ignoreSearch: true })) return false;
+      const options = { cacheName: name, ignoreMethod: true, ignoreSearch: true };
+      const hit = await caches.match(request, options);
+      if (!hit || await hit.text() !== "original") return false;
+      // The failed batch must not overwrite the old response, or install
+      // the other entry before discovering the duplicate key.
+      try {
+        await cache.addAll([path, path + "?v=2", path + "#fragment"]);
+        return false;
+      } catch (error) {
+        if (error.name !== "InvalidStateError") throw error;
+      }
+      const old = await cache.matchAll();
+      if (!Object.isFrozen(old) || old.length !== 1 ||
+          await old[0].text() !== "original") return false;
+      await cache.add(path);
+      await cache.addAll([path + "?v=2", path + "?v=3"]);
+      const entries = await cache.matchAll(path, { ignoreSearch: true });
+      return entries.length === 3 && entries.every(entry => entry.ok) &&
+        (await entries[0].text()).includes("skipWaiting");
+    } finally {
+      await Promise.all([caches.delete(name), caches.delete(other)]);
+    }
+  }
+
   const checks = [
     ["IndexedDB round trip", checkIndexedDB],
     ["OffscreenCanvas pixel", checkOffscreenCanvas],
@@ -102,6 +139,7 @@
     ["Service Worker API", () => "serviceWorker" in navigator],
     ["Service worker ready", checkServiceWorkerReady],
     ["Storage API", () => "storage" in navigator],
+    ["Cache Storage lookup and atomic updates", checkCacheStorage],
     ["Web Locks", checkWebLocks],
     ["Web Animations constructor", () => new Animation() instanceof Animation],
     ["WebXR API", () => "xr" in navigator],

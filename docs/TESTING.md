@@ -143,9 +143,15 @@ clear site data or terminate the app.
 - [ ] Serve this repository over loopback with `python3 -m http.server 8000 --bind 127.0.0.1`.
       In a GStreamer build, open
       [the web API fixture](http://127.0.0.1:8000/tests/rendering/web-apis.html).
-      Verify the API checks, including that a service worker becomes ready
-      and that web locks queue and share,
-      and the absence of device access.
+      Verify that a service worker becomes ready, web locks queue and share,
+      and the page has no device access. The Cache Storage check reads a
+      saved response twice, distinguishes two similar cache names and checks
+      that a duplicate request rejects the entire batch without replacing
+      the old response. The separate WebRTC offer check currently fails
+      with the generic Servo backend.
+- [ ] In a GStreamer build, open [initial video duration](http://127.0.0.1:8000/tests/rendering/video-duration.html).
+      All nine clips should report two seconds at the first metadata event
+      and just one duration change each.
 - [ ] Open [the responsive card fixture](../tests/rendering/aspect-ratio.html)
       in Heion. Expect `PASS` and two matching boxes in each row.
 - [ ] Open [the legacy document collection fixture](../tests/rendering/legacy-document-collection.html).
@@ -166,7 +172,9 @@ clear site data or terminate the app.
       changes after the first paint.
 - [ ] In a GStreamer build with `media-source`, open
       [the media source fixture](../tests/rendering/media-source.html).
-      Expect eleven lines that say PASS. Cancelling the first fragment should keep
+      Expect eleven lines that say PASS. The first duration change and the
+      initial metadata must both report the page's 60-second duration.
+      Cancelling the first fragment should keep
       the track ready for a later fragment. Test paused seeks and switching
       direction while buffering. A backward seek to 5.1 seconds should wait for
       the missing fragment, then play past 5.7 seconds. The last check closes

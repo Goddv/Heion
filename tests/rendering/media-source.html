@@ -172,10 +172,22 @@
   }
 
   async function checkPageDuration() {
-    const { source, append } = await open(60);
-    await append(fragments[0]);
-    await append(fragments[1]);
-    return source.duration === 60;
+    const changes = [];
+    const record = () => changes.push(video.duration);
+    const metadata = once(video, "loadedmetadata").then(() => video.duration);
+    video.addEventListener("durationchange", record);
+    try {
+      const { source, append } = await open(60);
+      await append(fragments[0]);
+      await append(fragments[1]);
+      const initial = await metadata;
+      // Check for a duplicate queued just after the metadata event.
+      await new Promise(resolve => setTimeout(resolve, 300));
+      return initial === 60 && source.duration === 60 &&
+        changes.length === 1 && changes[0] === 60;
+    } finally {
+      video.removeEventListener("durationchange", record);
+    }
   }
 
   async function checkUnlimitedDuration() {

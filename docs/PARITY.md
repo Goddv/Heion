@@ -143,7 +143,8 @@ the site and username.
   connection that rendered the page. Pages from this computer, files and
   Heion's own pages are named as such rather than "not secure".
 - **Capture and WebRTC.** Builds with GStreamer expose peer connections and
-  transceivers. Device enumeration and capture need per-origin permission
+  transceivers. The generic WebRTC backend returns an empty offer even after
+  a page creates a data channel. Device enumeration and capture need per-origin permission
   checks, device lifecycle management, and a capture indicator. Servo's
   canvas capture currently creates a stream without supplying canvas frames.
 - **Partial APIs and devices.** Servo exposes parts of Web Animations,
