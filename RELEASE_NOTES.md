@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Heion’s Dock icon stays the same size when you switch between light and
+  dark on macOS.
 - When you skip back to part of a video that is still loading, playback
   waits for that part instead of getting stuck on a later scene.
 - If Heion quits while a site is setting up storage, the site can try

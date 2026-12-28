@@ -4,8 +4,8 @@ Refraction is two glass towers side by side. The
 [Icon Composer document](Heion.icon) contains editable layers and separate
 white and midnight backgrounds for the Default and Dark appearances.
 
-Export both renditions with Icon Composer's `ictool` at the same scale, so the
-icon keeps its size when Heion switches between light and dark:
+Export both renditions with Icon Composer’s `ictool` at the same scale for
+in-browser artwork. The macOS packaging step sets the Dock margins.
 
 ```sh
 ictool=/Applications/Icon\ Composer.app/Contents/Executables/ictool
@@ -18,8 +18,14 @@ sips --padToHeightWidth 512 512 /tmp/dark.png --out assets/icon/heion-macos-dark
 ```
 
 Run `./scripts/make-icons.py` to update the launcher PNGs and Windows ICO. The
-macOS bundler compiles both appearances into the asset catalog and provides a
-default ICNS as a fallback. Heion shows the dark icon in the Dock and in its own
-pages whenever it is dark, unless a different macOS icon style is selected.
+macOS bundler compiles both appearances into the asset catalog. It runs
+`scripts/make-icns.sh` to build the default fallback and the dark Dock icon.
+The script uses the 928 and 464 pixel exports above. Update the source sizes
+there if the artwork margins change.
+
+The two ICNS files have the same transparent border at each size as the
+layered icon. The tile occupies 52 of 64 pixels, 104 of 128 and 412 of 512.
+Check the running icon against Finder when switching between light and dark.
+With a custom macOS icon style selected, the system controls the appearance.
 
 The [scalable light icon](heion-icon-default.svg) is used by Linux launchers.

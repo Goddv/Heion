@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The macOS dark Dock icon and the fallback ICNS now use the same margins
+  as the layered app icon at each packaged size.
 - After a seek, the GStreamer Media Source feed waits for the requested
   audio and video before queuing a later buffered range. This fixes a stall
   when seeking backward into a gap on YouTube. Added a local regression

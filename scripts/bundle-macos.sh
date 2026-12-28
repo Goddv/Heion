@@ -210,7 +210,7 @@ note "$(lipo -archs "$BIN_DIR/Heion")"
 
 say "icon"
 ./scripts/make-icns.sh
-cp assets/icon/Heion.icns "$RES_DIR/Heion.icns"
+cp assets/icon/Heion.icns assets/icon/HeionDark.icns "$RES_DIR/"
 cp assets/licenses/NotoSansJP-OFL.txt "$RES_DIR/"
 cp assets/licenses/web-animations-APACHE-2.0.txt "$RES_DIR/"
 cp assets/licenses/Phosphor-MIT.txt "$RES_DIR/"
