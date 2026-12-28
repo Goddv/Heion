@@ -28,7 +28,6 @@ pub(crate) fn builtin_column(available: f32) -> f32 {
         .min(available)
         .max(0.0)
 }
-pub(crate) const BUILTIN_HEADING: f32 = 23.0;
 
 pub(crate) fn paint_builtin_page(root: &Ui, rect: Rect, palette: &Palette) {
     let colour = if palette.dark {

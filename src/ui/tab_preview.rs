@@ -20,6 +20,7 @@ pub(super) struct Preview<'a> {
     pub(super) url: &'a str,
     /// The page as it last looked, when Heion has a picture of it.
     pub(super) picture: Option<egui::TextureId>,
+    pub(super) glyph: Option<Icon>,
     pub(super) state: tabs_page::State,
     pub(super) last_seen: Option<Instant>,
     pub(super) in_split: bool,
@@ -76,7 +77,11 @@ pub(super) fn show(
 
     let screen = ctx.content_rect();
     let row = response.rect;
-    let picture_height = (WIDTH * super::TAB_PICTURE_ASPECT).round();
+    let picture_height = if preview.picture.is_some() {
+        (WIDTH * super::TAB_PICTURE_ASPECT).round()
+    } else {
+        0.
+    };
     let height = picture_height + 92.0;
     // Beside the sidebar, on whichever side has room.
     let x = if row.right() + 12.0 + WIDTH <= screen.right() - 8.0 {
@@ -135,39 +140,42 @@ fn paint_card(
 ) {
     let painter = ui.painter();
     let inset = 8.0;
-    let picture = Rect::from_min_size(
-        card.min + vec2(inset, inset),
-        vec2(
-            card.width() - inset * 2.0,
-            (WIDTH * super::TAB_PICTURE_ASPECT).round() - inset,
-        ),
-    );
-    let corner = CornerRadius::same(palette.radius(Tier::Row));
-    match preview.picture {
-        Some(texture) => {
-            painter.add(
-                egui::epaint::RectShape::filled(picture, corner, Color32::WHITE)
-                    .with_texture(texture, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))),
+    let left = card.left() + inset + 4.;
+    let right = card.right() - inset - 4.;
+    let top = card.top() + inset;
+    let (text_x, mut y) = if let Some(texture) = preview.picture {
+        let picture = Rect::from_min_max(
+            card.min + vec2(inset, inset),
+            pos2(card.right() - inset, card.bottom() - 92.),
+        );
+        let corner = palette.corner(Tier::Row);
+        painter.add(
+            egui::epaint::RectShape::filled(picture, corner, Color32::WHITE)
+                .with_texture(texture, Rect::from_min_max(pos2(0., 0.), pos2(1., 1.))),
+        );
+        painter.rect_stroke(
+            picture,
+            corner,
+            Stroke::new(1., palette.border),
+            StrokeKind::Inside,
+        );
+        (left, picture.bottom() + 9.)
+    } else {
+        // With no captured page, show a compact identity beside the title.
+        let tile = Rect::from_min_size(pos2(left, top + 2.), vec2(38., 38.));
+        if let Some(icon) = favicon {
+            painter.rect_filled(
+                tile,
+                palette.rounding(Tier::Row, tile),
+                palette.surface_hover,
             );
-            painter.rect_stroke(
-                picture,
-                corner,
-                Stroke::new(1.0, palette.border),
-                egui::StrokeKind::Inside,
-            );
-        },
-        None => {
-            painter.rect_filled(picture, corner, palette.surface_hover);
-            let mark = Rect::from_center_size(picture.center(), vec2(30.0, 30.0));
-            match favicon {
-                Some(icon) => icon.paint(painter, mark, palette.dark, 1.0),
-                None => icons::draw_icon(painter, mark, Icon::Globe, palette.text_muted),
-            }
-        },
-    }
-
-    let text_x = card.min.x + inset + 4.0;
-    let text_width = card.width() - (inset + 4.0) * 2.0;
+            icon.paint(painter, tile.shrink(8.), palette.dark, 1.);
+        } else {
+            settings_page::icon_tile(painter, tile, preview.glyph.unwrap_or(Icon::Globe), palette);
+        }
+        (tile.right() + 10., top + 3.)
+    };
+    let text_width = right - text_x;
     let mut title = egui::text::LayoutJob::simple(
         preview.title.to_owned(),
         FontId::proportional(13.5),
@@ -178,7 +186,6 @@ fn paint_card(
     title.wrap.break_anywhere = false;
     title.wrap.overflow_character = Some('…');
     let title = painter.layout_job(title);
-    let mut y = picture.max.y + 9.0;
     painter.galley(pos2(text_x, y), title.clone(), palette.text);
     y += title.size().y + 2.0;
     let mut place = egui::text::LayoutJob::simple_singleline(
@@ -202,7 +209,7 @@ fn paint_card(
     if preview.state != tabs_page::State::Front {
         facts.push((palette.text_muted, seen(preview.last_seen)));
     }
-    let mut x = text_x;
+    let mut x = left;
     for (tint, label) in facts {
         let text = painter.layout_no_wrap(label, FontId::proportional(11.5), palette.text);
         let chip = Rect::from_min_size(pos2(x, y), vec2(text.size().x + 22.0, 20.0));
@@ -235,6 +242,9 @@ fn state_tint(state: tabs_page::State, palette: &Palette) -> Color32 {
 /// The host a tab is on, without `www.`, or its address for one of Heion's
 /// own pages.
 fn place_of(url: &str) -> String {
+    if url.starts_with("heion://") {
+        return url.to_owned();
+    }
     url::Url::parse(url)
         .ok()
         .and_then(|url| {

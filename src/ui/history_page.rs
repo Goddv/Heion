@@ -24,9 +24,10 @@ pub(super) fn draw_history_page(
     ui.shrink_clip_rect(page);
 
     let has_history = !chrome.library.history.is_empty();
-    settings_page::page_heading(
+    settings_page::page_heading_icon(
         &mut ui,
         &palette,
+        Icon::History,
         tr("common-history"),
         Some(tr("history-description")),
         |ui| {

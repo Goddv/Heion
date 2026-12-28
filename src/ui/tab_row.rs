@@ -328,6 +328,9 @@ pub(super) fn tab_row(
     let (_, slot) = ui.allocate_space(vec2(ui.available_width(), row_height * intro));
     let mut rect = Rect::from_min_size(slot.min, vec2(slot.width(), row_height));
 
+    if style.selected && intro >= 1. {
+        spaces::reveal(ui, Id::unique(("active_row", style.tab_id)), rect, duration);
+    }
     // Rows slide to a new place when a tab above them opens, closes or moves,
     // instead of jumping there.
     if let Some(origin) = ctx.data(|data| data.get_temp::<f32>(spaces::tab_list_origin_id())) {

@@ -214,7 +214,7 @@ pub fn toggle_row(
     let text_width = (width - 57.).max(1.);
     let title = ui.painter().layout(
         label.to_owned(),
-        FontId::proportional(13.5),
+        FontId::proportional(14.0),
         palette.text,
         text_width,
     );

@@ -33,9 +33,10 @@ pub(super) fn draw_downloads_page(
                 .items
                 .iter()
                 .any(|item| item.state != DownloadState::Running);
-            settings_page::page_heading(
+            settings_page::page_heading_icon(
                 ui,
                 &palette,
+                Icon::Download,
                 tr("common-downloads"),
                 Some(tr("downloads-description")),
                 |ui| {

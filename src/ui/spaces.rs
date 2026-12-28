@@ -45,6 +45,32 @@ pub(super) fn tab_list_id() -> Id {
     Id::unique("tab_list")
 }
 
+/// Reveal a new selection once, including switches from the keyboard or
+/// a different Space. Do not follow it during manual scrolling. Shortening
+/// the list viewport can hide an unchanged selection and needs a new check.
+pub(super) fn reveal(ui: &Ui, id: Id, rect: Rect, duration: f32) {
+    let list = tab_list_id().with("last_revealed");
+    let height = ui.clip_rect().height().round() as i32;
+    if height <= 0 {
+        return;
+    }
+    let changed = ui.ctx().data_mut(|data| {
+        let old = data.get_temp::<(Id, i32)>(list);
+        if old != Some((id, height)) {
+            data.insert_temp(list, (id, height));
+        }
+        old.is_none_or(|(last, h)| last != id || height < h)
+    });
+    if changed && (rect.top() < ui.clip_rect().top() || rect.bottom() > ui.clip_rect().bottom()) {
+        let motion = if duration > 0. {
+            egui::style::ScrollAnimation::duration(duration)
+        } else {
+            egui::style::ScrollAnimation::none()
+        };
+        ui.scroll_to_rect_animation(rect, None, motion);
+    }
+}
+
 /// Where a tab's row was last drawn and what it said, so the row can fade out
 /// in place once the tab closes.
 #[derive(Clone)]
@@ -608,6 +634,9 @@ fn folder_row(
     let height = 32.0;
     let (_, row) = ui.allocate_space(vec2(ui.available_width(), height));
     let id = ui.scope_id().with(("tab_folder", folder.id));
+    if selected_inside {
+        reveal(ui, id, row, palette.material.animation);
+    }
     let dragged_over = drag_at.is_some_and(|point| row.intersect(ui.clip_rect()).contains(point));
     let intro = 1.0
         - glass::ease_out(ui.ctx().animate_bool_with_time(
@@ -813,6 +842,14 @@ fn manager_row(
         .browser
         .active_tab()
         .is_some_and(|tab| tab.kind == TabKind::Tabs);
+    if selected {
+        reveal(
+            ui,
+            Id::unique("manager_row"),
+            row,
+            palette.material.animation,
+        );
+    }
     let select_t = glass::ease_out(ui.ctx().animate_bool_with_time(
         response.id.with("selected"),
         selected,
@@ -940,6 +977,14 @@ fn pinned_tile(
     actions: &mut Vec<UiAction>,
 ) -> TabRowOut {
     let (rect, response) = ui.allocate_exact_size(vec2(42.0, 42.0), Sense::click_and_drag());
+    if style.selected {
+        reveal(
+            ui,
+            Id::unique(("active_pin", style.tab_id)),
+            rect,
+            palette.material.animation,
+        );
+    }
     let material = (style.native_overlay && rect.intersect(ui.clip_rect()).is_positive())
         .then(|| crate::overlay_glass::Surface::begin(ui));
     let (ink, _) = row_ink(palette, if style.selected { 1.0 } else { 0.0 });
@@ -1249,7 +1294,10 @@ pub(super) fn body(
             (chrome.settings.tab_previews && !tab.pinned).then(|| super::tab_preview::Preview {
                 title: &tab.title,
                 url: &tab.url,
-                picture: chrome.tab_previews.get(&tab.id).copied(),
+                picture: (tab.kind == TabKind::Web)
+                    .then(|| chrome.tab_previews.get(&tab.id).copied())
+                    .flatten(),
+                glyph: internal_glyph(tab.kind),
                 state: super::tabs_page::state_of(chrome, tab),
                 last_seen: chrome.browser.last_seen.get(&tab.id).copied(),
                 in_split: split_pane.is_some(),
