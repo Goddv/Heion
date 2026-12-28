@@ -14,6 +14,10 @@
 - Downloads, Tabs, Updates and Settings are tidier, react to the pointer and
   show where you are when you use the keyboard. Downloads of unknown size now
   show that they are still running.
+- Logos and drawings that some sites showed far too small now fill the space
+  meant for them.
+- Icons and logos keep their proportions. Many looked squashed or stretched
+  when the space for them had another shape.
 
 ## 0.2.9.2 — 28 December 2026
 

@@ -13,10 +13,13 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The fork last [merged upstream](https://github.com/Goddv/servo/commit/9ca05150a65)
+The fork last [merged upstream](https://github.com/Goddv/servo/commit/b743d9380e8)
 on 28 December 2026, at upstream's
-[3033ba4e93f](https://github.com/servo/servo/commit/3033ba4e93f), for Heion
-0.2.9.2. It clashed with the fork's patches in six files, over text
+[470b8783f0a](https://github.com/servo/servo/commit/470b8783f0a), without
+clashes. The [merge before it](https://github.com/Goddv/servo/commit/9ca05150a65),
+the same day and for Heion 0.2.9.2, was at
+[3033ba4e93f](https://github.com/servo/servo/commit/3033ba4e93f). It clashed
+with the fork's patches in six files, over text
 decorations, the ellipsis of a clamped line and Web Locks in workers. An
 [earlier merge](https://github.com/Goddv/servo/commit/817b8ec1a96), on
 24 December, clashed over flexbox baselines and the report of an uncaught
@@ -162,10 +165,26 @@ either.
   sizes an SVG that has a `viewBox` but no `width` or `height` as `contain`
   when `mask-size` or `background-size` is `auto`. The image cache reads the
   root element's own dimensions for it, since usvg fills in missing ones from
-  the `viewBox`. An SVG without a `viewBox` keeps the size usvg gives it, and
-  `<img>` still takes the size of the `viewBox`. An image too large for whole
-  pixels, as a [border image](https://github.com/Goddv/servo/commit/50deb317837)
-  too, no longer panics.
+  the `viewBox`. An SVG without a `viewBox` keeps the size usvg gives it. An
+  image too large for whole pixels, as a
+  [border image](https://github.com/Goddv/servo/commit/50deb317837) too, no
+  longer panics.
+- [SVG images without a size](https://github.com/Goddv/servo/commit/950623466609)
+  gives `<img>` the same natural dimensions, so an SVG with only a `viewBox`
+  is laid out by its aspect ratio like an inline `<svg>`. A grid item without
+  a natural width takes it from its aspect ratio as well. An image from the
+  CSS `content` property still takes the size of the `viewBox`.
+- [SVG proportions](https://github.com/Goddv/servo/commit/d08226ab2f1a)
+  draws an SVG at the size of its box by `preserveAspectRatio`. The image cache
+  reverts the `viewBox` transform that usvg applied for the document's own
+  size and applies the one for the box. It also paints the root element's
+  `background-color` over the whole box, where usvg only covers the `viewBox`,
+  [unless usvg does not support the color](https://github.com/Goddv/servo/commit/7d24564e7ff).
+  An SVG without a `viewBox` is still stretched, as it should be, except
+  inline, where it is not scaled. Links into a `<view>` element are not
+  supported, so its `preserveAspectRatio` has no effect. An `<img>` whose SVG
+  has `preserveAspectRatio="none"` still takes an automatic height from the
+  `viewBox`, where Chromium uses 150 pixels.
 - [Mouse click events](https://github.com/Goddv/servo/commit/44f3d130b96c)
   exposes `click` and `auxclick` from mouse input as `PointerEvent` instances.
 - [Inline SVG paint variables](https://github.com/Goddv/servo/commit/fa44c843967a)
