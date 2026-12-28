@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Inline SVG namespace declarations</title>
+<style>
+  body { margin: 32px; font: 16px system-ui; color: #172635; background: white; }
+  #icons { display: flex; gap: 16px; }
+  svg { width: 64px; height: 64px; color: #007f54; fill: currentColor; background: #e8f4ef; }
+</style>
+<h1>Inline SVG namespace declarations</h1>
+<p>All eight tiles should have the same green check mark.</p>
+<div id="icons">
+  <svg viewBox="0 0 24 24"><path d="M3 13l3-3 4 4 8-9 3 3-11 12z"/></svg>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <path d="M3 13l3-3 4 4 8-9 3 3-11 12z"/>
+  </svg>
+  <svg xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" style="width: 24px; height: 24px">
+      <path d="M3 13l3-3 4 4 8-9 3 3-11 12z"/>
+    </svg>
+  </svg>
+  <svg viewBox="0 0 24 24">
+    <path d="M3 13l3-3 4 4 8-9 3 3-11 12z"/>
+    <foreignObject width="1" height="1"><div xmlns="http://www.w3.org/1999/xhtml"></div></foreignObject>
+  </svg>
+</div>
+<p id="result">Checking the live attributes…</p>
+<script>
+  const svgNS = "http://www.w3.org/2000/svg";
+  const xmlnsNS = "http://www.w3.org/2000/xmlns/";
+  const row = document.getElementById("icons");
+  const [control, parsed] = row.children;
+  const plain = control.cloneNode(true);
+  plain.setAttribute("xmlns", svgNS);
+  const qualified = control.cloneNode(true);
+  qualified.setAttributeNS(xmlnsNS, "xmlns", svgNS);
+  const both = plain.cloneNode(true);
+  both.setAttributeNS(xmlnsNS, "xmlns", svgNS);
+  const late = control.cloneNode(true);
+  row.append(plain, qualified, both, late);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    late.setAttribute("xmlns", svgNS);
+    requestAnimationFrame(() => {
+      const intact = !control.hasAttributeNS(null, "xmlns") &&
+        [plain, both, late].every(el => el.getAttributeNS(null, "xmlns") === svgNS) &&
+        [parsed, qualified, both].every(el => el.getAttributeNS(xmlnsNS, "xmlns") === svgNS);
+      document.getElementById("result").textContent = intact
+        ? "PASS — live attributes preserved" : "FAIL — live attributes changed";
+    });
+  }));
+</script>
