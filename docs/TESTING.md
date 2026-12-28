@@ -181,8 +181,15 @@ clear site data or terminate the app.
       attributes. On YouTube, check the logo, menu, search, sign-in and
       player icons after the page finishes loading.
 - [ ] Open [the IndexedDB rollback check](http://127.0.0.1:8000/tests/rendering/indexeddb-rollback.html).
-      Expect eleven PASS lines. Aborted writes and upgrades should preserve
+      Expect twelve PASS lines. Aborted writes and upgrades should preserve
       existing data. Overlapping saves should get distinct automatic keys.
+- [ ] In a disposable profile, save a record at a fixed local origin and
+      quit. Copy the full profile, open the copy and confirm the record is
+      readable. Change it in the copy and restart. Before opening it again,
+      check that `indexedDB.databases()` includes the database, then call
+      `indexedDB.deleteDatabase(name)`. Check the copy starts empty and
+      the original still contains the original value. Rename the
+      original profile directory and read the record again at the same origin.
 - [ ] Open [the IndexedDB navigation check](http://127.0.0.1:8000/tests/rendering/indexeddb-navigation.html).
       Expect PASS after it follows a link during an active write. The next
       page should read the saved marker and find no unfinished progress.
