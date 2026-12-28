@@ -10,10 +10,11 @@ pub(super) struct TabRowStyle<'a> {
     pub(super) loading: bool,
     /// The tab is playing media, so it wears a speaker.
     pub(super) playing: bool,
+    pub(super) muted: bool,
     /// The tab's page has been put to sleep to save memory, so it wears a
     /// moon. It wakes, reloading, when chosen.
     pub(super) asleep: bool,
-    pub(super) pinnable: bool,
+    pub(super) web: bool,
     pub(super) pinned: bool,
     pub(super) workspace: usize,
     pub(super) folder: Option<crate::state::FolderId>,
@@ -266,9 +267,77 @@ pub(super) fn note_tab_trace(ctx: &egui::Context, style: &TabRowStyle, rect: Rec
     });
 }
 
-/// The tab's name for assistive technology, which says when it is playing.
+/// A muted tab keeps its button even after playback stops.
+impl TabRowStyle<'_> {
+    pub(super) fn speaker(&self) -> Option<Icon> {
+        if self.muted {
+            Some(Icon::SpeakerX)
+        } else {
+            self.playing.then_some(Icon::Speaker)
+        }
+    }
+
+    fn mute_label(&self) -> &'static str {
+        tr(if self.muted {
+            "sidebar-unmute-tab"
+        } else {
+            "sidebar-mute-tab"
+        })
+    }
+
+    /// Use the same control on a row and on a pinned tile. On a stock Servo
+    /// build the speaker remains an indicator.
+    pub(super) fn mute_button(
+        &self,
+        ui: &Ui,
+        rect: Rect,
+        palette: &Palette,
+        actions: &mut Vec<UiAction>,
+    ) -> Option<egui::Response> {
+        if !cfg!(servo_tab_mute) || !self.web || self.speaker().is_none() {
+            return None;
+        }
+        // Capture drag as well as click so a press on the button cannot
+        // start dragging the tab underneath it.
+        let response = ui.interact(
+            rect,
+            Id::unique(("tab_mute", self.tab_id)),
+            Sense::click_and_drag(),
+        );
+        let label = self.mute_label();
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                response.enabled(),
+                format!("{label} · {}", self.title),
+            )
+        });
+        if self.dragging.is_none() {
+            if response.clicked() {
+                actions.push(UiAction::ToggleTabMute(self.tab_id));
+            }
+            if ui.is_rect_visible(rect) {
+                let button = response.clone().on_hover_cursor(CursorIcon::PointingHand);
+                crate::overlay_glass::tooltip(button, palette, label);
+            }
+        }
+        Some(response)
+    }
+}
+
+pub(super) fn mute_hover(button: &egui::Response, palette: &Palette) -> f32 {
+    glass::ease_out(button.ctx.animate_bool_with_time(
+        button.id.with("hover"),
+        button.hovered() || button.has_focus(),
+        palette.material.animation,
+    ))
+}
+
+/// The tab's name and sound state for assistive technology.
 pub(super) fn accessible_title(style: &TabRowStyle) -> String {
-    if style.playing {
+    if style.muted {
+        crate::l10n::message("sidebar-tab-muted", [("title", style.title.into())])
+    } else if style.playing {
         crate::l10n::message("sidebar-tab-playing", [("title", style.title.into())])
     } else {
         style.title.to_owned()
@@ -368,6 +437,16 @@ pub(super) fn tab_row(
         scope.with(("tab_close", style.tab_id)),
         Sense::click(),
     );
+    // Keep the speaker still when the close button appears under the pointer.
+    let mute = style.mute_button(
+        ui,
+        Rect::from_center_size(
+            pos2(close_rect.left() - 13.0, rect.center().y),
+            vec2(22.0, 22.0),
+        ),
+        palette,
+        actions,
+    );
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::Role::Tab,
@@ -393,8 +472,9 @@ pub(super) fn tab_row(
 
     tab_context_menu(&response, &style, actions);
     let out = TabRowOut {
-        clicked: response.clicked() && !close_response.clicked(),
-        // The middle button closes a tab wherever it lands on the row.
+        clicked: response.clicked()
+            && !close_response.clicked()
+            && !mute.as_ref().is_some_and(egui::Response::clicked),
         close_clicked: close_response.clicked()
             || close_response.middle_clicked()
             || response.middle_clicked(),
@@ -408,7 +488,8 @@ pub(super) fn tab_row(
     }
     note_tab_trace(&ctx, &style, rect);
     let favicon = load_favicon();
-    let hovered = response.hovered() || close_response.hovered();
+    let on_mute = mute.as_ref().is_some_and(egui::Response::hovered);
+    let hovered = response.hovered() || close_response.hovered() || on_mute;
     // Keyed by tab identity, not layout position, so closing a tab doesn't
     // shift animation state onto its neighbor.
     let hover_t = glass::ease_out(ui.ctx().animate_bool_with_time(
@@ -489,10 +570,9 @@ pub(super) fn tab_row(
     };
     let show_close =
         hovered || style.selected || style.always_show_close || close_response.has_focus();
-    // The speaker, or the moon of a sleeping tab, sits where the close
-    // button would, and steps left of it when the button shows.
-    let status = if style.playing {
-        Some((Icon::Speaker, ink))
+    // Passive indicators can share the space taken by the close button.
+    let status = if let Some(icon) = style.speaker() {
+        Some((icon, ink))
     } else if style.pinned {
         Some((Icon::Pin, ink_muted))
     } else if style.asleep {
@@ -501,6 +581,9 @@ pub(super) fn tab_row(
         None
     };
     let speaker = status.is_some().then(|| {
+        if let Some(button) = &mute {
+            return button.rect;
+        }
         let x = if show_close {
             close_rect.left() - 9.0
         } else {
@@ -544,7 +627,19 @@ pub(super) fn tab_row(
     );
 
     if let (Some(speaker), Some((icon, tint))) = (speaker, status) {
-        icons::draw_icon(painter, speaker, icon, tint);
+        if let Some(button) = &mute {
+            // Use this row's contrasting ink even on a custom accent colour.
+            let hover = mute_hover(button, palette);
+            if hover > 0.0 {
+                painter.circle_filled(speaker.center(), 11.0, tint.gamma_multiply(0.12 * hover));
+            }
+            icons::draw_icon(painter, speaker.shrink(3.5), icon, tint);
+            if button.has_focus() {
+                icons::paint_focus(ui, palette, speaker, Tier::Control);
+            }
+        } else {
+            icons::draw_icon(painter, speaker, icon, tint);
+        }
     }
     if let Some((badge, (first, stacked))) = pane_badge {
         paint_split_badge(
@@ -593,7 +688,7 @@ pub(super) fn tab_row(
         None => {},
     }
 
-    if style.dragging.is_none() {
+    if style.dragging.is_none() && !on_mute {
         let response = response.on_hover_cursor(CursorIcon::PointingHand);
         match &style.preview {
             Some(preview) => {
@@ -663,7 +758,7 @@ pub(super) fn tab_context_menu(
     actions: &mut Vec<UiAction>,
 ) {
     crate::overlay_glass::context_menu(response, |ui| {
-        if style.pinnable
+        if style.web
             && ui
                 .button(if style.pinned {
                     tr("chrome-unpin")
@@ -673,6 +768,10 @@ pub(super) fn tab_context_menu(
                 .clicked()
         {
             actions.push(UiAction::TogglePin(style.tab_id));
+            ui.close();
+        }
+        if cfg!(servo_tab_mute) && style.web && ui.button(style.mute_label()).clicked() {
+            actions.push(UiAction::ToggleTabMute(style.tab_id));
             ui.close();
         }
         if !style.pinned {
@@ -719,7 +818,7 @@ pub(super) fn tab_context_menu(
                 }
             });
         }
-        if style.pinnable && ui.button(tr("share-menu")).clicked() {
+        if style.web && ui.button(tr("share-menu")).clicked() {
             actions.push(UiAction::Share(Some(style.tab_id), response.rect));
             ui.close();
         }

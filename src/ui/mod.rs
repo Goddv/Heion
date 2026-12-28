@@ -95,6 +95,7 @@ pub enum UiAction {
     /// Bring back the most recently closed tab.
     ReopenClosedTab,
     TogglePin(TabId),
+    ToggleTabMute(TabId),
     /// The tab management page, in the active Space.
     OpenTabManager,
     /// Put a background tab to sleep.

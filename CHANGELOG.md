@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Inline SVGs copied from templates, cloned or imported from another document
+  retain their viewBox proportions. Removing the viewBox resets the ratio.
+- Click a playing tab’s speaker or right-click a tab to mute it. Muting
+  leaves playback running and preserves each player’s own sound setting.
+  The tab stays muted through reloads and navigation.
+- Press ⇧⌘A (Ctrl+Shift+A elsewhere) to find open tabs by title, address
+  or Space. Regular and private Spaces have separate results.
+
 - `Element.animate()` and `new Animation()` draw their in-between values, and
   `getComputedStyle()` reports them. The Servo fork computes keyframes against
   the element's style and combines all script animations of an element before

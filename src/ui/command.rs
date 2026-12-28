@@ -13,6 +13,7 @@ const PADDING: i8 = 14;
 pub enum CommandMode {
     NewTab,
     CurrentTab,
+    TabSearch,
 }
 
 pub struct CommandBar {
@@ -51,7 +52,7 @@ impl CommandBar {
         Self {
             mode,
             query: match mode {
-                CommandMode::NewTab => String::new(),
+                CommandMode::NewTab | CommandMode::TabSearch => String::new(),
                 CommandMode::CurrentTab => address.to_owned(),
             },
             completion: None,
@@ -77,7 +78,7 @@ impl CommandBar {
         self.transition.is_some()
     }
 
-    fn prepare_editor(&mut self, ctx: &egui::Context, id: Id) {
+    fn prepare_editor(&mut self, ctx: &egui::Context, id: Id) -> bool {
         if std::mem::take(&mut self.select_all) {
             // TextEdit processes input as it draws, including a paste in the
             // same frame as ⌘L. Start with a fresh undo history for each bar.
@@ -88,6 +89,27 @@ impl CommandBar {
             state.store(ctx, id);
             ctx.memory_mut(|memory| memory.request_focus(id));
         }
+        ctx.memory(|memory| memory.has_focus(id))
+    }
+}
+
+fn query_field(ui: &mut Ui, edit: TextEdit<'_>, editing: bool) -> egui::text_edit::TextEditOutput {
+    let editor = crate::overlay_glass::text_field(ui, edit);
+    // On first open the modal measures its contents with disabled widgets.
+    // Registering the editor then clears focus. Restore only focus, keeping
+    // any text and caret changes already made by an immediate keystroke.
+    if editing && ui.is_sizing_pass() {
+        editor.response.request_focus();
+    }
+    editor
+}
+
+fn next_selection(current: usize, count: usize, down: bool, up: bool) -> usize {
+    match (down, up) {
+        _ if count == 0 => 0,
+        (true, _) => (current + 1) % count,
+        (_, true) => (current + count - 1) % count,
+        _ => current.min(count - 1),
     }
 }
 
@@ -274,18 +296,21 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                     ui.disable();
                 }
                 let edit_id = id.with("query");
-                bar.prepare_editor(ctx, edit_id);
                 // Leave Enter to a focused result.
-                let editing = ctx.memory(|memory| memory.has_focus(edit_id));
+                let editing = bar.prepare_editor(ctx, edit_id);
                 let consume =
                     |mods, key| editing && ui.input_mut(|input| input.consume_key(mods, key));
                 let down = consume(egui::Modifiers::NONE, Key::ArrowDown);
                 let up = consume(egui::Modifiers::NONE, Key::ArrowUp);
                 let new_tab = consume(egui::Modifiers::COMMAND, Key::Enter);
                 let enter = new_tab || consume(egui::Modifiers::NONE, Key::Enter);
+                let switching = matches!(bar.mode, CommandMode::TabSearch);
+                let open_copy =
+                    !switching && (new_tab || ui.input(|input| input.modifiers.command));
                 let caption = match bar.mode {
                     CommandMode::NewTab => tr("common-new-tab"),
                     CommandMode::CurrentTab => tr("command-current-tab"),
+                    CommandMode::TabSearch => tr("command-switch-tab"),
                 };
                 let (title, _) =
                     ui.allocate_exact_size(vec2(width, caption_height), Sense::hover());
@@ -323,26 +348,29 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 let query_font = FontId::proportional(15.0 + 4.0 * eased);
                 // The engine while this is a search, before anything is typed
                 // as well, and a globe once it reads as an address.
-                let mark = mark(bar.query.trim(), chrome);
+                let (mark, hint) = if switching {
+                    (Mark::Icon(Icon::Tabs), tr("tabs-search"))
+                } else {
+                    (
+                        mark(bar.query.trim(), chrome),
+                        tr("command-search-placeholder"),
+                    )
+                };
                 let edit = TextEdit::singleline(&mut bar.query)
                     .id(edit_id)
                     .font(query_font.clone())
                     .text_color(palette.text)
-                    .hint_text(RichText::new(tr("command-search-placeholder")).font(query_font))
+                    .hint_text(RichText::new(hint).font(query_font))
                     .prefix(mark.atoms(ctx, 16.0 + 3.0 * eased, palette.text_muted))
                     .align(egui::Align2::LEFT_CENTER)
                     .desired_width(width)
                     .min_size(vec2(0.0, field.height()))
                     .margin(Margin::symmetric(12, 11))
                     .background_color(palette.surface);
-                let mut editor = crate::overlay_glass::text_field(ui, edit);
-                editor.response.widget_info(|| {
-                    egui::WidgetInfo::labeled(
-                        egui::Role::TextInput,
-                        true,
-                        tr("command-search-placeholder"),
-                    )
-                });
+                let mut editor = query_field(ui, edit, editing);
+                editor
+                    .response
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, hint));
                 let changed = editor.response.changed();
                 let cursor = editor.state.cursor.char_range();
                 if changed {
@@ -360,7 +388,7 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 let private = chrome.browser.workspaces[chrome.browser.active_workspace].private;
                 let prefix = bar.completion.as_ref().map_or(bar.query.len(), |c| c.typed);
                 let query = bar.query[..prefix].trim();
-                let history = if private || query.starts_with('>') {
+                let history = if switching || private || query.starts_with('>') {
                     Vec::new()
                 } else {
                     chrome.library.search(query, MAX_ROWS).to_vec()
@@ -392,27 +420,24 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 );
                 ui.add_space(5.0 * eased);
                 let max = rows.len();
-                bar.selection = match (down, up) {
-                    _ if max == 0 => 0,
-                    (true, _) => (bar.selection + 1) % max,
-                    (_, true) => (bar.selection + max - 1) % max,
-                    _ => bar.selection.min(max - 1),
-                };
+                bar.selection = next_selection(bar.selection, max, down, up);
                 let mut chosen = None;
                 let reveal = ((eased - 0.22) / 0.78).clamp(0.0, 1.0);
                 let available = window.bottom() - ui.cursor().top() - f32::from(padding) - 16.0;
+                // Tab search keeps every match reachable in the same compact palette.
                 let natural_height = rows
                     .iter()
+                    .take(MAX_ROWS)
                     .map(ResultRow::height)
                     .sum::<f32>()
                     .max(ROW_HEIGHT)
-                    + max.saturating_sub(1) as f32 * spacing;
+                    + max.min(MAX_ROWS).saturating_sub(1) as f32 * spacing;
                 let results_height = natural_height.min(available.max(0.0)) * reveal;
                 if results_height <= 0.0 {
                     return if enter && editor.response.has_focus() {
                         rows.into_iter()
                             .nth(bar.selection)
-                            .map(|row| row.activate(new_tab))
+                            .map(|row| row.activate(open_copy))
                     } else {
                         None
                     };
@@ -433,6 +458,7 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                     scroll = scroll.vertical_scroll_offset(0.0);
                 }
                 scroll
+                    .animated(!switching)
                     .max_height(results_height)
                     .min_scrolled_height(0.0)
                     .auto_shrink([false, false])
@@ -440,22 +466,25 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                         ui.multiply_opacity(reveal);
                         if rows.is_empty() {
                             ui.label(
-                                RichText::new(tr("command-no-matches")).color(palette.text_muted),
+                                RichText::new(if switching {
+                                    tr("tabs-no-match")
+                                } else {
+                                    tr("command-no-matches")
+                                })
+                                .color(palette.text_muted),
                             );
                         }
                         for (index, row) in rows.into_iter().enumerate() {
                             let selected = index == bar.selection;
                             let response =
                                 result_row(ui, &row, selected, &palette, chrome.saved_favicons);
-                            if selected && (down || up || editor.response.changed()) {
-                                response.scroll_to_me(Some(egui::Align::Center));
+                            if response.gained_focus() || (selected && (down || up || changed)) {
+                                response.scroll_to_me(None);
                             }
                             if response.clicked()
                                 || (enter && selected && editor.response.has_focus())
                             {
-                                chosen = Some(row.activate(
-                                    new_tab || ui.input(|input| input.modifiers.command),
-                                ));
+                                chosen = Some(row.activate(open_copy));
                             }
                         }
                     });
@@ -492,6 +521,51 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
     false
 }
 
+/// The current Space first, then other Spaces of the same privacy mode.
+/// Keep separate tabs for the same URL, including their individual page state.
+fn tab_results<'a>(browser: &'a BrowserState, query: &str) -> Vec<ResultRow<'a>> {
+    use crate::library::contains_folded;
+
+    let query = query.trim().to_lowercase();
+    let private = browser.workspaces[browser.active_workspace].private;
+    let mut hits = Vec::new();
+    for (index, space) in browser.workspaces.iter().enumerate() {
+        if space.private != private {
+            continue;
+        }
+        let matches_space = contains_folded(&space.name, &query);
+        for tab in &space.tabs {
+            if Some(tab.id) == browser.active_tab || tab.kind == TabKind::Tabs {
+                continue;
+            }
+            if matches_space
+                || contains_folded(&tab.title, &query)
+                || contains_folded(&tab.url, &query)
+            {
+                let rank = (
+                    index != browser.active_workspace,
+                    std::cmp::Reverse(browser.last_seen.get(&tab.id)),
+                );
+                hits.push((rank, tab, space.name.as_str()));
+            }
+        }
+    }
+    hits.sort_by_key(|(rank, ..)| *rank);
+    hits.into_iter()
+        .map(|(_, tab, space)| ResultRow {
+            title: if tab.title.is_empty() {
+                &tab.url
+            } else {
+                &tab.title
+            },
+            site: Some(&tab.url),
+            detail: space,
+            mark: Icon::Browser.into(),
+            action: UiAction::SelectTab(tab.id),
+        })
+        .collect()
+}
+
 fn results<'a>(
     text: &'a str,
     completion: Option<&'a Completion>,
@@ -501,6 +575,9 @@ fn results<'a>(
 ) -> Vec<ResultRow<'a>> {
     use crate::library::contains_folded;
 
+    if matches!(mode, CommandMode::TabSearch) {
+        return tab_results(chrome.browser, text);
+    }
     let query = completion.map_or(text, |c| &text[..c.typed]).trim();
     let workspace = chrome.browser.active_workspace;
     let private = chrome.browser.workspaces[workspace].private;
@@ -510,9 +587,12 @@ fn results<'a>(
     let matches = |title: &str, detail: &str| {
         contains_folded(title, &input) || contains_folded(detail, &input)
     };
-    let open_url = |url: String| match mode {
-        CommandMode::NewTab => UiAction::OpenAddress(url),
-        CommandMode::CurrentTab => UiAction::Navigate(url),
+    let open_url = |url: String| {
+        if matches!(mode, CommandMode::NewTab) {
+            UiAction::OpenAddress(url)
+        } else {
+            UiAction::Navigate(url)
+        }
     };
 
     if !query.is_empty() && !command_only {
@@ -613,7 +693,15 @@ fn results<'a>(
             results.push(ResultRow {
                 title,
                 site: None,
-                detail: "",
+                detail: if matches!(action, UiAction::OpenCommand(CommandMode::TabSearch)) {
+                    if cfg!(target_os = "macos") {
+                        "⇧⌘A"
+                    } else {
+                        "Ctrl+Shift+A"
+                    }
+                } else {
+                    ""
+                },
                 mark: icon.into(),
                 action,
             });
@@ -648,11 +736,18 @@ fn commands(chrome: &ChromeContext, workspace: usize) -> Vec<(&'static str, Icon
         .active_tab
         .and_then(|id| chrome.browser.tab(id));
     let page = active.filter(|tab| tab.kind == crate::state::TabKind::Web);
-    let mut commands = vec![(
-        tr("command-open-new-tab"),
-        Icon::Plus,
-        UiAction::NewTab { workspace },
-    )];
+    let mut commands = vec![
+        (
+            tr("command-open-new-tab"),
+            Icon::Plus,
+            UiAction::NewTab { workspace },
+        ),
+        (
+            tr("command-switch-tab"),
+            Icon::Tabs,
+            UiAction::OpenCommand(CommandMode::TabSearch),
+        ),
+    ];
     if page.is_some() {
         commands.extend([
             (tr("command-back"), Icon::Back, UiAction::Back),
@@ -767,6 +862,10 @@ fn result_row(
 ) -> egui::Response {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), row.height()), Sense::click());
+    // Keep offscreen rows in keyboard order without loading their favicons.
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
     if selected || response.hovered() {
         ui.painter()
             .rect_filled(rect, palette.corner(Tier::Row), palette.surface_hover);
@@ -849,26 +948,95 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tab_switcher_finds_open_tabs_in_the_same_privacy_mode() {
+        let mut browser = BrowserState::new("https://home.example/");
+        let work = browser.add_workspace("Research");
+        let report = browser.add_tab(work, "https://work.example/report");
+        browser.tab_mut(report).unwrap().title = "Résumé".into();
+        let private = browser.add_private_workspace("Personal");
+        let secret = browser.add_tab(private, "https://secret.example/");
+        browser.find_or_create_tab_manager();
+        for query in ["", "  RÉSUMÉ  ", "work.EXAMPLE", "research"] {
+            let rows = tab_results(&browser, query);
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].detail, "Research");
+            assert!(matches!(rows[0].action, UiAction::SelectTab(id) if id == report));
+        }
+        assert!(tab_results(&browser, "secret").is_empty());
+        assert!(browser.select_tab(secret));
+        assert!(tab_results(&browser, "").is_empty());
+    }
+
+    #[test]
+    fn tab_switcher_reaches_duplicates_beyond_the_first_screen() {
+        let mut browser = BrowserState::new("https://other.example/");
+        let other = browser.active_tab.unwrap();
+        let work = browser.add_workspace("Work");
+        let active = browser.add_tab(work, "https://active.example/");
+        let mut recent = active;
+        for _ in 0..=MAX_ROWS {
+            recent = browser.add_tab(work, "https://same.example/");
+        }
+        assert!(browser.select_tab(recent));
+        assert!(browser.select_tab(active));
+        let mut bar = CommandBar::new(CommandMode::TabSearch, &browser.address_bar);
+        assert!(bar.query.is_empty());
+        let rows = tab_results(&browser, &bar.query);
+        assert_eq!(rows.len(), MAX_ROWS + 2);
+        assert!(matches!(rows[0].action, UiAction::SelectTab(id) if id == recent));
+        bar.selection = next_selection(bar.selection, rows.len(), false, true);
+        let chosen = rows.into_iter().nth(bar.selection).unwrap();
+        assert!(matches!(chosen.activate(false), UiAction::SelectTab(id) if id == other));
+        assert_eq!(next_selection(bar.selection, 0, true, false), 0);
+    }
+
+    fn type_in_fresh_modal(
+        mode: CommandMode,
+        frames: impl IntoIterator<Item = Vec<egui::Event>>,
+    ) -> String {
+        let ctx = egui::Context::default();
+        let id = Id::unique("heion_command_bar");
+        let edit_id = id.with("query");
+        let mut bar = CommandBar::new(mode, "https://example.test/前");
+        for events in frames {
+            let raw = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut frame = ctx.run_ui(raw, |root| {
+                egui::Modal::new(id).show(root.ctx(), |ui| {
+                    let editing = bar.prepare_editor(ui.ctx(), edit_id);
+                    let edit = TextEdit::singleline(&mut bar.query)
+                        .id(edit_id)
+                        .hint_text("Search");
+                    query_field(ui, edit, editing);
+                });
+            });
+            frame.textures_delta.clear();
+            assert!(ctx.memory(|memory| memory.has_focus(edit_id)));
+        }
+        bar.query
+    }
+
+    #[test]
+    fn first_tab_search_keeps_focus_until_typing_begins() {
+        let frames = [vec![], vec![], vec![egui::Event::Text("site".into())]];
+        assert_eq!(type_in_fresh_modal(CommandMode::TabSearch, frames), "site");
+        let immediate = ["si", "te"].map(|text| vec![egui::Event::Text(text.into())]);
+        assert_eq!(
+            type_in_fresh_modal(CommandMode::TabSearch, immediate),
+            "site"
+        );
+    }
+
+    #[test]
     fn immediate_input_replaces_the_address_and_keeps_the_caret_at_the_end() {
         for event in [
             egui::Event::Text("新".into()),
             egui::Event::Paste("新".into()),
         ] {
-            let ctx = egui::Context::default();
-            let id = Id::unique("query");
-            let mut bar = CommandBar::new(CommandMode::CurrentTab, "https://example.test/前");
-            for input in [event, egui::Event::Text("聞".into())] {
-                let raw = egui::RawInput {
-                    events: vec![input],
-                    ..Default::default()
-                };
-                let mut frame = ctx.run_ui(raw, |ui| {
-                    bar.prepare_editor(ui.ctx(), id);
-                    ui.add(TextEdit::singleline(&mut bar.query).id(id));
-                });
-                frame.textures_delta.clear();
-            }
-            assert_eq!(bar.query, "新聞");
+            let frames = [vec![event], vec![egui::Event::Text("聞".into())]];
+            assert_eq!(type_in_fresh_modal(CommandMode::CurrentTab, frames), "新聞");
         }
     }
 

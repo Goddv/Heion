@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>SVG viewBox copies</title>
+<style>
+  body { margin: 32px; font: 16px system-ui; }
+  main { display: flex; flex-wrap: wrap; gap: 20px; }
+  svg { display: block; width: 120px; height: auto; margin: 8px 0; outline: 1px solid #718096; }
+  #result { font-weight: bold; }
+</style>
+<h1>Copied inline SVGs</h1>
+<p>All five outlines should be 120 × 60 with a centred green circle.</p>
+<main></main>
+<p id="result">Checking dimensions…</p>
+<template>
+  <svg viewBox="-10 -5 20 10">
+    <circle r="4" fill="#148455"></circle>
+  </svg>
+</template>
+<script>
+  const template = document.querySelector('template');
+  const source = template.content.querySelector('svg');
+  const main = document.querySelector('main');
+  function add(label, content) {
+    const row = document.createElement('div');
+    row.append(label, content);
+    main.append(row);
+    return row.querySelector('svg');
+  }
+  const cloned = add('cloneNode', source.cloneNode(true));
+  add('Template', template.content.cloneNode(true));
+  add('importNode', document.importNode(source, true));
+  const changed = add('Updated', cloned.cloneNode(true));
+  changed.setAttribute('viewBox', '0 0 10 10');
+  const removed = add('Removed', cloned.cloneNode(true));
+  removed.removeAttribute('viewBox');
+  // Force layout before restoring the attributes. An absent viewBox should
+  // have the same default size as an SVG that never had one.
+  const plain = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  removed.parentNode.append(plain);
+  const height = svg => svg.getBoundingClientRect().height;
+  const cleared = height(removed) === height(plain);
+  const square = height(changed) === 120;
+  plain.remove();
+  for (const element of [changed, removed]) {
+    element.setAttribute('viewBox', source.getAttribute('viewBox'));
+  }
+  const correct = [...main.querySelectorAll('svg')].every(svg =>
+    svg.getBoundingClientRect().width === 120 && height(svg) === 60);
+  document.querySelector('#result').textContent = cleared && square && correct ? 'PASS' :
+    'FAIL ' + JSON.stringify({cleared, square, correct});
+</script>
+</html>

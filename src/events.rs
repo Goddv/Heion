@@ -935,6 +935,9 @@ impl RunningApp {
             expect(unused_mut)
         )]
         let mut matcher = ShortcutMatcher::from_event(key_event.event.clone())
+            .shortcut(CMD_OR_CONTROL_SHIFT, 'A', || {
+                self.apply_action(UiAction::OpenCommand(ui::CommandMode::TabSearch));
+            })
             .shortcut(CMD_OR_CONTROL_SHIFT, 'T', || {
                 self.apply_action(UiAction::ReopenClosedTab);
             })

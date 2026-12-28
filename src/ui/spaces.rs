@@ -836,17 +836,36 @@ fn pinned_tile(
             ink,
         );
     }
-    if style.playing {
-        // A small speaker on a disc in the tile's corner, clear of the
-        // favicon.
-        let centre = rect.right_bottom() - vec2(9.0, 9.0);
-        ui.painter().circle_filled(centre, 7.5, palette.accent);
+    let centre = rect.right_bottom() - vec2(10.0, 10.0);
+    let mute = style.mute_button(
+        ui,
+        Rect::from_center_size(centre, vec2(20.0, 20.0)),
+        palette,
+        actions,
+    );
+    let on_mute = mute.as_ref().is_some_and(egui::Response::hovered);
+    if let Some(icon) = style.speaker() {
+        let colour = if style.muted {
+            palette.text
+        } else {
+            palette.accent
+        };
+        let hover = mute
+            .as_ref()
+            .map_or(0.0, |button| mute_hover(button, palette));
+        ui.painter()
+            .circle_filled(centre, 8.5 + 1.5 * hover, colour);
         icons::draw_icon(
             ui.painter(),
-            Rect::from_center_size(centre, vec2(10.0, 10.0)),
-            Icon::Speaker,
-            palette.ink_on(palette.accent).0,
+            Rect::from_center_size(centre, vec2(12.0, 12.0)),
+            icon,
+            palette.ink_on(colour).0,
         );
+        if let Some(button) = &mute
+            && button.has_focus()
+        {
+            icons::paint_focus(ui, palette, button.rect, Tier::Control);
+        }
     }
     if let Some(material) = material {
         material.finish(ui, rect, crate::overlay_glass::Role::Tab);
@@ -887,12 +906,12 @@ fn pinned_tile(
         );
     }
     let out = TabRowOut {
-        clicked: response.clicked(),
+        clicked: response.clicked() && !mute.as_ref().is_some_and(egui::Response::clicked),
         close_clicked: response.middle_clicked(),
         drag_started: response.drag_started(),
         drop_at,
     };
-    if style.dragging.is_none() {
+    if style.dragging.is_none() && !on_mute {
         crate::overlay_glass::tooltip(response, palette, style.title);
     }
     out
@@ -1077,8 +1096,9 @@ pub(super) fn body(
             selected: chrome.browser.active_tab == Some(tab.id),
             loading: tab.loading,
             playing: tab.playing,
+            muted: tab.muted && tab.kind == TabKind::Web,
             asleep: tab.kind == TabKind::Web && tab.webview.is_none() && !tab.pinned,
-            pinnable: tab.kind == TabKind::Web,
+            web: tab.kind == TabKind::Web,
             pinned: tab.pinned,
             workspace: active,
             folder: tab.folder.filter(|_| !tab.pinned),
@@ -1681,6 +1701,85 @@ pub(crate) fn folder_icon(name: &str) -> Option<Icon> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_speaker_click_only_changes_sound_on_the_target_tab() {
+        let browser = BrowserState::new("https://example.org/");
+        let tab_id = browser.active_tab.unwrap();
+        let mut palette = theme::resolve(
+            theme::ThemeMode::Dark,
+            true,
+            theme::AccentColor::Blue,
+            &theme::Appearance::default(),
+        );
+        palette.material.animation = 0.0;
+        for pinned in [false, true] {
+            let ctx = egui::Context::default();
+            crate::redraw::install_fonts(&ctx);
+            let area = Rect::from_min_size(pos2(40.0, 40.0), vec2(240.0, 42.0));
+            let pos = if pinned {
+                area.min + vec2(32.0, 32.0)
+            } else {
+                area.right_top() + vec2(-40.0, 17.0)
+            };
+            let mut actions = Vec::new();
+            for pressed in [None, Some(true), Some(false)] {
+                let mut events = vec![egui::Event::PointerMoved(pos)];
+                if let Some(pressed) = pressed {
+                    events.push(egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                }
+                let input = egui::RawInput {
+                    events,
+                    ..Default::default()
+                };
+                let mut frame = ctx.run_ui(input, |ui| {
+                    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(area));
+                    let style = TabRowStyle {
+                        tab_id,
+                        title: "Test",
+                        url: "https://example.org/",
+                        selected: false,
+                        loading: false,
+                        playing: !pinned || !cfg!(servo_tab_mute),
+                        muted: pinned && cfg!(servo_tab_mute),
+                        asleep: false,
+                        web: true,
+                        pinned,
+                        workspace: 0,
+                        folder: None,
+                        spaces: &browser.workspaces,
+                        glyph: None,
+                        always_show_close: false,
+                        compact: false,
+                        dragging: None,
+                        native_overlay: false,
+                        split: TabSplit::No,
+                        split_pane: None,
+                        preview: None,
+                    };
+                    let out = if pinned {
+                        pinned_tile(&mut row, style, &palette, None, &mut actions)
+                    } else {
+                        tab_row(&mut row, style, &palette, || None, &mut actions)
+                    };
+                    if cfg!(servo_tab_mute) {
+                        assert!(!out.clicked && !out.close_clicked && !out.drag_started);
+                    }
+                });
+                frame.textures_delta.clear();
+            }
+            if cfg!(servo_tab_mute) {
+                assert!(matches!(actions[..], [UiAction::ToggleTabMute(id)] if id == tab_id));
+            } else {
+                assert!(actions.is_empty());
+            }
+        }
+    }
 
     #[test]
     fn hiding_the_pin_grid_keeps_pins_in_open_tabs() {

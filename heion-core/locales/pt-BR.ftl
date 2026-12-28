@@ -729,7 +729,10 @@ sidebar-expand-folder = Expand { $name }
 sidebar-collapse-folder = Collapse { $name }
 sidebar-unload-pin = Unload pinned tab
 sidebar-unload-pin-title = Unload { $title }
-sidebar-tab-playing = { $title }, playing
+sidebar-tab-playing = { $title }, em reprodução
+sidebar-tab-muted = { $title }, sem som
+sidebar-mute-tab = Silenciar aba
+sidebar-unmute-tab = Reativar som da aba
 
 ## Layout editor
 

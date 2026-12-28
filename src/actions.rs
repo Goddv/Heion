@@ -961,6 +961,18 @@ impl RunningApp {
                     }
                 }
             },
+            UiAction::ToggleTabMute(tab_id) => {
+                #[cfg(servo_tab_mute)]
+                {
+                    let live = state.browser.borrow_mut().toggle_tab_mute(tab_id);
+                    if let Some((webview, muted)) = live {
+                        webview.set_muted(muted);
+                    }
+                    state.window.request_redraw();
+                }
+                #[cfg(not(servo_tab_mute))]
+                let _ = tab_id;
+            },
             UiAction::TogglePin(tab_id) => {
                 let mut browser = state.browser.borrow_mut();
                 if let Some(tab) = browser

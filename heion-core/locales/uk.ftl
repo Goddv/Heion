@@ -673,6 +673,9 @@ sidebar-collapse-folder = Згорнути «{ $name }»
 sidebar-unload-pin = Вивантажити закріплену вкладку
 sidebar-unload-pin-title = Вивантажити «{ $title }»
 sidebar-tab-playing = { $title }, відтворюється
+sidebar-tab-muted = { $title }, звук вимкнено
+sidebar-mute-tab = Вимкнути звук на вкладці
+sidebar-unmute-tab = Увімкнути звук на вкладці
 
 ## Редактор компонування
 

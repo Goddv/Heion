@@ -730,6 +730,9 @@ sidebar-collapse-folder = Collapse { $name }
 sidebar-unload-pin = Unload pinned tab
 sidebar-unload-pin-title = Unload { $title }
 sidebar-tab-playing = { $title }, playing
+sidebar-tab-muted = { $title }, muted
+sidebar-mute-tab = Mute tab
+sidebar-unmute-tab = Unmute tab
 
 ## Layout editor
 
