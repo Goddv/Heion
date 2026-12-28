@@ -1867,24 +1867,31 @@ fn progress(ui: &Ui, window: Rect, at: f32, now: u8, view: &View) {
         let t = step / last * 2.0 - 1.0;
         pos2(window.center().x + t * half, level - 11.0 * (1.0 - t * t))
     };
-    let arc = |from: f32, to: f32, ink: Color32| {
+    let arc = |from: f32, to: f32, ink: Color32, width: f32| {
         let count = (((to - from) / last * 48.0).ceil() as usize).max(1);
         let line = (0..=count)
             .map(|part| place(from + (to - from) * part as f32 / count as f32))
             .collect();
         ui.painter()
-            .add(egui::Shape::line(line, Stroke::new(1.5, ink)));
+            .add(egui::Shape::line(line, Stroke::new(width, ink)));
     };
-    // By day the planet is about as light as the colour, so it is darkened to
-    // keep the steps behind clearer than those ahead.
-    let done = if palette.dark {
-        view.colour
-    } else {
-        theme::mix(view.colour, palette.text, 0.5)
-    };
-    arc(0.0, last, palette.text.gamma_multiply(0.20));
+    // The foot of a scene can be about as light as the colour. It is drawn
+    // towards the ink, to keep the steps behind clearer than those ahead.
+    let done = theme::mix(
+        view.colour,
+        palette.text,
+        if palette.dark { 0.3 } else { 0.5 },
+    );
+    // At night a picture can be bright down there, mist or water, and lights
+    // are lost on it without a dark edge. On a dark one the edge is not seen.
+    let edge = palette.dark.then(|| Color32::from_black_alpha(107));
+    if let Some(edge) = edge {
+        arc(0.0, last, edge.gamma_multiply(0.6), 4.0);
+    }
+    let ahead = if palette.dark { 0.34 } else { 0.20 };
+    arc(0.0, last, palette.text.gamma_multiply(ahead), 1.5);
     if at > 0.0 {
-        arc(0.0, at, done.gamma_multiply(0.9));
+        arc(0.0, at, done.gamma_multiply(0.9), 1.5);
     }
     radial(
         ui.painter(),
@@ -1911,20 +1918,32 @@ fn progress(ui: &Ui, window: Rect, at: f32, now: u8, view: &View) {
         let ink = if f32::from(index) <= at + 0.01 {
             theme::mix(done, palette.text, near)
         } else {
-            let faint = if palette.dark { 0.55 } else { 0.72 };
+            let faint = if palette.dark { 0.66 } else { 0.72 };
             theme::mix(palette.bg, palette.text, faint + (1.0 - faint) * pointed)
         };
         let radius = 3.2 + 1.8 * near + 1.2 * pointed;
+        if let Some(edge) = edge {
+            ui.painter().circle_filled(centre, radius + 1.4, edge);
+        }
         ui.painter().circle_filled(centre, radius, ink);
         // A step is named while it is pointed at.
         if pointed > 0.0 {
-            ui.painter().text(
-                centre + vec2(0.0, 17.0),
-                Align2::CENTER_CENTER,
-                label,
+            let name = ui.painter().layout_no_wrap(
+                label.to_owned(),
                 FontId::proportional(11.5),
                 palette.text.gamma_multiply(pointed),
             );
+            let room = Rect::from_center_size(centre + vec2(0.0, 17.0), name.size());
+            if let Some(edge) = edge {
+                let shade = egui::Shadow {
+                    offset: [0, 0],
+                    blur: 12,
+                    spread: 2,
+                    color: edge.gamma_multiply(pointed),
+                };
+                ui.painter().add(shade.as_shape(room, 6));
+            }
+            ui.painter().galley(room.min, name, palette.text);
         }
         response.widget_info(|| {
             egui::WidgetInfo::selected(egui::Role::Button, true, index == now, label)
