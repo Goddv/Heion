@@ -753,7 +753,7 @@ widgets-row-height =
 
 updates-title = Updates
 updates-whats-new = What’s new in Heion
-updates-save-summary = If a site can’t save a group of changes, Heion now restores the original values together. Try changing the color and text size below, then simulate a failed save.
+updates-save-summary = Heion keeps the last complete save when a change is interrupted. Sites can retry setting up storage after a crash. Change the color and text size, then simulate a failed save.
 updates-save-demo = Offline simulation
 updates-save-original = Saved preferences
 updates-save-edited = Unsaved changes

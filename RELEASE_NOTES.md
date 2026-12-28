@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- If Heion quits while a site is setting up storage, the site can try
+  again. One damaged database no longer hides the site's other databases.
 - A site can find or delete its saved database after a restart, even
   before opening it. Privacy settings explain what Clear Data removes.
 - If you move a profile or restore a complete backup, sites use the saved
