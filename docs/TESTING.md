@@ -628,6 +628,10 @@ holds permission. Any local file with a few buttons on it does.
       one, then check only that tab becomes eligible for sleep. Changing
       the title or playback position in the paused tab leaves the other
       speaker in place.
+- [ ] Run [Media in two frames](../tests/rendering/media-frames.html).
+      The speaker stays on when only one frame pauses. It disappears when
+      the remaining playing frame is removed, returns when playback starts
+      again, and disappears at the end. Repeat with another tab playing.
 - [ ] A playing tab keeps its speaker through a same-page route change.
       Navigating to a new page, closing it or crashing its content process
       clears its speaker. Any other playing tab keeps its own.
