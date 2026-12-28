@@ -207,6 +207,45 @@ pub(crate) fn row_label(ui: &Ui, rect: Rect, label: &str, font: egui::FontId, in
 
 const MENU_MARGIN: i8 = 8;
 
+/// Match egui's fallback menus. The panel fill is the current palette's
+/// ground, including the accent on Neutral and Crisp and plain on Basic.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn floating_wash(visuals: &egui::Visuals) -> egui::Color32 {
+    let alpha = if cfg!(target_os = "windows") {
+        // Mica and Acrylic already supply an opaque backing.
+        72
+    } else if visuals.dark_mode {
+        168
+    } else {
+        178
+    };
+    visuals.panel_fill.gamma_multiply_u8(alpha)
+}
+
+#[test]
+fn menu_wash_uses_the_same_ground_as_the_window() {
+    use crate::theme::{self, AccentColor, Appearance, Base, ThemeMode};
+
+    for dark in [false, true] {
+        let wash = |base, accent| {
+            let appearance = Appearance {
+                base,
+                ..Appearance::default()
+            };
+            let palette = theme::resolve(ThemeMode::Auto, dark, accent, &appearance);
+            floating_wash(&theme::visuals(&palette))
+        };
+        let warm = wash(Base::Neutral, AccentColor::Rose);
+        let cool = wash(Base::Neutral, AccentColor::Blue);
+        assert_ne!(warm, cool);
+        assert_eq!(warm.a(), cool.a());
+        assert_eq!(
+            wash(Base::Basic, AccentColor::Rose),
+            wash(Base::Basic, AccentColor::Blue)
+        );
+    }
+}
+
 fn menu_style(style: &mut egui::Style) {
     egui::containers::menu::menu_style(style);
     style.spacing.menu_margin = egui::Margin::same(MENU_MARGIN);
@@ -441,6 +480,7 @@ mod windows {
     pub(super) struct Capture {
         eraser: Arc<Mutex<Eraser>>,
         start: egui::layers::ShapeIdx,
+        wash: egui::layers::ShapeIdx,
     }
 
     impl Capture {
@@ -456,6 +496,7 @@ mod windows {
             Some(Self {
                 eraser,
                 start: ui.painter().add(Shape::Noop),
+                wash: ui.painter().add(Shape::Noop),
             })
         }
 
@@ -508,6 +549,10 @@ mod windows {
                     })),
                 },
             );
+            if role == Role::Menu {
+                let wash = super::floating_wash(&ctx.global_style().visuals);
+                painter.set(self.wash, Shape::rect_filled(rect, radius, wash));
+            }
             // Fluent's edge: a hairline of light round a flyout. A docked
             // sidebar meets the window's own edge, and a tab row sits inside
             // the sidebar's, so neither takes one.
@@ -1125,11 +1170,7 @@ mod macos {
             let renderer = self.renderer.clone();
             let painter = ctx.layer_painter(painter.layer_id()).with_clip_rect(screen);
             if role.floats() {
-                let wash = if ctx.theme() == egui::Theme::Dark {
-                    egui::Color32::from_rgba_unmultiplied(28, 28, 31, 168)
-                } else {
-                    egui::Color32::from_rgba_unmultiplied(250, 250, 252, 178)
-                };
+                let wash = super::floating_wash(&ctx.global_style().visuals);
                 painter.set(
                     self.wash,
                     Shape::rect_filled(rect, f32::from(role.radius()), wash),

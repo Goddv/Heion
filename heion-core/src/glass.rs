@@ -4,7 +4,7 @@
 //! cannot backdrop-blur, but over the chrome's solid gradient the layered
 //! recipe reads the same.)
 
-use egui::epaint::{Mesh, RectShape};
+use egui::epaint::{CornerRadiusF32, Mesh, RectShape};
 use egui::{
     Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, pos2, vec2,
 };
@@ -210,19 +210,23 @@ pub fn paint(painter: &Painter, rect: Rect, palette: &Palette, glass: Glass) {
 /// Sampling the four corner arcs and joining them also yields the straight
 /// edges: an arc's endpoints sit exactly at the edge tangent points, and their
 /// normals are the edge normals.
-pub fn outline(rect: Rect, radius: f32, arc_segments: usize) -> Vec<(Pos2, Vec2)> {
-    let radius = radius
-        .min(rect.width() * 0.5)
-        .min(rect.height() * 0.5)
-        .max(0.0);
+pub fn outline(
+    rect: Rect,
+    radius: impl Into<CornerRadiusF32>,
+    arc_segments: usize,
+) -> Vec<(Pos2, Vec2)> {
+    let r = radius
+        .into()
+        .at_most(rect.size().min_elem() * 0.5)
+        .at_least(0.0);
     let mut outline = Vec::with_capacity(4 * (arc_segments + 1));
     let corners = [
-        (pos2(rect.max.x - radius, rect.max.y - radius), 0.0_f32),
-        (pos2(rect.min.x + radius, rect.max.y - radius), 0.5),
-        (pos2(rect.min.x + radius, rect.min.y + radius), 1.0),
-        (pos2(rect.max.x - radius, rect.min.y + radius), 1.5),
+        (pos2(rect.max.x - r.se, rect.max.y - r.se), r.se, 0.0_f32),
+        (pos2(rect.min.x + r.sw, rect.max.y - r.sw), r.sw, 0.5),
+        (pos2(rect.min.x + r.nw, rect.min.y + r.nw), r.nw, 1.0),
+        (pos2(rect.max.x - r.ne, rect.min.y + r.ne), r.ne, 1.5),
     ];
-    for (centre, quarter) in corners {
+    for (centre, radius, quarter) in corners {
         for segment in 0..=arc_segments {
             let angle =
                 (quarter + segment as f32 / arc_segments as f32 * 0.5) * std::f32::consts::PI;
@@ -334,12 +338,20 @@ fn falloff(spread: f32, inner: Inner) -> Vec<(f32, f32)> {
 /// which is what a second, jagged outline around a card's corner turned out to
 /// be. The outer boundary has faded to nothing anyway; `inner` says where to
 /// put the row the inner one fades from.
-pub fn shadow(rect: Rect, radius: f32, base: Color32, spread: f32, inner: Inner) -> Shape {
+pub fn shadow(
+    rect: Rect,
+    radius: impl Into<CornerRadiusF32>,
+    base: Color32,
+    spread: f32,
+    inner: Inner,
+) -> Shape {
+    let r = radius.into();
+    let steps = segments(r.nw.max(r.ne).max(r.sw).max(r.se));
     let rows: Vec<_> = falloff(spread, inner)
         .into_iter()
         .map(|(offset, alpha)| (offset, base.gamma_multiply(alpha)))
         .collect();
-    ring(&outline(rect, radius, segments(radius)), &rows)
+    ring(&outline(rect, r, steps), &rows)
 }
 
 /// One arc segment per couple of physical pixels of radius: enough that the

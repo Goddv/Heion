@@ -17,6 +17,7 @@
 
 use std::f32::consts::{PI, TAU};
 
+use egui::epaint::CornerRadiusF32;
 use egui::{Color32, Id, LayerId, Mesh, Painter, Pos2, Rect, Shape, Ui, Vec2};
 
 use crate::glass;
@@ -213,8 +214,9 @@ impl Light {
         };
         // Rings from the place nearest the pointer out to the edge.
         const RINGS: u32 = 7;
-        let edge = line(rect.shrink(0.5), radius);
-        let middle = rect.shrink(1.0).clamp(self.at);
+        let bounds = rect.shrink(0.5);
+        let edge = line(bounds, radius);
+        let middle = fan_centre(bounds, radius, self.at);
         let count = edge.len() as u32;
         let mut mesh = Mesh::default();
         mesh.colored_vertex(middle, ink(middle));
@@ -237,7 +239,13 @@ impl Light {
     }
 
     /// The lit edge itself, over everything on the surface.
-    pub fn over(&self, painter: &Painter, rect: Rect, radius: f32, lit: f32) {
+    pub fn over(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        radius: impl Into<CornerRadiusF32>,
+        lit: f32,
+    ) {
         let near = self.reaches(painter, rect);
         if near.max(lit) <= 0.0 {
             return;
@@ -329,7 +337,7 @@ impl Lamp {
 
 /// Let the light fall on the edge of an ordinary part of the app: something
 /// that already has an outline of its own.
-pub fn touch(painter: &Painter, rect: Rect, radius: f32, dark: bool) {
+pub fn touch(painter: &Painter, rect: Rect, radius: impl Into<CornerRadiusF32>, dark: bool) {
     Light::of(painter, dark).over(painter, rect, radius, 0.0);
 }
 
@@ -384,17 +392,53 @@ pub fn rest(painter: &Painter, rect: Rect, radius: f32, dark: bool, clear: bool)
     }
 }
 
+const ARC_SEGMENTS: usize = 8;
+
+/// A fan must start inside its outline. Clamping to the bounding box alone
+/// puts its centre outside a rounded corner as the pointer passes beside it.
+fn fan_centre(rect: Rect, radius: f32, pointer: Pos2) -> Pos2 {
+    let radius = radius.clamp(0.0, rect.size().min_elem() * 0.5);
+    let core = Rect::from_center_size(rect.center(), rect.size() - Vec2::splat(2.0 * radius));
+    let centre = core.clamp(pointer);
+    let delta = pointer - centre;
+    // The outline joins its samples with chords. Stay inside even halfway
+    // between two samples, where the chord is closest to the arc centre.
+    let limit = radius * (PI / (4.0 * ARC_SEGMENTS as f32)).cos();
+    if delta.length_sq() > limit * limit {
+        centre + delta.normalized() * limit
+    } else {
+        pointer
+    }
+}
+
 /// The outline of a rounded rectangle and the way out of it at each point,
 /// with its straight parts broken up so that a light can fall on part of one.
-fn line(rect: Rect, radius: f32) -> Vec<(Pos2, Vec2)> {
+fn line(rect: Rect, radius: impl Into<CornerRadiusF32>) -> Vec<(Pos2, Vec2)> {
     const STEP: f32 = 9.0;
-    let corners = glass::outline(rect, radius, 8);
+    let corners = glass::outline(rect, radius, ARC_SEGMENTS);
+    let sharp = |p: Pos2| {
+        (p.x == rect.left() || p.x == rect.right()) && (p.y == rect.top() || p.y == rect.bottom())
+    };
     let mut line = Vec::with_capacity(corners.len() * 2);
     for (index, &(from, normal)) in corners.iter().enumerate() {
-        line.push((from, normal));
         let (to, _) = corners[(index + 1) % corners.len()];
+        if from == to {
+            continue;
+        }
+        // A zero-radius arc has one position and several normals. Give it
+        // one miter so an inward band cannot fold back over the corner.
+        let out = if sharp(from) {
+            let d = from - rect.center();
+            Vec2::new(d.x.signum(), d.y.signum())
+        } else {
+            normal
+        };
+        line.push((from, out));
         let steps = ((to - from).length() / STEP).floor() as usize;
-        for step in 1..steps {
+        // Leave the full 15 pt inward glow clear on either side of a miter.
+        let start = 1 + usize::from(sharp(from));
+        let end = steps.saturating_sub(usize::from(sharp(to)));
+        for step in start..end {
             line.push((from.lerp(to, step as f32 / steps as f32), normal));
         }
     }
@@ -479,6 +523,56 @@ mod tests {
         }
         let (first, last) = (line[0].0, line[line.len() - 1].0);
         assert!((first - last).length() < 19.0);
+    }
+
+    #[test]
+    fn hover_fill_stays_inside_the_card_when_the_pointer_passes_a_corner() {
+        let painter = egui::Context::default().layer_painter(LayerId::background());
+        let bounds = card().shrink(0.5);
+        for radius in [14.0_f32, 255.0] {
+            let r = radius.min(bounds.height() * 0.5);
+            let core = bounds.shrink(r);
+            for pointer in [
+                at(80.0, 90.0),
+                at(320.0, 90.0),
+                at(80.0, 230.0),
+                at(320.0, 230.0),
+            ] {
+                let Some(Shape::Mesh(mesh)) = pointer.falling(&painter, card(), radius) else {
+                    panic!("expected a hover fill");
+                };
+                for vertex in &mesh.vertices {
+                    assert!(core.distance_to_pos(vertex.pos) <= r + 0.001, "{vertex:?}");
+                }
+            }
+        }
+        assert_eq!(fan_centre(bounds, 14.0, card().center()), card().center());
+    }
+
+    #[test]
+    fn the_edge_to_edge_rim_keeps_the_sidebar_seam_square() {
+        let corners = egui::CornerRadius {
+            nw: 0,
+            sw: 0,
+            ne: 16,
+            se: 16,
+        };
+        let edge = line(card(), corners);
+        for (corner, normal) in [
+            (card().left_top(), vec2(-1.0, -1.0)),
+            (card().left_bottom(), vec2(-1.0, 1.0)),
+        ] {
+            assert_eq!(edge.iter().filter(|(p, _)| *p == corner).count(), 1);
+            assert!(edge.contains(&(corner, normal)));
+        }
+        assert!(
+            edge.iter()
+                .all(|(p, _)| *p != card().right_top() && *p != card().right_bottom())
+        );
+        assert_eq!(
+            line(card(), egui::CornerRadius::same(16)),
+            line(card(), 16.0)
+        );
     }
 
     #[test]
