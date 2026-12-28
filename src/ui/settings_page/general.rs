@@ -20,8 +20,13 @@ pub(crate) fn settings_general(
     );
 
     settings_section(ui, palette, tr("settings-language"), |ui| {
-        language_picker(ui, chrome.settings, true, actions);
-        note(ui, palette, tr("language-fallback"));
+        setting_row(
+            ui,
+            palette,
+            tr("ui-language"),
+            Some(tr("language-fallback")),
+            |ui| language_picker(ui, chrome.settings, true, actions),
+        );
     });
 
     settings_section(ui, palette, tr("settings-startup"), |ui| {
@@ -290,9 +295,18 @@ pub(super) fn profile_badge(
 ) {
     let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::click());
     super::paint_profile_avatar(ui, rect, shown, &profile.id, &profile.label());
-    let hover = ui
-        .ctx()
-        .animate_bool_with_time(response.id, response.hovered(), 0.12);
+    let hover = ui.ctx().animate_bool_with_time(
+        response.id,
+        response.hovered() || response.has_focus(),
+        palette.material.animation.min(0.12),
+    );
+    if response.has_focus() {
+        ui.painter().circle_stroke(
+            rect.center(),
+            size * 0.5 + 2.5,
+            Stroke::new(1.5, palette.accent_ink()),
+        );
+    }
     if hover > 0.0 {
         // A camera over the picture says it can be changed.
         ui.painter().circle_filled(

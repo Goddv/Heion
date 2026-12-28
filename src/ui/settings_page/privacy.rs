@@ -21,22 +21,25 @@ pub(super) fn browsing_data_settings(
         .unwrap_or_default();
     settings_section(ui, palette, tr("browsing-data-title"), |ui| {
         note(ui, palette, tr("browsing-data-description"));
-        egui::ComboBox::from_id_salt("site_data_type")
-            .selected_text(selection.label())
-            .show_glass(ui, |ui| {
-                for choice in Selection::ALL {
-                    if ui
-                        .selectable_value(&mut selection, choice, choice.label())
-                        .changed()
-                    {
-                        chrome.browser.browsing_data_cleared = false;
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            egui::ComboBox::from_id_salt("site_data_type")
+                .selected_text(selection.label())
+                .show_glass(ui, |ui| {
+                    for choice in Selection::ALL {
+                        if ui
+                            .selectable_value(&mut selection, choice, choice.label())
+                            .changed()
+                        {
+                            chrome.browser.browsing_data_cleared = false;
+                        }
                     }
-                }
-            });
-        if ui.press(tr("browsing-data-clear")).clicked() {
-            confirm = true;
-            chrome.browser.browsing_data_cleared = false;
-        }
+                });
+            if ui.press(tr("browsing-data-clear")).clicked() {
+                confirm = true;
+                chrome.browser.browsing_data_cleared = false;
+            }
+        });
         if chrome.browser.browsing_data_cleared {
             note(ui, palette, tr("browsing-data-cleared"));
         }
@@ -201,48 +204,48 @@ pub(super) fn site_data_settings(
             note(ui, palette, tr("site-data-empty"));
         }
         for site in sites {
-            let (row, response) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
-            if response.hovered() {
-                ui.painter()
-                    .rect_filled(row, palette.corner(Tier::Control), palette.surface_hover);
-            }
-            ui.painter().text(
-                pos2(row.min.x + 6.0, row.center().y),
-                Align2::LEFT_CENTER,
+            let row = list_row(ui, palette);
+            crate::overlay_glass::row_label(
+                ui,
+                Rect::from_min_size(row.min + vec2(6.0, 0.0), vec2(210.0, row.height())),
                 &site.name,
                 FontId::proportional(13.0),
                 palette.text,
             );
-            ui.painter().text(
-                pos2(row.min.x + 6.0 + 220.0, row.center().y),
-                Align2::LEFT_CENTER,
+            crate::overlay_glass::row_label(
+                ui,
+                row.with_min_x(row.left() + 226.0)
+                    .with_max_x(row.right() - 34.0),
                 site.label(),
                 FontId::proportional(12.5),
                 palette.text_muted,
             );
-            let remove =
-                Rect::from_center_size(pos2(row.max.x - 14.0, row.center().y), vec2(18.0, 18.0));
-            icons::draw_icon(
-                ui.painter(),
-                remove.shrink(4.0),
-                Icon::Trash,
-                palette.text_muted,
-            );
-            if ui
-                .interact(
-                    remove,
-                    Id::unique("heion_site_data_remove").with(&site.name),
-                    Sense::click(),
-                )
-                .on_hover_text(tr("site-data-remove"))
-                .on_hover_cursor(CursorIcon::PointingHand)
-                .clicked()
-            {
+            let id = Id::unique("heion_site_data_remove").with(&site.name);
+            let hint = format!("{} · {}", tr("site-data-remove"), site.name);
+            if remove_button(ui, palette, row, id, &hint) {
                 actions.push(UiAction::ClearSite(site.name.clone()));
             }
         }
     });
+}
+
+/// One row of a list, lit under the pointer, its remove button included.
+fn list_row(ui: &mut Ui, palette: &Palette) -> Rect {
+    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
+    if ui.rect_contains_pointer(row) {
+        ui.painter()
+            .rect_filled(row, palette.corner(Tier::Control), palette.surface_hover);
+    }
+    row
+}
+
+/// The button at the end of a row that takes it away. True when pressed.
+fn remove_button(ui: &Ui, palette: &Palette, row: Rect, id: Id, label: &str) -> bool {
+    let rect = Rect::from_center_size(pos2(row.right() - 15.0, row.center().y), vec2(26.0, 26.0));
+    let response = ui.interact(rect, id, Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    icons::paint_icon_button(ui, &response, Icon::Trash, 13.0, palette);
+    crate::overlay_glass::tooltip(response, palette, label).clicked()
 }
 
 /// What each site was allowed or blocked from, each with a way to forget it.
@@ -260,12 +263,7 @@ fn site_permission_settings(
             note(ui, palette, tr("site-permissions-empty"));
         }
         for grant in grants {
-            let (row, response) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
-            if response.hovered() {
-                ui.painter()
-                    .rect_filled(row, palette.corner(Tier::Control), palette.surface_hover);
-            }
+            let row = list_row(ui, palette);
             // The scheme is part of the origin, and an http and https
             // answer are kept apart, so it is shown only when it is not
             // the usual one.
@@ -306,14 +304,6 @@ fn site_permission_settings(
                     crate::site_permissions::Decision::Block => palette.text_muted,
                 },
             );
-            let forget =
-                Rect::from_center_size(pos2(row.max.x - 14.0, row.center().y), vec2(18.0, 18.0));
-            icons::draw_icon(
-                ui.painter(),
-                forget.shrink(4.0),
-                Icon::Trash,
-                palette.text_muted,
-            );
             let hint = crate::l10n::message(
                 "site-permissions-forget",
                 [
@@ -321,17 +311,8 @@ fn site_permission_settings(
                     ("site", name.to_owned().into()),
                 ],
             );
-            let response = ui.interact(
-                forget,
-                Id::unique("heion_site_permission_forget").with((&grant.origin, grant.kind)),
-                Sense::click(),
-            );
-            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hint));
-            if response
-                .on_hover_text(hint)
-                .on_hover_cursor(CursorIcon::PointingHand)
-                .clicked()
-            {
+            let id = Id::unique("heion_site_permission_forget").with((&grant.origin, grant.kind));
+            if remove_button(ui, palette, row, id, &hint) {
                 actions.push(UiAction::ForgetPermission(grant.origin.clone(), grant.kind));
             }
         }
@@ -354,12 +335,7 @@ fn protocol_handler_settings(
             note(ui, palette, tr("protocol-handlers-empty"));
         }
         for handler in handlers {
-            let (row, response) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
-            if response.hovered() {
-                ui.painter()
-                    .rect_filled(row, palette.corner(Tier::Control), palette.surface_hover);
-            }
+            let row = list_row(ui, palette);
             let site = handler.host();
             let galley =
                 ui.painter()
@@ -392,14 +368,6 @@ fn protocol_handler_settings(
                     crate::site_permissions::Decision::Block => palette.text_muted,
                 },
             );
-            let forget =
-                Rect::from_center_size(pos2(row.max.x - 14.0, row.center().y), vec2(18.0, 18.0));
-            icons::draw_icon(
-                ui.painter(),
-                forget.shrink(4.0),
-                Icon::Trash,
-                palette.text_muted,
-            );
             let hint = crate::l10n::message(
                 "protocol-handlers-forget",
                 [
@@ -407,18 +375,9 @@ fn protocol_handler_settings(
                     ("scheme", handler.scheme.clone().into()),
                 ],
             );
-            let response = ui.interact(
-                forget,
-                Id::unique("heion_protocol_handler_forget")
-                    .with((&handler.scheme, &handler.template)),
-                Sense::click(),
-            );
-            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hint));
-            if response
-                .on_hover_text(hint)
-                .on_hover_cursor(CursorIcon::PointingHand)
-                .clicked()
-            {
+            let id = Id::unique("heion_protocol_handler_forget")
+                .with((&handler.scheme, &handler.template));
+            if remove_button(ui, palette, row, id, &hint) {
                 actions.push(UiAction::ForgetProtocolHandler(
                     handler.scheme.clone(),
                     handler.template.clone(),
@@ -482,45 +441,26 @@ pub(crate) fn settings_passwords(
             .map(|login| (login.site.clone(), login.username.clone()))
             .collect();
         for (site, username) in logins {
-            let (row, response) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
-            if response.hovered() {
-                ui.painter()
-                    .rect_filled(row, palette.corner(Tier::Control), palette.surface_hover);
-            }
-            ui.painter().text(
-                pos2(row.min.x + 6.0, row.center().y),
-                Align2::LEFT_CENTER,
+            let row = list_row(ui, &palette);
+            crate::overlay_glass::row_label(
+                ui,
+                Rect::from_min_size(row.min + vec2(6.0, 0.0), vec2(160.0, row.height())),
                 &site,
                 FontId::proportional(13.0),
                 palette.text,
             );
-            ui.painter().text(
-                pos2(row.min.x + 6.0 + 170.0, row.center().y),
-                Align2::LEFT_CENTER,
+            crate::overlay_glass::row_label(
+                ui,
+                row.with_min_x(row.left() + 176.0)
+                    .with_max_x(row.right() - 34.0),
                 &username,
                 FontId::proportional(12.5),
                 palette.text_muted,
             );
-            let remove =
-                Rect::from_center_size(pos2(row.max.x - 14.0, row.center().y), vec2(18.0, 18.0));
-            icons::draw_icon(
-                ui.painter(),
-                remove.shrink(4.0),
-                Icon::Trash,
-                palette.text_muted,
-            );
-            if ui
-                .interact(
-                    remove,
-                    Id::unique("heion_pw_remove").with((&site, &username)),
-                    Sense::click(),
-                )
-                .on_hover_text(tr("settings-forget-this-login"))
-                .on_hover_cursor(CursorIcon::PointingHand)
-                .clicked()
-            {
-                actions.push(UiAction::RemovePassword(site.clone(), username.clone()));
+            let id = Id::unique("heion_pw_remove").with((&site, &username));
+            let hint = format!("{} · {site} · {username}", tr("settings-forget-this-login"));
+            if remove_button(ui, &palette, row, id, &hint) {
+                actions.push(UiAction::RemovePassword(site, username));
             }
         }
     });

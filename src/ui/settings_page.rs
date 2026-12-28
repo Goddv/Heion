@@ -407,6 +407,14 @@ pub(super) fn status_pill(
         StrokeKind::Inside,
     );
     crate::widgets::outline(ui, rect, round, 0.0);
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect,
+            round,
+            Stroke::new(1.5, palette.accent_ink()),
+            StrokeKind::Inside,
+        );
+    }
     ui.painter()
         .circle_filled(pos2(rect.left() + 13.0, rect.center().y), 3.5, colour);
     ui.painter().galley(

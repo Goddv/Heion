@@ -6,8 +6,9 @@
 //! date arrived.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
+use jiff::{Timestamp, ZonedDateTime, civil::Date, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 
 /// How many visits to keep. Roughly a year of ordinary browsing.
@@ -53,10 +54,14 @@ impl Visit {
     }
 }
 
-fn local_time(seconds: i64) -> ZonedDateTime {
+pub fn local_time(seconds: i64) -> ZonedDateTime {
+    time_in(seconds, TimeZone::system())
+}
+
+fn time_in(seconds: i64, zone: TimeZone) -> ZonedDateTime {
     Timestamp::new(seconds, 0)
         .unwrap_or(Timestamp::UNIX_EPOCH)
-        .to_zoned_datetime(TimeZone::system())
+        .to_zoned_datetime(zone)
 }
 
 /// How far back a group of visits reaches.
@@ -108,7 +113,16 @@ pub struct Library {
     /// history does.
     #[serde(skip)]
     searched: Option<(String, Vec<usize>)>,
+    /// The last answer of `browse`, with its query, local day and time zone.
+    /// The History page asks on every frame, and finding the local day of
+    /// each visit is slow.
+    #[serde(skip)]
+    browsed: Option<(String, Date, TimeZone, Browsed)>,
 }
+
+/// Visits by how long ago they were, newest first, as indices into the
+/// history. Cheap to clone.
+pub type Browsed = Arc<[(Bucket, Vec<usize>)]>;
 
 impl Library {
     pub fn load() -> Self {
@@ -139,6 +153,7 @@ impl Library {
     fn history_moved(&mut self) {
         self.ranked_built = false;
         self.searched = None;
+        self.browsed = None;
     }
 
     /// Visits matching `query`, best first, one per address, as indices into
@@ -324,20 +339,37 @@ impl Library {
 
     /// History newest first, filtered by `query`, grouped into buckets in the
     /// order they should be shown. Indices are into `self.history`, so a row
-    /// can be removed without a second lookup.
-    pub fn browse(&self, query: &str, now: i64) -> Vec<(Bucket, Vec<(usize, &Visit)>)> {
-        let needle = query.trim().to_lowercase();
-        let today = local_time(now).date();
+    /// can be removed without a second lookup. The answer is kept until the
+    /// query, the history, the day or the time zone changes.
+    pub fn browse(&mut self, query: &str, now: i64) -> Browsed {
+        self.browse_in(query, now, TimeZone::system())
+    }
 
-        let mut grouped: HashMap<Bucket, Vec<(usize, &Visit)>> = HashMap::new();
+    fn browse_in(&mut self, query: &str, now: i64, zone: TimeZone) -> Browsed {
+        let needle = query.trim().to_lowercase();
+        let today = time_in(now, zone.clone()).date();
+        if let Some((asked, day, previous_zone, groups)) = &self.browsed
+            && *asked == needle
+            && *day == today
+            && *previous_zone == zone
+        {
+            return groups.clone();
+        }
+        let groups = self.group_by_age(&needle, today, &zone);
+        self.browsed = Some((needle, today, zone, groups.clone()));
+        groups
+    }
+
+    fn group_by_age(&self, needle: &str, today: Date, zone: &TimeZone) -> Browsed {
+        let mut grouped: HashMap<Bucket, Vec<usize>> = HashMap::new();
         for (index, visit) in self.history.iter().enumerate().rev() {
             if !needle.is_empty()
-                && !visit.url.to_lowercase().contains(&needle)
-                && !visit.title.to_lowercase().contains(&needle)
+                && !contains_folded(&visit.url, needle)
+                && !contains_folded(&visit.title, needle)
             {
                 continue;
             }
-            let when = visit.local_time().date();
+            let when = time_in(visit.at, zone.clone()).date();
             let days = today.duration_since(when).as_secs() / 86_400;
             let bucket = if days <= 0 {
                 Bucket::Today
@@ -350,7 +382,7 @@ impl Library {
             } else {
                 Bucket::Earlier
             };
-            grouped.entry(bucket).or_default().push((index, visit));
+            grouped.entry(bucket).or_default().push(index);
         }
 
         [
@@ -363,6 +395,21 @@ impl Library {
         .into_iter()
         .filter_map(|bucket| grouped.remove(&bucket).map(|rows| (bucket, rows)))
         .collect()
+    }
+
+    /// How many pages were visited today and on the `days` before it.
+    pub fn visits_within(&self, days: i64, now: i64) -> usize {
+        let start = local_time(now)
+            .date()
+            .checked_sub(jiff::Span::new().days(days))
+            .and_then(|date| date.to_zoned_datetime(TimeZone::system()))
+            .map_or(i64::MIN, |start| start.timestamp().as_second());
+        // Newest last, so this only walks the visits it counts.
+        self.history
+            .iter()
+            .rev()
+            .take_while(|visit| visit.at >= start)
+            .count()
     }
 
     // ── Favourites
@@ -568,6 +615,40 @@ mod tests {
         library.clear_history();
         assert!(urls(&mut library, "example").is_empty());
         assert!(library.search("  ", 10).is_empty());
+    }
+
+    #[test]
+    fn browsing_is_answered_again_after_a_change() {
+        let now = 1_700_000_000;
+        let mut library = library(&[
+            ("https://a.example/", "Alpha", now - 40 * 86_400),
+            ("https://b.example/", "Beta", now - 60),
+        ]);
+        let groups = library.browse("", now);
+        assert_eq!(groups[0], (Bucket::Today, vec![1]));
+        assert_eq!(groups[1], (Bucket::Earlier, vec![0]));
+        assert_eq!(
+            library.browse("ALPHA", now)[..],
+            [(Bucket::Earlier, vec![0])]
+        );
+        assert_eq!(library.visits_within(0, now), 1);
+        assert_eq!(library.visits_within(60, now), 2);
+        library.forget(0);
+        assert!(library.browse("alpha", now).is_empty());
+        // The same visit is yesterday's once the day has passed.
+        assert_eq!(library.browse("", now + 86_400)[0].0, Bucket::Yesterday);
+    }
+
+    #[test]
+    fn changing_zones_can_move_a_visit_to_yesterday_on_the_same_day() {
+        let now = DAY + 12 * 3600;
+        let mut library = library(&[("https://a.example/", "Alpha", DAY + 3600)]);
+        assert_eq!(
+            library.browse_in("", now, TimeZone::UTC)[0].0,
+            Bucket::Today
+        );
+        let west = TimeZone::fixed(jiff::tz::offset(-7));
+        assert_eq!(library.browse_in("", now, west)[0].0, Bucket::Yesterday);
     }
 
     #[test]

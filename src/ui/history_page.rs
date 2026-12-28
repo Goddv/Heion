@@ -64,31 +64,14 @@ pub(super) fn draw_history_page(
 /// Figures over the whole history: pages today and this week, how many
 /// sites, and the sites visited most, each a click from filtering to it.
 pub(crate) fn history_overview(ui: &mut Ui, chrome: &mut ChromeContext) {
-    use crate::library::Bucket;
     let palette = chrome.palette;
     if chrome.library.history.is_empty() {
         return;
     }
     let now = crate::app::now();
-    let groups = chrome.library.browse("", now);
-    let count = |buckets: &[Bucket]| -> usize {
-        groups
-            .iter()
-            .filter(|(bucket, _)| buckets.contains(bucket))
-            .map(|(_, rows)| rows.len())
-            .sum()
-    };
-    let today = count(&[Bucket::Today]);
-    let week = count(&[Bucket::Today, Bucket::Yesterday, Bucket::ThisWeek]);
-    let mut sites: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-    for visit in &chrome.library.history {
-        if let Some(host) = url::Url::parse(&visit.url).ok().and_then(|url| {
-            url.host_str()
-                .map(|host| host.trim_start_matches("www.").to_owned())
-        }) {
-            *sites.entry(host).or_default() += 1;
-        }
-    }
+    let today = chrome.library.visits_within(0, now);
+    let week = chrome.library.visits_within(6, now);
+    let sites = chrome.library.top_sites(usize::MAX);
     stat_tiles(
         ui,
         &palette,
@@ -98,9 +81,7 @@ pub(crate) fn history_overview(ui: &mut Ui, chrome: &mut ChromeContext) {
             (Icon::Globe, sites.len().to_string(), tr("history-sites")),
         ],
     );
-    let mut top: Vec<_> = sites.into_iter().collect();
-    top.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    top.truncate(8);
+    let top = &sites[..sites.len().min(8)];
     if top.len() > 1 {
         ui.add_space(14.0);
         ui.label(
@@ -111,9 +92,9 @@ pub(crate) fn history_overview(ui: &mut Ui, chrome: &mut ChromeContext) {
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-            for (host, visits) in top {
-                let chosen = chrome.browser.history_query == host;
-                let label = format!("{host}  {visits}");
+            for site in top {
+                let chosen = chrome.browser.history_query == site.host;
+                let label = format!("{}  {}", site.host, site.visits);
                 if crate::widgets::Controls::press_if(
                     ui,
                     true,
@@ -121,7 +102,11 @@ pub(crate) fn history_overview(ui: &mut Ui, chrome: &mut ChromeContext) {
                 )
                 .clicked()
                 {
-                    chrome.browser.history_query = if chosen { String::new() } else { host };
+                    chrome.browser.history_query = if chosen {
+                        String::new()
+                    } else {
+                        site.host.clone()
+                    };
                 }
             }
         });
@@ -189,14 +174,25 @@ pub(crate) fn stat_tiles(ui: &mut Ui, palette: &Palette, tiles: &[(Icon, String,
 /// The history itself, by day, filtered by the history search.
 pub(crate) fn history_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) {
     const ROW: f32 = 34.0;
+    // Rows drawn beyond the visible ones, so that Tab can reach the next.
+    const MARGIN: usize = 3;
     let palette = chrome.palette;
     let palette = &palette;
     let now = crate::app::now();
     let groups = chrome.library.browse(&chrome.browser.history_query, now);
     if groups.is_empty() {
         let empty = chrome.library.history.is_empty();
-        ui.add_space(12.0);
+        ui.add_space(if empty { 40.0 } else { 12.0 });
         ui.vertical_centered(|ui| {
+            if empty {
+                let (rect, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
+                icons::draw_icon(
+                    ui.painter(),
+                    rect,
+                    Icon::Clock,
+                    palette.text_muted.gamma_multiply(0.6),
+                );
+            }
             ui.label(
                 RichText::new(if empty {
                     tr("newtab-nothing-visited-yet")
@@ -220,7 +216,8 @@ pub(crate) fn history_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mu
     // another as the search narrows.
     let origin = ui.max_rect().top();
     let duration = palette.material.animation;
-    for (bucket, rows) in groups {
+    let this_year = crate::library::local_time(now).year();
+    for (bucket, rows) in groups.iter() {
         super::show_card(ui, palette, builtin_card(palette), |ui| {
             ui.set_width(ui.available_width());
             ui.label(
@@ -230,8 +227,20 @@ pub(crate) fn history_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mu
                     .color(palette.text),
             );
             ui.add_space(6.0);
-            for (index, visit) in rows {
-                let (_, row) = ui.allocate_space(vec2(ui.available_width(), ROW));
+            // Every row is as tall as the next, so only those in sight have
+            // to be laid out: a full history has twenty thousand.
+            let step = ROW + ui.spacing().item_spacing.y;
+            let height = rows.len() as f32 * step - ui.spacing().item_spacing.y;
+            let (_, list) = ui.allocate_space(vec2(ui.available_width(), height));
+            let clip = ui.clip_rect();
+            let shown = rows_in_sight(list.top(), clip, step, rows.len(), MARGIN);
+            for at in shown {
+                let index = rows[at];
+                let visit = &chrome.library.history[index];
+                let row = Rect::from_min_size(
+                    pos2(list.left(), list.top() + at as f32 * step),
+                    vec2(list.width(), ROW),
+                );
                 let place = Id::unique(("history_place", visit.at, visit.url.as_str()));
                 let row = row.translate(vec2(
                     0.0,
@@ -266,16 +275,13 @@ pub(crate) fn history_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mu
                 } else if response.clicked() {
                     actions.push(UiAction::Navigate(visit.url.clone()));
                 }
-                // Keep every link in the keyboard and accessibility order.
-                // Only visible ones need icons, text layout and local times.
-                if !ui.is_rect_visible(row) {
-                    continue;
-                }
                 // A list row, not a button: it fills only under
                 // the pointer, like the sidebar's tab rows.
+                // Its remove button is part of it.
+                let hovered = response.hovered() || remove.hovered();
                 let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
                     response.id.with("hover"),
-                    response.hovered(),
+                    hovered,
                     palette.material.animation,
                 ));
                 if response.is_pointer_button_down_on() {
@@ -300,9 +306,19 @@ pub(crate) fn history_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mu
                 if !paint_site_icon(ui, chrome.saved_favicons, &visit.url, icon_rect) {
                     icons::draw_icon(ui.painter(), icon_rect, Icon::Globe, muted);
                 }
+                let when = ui.painter().layout_no_wrap(
+                    visit_time(
+                        *bucket,
+                        &visit.local_time(),
+                        this_year,
+                        row.width() >= 460.0,
+                    ),
+                    FontId::proportional(11.5),
+                    muted,
+                );
                 let labels = row
                     .with_min_x(row.left() + 34.0)
-                    .with_max_x(row.right() - 84.0);
+                    .with_max_x(row.right() - 50.0 - when.size().x);
                 crate::overlay_glass::row_label(
                     ui,
                     labels.translate(vec2(0.0, -7.0)),
@@ -317,14 +333,15 @@ pub(crate) fn history_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mu
                     FontId::proportional(11.5),
                     muted,
                 );
-                ui.painter().text(
-                    pos2(row.max.x - 34.0, row.center().y),
-                    Align2::RIGHT_CENTER,
-                    visit.local_time().strftime("%H:%M").to_string(),
-                    FontId::proportional(11.5),
+                ui.painter().galley(
+                    pos2(
+                        row.max.x - 34.0 - when.size().x,
+                        row.center().y - when.size().y * 0.5,
+                    ),
+                    when,
                     muted,
                 );
-                if response.hovered() || remove.hovered() || remove.has_focus() {
+                if hovered || response.has_focus() || remove.has_focus() {
                     icons::paint_icon_button(ui, &remove, Icon::Close, 11.0, palette);
                 }
                 if remove.hovered() {
@@ -337,5 +354,54 @@ pub(crate) fn history_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mu
             }
         });
         ui.add_space(12.0);
+    }
+}
+
+/// Which of `count` rows, each `step` tall from `top` down, are in `clip` or
+/// within `margin` rows of it.
+fn rows_in_sight(
+    top: f32,
+    clip: Rect,
+    step: f32,
+    count: usize,
+    margin: usize,
+) -> std::ops::Range<usize> {
+    // Casting to an integer stops at zero for a list that starts below the top.
+    let first = ((clip.top() - top) / step).floor() as usize;
+    let last = ((clip.bottom() - top) / step).ceil() as usize;
+    first.saturating_sub(margin).min(count)..last.saturating_add(margin).min(count)
+}
+
+/// The time of a visit from today or yesterday, and the date of an older one.
+/// A row without the room for a date names the day in numbers.
+fn visit_time(
+    bucket: crate::library::Bucket,
+    when: &jiff::ZonedDateTime,
+    this_year: i16,
+    roomy: bool,
+) -> String {
+    use crate::library::Bucket;
+    match bucket {
+        Bucket::Today | Bucket::Yesterday => when.strftime("%H:%M").to_string(),
+        _ if !roomy => when.strftime("%Y-%m-%d").to_string(),
+        _ if when.year() == this_year => crate::newtab::calendar_date(when),
+        _ => format!("{} {}", crate::newtab::calendar_date(when), when.year()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_rows_near_the_visible_part_are_drawn() {
+        let clip = Rect::from_min_max(pos2(0.0, 100.0), pos2(400.0, 500.0));
+        // A list that starts in sight, one scrolled far down, one still below.
+        assert_eq!(rows_in_sight(120.0, clip, 40.0, 20_000, 3), 0..13);
+        assert_eq!(rows_in_sight(-39_900.0, clip, 40.0, 20_000, 3), 997..1013);
+        assert_eq!(rows_in_sight(900.0, clip, 40.0, 20_000, 3), 0..3);
+        // One that has gone past the top, and one shorter than the window.
+        assert!(rows_in_sight(-39_900.0, clip, 40.0, 50, 3).is_empty());
+        assert_eq!(rows_in_sight(120.0, clip, 40.0, 2, 3), 0..2);
     }
 }

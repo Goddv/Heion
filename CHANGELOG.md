@@ -30,6 +30,17 @@
 - Seeking back in a stream can now interrupt a pending jump to a section
   that has yet to load. Repeated seeks wake the media feed immediately
   and no longer need another frame from the old position to finish pausing.
+- History lays out only the rows in sight and keeps its grouping until the
+  history, the query or the day changes, so a full history of 20,000 visits
+  scrolls smoothly. Visits older than yesterday show their date, and a row
+  stays highlighted while the pointer is on its remove button.
+- Downloads, Tabs and Updates answer the pointer and show keyboard focus on
+  every control. Download progress runs smoothly and has round ends, with a
+  moving bar while the size is unknown, and rows out of sight are not drawn.
+  A release opens from anywhere along the top of its card.
+- Settings show the five animated backdrops in one row, place the language
+  menu beside its name and keep the chosen base in line with the others. In
+  light mode, finished first-start steps are clearer than those ahead.
 - The offline fixture in `tests/animation` checks eleven JavaScript animation
   libraries during playback and tab switches. Its npm dependencies stay
   outside the app.

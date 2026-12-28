@@ -569,15 +569,19 @@ fn tab_controls(
 /// One Space in the Move to Space menu: its colour and its name.
 fn space_row(ui: &mut Ui, palette: &Palette, colour: Color32, name: &str) -> egui::Response {
     let (row, response) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
-    if response.hovered() {
+    if response.hovered() || response.has_focus() {
         ui.painter()
             .rect_filled(row, palette.corner(Tier::Row), palette.surface_hover);
     }
+    if response.has_focus() {
+        icons::paint_focus(ui, palette, row, Tier::Row);
+    }
     ui.painter()
         .circle_filled(pos2(row.left() + 14.0, row.center().y), 5.0, colour);
-    ui.painter().text(
-        pos2(row.left() + 30.0, row.center().y),
-        egui::Align2::LEFT_CENTER,
+    crate::overlay_glass::row_label(
+        ui,
+        row.with_min_x(row.left() + 30.0)
+            .with_max_x(row.right() - 8.0),
         name,
         FontId::proportional(13.0),
         palette.text,
@@ -716,6 +720,17 @@ fn tab_card(ui: &mut Ui, chrome: &ChromeContext, entry: &Entry, actions: &mut Ve
     );
 }
 
+/// The ring round a chip or button that has the keyboard. Text ink, as it has
+/// to show on the accent too.
+fn paint_focus(ui: &Ui, palette: &Palette, rect: Rect, radius: f32) {
+    ui.painter().rect_stroke(
+        rect,
+        radius,
+        Stroke::new(1.5, palette.text.gamma_multiply(0.7)),
+        StrokeKind::Inside,
+    );
+}
+
 /// A Space chip: its colour, its name and count; filled when chosen.
 fn chip(
     ui: &mut Ui,
@@ -747,6 +762,9 @@ fn chip(
         Stroke::new(1.0, palette.accent.gamma_multiply(0.6 * on)),
         StrokeKind::Inside,
     );
+    if response.has_focus() {
+        paint_focus(ui, palette, rect, radius);
+    }
     if let Some(colour) = colour {
         ui.painter()
             .circle_filled(pos2(rect.left() + 14.0, rect.center().y), 4.5, colour);
@@ -784,6 +802,9 @@ fn action_button(
     let fade = if enabled { 1.0 } else { 0.45 };
     let radius = crate::widgets::control_radius(rect);
     crate::widgets::paint_control(ui, rect, radius, palette, hover, accent);
+    if response.has_focus() {
+        paint_focus(ui, palette, rect, radius);
+    }
     icons::draw_icon(
         ui.painter(),
         Rect::from_center_size(pos2(rect.left() + 17.0, rect.center().y), vec2(14.0, 14.0)),

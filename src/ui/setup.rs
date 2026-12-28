@@ -926,7 +926,7 @@ pub(super) fn tone_picker(
         ));
         let hover = ui.ctx().animate_bool_with_time(
             response.id.with("hover"),
-            response.hovered(),
+            response.hovered() || response.has_focus(),
             palette.material.animation.min(0.12),
         );
         let centre = dot.center();
@@ -949,6 +949,9 @@ pub(super) fn tone_picker(
                 14.0,
                 Stroke::new(2.0, palette.text.gamma_multiply(0.85 * lit)),
             );
+        }
+        if response.has_focus() {
+            icons::paint_focus(ui, &palette, dot.shrink(1.0), Tier::Control);
         }
         response.widget_info(|| {
             egui::WidgetInfo::selected(
@@ -1869,9 +1872,16 @@ fn progress(ui: &Ui, window: Rect, at: f32, now: u8, view: &View) {
         ui.painter()
             .add(egui::Shape::line(line, Stroke::new(1.5, ink)));
     };
+    // By day the planet is about as light as the colour, so it is darkened to
+    // keep the steps behind clearer than those ahead.
+    let done = if palette.dark {
+        view.colour
+    } else {
+        theme::mix(view.colour, palette.text, 0.5)
+    };
     arc(0.0, last, palette.text.gamma_multiply(0.20));
     if at > 0.0 {
-        arc(0.0, at, view.colour.gamma_multiply(0.9));
+        arc(0.0, at, done.gamma_multiply(0.9));
     }
     radial(
         ui.painter(),
@@ -1896,7 +1906,7 @@ fn progress(ui: &Ui, window: Rect, at: f32, now: u8, view: &View) {
             palette.material.animation.min(0.12),
         );
         let ink = if f32::from(index) <= at + 0.01 {
-            theme::mix(view.colour, palette.text, near)
+            theme::mix(done, palette.text, near)
         } else {
             let faint = if palette.dark { 0.55 } else { 0.72 };
             theme::mix(palette.bg, palette.text, faint + (1.0 - faint) * pointed)

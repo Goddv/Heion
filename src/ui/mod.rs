@@ -627,14 +627,21 @@ pub(crate) fn moves_window(ctx: &egui::Context, at: egui::Pos2) -> bool {
 /// page is open), then calls [`finish_content_frame`].
 /// The language of the interface. Without its `label` it shows the language
 /// that is in use by its own name, which needs none.
-fn language_picker(ui: &mut Ui, settings: &mut Settings, label: bool, actions: &mut Vec<UiAction>) {
+/// The language Heion is shown in. Until one is chosen it reads "System
+/// default" or, unless `system` is set, the language that comes to.
+fn language_picker(
+    ui: &mut Ui,
+    settings: &mut Settings,
+    system: bool,
+    actions: &mut Vec<UiAction>,
+) {
     let languages = crate::l10n::languages();
     let selected = languages
         .iter()
         .find(|(locale, _)| *locale == settings.language)
         .map_or_else(
             || {
-                if label {
+                if system {
                     tr("language-system")
                 } else {
                     crate::l10n::language()
@@ -643,7 +650,6 @@ fn language_picker(ui: &mut Ui, settings: &mut Settings, label: bool, actions: &
             |(_, name)| *name,
         );
     let mut chosen = None;
-    let label = label.then(|| ui.label(tr("ui-language")));
     let picker = egui::ComboBox::from_id_salt("interface-language")
         .selected_text(selected)
         .show_glass(ui, |ui| {
@@ -662,13 +668,9 @@ fn language_picker(ui: &mut Ui, settings: &mut Settings, label: bool, actions: &
                 }
             }
         });
-    if let Some(label) = label {
-        picker.response.labelled_by(label.id);
-    } else {
-        ui.ctx().accesskit_node_builder(picker.response.id, |node| {
-            node.set_label(tr("ui-language"));
-        });
-    }
+    ui.ctx().accesskit_node_builder(picker.response.id, |node| {
+        node.set_label(tr("ui-language"));
+    });
     if let Some(locale) = chosen
         && locale != settings.language
     {
