@@ -27,6 +27,33 @@ pub(super) fn layout_settings(
                 actions.push(UiAction::SettingsChanged);
             }
         }
+        for (shown, label) in [
+            (
+                &mut chrome.settings.show_forward_button,
+                tr("settings-show-forward-button"),
+            ),
+            (
+                &mut chrome.settings.show_reload_button,
+                tr("settings-show-reload-button"),
+            ),
+        ] {
+            if switch(ui, shown, label, None, palette) {
+                actions.push(UiAction::SettingsChanged);
+            }
+        }
+        // Wherever the window's buttons sit in the sidebar: the Mac's traffic
+        // lights, or the buttons Heion draws on Linux.
+        if chrome.window_controls.is_some()
+            && switch(
+                ui,
+                &mut chrome.settings.appearance.align_nav,
+                tr("settings-centre-the-nav-row-on-the-window"),
+                Some(tr("settings-native-window-control-alignment")),
+                palette,
+            )
+        {
+            actions.push(UiAction::SettingsChanged);
+        }
     });
     settings_section(ui, palette, tr("layout-sidebar-sections"), |ui| {
         let settings = &mut *chrome.settings;

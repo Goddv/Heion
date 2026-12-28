@@ -135,18 +135,7 @@ pub(crate) fn draw_settings_page(
     if !searching {
         let seen: Seen = ctx.data(|data| data.get_temp(seen_id)).unwrap_or_default();
         if let Some(card) = jump_chips(&mut body, &palette, section, &seen) {
-            // Read first: asking the context for it in there would wait for
-            // itself for ever.
-            let now = ctx_time(&ctx);
-            let jump = Jump {
-                section,
-                card: card.clone(),
-            };
-            ctx.data_mut(|data| {
-                data.insert_temp(jump_id(), jump);
-                data.insert_temp(seen_id.with("held"), (card, now));
-            });
-            ctx.request_repaint();
+            come_to(&ctx, section, card, seen_id.with("held"));
         }
     }
 
@@ -197,6 +186,22 @@ pub(crate) fn draw_settings_page(
             Stroke::new(1.0, palette.border.gamma_multiply(passed)),
         );
     }
+}
+
+/// Bring `card` into view. Its chip stays the chosen one, `held` under that
+/// id, until the page is moved by hand.
+fn come_to(ctx: &egui::Context, section: SettingsSection, card: String, held: Id) {
+    // Asked for first: inside the closure the context would wait for itself.
+    let now = ctx_time(ctx);
+    let jump = Jump {
+        section,
+        card: card.clone(),
+    };
+    ctx.data_mut(|data| {
+        data.insert_temp(jump_id(), jump);
+        data.insert_temp(held, (card, now));
+    });
+    ctx.request_repaint();
 }
 
 fn ctx_time(ctx: &egui::Context) -> f64 {
@@ -376,7 +381,12 @@ fn search_cards(
         };
         ctx.data_mut(|data| data.insert_temp(id, filter));
         draw_settings_cards(ui, section, chrome, palette, actions);
-        take::<CardSearch>(&ctx, id).map_or(0, |search| search.matches)
+        let found = take::<CardSearch>(&ctx, id).map_or(0, |search| search.matches);
+        if found == 0 {
+            // Nor does it leave the space that sets two sections apart.
+            ui.add_space(-ui.spacing().item_spacing.y);
+        }
+        found
     });
     if found.iter().all(|&cards| cards == 0) {
         ui.vertical_centered(|ui| {
@@ -855,4 +865,20 @@ pub(super) fn home_relative(path: &std::path::Path) -> String {
         .and_then(|home| path.strip_prefix(home).ok())
         .map(|rest| format!("~/{}", rest.display()))
         .unwrap_or_else(|| path.display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pressed_chip_asks_for_its_card_and_stays_chosen() {
+        let ctx = egui::Context::default();
+        let held = Id::unique("held");
+        come_to(&ctx, SettingsSection::General, "Trackpad".to_owned(), held);
+        let jump = take::<Jump>(&ctx, jump_id()).expect("a card to come to");
+        assert_eq!(jump.card, "Trackpad");
+        let (card, _) = take::<(String, f64)>(&ctx, held).expect("a chosen chip");
+        assert_eq!(card, "Trackpad");
+    }
 }

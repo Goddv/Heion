@@ -57,31 +57,10 @@ pub(crate) fn settings_sidebar(
                 &mut chrome.settings.show_tab_counts,
                 tr("settings-show-workspace-tab-counts"),
             ),
-            (
-                &mut chrome.settings.show_forward_button,
-                tr("settings-show-forward-button"),
-            ),
-            (
-                &mut chrome.settings.show_reload_button,
-                tr("settings-show-reload-button"),
-            ),
         ] {
             if switch(ui, value, label, None, palette) {
                 actions.push(UiAction::SettingsChanged);
             }
-        }
-        // Wherever the window's buttons sit in the sidebar: the Mac's traffic
-        // lights, or the buttons Heion draws on Linux.
-        if chrome.window_controls.is_some()
-            && switch(
-                ui,
-                &mut chrome.settings.appearance.align_nav,
-                tr("settings-centre-the-nav-row-on-the-window"),
-                Some(tr("settings-native-window-control-alignment")),
-                palette,
-            )
-        {
-            actions.push(UiAction::SettingsChanged);
         }
     });
     settings_section(ui, palette, tr("tabs-title"), |ui| {
@@ -189,7 +168,7 @@ fn page_frame_settings(
             changed |= choice_row(
                 ui,
                 palette,
-                tr("settings-page-frame"),
+                tr("settings-style"),
                 Some(about),
                 seam,
                 // The Mac's two frames, on every platform, so Heion looks the

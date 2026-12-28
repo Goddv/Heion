@@ -289,7 +289,7 @@ fn protocol_handler_settings(
             .map(|handler| {
                 let (site, scheme) = (handler.host(), &handler.scheme);
                 Kept {
-                    detail: format!("{scheme}: · {}", handler.decision.label()),
+                    detail: format!("{scheme} · {}", handler.decision.label()),
                     remove: crate::l10n::message(
                         "protocol-handlers-forget",
                         [
@@ -372,6 +372,7 @@ fn add_login(
         room
     };
     let draft = &mut chrome.browser.password_draft;
+    let mut entered = false;
     let fields = [
         (tr("settings-site"), &mut draft.0, false),
         (tr("settings-username"), &mut draft.1, false),
@@ -392,15 +393,19 @@ fn add_login(
                 let edit = TextEdit::singleline(value)
                     .password(secret)
                     .font(FontId::proportional(13.0))
-                    .desired_width(width - 24.0);
+                    .desired_width(width);
                 let field = crate::overlay_glass::text_field(ui, edit).response;
-                field.response.labelled_by(name.id);
+                let field = field.response.labelled_by(name.id);
+                entered |= field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
             });
         }
     });
     ui.add_space(10.0);
     ui.horizontal_wrapped(|ui| {
-        if ui.press(tr("settings-save-login")).clicked() {
+        let (site, username, password) = &chrome.browser.password_draft;
+        let ready = !site.trim().is_empty() && !username.is_empty() && !password.is_empty();
+        let save = ui.press_if(ready, egui::Button::new(tr("settings-save-login")));
+        if save.clicked() || (entered && ready) {
             actions.push(UiAction::SavePassword);
         }
         ui.add_space(6.0);

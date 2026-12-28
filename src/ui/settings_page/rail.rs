@@ -301,7 +301,16 @@ fn item(
             theme::mix(rest, palette.text, chosen).gamma_multiply(faint * look.named),
         );
     }
-    if response.has_focus() {
+    // A pressed section has the keyboard, for the arrow keys to go on from.
+    // The ring is for whoever came to it by a key.
+    let pressed = Id::unique("heion_rail_pressed");
+    if response.clicked_by(egui::PointerButton::Primary) {
+        response.request_focus();
+        ui.ctx().data_mut(|data| data.insert_temp(pressed, id));
+    } else if response.lost_focus() {
+        ui.ctx().data_mut(|data| data.remove::<Id>(pressed));
+    }
+    if response.has_focus() && ui.ctx().data(|data| data.get_temp::<Id>(pressed)) != Some(id) {
         icons::paint_focus(ui, palette, row, Tier::Row);
     }
     let response = if look.named < 0.5 {
