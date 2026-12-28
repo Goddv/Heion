@@ -76,6 +76,19 @@ impl CommandBar {
     pub(crate) fn opened_from_home(&self) -> bool {
         self.transition.is_some()
     }
+
+    fn prepare_editor(&mut self, ctx: &egui::Context, id: Id) {
+        if std::mem::take(&mut self.select_all) {
+            // TextEdit processes input as it draws, including a paste in the
+            // same frame as ⌘L. Start with a fresh undo history for each bar.
+            let mut state = egui::text_edit::TextEditState::default();
+            state
+                .cursor
+                .set_char_range(Some(egui::text::CCursorRange::select_all_str(&self.query)));
+            state.store(ctx, id);
+            ctx.memory_mut(|memory| memory.request_focus(id));
+        }
+    }
 }
 
 struct ResultRow<'a> {
@@ -261,11 +274,8 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                     ui.disable();
                 }
                 let edit_id = id.with("query");
-                // A new bar must never inherit undo text from a closed
-                // private Space or steal Enter from a focused result.
-                if bar.select_all {
-                    TextEdit::store_state(ctx, edit_id, Default::default());
-                }
+                bar.prepare_editor(ctx, edit_id);
+                // Leave Enter to a focused result.
                 let editing = ctx.memory(|memory| memory.has_focus(edit_id));
                 let consume =
                     |mods, key| editing && ui.input_mut(|input| input.consume_key(mods, key));
@@ -333,7 +343,6 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                         tr("command-search-placeholder"),
                     )
                 });
-                let initial = std::mem::take(&mut bar.select_all);
                 let changed = editor.response.changed();
                 let cursor = editor.state.cursor.char_range();
                 if changed {
@@ -356,10 +365,7 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 } else {
                     chrome.library.search(query, MAX_ROWS).to_vec()
                 };
-                let select_from = if initial {
-                    editor.response.request_focus();
-                    Some(0)
-                } else if changed
+                if changed
                     && editor.response.has_focus()
                     && let Some(&top) = history.first()
                     && ui.input(|input| can_complete(&input.raw.events, cursor, &bar.query))
@@ -368,16 +374,11 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 {
                     bar.query = text;
                     bar.completion = Some(completion);
-                    Some(prefix)
-                } else {
-                    None
-                };
-                if let Some(start) = select_from {
                     editor
                         .state
                         .cursor
                         .set_char_range(Some(egui::text::CCursorRange::two(
-                            egui::text::CCursor::new(start),
+                            egui::text::CCursor::new(prefix),
                             egui::text::CCursor::new(bar.query.chars().count()),
                         )));
                     editor.state.store(ctx, editor.response.id);
@@ -846,6 +847,30 @@ fn site_origin(address: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn immediate_input_replaces_the_address_and_keeps_the_caret_at_the_end() {
+        for event in [
+            egui::Event::Text("新".into()),
+            egui::Event::Paste("新".into()),
+        ] {
+            let ctx = egui::Context::default();
+            let id = Id::unique("query");
+            let mut bar = CommandBar::new(CommandMode::CurrentTab, "https://example.test/前");
+            for input in [event, egui::Event::Text("聞".into())] {
+                let raw = egui::RawInput {
+                    events: vec![input],
+                    ..Default::default()
+                };
+                let mut frame = ctx.run_ui(raw, |ui| {
+                    bar.prepare_editor(ui.ctx(), id);
+                    ui.add(TextEdit::singleline(&mut bar.query).id(id));
+                });
+                frame.textures_delta.clear();
+            }
+            assert_eq!(bar.query, "新聞");
+        }
+    }
 
     #[test]
     fn completion_uses_the_ranked_host_without_replaying_the_visit() {
