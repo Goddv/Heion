@@ -3,7 +3,7 @@ import { Tween } from '@createjs/tweenjs';
 import { easeInOutCubic } from '@motion-canvas/core/lib/tweening/timingFunctions';
 import { GIFEncoder } from 'gifenc';
 import Konva from 'konva';
-import lottie from 'lottie-web/build/player/lottie_light';
+import lottie from 'lottie-web/build/player/lottie_light_canvas';
 import { Motor } from 'lume/dist/core/Motor.js';
 import { mix } from 'motion';
 import Ola from 'ola';
@@ -30,8 +30,15 @@ function dot(host, sample) {
 function lottieTrack(host) {
   const fixed = k => ({ a: 0, k });
   const point = x => [x, 11, 0];
+  const solid = (ind, x, y, sw, sh, sc) => ({
+    ty: 1, ind, ip: 0, op: 61, st: 0, sr: 1, sw, sh, sc,
+    ks: {
+      p: fixed([x, y, 0]), a: fixed([0, 0, 0]),
+      s: fixed([100, 100, 100]), r: fixed(0), o: fixed(100),
+    },
+  });
   const player = lottie.loadAnimation({
-    container: host, renderer: 'svg', autoplay: false, loop: false,
+    container: host, renderer: 'canvas', autoplay: false, loop: false,
     rendererSettings: { preserveAspectRatio: 'none' },
     animationData: {
       v: '5.7.0', fr: 30, ip: 0, op: 61, w: 400, h: 22, assets: [],
@@ -48,12 +55,20 @@ function lottieTrack(host) {
           { ty: 'el', d: 1, p: fixed([0, 0]), s: fixed([12, 12]) },
           { ty: 'fl', c: fixed([.533, .729, .984, 1]), o: fixed(100) },
         ],
-      }],
+      }, solid(2, 12, 10, 376, 2, '#344455'), solid(3, 0, 0, 400, 22, '#10151c')],
     },
   });
   return { draw(t) {
     player.goToAndStop(t * 60, true);
-    if (!host.querySelector('path')) throw Error('Missing SVG path');
+    if (t === 1) {
+      // Check the paint as well as the player clock.
+      const canvas = host.querySelector('canvas');
+      const x = Math.floor(canvas.width * .97);
+      const y = Math.floor(canvas.height / 2);
+      const pixels = canvas.getContext('2d').getImageData(0, y, canvas.width, 1).data;
+      if (pixels[4*x+2] < 200) throw Error('No marker on the canvas');
+      if (pixels[4*Math.floor(x/2)+2] > 200) throw Error('Marker left a trail');
+    }
     return player.currentFrame / 60;
   }, destroy: () => player.destroy() };
 }
