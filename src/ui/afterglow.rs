@@ -1,0 +1,209 @@
+//! Shared light for the sidebar, command results and internal pages.
+//! These are paint passes in existing surfaces, with no new hit targets.
+use super::*;
+
+fn tinted(p: &Palette) -> bool {
+    p.translucency.is_translucent() && p.appearance.base != theme::Base::Basic
+}
+
+/// Follow the continuous background during the system appearance transition.
+/// The binary dark flag switches halfway through.
+pub(super) fn daylight(p: &Palette) -> f32 {
+    egui::remap_clamp(f32::from(p.bg.g()), 48.0..=210.0, 0.0..=1.0)
+}
+
+fn tones(p: &Palette) -> [Color32; 3] {
+    let light = daylight(p);
+    let rgb = |n: u32| Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8);
+    let shade = |night, day| theme::mix(rgb(night), rgb(day), light);
+    [
+        theme::mix(shade(0x22284b, 0xe2e7fb), p.accent, 0.055),
+        theme::mix(shade(0x0d1220, 0xf3f6fc), p.bg, 0.20),
+        theme::mix(shade(0x1b3248, 0xd4eafa), p.accent, 0.10),
+    ]
+}
+
+pub(super) fn sidebar(ui: &Ui, p: &Palette, rect: Rect) {
+    if !tinted(p) || !rect.is_positive() {
+        return;
+    }
+    // A long shallow trough lets the tab titles sit on the quietest colour.
+    // The alpha keeps the native glass visible under the colour.
+    let [iris, middle, ice] = tones(p);
+    let mut mesh = Mesh::default();
+    for (i, (y, tint)) in [(0.0, iris), (0.46, middle), (0.64, middle), (1.0, ice)]
+        .into_iter()
+        .enumerate()
+    {
+        let y = rect.top() + rect.height() * y;
+        mesh.colored_vertex(pos2(rect.left(), y), tint.gamma_multiply(0.82));
+        mesh.colored_vertex(pos2(rect.right(), y), tint.gamma_multiply(0.66));
+        if i > 0 {
+            let b = i as u32 * 2;
+            mesh.add_triangle(b - 2, b - 1, b);
+            mesh.add_triangle(b, b - 1, b + 1);
+        }
+    }
+    ui.painter().add(Shape::mesh(mesh));
+}
+
+/// Use the same curve as the stroke, including where the platform clamps
+/// a short row to a capsule. A linear colour field needs no interior vertices.
+fn wash(rect: Rect, radius: f32, from: Color32, to: Color32) -> Shape {
+    let mut mesh = Mesh::default();
+    for (i, (at, _)) in glass::outline(rect, radius, 6).into_iter().enumerate() {
+        let t = (at.x - rect.left()) / rect.width().max(1.0);
+        mesh.colored_vertex(at, from.lerp_to_gamma(to, t.clamp(0.0, 1.0)));
+        if i >= 2 {
+            mesh.add_triangle(0, i as u32 - 1, i as u32);
+        }
+    }
+    Shape::mesh(mesh)
+}
+
+pub(super) fn page(painter: &egui::Painter, rect: Rect, p: &Palette) {
+    if tinted(p) && rect.is_positive() {
+        let [iris, middle, ice] = tones(p);
+        let corners = theme::content_corners(p);
+        if corners != CornerRadius::same(corners.nw) {
+            // Flush seams and native title rows can have square corners
+            // on just one side. Preserve all four corners of their mask.
+            painter.rect_filled(rect, corners, theme::mix(middle, iris, 0.30));
+            return;
+        }
+        painter.add(wash(
+            rect,
+            f32::from(corners.nw),
+            theme::mix(middle, iris, 0.45),
+            theme::mix(middle, ice, 0.4),
+        ));
+    }
+}
+
+pub(super) fn selection(ui: &Ui, rect: Rect, p: &Palette, t: f32) {
+    if !rect.is_positive() || t <= 0.0 {
+        return;
+    }
+    let painter = ui.painter();
+    let radius = p.corner(Tier::Row);
+    let edge = theme::mix(p.accent_ink(), p.text, 0.30);
+    if p.translucency == theme::Translucency::LiquidGlass {
+        let a = theme::mix(p.accent, edge, 0.33);
+        let b = theme::mix(p.accent, Color32::from_rgb(143, 145, 246), 0.7);
+        let alpha = if p.dark { 0.23 } else { 0.17 };
+        painter.add(wash(
+            rect,
+            p.rounding(Tier::Row, rect),
+            a.gamma_multiply(alpha * t),
+            b.gamma_multiply(0.16 * t),
+        ));
+        painter.rect_stroke(
+            rect,
+            radius,
+            Stroke::new(
+                1.0,
+                theme::mix(p.text, p.accent, 0.5).gamma_multiply(0.22 * t),
+            ),
+            StrokeKind::Inside,
+        );
+    } else {
+        painter.extend(glass::shapes(
+            rect,
+            p,
+            Glass::tier(Tier::Row)
+                .strength(t * 0.95)
+                .glow(t * 0.75)
+                .tint(p.active)
+                .no_shadow(),
+        ));
+    }
+    let centre = pos2(rect.left() + 4.0, rect.center().y);
+    let bar = Rect::from_center_size(centre, vec2(2.5, 16.0 * t));
+    if p.translucency.is_translucent() {
+        painter.rect_filled(bar.expand(1.5), 3, edge.gamma_multiply(0.14 * t));
+    }
+    painter.rect_filled(bar, 2, edge.gamma_multiply(t));
+}
+
+pub(super) fn marker(ui: &Ui, center: egui::Pos2, colour: Color32, p: &Palette) {
+    let painter = ui.painter();
+    if p.translucency.is_translucent() {
+        for (size, alpha) in [(10.5, 0.06), (8.0, 0.12)] {
+            painter.circle_filled(center, size, colour.gamma_multiply(alpha));
+        }
+    }
+    painter.circle_filled(center, 5.5, colour);
+    painter.circle_stroke(center, 5.5, Stroke::new(0.8, p.text.gamma_multiply(0.26)));
+    painter.circle_filled(center - vec2(1.6, 2.1), 1.8, Color32::from_white_alpha(126));
+}
+
+/// A narrow keycap, aligned to the end of its row.
+pub(super) fn shortcut(ui: &Ui, rect: Rect, p: &Palette, shortcut: &str) -> f32 {
+    let painter = ui.painter();
+    let text = painter.layout_no_wrap(
+        shortcut.to_owned(),
+        FontId::proportional(11.0),
+        p.text_muted,
+    );
+    let w = text.size().x + 11.0;
+    let key = Rect::from_center_size(pos2(rect.right() - w / 2.0, rect.center().y), vec2(w, 19.0));
+    let radius = p.rounding(Tier::Control, key);
+    painter.rect_filled(key, radius, p.text.gamma_multiply(0.04));
+    painter.rect_stroke(
+        key,
+        radius,
+        Stroke::new(1.0, p.text.gamma_multiply(0.14)),
+        StrokeKind::Inside,
+    );
+    painter.galley(key.center() - text.size() * 0.5, text, p.text_muted);
+    w
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn chrome_respects_the_plain_base_and_fades_without_a_midpoint_flash() {
+        let resolve = |mode| {
+            theme::resolve(
+                mode,
+                true,
+                theme::AccentColor::Blue,
+                &theme::Appearance::default(),
+            )
+        };
+        let dark = resolve(theme::ThemeMode::Dark);
+        let light = resolve(theme::ThemeMode::Light);
+        let mut plain = dark;
+        plain.appearance.base = theme::Base::Basic;
+        assert!(!tinted(&plain));
+        let before = tones(&theme::lerp(&dark, &light, 0.499));
+        let after = tones(&theme::lerp(&dark, &light, 0.501));
+        for (a, b) in before.into_iter().zip(after) {
+            assert!(
+                a.to_array()
+                    .into_iter()
+                    .zip(b.to_array())
+                    .all(|(x, y)| x.abs_diff(y) <= 4)
+            );
+        }
+    }
+
+    #[test]
+    fn curved_fill_stays_inside_short_rows() {
+        for size in [vec2(210.0, 34.0), vec2(24.0, 14.0), vec2(1.0, 1.0)] {
+            let rect = Rect::from_min_size(pos2(0.0, 5.0), size);
+            let Shape::Mesh(mesh) = wash(rect, 24.0, Color32::RED, Color32::BLUE) else {
+                panic!()
+            };
+            assert!(mesh.is_valid());
+            assert!(
+                mesh.vertices
+                    .iter()
+                    .all(|v| rect.expand(0.001).contains(v.pos))
+            );
+            assert!(mesh.vertices.iter().any(|v| v.color == Color32::BLUE));
+            assert!(mesh.vertices.iter().any(|v| v.color == Color32::RED));
+        }
+    }
+}

@@ -182,10 +182,10 @@ fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) 
         paint_tab_selection(ui, row, palette, 1.0);
         surface
     });
-    let dot = pos2(row.left() + 11.0, row.center().y);
-    ui.painter().circle_filled(dot, 4.0, shown);
+    let dot = pos2(row.left() + 15.0, row.center().y);
+    afterglow::marker(ui, dot, shown, palette);
     let mut name_rect = row;
-    name_rect.min.x += 22.0;
+    name_rect.min.x += 29.0;
     let editor_id = ui.scope_id().with(("workspace_name", active));
     if let (Some((_, name)), Some(material)) = (editing, material) {
         let done = edit_name(
@@ -782,16 +782,52 @@ fn manager_row(
     }
 }
 
-fn heading(ui: &mut Ui, label: &str, palette: &Palette) {
+fn heading(ui: &mut Ui, label: &str, palette: &Palette, search: bool) -> bool {
     ui.horizontal(|ui| {
         ui.add_space(8.0);
-        ui.label(
-            RichText::new(label)
-                .size(11.5)
-                .strong()
-                .color(palette.text_muted),
+        let width = ui.available_width() - if search { 38.0 } else { 6.0 };
+        let bounds = Rect::from_min_size(
+            ui.cursor().min,
+            vec2(width.max(0.0), ui.spacing().interact_size.y),
         );
-    });
+        ui.scope_builder(egui::UiBuilder::new().max_rect(bounds), |ui| {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(label)
+                        .size(11.5)
+                        .strong()
+                        .color(palette.text_muted),
+                )
+                .truncate(),
+            );
+        });
+        let mut rail = ui.available_rect_before_wrap().shrink2(vec2(7.0, 0.0));
+        if search {
+            rail.max.x -= 24.0;
+        }
+        if rail.width() > 12.0 {
+            ui.painter().hline(
+                rail.x_range(),
+                rail.center().y,
+                Stroke::new(1.0, palette.border),
+            );
+        }
+        if search {
+            ui.add_space((ui.available_width() - 27.0).max(0.0));
+            icons::labelled_button(
+                ui,
+                Icon::Search,
+                15.0,
+                palette,
+                true,
+                tr("command-switch-tab"),
+            )
+            .clicked()
+        } else {
+            false
+        }
+    })
+    .inner
 }
 
 fn pinned_tile(
@@ -917,25 +953,33 @@ fn pinned_tile(
     out
 }
 
+const FAVOURITE_GAP: f32 = 6.0;
+
+/// A 200pt sidebar still fits four 40pt targets. Balance the second row
+/// when that avoids leaving just one site on its own.
+fn favourite_columns(width: f32, count: usize) -> usize {
+    let capacity = ((width + FAVOURITE_GAP) / (40.0 + FAVOURITE_GAP))
+        .floor()
+        .clamp(1.0, 6.0) as usize;
+    if count > capacity && count <= capacity * 2 {
+        count.div_ceil(2)
+    } else {
+        capacity
+    }
+}
+
 pub(super) fn favourites(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<UiAction>) {
     let sites = &chrome.library.favourites;
     if !chrome.settings.show_essentials || sites.is_empty() {
         return;
     }
     let palette = &chrome.palette;
-    heading(ui, tr("common-favourites"), palette);
-    let gap = 6.0;
-    let columns = ((ui.available_width() + gap) / 49.0)
-        .floor()
-        .clamp(3.0, 6.0) as usize;
+    heading(ui, tr("common-favourites"), palette, false);
+    let gap = FAVOURITE_GAP;
+    let columns = favourite_columns(ui.available_width(), sites.len());
     let width = ((ui.available_width() - gap * (columns - 1) as f32) / columns as f32).floor();
     // Keep the sidebar quick to scan. The star menu retains the full library.
-    for row in sites
-        .iter()
-        .take(columns * 2)
-        .collect::<Vec<_>>()
-        .chunks(columns)
-    {
+    for row in sites.chunks(columns).take(2) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
             for site in row {
@@ -944,17 +988,41 @@ pub(super) fn favourites(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<
                     .active_tab()
                     .is_some_and(|tab| tab.url == site.url);
                 let (rect, response) = ui.allocate_exact_size(vec2(width, 40.0), Sense::click());
-                let fill = if selected || response.hovered() {
-                    palette.surface_hover
+                let t = glass::ease_out(ui.ctx().animate_bool_with_time(
+                    response.id.with("tile_hover"),
+                    response.hovered() || response.has_focus(),
+                    palette.material.animation,
+                ));
+                let lift = if palette.material.animation > 0.0 {
+                    1.5 * t
+                } else {
+                    0.0
+                };
+                let rect = rect.translate(vec2(0.0, -lift));
+                let fill = if palette.translucency.is_translucent() {
+                    let light = 0.055 + 0.565 * afterglow::daylight(palette);
+                    Color32::WHITE.gamma_multiply(light + 0.065 * t)
                 } else {
                     palette.surface
                 };
                 ui.painter()
                     .rect_filled(rect, palette.corner(Tier::Row), fill);
+                if selected {
+                    ui.painter().rect_filled(
+                        rect,
+                        palette.corner(Tier::Row),
+                        palette.accent.gamma_multiply(0.16),
+                    );
+                }
+                let line = if selected {
+                    palette.accent_ink()
+                } else {
+                    palette.text.gamma_multiply(0.12 + 0.15 * t)
+                };
                 ui.painter().rect_stroke(
                     rect,
                     palette.corner(Tier::Row),
-                    Stroke::new(1.0_f32, palette.border),
+                    Stroke::new(1.0, line),
                     StrokeKind::Inside,
                 );
                 crate::rim::touch(
@@ -964,7 +1032,7 @@ pub(super) fn favourites(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<
                     palette.dark,
                 );
                 if response.has_focus() {
-                    icons::paint_focus(ui, palette, rect, Tier::Control);
+                    icons::paint_focus(ui, palette, rect, Tier::Row);
                 }
                 let open = chrome
                     .browser
@@ -1158,7 +1226,7 @@ pub(super) fn body(
                 .filter(|(_, tab)| tab.pinned)
                 .peekable();
             if chrome.settings.show_pinned_section && pins.peek().is_some() {
-                heading(ui, tr("sidebar-pinned-tabs"), &palette);
+                heading(ui, tr("sidebar-pinned-tabs"), &palette, false);
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                     for (index, tab) in pins {
@@ -1218,8 +1286,10 @@ pub(super) fn body(
             }
             // Tab management heads the open tabs, always there: it is not a
             // tab, so it cannot be closed, dragged or put in a folder.
-            if chrome.settings.show_open_tabs {
-                heading(ui, tr("sidebar-open-tabs"), &palette);
+            if chrome.settings.show_open_tabs
+                && heading(ui, tr("sidebar-open-tabs"), &palette, true)
+            {
+                actions.push(UiAction::OpenCommand(CommandMode::TabSearch));
             }
             manager_row(ui, chrome, &palette, actions);
             if chrome.settings.show_open_tabs {
@@ -1235,10 +1305,22 @@ pub(super) fn body(
             }
             let (row, new) =
                 ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
-            if new.hovered() {
-                ui.painter()
-                    .rect_filled(row, palette.corner(Tier::Row), palette.surface_hover);
-            }
+            let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
+                new.id.with("new_tab_hover"),
+                new.hovered() || new.has_focus(),
+                palette.material.animation,
+            ));
+            ui.painter().rect_filled(
+                row,
+                palette.corner(Tier::Row),
+                palette.text.gamma_multiply(0.035 + 0.06 * hover),
+            );
+            ui.painter().rect_stroke(
+                row,
+                palette.corner(Tier::Row),
+                Stroke::new(1.0, palette.text.gamma_multiply(0.08 + 0.08 * hover)),
+                StrokeKind::Inside,
+            );
             if new.has_focus() {
                 icons::paint_focus(ui, &palette, row, Tier::Row);
             }
@@ -1246,20 +1328,14 @@ pub(super) fn body(
                 ui.painter(),
                 Rect::from_center_size(pos2(row.left() + 19.0, row.center().y), vec2(14.0, 14.0)),
                 Icon::Plus,
-                palette.text_muted,
+                theme::mix(palette.text_muted, palette.accent_ink(), hover),
             );
             let key = if cfg!(target_os = "macos") {
                 "⌘T"
             } else {
                 "Ctrl+T"
             };
-            ui.painter().text(
-                pos2(row.right() - 9.0, row.center().y),
-                Align2::RIGHT_CENTER,
-                key,
-                FontId::proportional(11.0),
-                palette.text_muted,
-            );
+            afterglow::shortcut(ui, row.shrink2(vec2(9.0, 0.0)), &palette, key);
             let mut title = egui::text::LayoutJob::simple_singleline(
                 tr("common-new-tab").to_owned(),
                 FontId::proportional(13.0),
@@ -1701,6 +1777,20 @@ pub(crate) fn folder_icon(name: &str) -> Option<Icon> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn favourite_tiles_fit_the_narrowest_sidebar_and_wrap_in_balance() {
+        let smallest = SIDEBAR_MIN_WIDTH - f32::from(SIDEBAR_MARGIN.left + SIDEBAR_MARGIN.right);
+        assert_eq!(favourite_columns(smallest, 4), 4);
+        assert_eq!(favourite_columns(smallest, 5), 3);
+        assert_eq!(favourite_columns(320.0, 7), 4);
+        for width in smallest as u32..=SIDEBAR_MAX_WIDTH as u32 {
+            for sites in 1..=16 {
+                let cols = favourite_columns(width as f32, sites);
+                assert!(40.0 * cols as f32 + FAVOURITE_GAP * (cols - 1) as f32 <= width as f32);
+            }
+        }
+    }
 
     #[test]
     fn a_speaker_click_only_changes_sound_on_the_target_tab() {

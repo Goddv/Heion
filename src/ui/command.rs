@@ -3,7 +3,7 @@ use crate::engines::Mark;
 
 const MAX_ROWS: usize = 7;
 const ROW_HEIGHT: f32 = 36.0;
-const SITE_HEIGHT: f32 = 47.0;
+const SITE_HEIGHT: f32 = 50.0;
 const ROW_GAP: f32 = 5.0;
 const CAPTION_HEIGHT: f32 = 24.0;
 const FIELD_HEIGHT: f32 = 44.0;
@@ -23,6 +23,9 @@ pub struct CommandBar {
     selection: usize,
     select_all: bool,
     reset_scroll: bool,
+    /// The non-morphing palette has a short entrance too. Its text field
+    /// stays at its full width so immediate typing and completion work.
+    appeared: Option<f64>,
     transition: Option<Transition>,
 }
 
@@ -59,6 +62,7 @@ impl CommandBar {
             selection: 0,
             select_all: true,
             reset_scroll: true,
+            appeared: None,
             transition: None,
         }
     }
@@ -229,9 +233,16 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
     let id = Id::unique("heion_command_bar");
     let window = ctx.content_rect();
     let top = (window.height() * 0.12).clamp(24.0, 56.0);
-    let width = (window.width() - 64.0).clamp(1.0, 520.0);
+    let width = (window.width() - 64.0).clamp(1.0, 568.0);
     let now = ctx.input(|input| input.time);
     let duration = palette.material.animation;
+    let arrival = if duration > 0.0 && !bar.opened_from_home() {
+        let start = *bar.appeared.get_or_insert(now);
+        glass::ease_out(((now - start) as f32 / duration).clamp(0.0, 1.0))
+    } else {
+        1.0
+    };
+    let top = top + 12.0 * (1.0 - arrival);
     let mut progress = 1.0;
     let mut closing = false;
     let mut area = egui::Modal::default_area(id)
@@ -271,10 +282,16 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
     let width = field.width().max(1.0);
     let modal = egui::Modal::new(id)
         .area(area)
-        .backdrop_color(shade.gamma_multiply(eased))
+        .backdrop_color(shade.gamma_multiply(eased * arrival))
         .frame(Frame::NONE)
         .show(ctx, |ui| {
             let surface = crate::overlay_glass::Surface::begin(ui);
+            if arrival < 1.0 {
+                ctx.request_repaint();
+                if !cfg!(target_os = "macos") || !surface.is_native() {
+                    ui.multiply_opacity(0.45 + 0.55 * arrival);
+                }
+            }
             let mut frame = Frame::NONE.inner_margin(padding);
             if !surface.is_native() {
                 frame = frame
@@ -317,8 +334,27 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 if eased > 0.35 {
                     let alpha = ((eased - 0.35) / 0.65).clamp(0.0, 1.0);
                     let ink = palette.text_muted.gamma_multiply(alpha);
+                    let mark = title.left_center() + vec2(9.0, 0.0);
+                    for (offset, ink) in [
+                        (-3.2, palette.accent_ink()),
+                        (
+                            3.2,
+                            theme::mix(
+                                palette.accent_ink(),
+                                Color32::from_rgb(147, 136, 255),
+                                0.72,
+                            ),
+                        ),
+                    ] {
+                        let shift = vec2(offset * (2.0 - arrival), 0.0);
+                        ui.painter().rect_filled(
+                            Rect::from_center_size(mark + shift, vec2(3.6, 12.0 * eased)),
+                            2,
+                            ink.gamma_multiply(alpha),
+                        );
+                    }
                     ui.painter().text(
-                        title.left_center(),
+                        title.left_center() + vec2(24.0, 0.0),
                         Align2::LEFT_CENTER,
                         caption,
                         FontId::proportional(12.0),
@@ -332,6 +368,13 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                     response.widget_info(|| {
                         egui::WidgetInfo::labeled(egui::Role::Button, true, tr("common-close"))
                     });
+                    if response.hovered() {
+                        ui.painter().rect_filled(
+                            close,
+                            palette.corner(Tier::Control),
+                            palette.surface_hover,
+                        );
+                    }
                     if response.has_focus() {
                         icons::paint_focus(ui, &palette, close, Tier::Control);
                     }
@@ -494,7 +537,11 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                 let radius = opening_radius(&palette, eased);
                 crate::rim::touch(ui.painter(), card.response.rect, radius, palette.dark);
             }
-            surface.finish(ui, card.response.rect, crate::overlay_glass::Role::Dialog);
+            surface.fade(0.45 + 0.55 * arrival).finish(
+                ui,
+                card.response.rect,
+                crate::overlay_glass::Role::Dialog,
+            );
             card.inner
         });
 
@@ -866,32 +913,26 @@ fn result_row(
     if !ui.is_rect_visible(rect) {
         return response;
     }
-    if selected || response.hovered() {
+    let (ink, muted) = row_ink(palette, if selected { 1.0 } else { 0.0 });
+    if selected {
+        paint_tab_selection(ui, rect, palette, 1.0);
+    } else if response.hovered() {
         ui.painter()
             .rect_filled(rect, palette.corner(Tier::Row), palette.surface_hover);
     }
-    if selected {
-        ui.painter().rect_filled(
-            Rect::from_center_size(pos2(rect.left() + 2.0, rect.center().y), vec2(3.0, 16.0)),
-            1,
-            palette.accent,
-        );
-    }
     if response.has_focus() {
-        icons::paint_focus(ui, palette, rect, Tier::Control);
+        icons::paint_focus(ui, palette, rect, Tier::Row);
     }
     let icon = Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), vec2(17.0, 17.0));
     if !row
         .site
         .is_some_and(|url| super::art::paint_site_icon(ui, favicons, url, icon))
     {
-        row.mark.paint(ui.painter(), icon, palette.text_muted);
+        row.mark.paint(ui.painter(), icon, muted);
     }
-    let detail = ui.painter().layout_no_wrap(
-        row.detail.to_owned(),
-        FontId::proportional(11.0),
-        palette.text_muted,
-    );
+    let detail =
+        ui.painter()
+            .layout_no_wrap(row.detail.to_owned(), FontId::proportional(11.0), muted);
     let detail_width = if detail.size().x < rect.width() * 0.4 {
         detail.size().x
     } else {
@@ -904,7 +945,7 @@ fn result_row(
                 rect.center().y - detail.size().y * 0.5,
             ),
             detail,
-            palette.text_muted,
+            muted,
         );
     }
     let x = rect.left() + 38.0;
@@ -923,10 +964,10 @@ fn result_row(
     let origin = row.site.and_then(site_origin);
     let center = rect.center().y;
     if let Some(origin) = origin.as_deref() {
-        label(row.title, center - 8.0, 13.5, palette.text);
-        label(origin, center + 9.0, 11.5, palette.text_muted);
+        label(row.title, center - 8.0, 13.5, ink);
+        label(origin, center + 9.0, 11.5, muted);
     } else {
-        label(row.title, center, 13.5, palette.text);
+        label(row.title, center, 13.5, ink);
     }
     response.widget_info(|| {
         let name = match &origin {

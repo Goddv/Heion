@@ -304,16 +304,17 @@ pub(crate) fn paint_icon_button(
     palette: &Palette,
 ) {
     let enabled = response.enabled() && response.sense.senses_click();
+    let duration = palette.material.animation.min(0.12);
     let hover = crate::glass::ease_out(ui.ctx().animate_bool_with_time(
         response.id.with("hover"),
         enabled && response.hovered(),
-        0.12,
+        duration,
     ));
     let pressed = enabled && response.is_pointer_button_down_on();
     let press = crate::glass::ease_out(ui.ctx().animate_bool_with_time(
         response.id.with("press"),
         pressed,
-        if pressed { 0.03 } else { 0.12 },
+        if pressed { duration * 0.25 } else { duration },
     ));
     if hover > 0.0 {
         ui.painter().rect_filled(

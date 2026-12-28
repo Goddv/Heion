@@ -254,6 +254,9 @@ pub(super) fn sidebar_body(
     native_overlay: bool,
 ) {
     let palette = chrome.palette;
+    // The titlebar, tabs and shelf sit on one continuous surface, even
+    // during the transition from a narrow rail to a full sidebar.
+    afterglow::sidebar(ui, &palette, ui.max_rect() + SIDEBAR_MARGIN);
     super::title_bar(
         ui,
         ui.max_rect(),
@@ -283,7 +286,16 @@ pub(super) fn sidebar_body(
                     ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
                 let radius = palette.rounding(Tier::Field, rect);
                 let surface = crate::overlay_glass::Surface::begin(ui);
-                if !surface.is_native() {
+                if surface.is_native() {
+                    ui.painter()
+                        .rect_filled(rect, radius, palette.text.gamma_multiply(0.045));
+                    ui.painter().rect_stroke(
+                        rect,
+                        radius,
+                        Stroke::new(1.0, palette.text.gamma_multiply(0.11)),
+                        StrokeKind::Inside,
+                    );
+                } else {
                     ui.painter().rect_filled(rect, radius, palette.surface);
                     ui.painter().rect_stroke(
                         rect,
@@ -456,7 +468,16 @@ pub(super) fn sidebar_body(
         }
         ui.advance_cursor_after_rect(row);
         ui.add_space(NAV_ROW_GAP);
-        draw_address_pill(ui, chrome, actions, 36.0);
+        draw_address_pill(
+            ui,
+            chrome,
+            actions,
+            if chrome.settings.compact_sidebar {
+                34.0
+            } else {
+                40.0
+            },
+        );
         ui.add_space(12.0);
         draw_favourites_card(ui, chrome, actions, star);
     }

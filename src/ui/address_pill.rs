@@ -63,6 +63,18 @@ pub(super) fn draw_address_pill(
     if material.as_ref().is_none_or(|surface| !surface.is_native()) {
         crate::rim::touch(ui.painter(), pill_rect, radius, palette.dark);
     }
+    let engaged = ctx.animate_bool_with_time(
+        pill_id.with("glow"),
+        ui.rect_contains_pointer(pill_rect) || chrome.browser.command_bar.is_some(),
+        palette.material.animation,
+    );
+    let edge = theme::mix(palette.text, palette.accent_ink(), engaged);
+    ui.painter().rect_stroke(
+        pill_rect,
+        radius,
+        Stroke::new(1.0, edge.gamma_multiply(0.11 + 0.43 * engaged)),
+        StrokeKind::Inside,
+    );
     let radius = radius as u8;
 
     let mut inner = ui.new_child(

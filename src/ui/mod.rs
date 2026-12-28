@@ -31,6 +31,7 @@ mod spaces;
 mod tabs_page;
 pub(crate) use spaces::{animate_folder_creation, animate_workspace_switch};
 mod address_pill;
+mod afterglow;
 mod art;
 pub(crate) mod backdrops;
 mod downloads_card;

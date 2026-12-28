@@ -111,44 +111,7 @@ pub(crate) fn limitation(ui: &mut Ui, palette: &Palette, icon: Icon, text: &str)
     );
 }
 
-/// Share the tab selection between the static row and the travelling highlight.
-pub(super) fn selection_shapes(rect: Rect, palette: &Palette, strength: f32) -> Vec<Shape> {
-    if palette.translucency == theme::Translucency::LiquidGlass {
-        // The row is already frosted by AppKit. A slight accent tint over
-        // that material marks the active tab.
-        let tint = if palette.dark { 0.26 } else { 0.18 };
-        return vec![Shape::rect_filled(
-            rect,
-            palette.corner(Tier::Row),
-            palette.accent.gamma_multiply(strength * tint),
-        )];
-    }
-    glass::shapes(
-        rect,
-        palette,
-        Glass::tier(Tier::Row)
-            .strength(strength * 0.95)
-            .glow(strength * 0.75)
-            .tint(palette.active)
-            .no_shadow(),
-    )
-}
-
-pub(super) fn paint_tab_selection(ui: &Ui, rect: Rect, palette: &Palette, strength: f32) {
-    ui.painter()
-        .extend(selection_shapes(rect, palette, strength));
-    // A bar of the accent at the row's leading edge, as in the Settings
-    // list, growing in as the row is chosen. On every material, Liquid Glass
-    // included: the selection alone is too quiet on glass to find at a glance.
-    ui.painter().rect_filled(
-        Rect::from_center_size(
-            pos2(rect.left() + 4.0, rect.center().y),
-            vec2(3.0, 16.0 * strength),
-        ),
-        2,
-        palette.accent.gamma_multiply(strength),
-    );
-}
+pub(super) use super::afterglow::selection as paint_tab_selection;
 
 /// What stands in for the favicon a page with no webview will never have.
 ///
@@ -351,7 +314,7 @@ pub(super) fn tab_row(
     load_favicon: impl FnOnce() -> Option<crate::favicons::SiteIcon>,
     actions: &mut Vec<UiAction>,
 ) -> TabRowOut {
-    let row_height = if style.compact { 28.0 } else { 34.0 };
+    let row_height = if style.compact { 28.0 } else { 37.0 };
     let scope = ui.scope_id();
     let duration = palette.material.animation;
     let ctx = ui.ctx().clone();
@@ -512,10 +475,8 @@ pub(super) fn tab_row(
     // selected row is half its accent, and the theme's ink is not guaranteed to
     // read on that.
     let (ink, ink_muted) = row_ink(palette, select_t);
-    // Rows on native glass share the sidebar’s ink buffer.
-    let frost = style
-        .native_overlay
-        .then(|| crate::overlay_glass::Surface::begin(ui));
+    // Paint the row directly into the sidebar's ink. Giving every tab
+    // a separate native glass plate makes background tabs look selected.
     let painter = ui.painter();
 
     if select_t > 0.0 {
@@ -533,6 +494,12 @@ pub(super) fn tab_row(
 
     // Favicon slot: loading spinner arc, gear, favicon, or globe placeholder.
     let icon_center = pos2(rect.min.x + 19.0, rect.center().y);
+    let pulse = if duration > 0.0 {
+        4.0 * select_t * (1.0 - select_t)
+    } else {
+        0.0
+    };
+    let icon_size = 15.0 + hover_t + pulse;
     if style.loading {
         // A throttled background tab can remain loading indefinitely. Limit
         // the spinner to 30 fps and leave the arc still under Reduce Motion.
@@ -553,13 +520,18 @@ pub(super) fn tab_row(
             .collect();
         painter.add(Shape::line(points, Stroke::new(1.8_f32, palette.accent)));
     } else if let Some(glyph) = style.glyph {
-        let icon_rect = Rect::from_center_size(icon_center, vec2(14.0, 14.0));
-        icons::draw_icon(painter, icon_rect, glyph, ink_muted);
+        let icon_rect = Rect::from_center_size(icon_center, egui::Vec2::splat(icon_size));
+        icons::draw_icon(
+            painter,
+            icon_rect,
+            glyph,
+            theme::mix(ink_muted, ink, select_t),
+        );
     } else if let Some(texture) = &favicon {
-        let icon_rect = Rect::from_center_size(icon_center, vec2(15.0, 15.0));
+        let icon_rect = Rect::from_center_size(icon_center, egui::Vec2::splat(icon_size));
         texture.paint(painter, icon_rect, palette.dark, 1.0);
     } else {
-        let icon_rect = Rect::from_center_size(icon_center, vec2(14.0, 14.0));
+        let icon_rect = Rect::from_center_size(icon_center, egui::Vec2::splat(icon_size));
         icons::draw_icon(painter, icon_rect, Icon::Globe, ink_muted);
     }
 
@@ -699,14 +671,18 @@ pub(super) fn tab_row(
             },
         }
     }
-    if frost.is_some() || select_t > 0.0 {
-        let radius = f32::from(palette.radius(Tier::Row));
-        crate::rim::touch(ui.painter(), rect, radius, palette.dark);
-    }
-    if let Some(frost) = frost {
-        frost
-            .unlit()
-            .finish(ui, rect, crate::overlay_glass::Role::Tab);
+    if select_t > 0.0 {
+        let radius = palette.rounding(Tier::Row, rect);
+        crate::rim::touch(painter, rect, radius, palette.dark);
+        if style.selected && select_t < 1.0 && duration > 0.0 {
+            crate::rim::Light::of(painter, palette.dark).travelling(
+                painter,
+                rect,
+                radius,
+                0.48 + select_t * 0.52,
+                (1.0 - select_t) * 0.75,
+            );
+        }
     }
     out
 }

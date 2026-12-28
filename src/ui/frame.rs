@@ -37,9 +37,9 @@ pub(crate) fn paint_builtin_page(root: &Ui, rect: Rect, palette: &Palette) {
         // Deep enough that the white cards on it stand out.
         theme::mix(Color32::WHITE, palette.bg, 0.80)
     };
-    root.ctx()
-        .layer_painter(egui::LayerId::background())
-        .rect_filled(rect, theme::content_corners(palette), colour);
+    let painter = root.ctx().layer_painter(egui::LayerId::background());
+    painter.rect_filled(rect, theme::content_corners(palette), colour);
+    super::afterglow::page(&painter, rect, palette);
 }
 
 /// How much of the pointer's light falls into a card of a built-in page,
