@@ -16,7 +16,9 @@
 - IndexedDB now creates its tables and initial version in one transaction.
   A site can retry a first open after a crash. Empty or corrupt files no
   longer block listing healthy databases or explicit deletion. Opening a
-  database with missing metadata never resets existing records.
+  database with missing metadata never resets existing records. Listing
+  databases after a crash lets SQLite recover a pending journal before
+  reading the last committed version, without creating any missing files.
 - After a restart, `indexedDB.databases()` includes committed databases
   on disk and `deleteDatabase()` removes them even before the first open.
   A site can start fresh if its database folder was removed externally.
