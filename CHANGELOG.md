@@ -10,8 +10,9 @@
   menu commands remain clickable beyond the card.
 - Playback state belongs to each tab. A title or position update in one
   tab can no longer move another tab's speaker or make it eligible for sleep.
-- The tab speaker stays on while any embedded frame is playing. It clears
-  when the last player pauses, finishes or disappears.
+- The tab speaker stays on while any player on the page or in an embedded
+  frame is playing. It clears when the last player pauses, finishes,
+  disappears or releases its source.
 - The GStreamer player keeps the last frame and playback position at the
   end of the stream. It defers the backend pause that rewound the video
   until the page actually seeks. Looping and replay remain available.

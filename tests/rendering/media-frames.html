@@ -1,16 +1,17 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>Media in two frames</title>
+<title>Two media players</title>
 <style>
   body { margin: 32px; font: 16px system-ui; color-scheme: light dark; }
   iframe { width: 340px; height: 110px; border: 0; }
   button { padding: 8px 16px; font: inherit; }
   #expected { font-weight: bold; }
 </style>
-<h1>Media in two frames</h1>
+<h1>Two media players</h1>
 <p>Compare this tab’s speaker with the expected state below. Both players are silent.</p>
-<button id="run">Run</button>
+<button id="run">Run in two frames</button>
+<button id="same">Run on one page</button>
 <p id="expected" aria-live="polite">Speaker off</p>
 <div id="players"></div>
 <script>
@@ -36,6 +37,7 @@
   const players = document.querySelector('#players');
   const expected = document.querySelector('#expected');
   const run = document.querySelector('#run');
+  const same = document.querySelector('#same');
 
   async function frame(label) {
     const element = document.createElement('iframe');
@@ -54,17 +56,37 @@
     await new Promise(resolve => setTimeout(resolve, 2000));
   }
 
-  run.onclick = async () => {
-    run.disabled = true;
+  async function inlinePlayer(label) {
+    const audio = new Audio(url);
+    audio.muted = true;
+    audio.controls = true;
+    audio.setAttribute('aria-label', label);
+    players.append(audio);
+    await audio.play();
+    return {audio};
+  }
+
+  async function check(createPlayer) {
+    run.disabled = same.disabled = true;
     players.replaceChildren();
     try {
-      const first = await frame('First player');
-      const second = await frame('Second player');
-      await show('Speaker on · both frames playing');
+      const first = await createPlayer('First player');
+      const second = await createPlayer('Second player');
+      await show('Speaker on · both players running');
+      const before = first.audio.currentTime;
       second.audio.pause();
-      await show('Speaker on · first frame still playing');
-      first.element.remove();
-      await show('Speaker off · first frame removed');
+      await show('Speaker on · first player still running');
+      if (first.audio.currentTime <= before || !second.audio.paused) {
+        throw new Error('Expected only the first player to advance');
+      }
+      if (first.element) {
+        first.element.remove();
+        await show('Speaker off · first frame removed');
+      } else {
+        first.audio.removeAttribute('src');
+        first.audio.load();
+        await show('Speaker off · first source cleared');
+      }
       second.audio.currentTime = 3;
       const ended = new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('No ended event')), 10000);
@@ -74,14 +96,17 @@
         };
       });
       await second.audio.play();
-      await show('Speaker on · second frame playing');
+      await show('Speaker on · second player running');
       await ended;
       await show('Speaker off · playback ended');
     } catch (error) {
       expected.textContent = 'Playback failed · ' + error.message;
     } finally {
-      run.disabled = false;
+      run.disabled = same.disabled = false;
     }
-  };
+  }
+
+  run.onclick = () => check(frame);
+  same.onclick = () => check(inlinePlayer);
 </script>
 </html>
