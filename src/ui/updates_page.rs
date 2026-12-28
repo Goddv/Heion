@@ -2,9 +2,10 @@ use egui::collapsing_header::CollapsingState;
 use egui::text::LayoutJob;
 use egui::{
     Align, Color32, CursorIcon, FontId, Frame, Layout, Margin, Rect, RichText, ScrollArea, Sense,
-    Stroke, TextFormat, Ui, UiBuilder, vec2,
+    Shape, Stroke, TextFormat, Ui, UiBuilder, vec2,
 };
 
+use crate::glass;
 use crate::icons::{self, Icon};
 use crate::l10n::{message, text as tr};
 use crate::theme::{self, Palette, Tier};
@@ -52,13 +53,13 @@ pub(super) fn draw(
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(&mut pane, |ui| {
-            ui.label(
-                RichText::new(tr("updates-title"))
-                    .size(26.0)
-                    .strong()
-                    .color(palette.text),
+            super::settings_page::page_heading(
+                ui,
+                palette,
+                tr("updates-title"),
+                Some(tr("settings-updates-description")),
+                |_| {},
             );
-            ui.add_space(14.0);
             let updates = chrome.updates;
             let tint = if palette.dark { 0.12 } else { 0.07 };
             let base = if palette.dark {
@@ -225,6 +226,11 @@ fn release_card(
     let id = ui.make_persistent_id(("release", version));
     let mut state = CollapsingState::load_with_default_open(ui.ctx(), id, open);
     let card = builtin_card(palette).inner_margin(Margin::symmetric(18, 14));
+    // Under the header's own drawing, and known only once it is laid out.
+    let highlight = ui.painter().add(Shape::Noop);
+    let mut hit = Rect::NOTHING;
+    let mut hover = 0.0;
+    let mut focused = false;
     super::show_card(ui, palette, card, |ui| {
         ui.set_min_width(ui.available_width());
         let header = ui
@@ -242,12 +248,15 @@ fn release_card(
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let (chevron, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
                     let openness = state.openness(ui.ctx());
-                    let icon = if openness > 0.5 {
-                        Icon::CaretDown
-                    } else {
-                        Icon::CaretRight
-                    };
-                    icons::draw_icon(ui.painter(), chevron, icon, palette.text_muted);
+                    icons::draw_icon_turned(
+                        ui.painter(),
+                        chevron.center(),
+                        chevron.height(),
+                        Icon::CaretRight,
+                        palette.text_muted,
+                        1.0,
+                        openness * std::f32::consts::FRAC_PI_2,
+                    );
                     if !date.is_empty() {
                         ui.add_space(6.0);
                         ui.label(RichText::new(date).size(12.0).color(palette.text_muted));
@@ -255,9 +264,29 @@ fn release_card(
                 });
             })
             .response;
+        // The whole top of the card opens it, not just the line of text.
+        hit = header.rect.expand2(vec2(18.0, 14.0));
         let header = ui
-            .interact(header.rect, id.with("header"), Sense::click())
+            .interact(hit, id.with("header"), Sense::click())
             .on_hover_cursor(CursorIcon::PointingHand);
+        header.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::Role::Button,
+                true,
+                state.is_open(),
+                if date.is_empty() {
+                    version.to_owned()
+                } else {
+                    format!("{version} · {date}")
+                },
+            )
+        });
+        hover = glass::ease_out(ui.ctx().animate_bool_with_time(
+            header.id.with("hover"),
+            header.hovered(),
+            palette.material.animation.min(0.12),
+        ));
+        focused = header.has_focus();
         if header.clicked() {
             state.toggle(ui);
         }
@@ -273,6 +302,19 @@ fn release_card(
             release_body(ui, palette, body);
         });
     });
+    if hover > 0.0 {
+        ui.painter().set(
+            highlight,
+            Shape::rect_filled(
+                hit,
+                card.corner_radius,
+                palette.text.gamma_multiply(0.04 * hover),
+            ),
+        );
+    }
+    if focused {
+        icons::paint_focus(ui, palette, hit, Tier::Card);
+    }
 }
 
 /// A small accent-tinted label beside a heading.

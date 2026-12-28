@@ -393,7 +393,7 @@ impl Library {
         let start = local_time(now)
             .date()
             .checked_sub(jiff::Span::new().days(days))
-            .and_then(|date| date.to_zoned(TimeZone::system()))
+            .and_then(|date| date.to_zoned_datetime(TimeZone::system()))
             .map_or(i64::MIN, |start| start.timestamp().as_second());
         // Newest last, so this only walks the visits it counts.
         self.history

@@ -160,7 +160,7 @@ pub(in crate::ui) fn base_card(
         response.hovered(),
         animation.min(0.14),
     ));
-    let rect = rect.translate(vec2(0.0, -3.0 * hover.max(lit)));
+    let rect = rect.translate(vec2(0.0, -3.0 * hover));
     let corner = palette.corner(Tier::Card);
     let painter = ui.painter();
     painter.rect_filled(
@@ -175,6 +175,15 @@ pub(in crate::ui) fn base_card(
         StrokeKind::Inside,
     );
     rim::touch(painter, rect, f32::from(corner.nw), palette.dark);
+    if response.has_focus() {
+        // Outside the card, whose own edge already says whether it is chosen.
+        painter.rect_stroke(
+            rect.expand(2.0),
+            corner + CornerRadius::same(2),
+            Stroke::new(1.5, palette.accent_ink()),
+            StrokeKind::Outside,
+        );
+    }
 
     let accent = AccentColor::Custom(palette.accent.r(), palette.accent.g(), palette.accent.b());
     let with = theme::Appearance {
@@ -278,7 +287,16 @@ pub(super) fn accent_swatches(
     ui.horizontal(|ui| {
         let (rect, response) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
         let centre = rect.center();
-        ui.painter().circle_filled(centre, 11.0, current);
+        let hover = ui.ctx().animate_bool_with_time(
+            response.id.with("hover"),
+            response.hovered(),
+            palette.material.animation.min(0.12),
+        );
+        ui.painter()
+            .circle_filled(centre, 11.0 + 1.5 * hover, current);
+        if response.has_focus() {
+            icons::paint_focus(ui, palette, rect.expand(2.0), Tier::Control);
+        }
         ui.painter()
             .circle_stroke(centre, 11.0, Stroke::new(1.5_f32, palette.bg));
         icons::draw_icon(

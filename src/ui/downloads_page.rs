@@ -249,20 +249,57 @@ pub(crate) fn downloads_overview(
     ui.add_space(14.0);
 }
 
-/// Keep the filename on its own line. The source shares the status line
-/// only when both can be read without crowding the file controls.
-fn download_columns(row: Rect, has_source: bool) -> (Rect, Rect, Option<Rect>) {
+/// Where a row's filename and the line under it go, clear of its buttons.
+fn download_labels(row: Rect) -> (Rect, Rect) {
     let left = row.left() + 48.0;
     let text = row
         .with_min_x(left)
         .with_max_x((row.right() - 86.0).max(left));
-    let detail = text.translate(vec2(0.0, 8.0));
-    let title = text.translate(vec2(0.0, -11.0));
-    if !has_source || text.width() < 260.0 {
-        return (title, detail, None);
+    (
+        text.translate(vec2(0.0, -11.0)),
+        text.translate(vec2(0.0, 8.0)),
+    )
+}
+
+/// How much of a transfer has arrived. Data comes in bursts, so the bar runs
+/// to each new amount. A site that does not say how large the file is gets a
+/// short bar going back and forth instead, standing still under Reduce Motion.
+fn progress_bar(ui: &Ui, palette: &Palette, track: Rect, id: Id, fraction: Option<f32>) {
+    let radius = track.height() * 0.5;
+    ui.painter()
+        .rect_filled(track, radius, palette.surface_hover);
+    let duration = palette.material.animation;
+    let (from, to) = match fraction {
+        Some(fraction) => (
+            0.0,
+            ui.ctx()
+                .animate_value_with_time(id, fraction, duration * 1.5),
+        ),
+        None => {
+            const LENGTH: f32 = 0.3;
+            let along = if duration > 0.0 {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(33));
+                let turn = ui.input(|input| input.time) as f32 * 1.6;
+                0.5 - 0.5 * turn.cos()
+            } else {
+                0.5
+            };
+            let from = along * (1.0 - LENGTH);
+            (from, from + LENGTH)
+        },
+    };
+    if to <= from {
+        return;
     }
-    let source = detail.with_min_x(detail.right() - (detail.width() * 0.4).min(160.0));
-    (title, detail.with_max_x(source.left() - 12.0), Some(source))
+    // Never shorter than its own round ends.
+    let left = track.left() + track.width() * from;
+    let right = (track.left() + track.width() * to).max(left + track.height());
+    ui.painter().rect_filled(
+        track.with_min_x(left).with_max_x(right.min(track.right())),
+        radius,
+        palette.accent,
+    );
 }
 
 /// The downloads, newest first, as chosen by the filter.
@@ -345,6 +382,11 @@ pub(crate) fn downloads_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &
             0.0,
             motion::slide(ui.ctx(), place, slot.min.y - origin, duration),
         ));
+        // Its place above is kept up to date, so it does not slide in when it
+        // comes into sight.
+        if !ui.is_rect_visible(slot.union(rect)) {
+            continue;
+        }
         let mut row_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
         if intro < 1.0 {
             row_ui.set_clip_rect(ui.clip_rect().intersect(slot.expand2(vec2(0.0, 1.0))));
@@ -361,6 +403,18 @@ pub(crate) fn downloads_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &
             actions.push(UiAction::DragDownloadOut(item.id));
         }
         super::paint_card(ui, rect, palette.corner(Tier::Panel), &palette);
+        let hover = crate::glass::ease_out(ui.ctx().animate_bool_with_time(
+            list.with(("hover", item.id)),
+            ui.rect_contains_pointer(rect),
+            duration.min(0.12),
+        ));
+        if hover > 0.0 {
+            ui.painter().rect_filled(
+                rect,
+                palette.corner(Tier::Panel),
+                palette.text.gamma_multiply(0.04 * hover),
+            );
+        }
 
         let icon_rect =
             Rect::from_center_size(pos2(rect.min.x + 26.0, rect.center().y), vec2(20.0, 20.0));
@@ -387,7 +441,12 @@ pub(crate) fn downloads_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &
             .ok()
             .and_then(|url| url.host_str().map(str::to_owned))
             .unwrap_or_default();
-        let (title, detail, origin) = download_columns(rect, !source.is_empty());
+        let (title, detail) = download_labels(rect);
+        let about = if source.is_empty() {
+            status
+        } else {
+            format!("{status} · {source}")
+        };
         let label = ui.interact(
             rect.with_max_x(title.right()),
             list.with(("label", item.id)),
@@ -397,19 +456,12 @@ pub(crate) fn downloads_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &
             egui::WidgetInfo::labeled(
                 egui::Role::Label,
                 true,
-                if source.is_empty() {
-                    format!("{} · {status}", item.filename)
-                } else {
-                    format!("{} · {status} · {source}", item.filename)
-                },
+                format!("{} · {about}", item.filename),
             )
         });
         label.on_hover_ui(|ui| {
             ui.label(&item.filename);
-            ui.label(&status);
-            if !source.is_empty() {
-                ui.label(&source);
-            }
+            ui.label(&about);
         });
         crate::overlay_glass::row_label(
             ui,
@@ -421,19 +473,10 @@ pub(crate) fn downloads_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &
         crate::overlay_glass::row_label(
             ui,
             detail,
-            &status,
+            &about,
             FontId::proportional(11.5),
             palette.text_muted,
         );
-        if let Some(origin) = origin {
-            crate::overlay_glass::row_label(
-                ui,
-                origin,
-                &source,
-                FontId::proportional(11.5),
-                palette.text_muted,
-            );
-        }
 
         // Progress bar for running transfers.
         if item.state == DownloadState::Running {
@@ -441,14 +484,13 @@ pub(crate) fn downloads_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &
                 pos2(rect.min.x + 48.0, rect.max.y - 12.0),
                 vec2(title.width(), 4.0),
             );
-            ui.painter()
-                .rect_filled(track, palette.corner(Tier::Hairline), palette.surface_hover);
-            if let Some(fraction) = item.fraction() {
-                let filled =
-                    Rect::from_min_size(track.min, vec2(track.width() * fraction, track.height()));
-                ui.painter()
-                    .rect_filled(filled, palette.corner(Tier::Hairline), palette.accent);
-            }
+            progress_bar(
+                ui,
+                &palette,
+                track,
+                list.with(("progress", item.id)),
+                item.fraction(),
+            );
         }
 
         // Row actions.
@@ -542,20 +584,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn download_labels_leave_the_actions_clear_and_share_only_a_wide_row() {
-        for width in [220.0, 320.0, 400.0, 680.0, 860.0] {
+    fn download_labels_leave_the_actions_clear() {
+        for width in [60.0, 220.0, 400.0, 860.0] {
             let row = Rect::from_min_size(pos2(40.0, 80.0), vec2(width, 62.0));
-            let (title, status, source) = download_columns(row, true);
-            assert!(title.right() < row.right() - 78.0);
-            assert!(status.width() > 0.0);
-            if let Some(source) = source {
-                assert!(source.left() > status.right());
-                assert_eq!(source.right(), title.right());
-            } else {
-                assert_eq!(status.width(), title.width());
-            }
-            assert_eq!(source.is_some(), width >= 400.0);
-            assert!(download_columns(row, false).2.is_none());
+            let (title, detail) = download_labels(row);
+            assert!(title.width() >= 0.0);
+            assert!(title.right() < row.right() - 78.0 || title.width() == 0.0);
+            assert_eq!(title.x_range(), detail.x_range());
+            assert!(row.contains_rect(title.shrink2(vec2(0.0, 11.0))));
         }
     }
 }

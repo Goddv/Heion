@@ -9,6 +9,11 @@
   Pausing or closing one leaves the others playing.
 - A video holds its last frame when it finishes. You can play it again from
   the start or seek back and resume when you choose.
+- History stays quick however long it gets, and shows the date of older
+  visits.
+- Downloads, Tabs, Updates and Settings are tidier, react to the pointer and
+  show where you are when you use the keyboard. Downloads of unknown size now
+  show that they are still running.
 
 ## 0.2.9.2 — 28 December 2026
 
