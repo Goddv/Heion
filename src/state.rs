@@ -25,6 +25,20 @@ pub(crate) fn internal_rest(url: &str) -> Option<&str> {
     is_internal_scheme(&scheme.to_ascii_lowercase()).then_some(rest)
 }
 
+/// Only an HTTP(S) root page has an optional trailing slash. Other slashes
+/// can change the path, a query value or a fragment route.
+fn duplicate_tab_key(url: &str) -> &str {
+    if let Some(base) = url.strip_suffix('/')
+        && let Some((scheme, authority)) = base.split_once("://")
+        && (scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http"))
+        && !authority.is_empty()
+        && !authority.contains(['/', '\\', '?', '#'])
+    {
+        return base;
+    }
+    url
+}
+
 /// One tab, for as long as the browser runs. Its own type, so a tab's id
 /// cannot be handed to something that wants a download's, or a count.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -955,7 +969,7 @@ impl BrowserState {
                 if tab.kind != TabKind::Web {
                     continue;
                 }
-                let first = seen.insert(tab.url.trim_end_matches('/'));
+                let first = seen.insert(duplicate_tab_key(&tab.url));
                 if !first && !tab.pinned && tab.folder.is_none() {
                     duplicates.push(tab.id);
                 }
@@ -1579,6 +1593,28 @@ mod tests {
 
         assert_eq!(state.duplicate_tabs(), vec![copy]);
         assert!(!state.duplicate_tabs().contains(&first));
+    }
+
+    #[test]
+    fn closing_duplicates_preserves_distinct_paths_queries_and_fragments() {
+        let mut state = BrowserState::new("https://example.com/");
+        for address in [
+            "https://example.com//",
+            "https://example.com/project",
+            "https://example.com/project/",
+            "https://example.com/?path=folder",
+            "https://example.com/?path=folder/",
+            "https://example.com/#/route",
+            "https://example.com/#/route/",
+            "file:///tmp/project",
+            "file:///tmp/project/",
+            "http://localhost:8000",
+        ] {
+            state.add_tab(0, address);
+        }
+        let page_copy = state.add_tab(0, "https://example.com/project/");
+        let root_copy = state.add_tab(0, "http://localhost:8000/");
+        assert_eq!(state.duplicate_tabs(), [page_copy, root_copy]);
     }
 
     #[test]
