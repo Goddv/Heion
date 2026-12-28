@@ -180,7 +180,9 @@ fn valid_id(id: &str) -> bool {
 
 /// The folder Heion's first profile lives in, named for this build.
 fn base_name() -> &'static str {
-    if cfg!(feature = "local-widget-test") {
+    if cfg!(feature = "local-fjord") {
+        "Heion Fjord"
+    } else if cfg!(feature = "local-widget-test") {
         "Heion Widget Test"
     } else {
         "Heion"

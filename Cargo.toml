@@ -26,6 +26,8 @@ engine-downloads = ["dep:tempfile"]
 media = ["servo/media-gstreamer"]
 media-source = ["media", "servo/media-source"]
 local-widget-test = []
+# Reuse the preview profile safeguards, including skipping legacy profile migration.
+local-fjord = ["local-widget-test"]
 
 # ── Lints ─────────────────────────────────────────────────────────────────
 # CONTRIBUTING.md has always said "cargo fmt and cargo clippy clean. CI
