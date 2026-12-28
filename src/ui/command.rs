@@ -334,6 +334,7 @@ fn scope_buttons(ui: &mut Ui, area: Rect, palette: &Palette, bar: &mut CommandBa
         };
         if response.clicked() {
             bar.change_scope(scope, address);
+            ui.ctx().request_repaint();
         }
         x += w + 3.;
     }
@@ -428,6 +429,18 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                     ui.disable();
                 }
                 let edit_id = id.with("query");
+                // Resolve focus before the scope controls. On a scope click
+                // egui finishes moving focus at the end of the frame. The
+                // new editor selection belongs to the following frame.
+                // Leave Enter to a focused result.
+                let editing = bar.prepare_editor(ctx, edit_id);
+                let consume =
+                    |mods, key| editing && ui.input_mut(|input| input.consume_key(mods, key));
+                let down = consume(egui::Modifiers::NONE, Key::ArrowDown);
+                let up = consume(egui::Modifiers::NONE, Key::ArrowUp);
+                let new_tab = consume(egui::Modifiers::COMMAND, Key::Enter);
+                let enter = new_tab || consume(egui::Modifiers::NONE, Key::Enter);
+
                 let caption = match bar.mode {
                     CommandMode::NewTab => tr("common-new-tab"),
                     CommandMode::CurrentTab => tr("command-current-tab"),
@@ -502,15 +515,6 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                         ink,
                     );
                 }
-                // Leave Enter to a focused result.
-                let editing = bar.prepare_editor(ctx, edit_id);
-                let consume =
-                    |mods, key| editing && ui.input_mut(|input| input.consume_key(mods, key));
-                let down = consume(egui::Modifiers::NONE, Key::ArrowDown);
-                let up = consume(egui::Modifiers::NONE, Key::ArrowUp);
-                let new_tab = consume(egui::Modifiers::COMMAND, Key::Enter);
-                let enter = new_tab || consume(egui::Modifiers::NONE, Key::Enter);
-
                 let switching = bar.scope == Scope::Tabs;
                 let actions_only = bar.scope == Scope::Actions;
                 let open_copy =
@@ -1213,6 +1217,57 @@ mod tests {
             assert!(ctx.memory(|memory| memory.has_focus(edit_id)));
         }
         bar.query
+    }
+
+    #[test]
+    fn typing_after_a_scope_click_goes_to_the_field() {
+        let ctx = egui::Context::default();
+        crate::redraw::install_fonts(&ctx);
+        let mut bar = CommandBar::new(CommandMode::CurrentTab, "heion://downloads");
+        let palette = theme::resolve(
+            theme::ThemeMode::Dark,
+            true,
+            theme::AccentColor::Blue,
+            &theme::Appearance::default(),
+        );
+        let id = Id::unique("command_focus_test");
+        let edit_id = id.with("query");
+        let mut pos = pos2(0., 0.);
+        for frame in 0..8 {
+            let events = match frame {
+                2 => vec![egui::Event::PointerMoved(pos)],
+                3 | 4 => vec![egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: frame == 3,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                5 => vec![egui::Event::Text("H".into())],
+                6 => vec![egui::Event::Text("i".into())],
+                _ => Vec::new(),
+            };
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::Modal::new(id).show(ui.ctx(), |ui| {
+                        // Force the compact, icon-only header, independent of language.
+                        let (area, _) = ui.allocate_exact_size(vec2(140., 24.), Sense::hover());
+                        pos = area.left_center() + vec2(50., 0.);
+                        let editing = bar.prepare_editor(ui.ctx(), edit_id);
+                        scope_buttons(ui, area, &palette, &mut bar, "heion://downloads");
+                        let edit = TextEdit::singleline(&mut bar.query).id(edit_id);
+                        query_field(ui, edit, editing);
+                    });
+                },
+            );
+            out.textures_delta.clear();
+        }
+        assert_eq!(bar.scope(), Scope::Tabs);
+        assert_eq!(bar.query, "Hi");
+        assert!(ctx.memory(|m| m.has_focus(edit_id)));
     }
 
     #[test]
