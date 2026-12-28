@@ -183,6 +183,11 @@ clear site data or terminate the app.
 - [ ] Open [the IndexedDB rollback check](http://127.0.0.1:8000/tests/rendering/indexeddb-rollback.html).
       Expect twelve PASS lines. Aborted writes and upgrades should preserve
       existing data. Overlapping saves should get distinct automatic keys.
+- [ ] In a disposable profile, interrupt the app while a local page repeatedly
+      creates databases. Restart at the same origin. Check that committed
+      databases still appear and unfinished ones do not. Reopen an unfinished
+      name without a version. Expect an upgrade from 0 to 1, then verify
+      that deleting and recreating it leaves the other databases intact.
 - [ ] In a disposable profile, save a record at a fixed local origin and
       quit. Copy the full profile, open the copy and confirm the record is
       readable. Change it in the copy and restart. Before opening it again,
