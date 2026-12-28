@@ -957,6 +957,11 @@ impl BrowserState {
     /// Later copies of a web page already open in the same Space, leaving
     /// the first of each, and never a pinned tab or one in a folder.
     pub fn duplicate_tabs(&self) -> Vec<TabId> {
+        self.duplicate_tabs_matching(|_| true)
+    }
+
+    /// Only count a copy when the tab we would keep is also in the results.
+    pub fn duplicate_tabs_matching(&self, include: impl Fn(TabId) -> bool) -> Vec<TabId> {
         let mut duplicates = Vec::new();
         let private = self.workspaces[self.active_workspace].private;
         for space in self
@@ -966,7 +971,7 @@ impl BrowserState {
         {
             let mut seen = std::collections::HashSet::new();
             for tab in &space.tabs {
-                if tab.kind != TabKind::Web {
+                if tab.kind != TabKind::Web || !include(tab.id) {
                     continue;
                 }
                 let first = seen.insert(duplicate_tab_key(&tab.url));

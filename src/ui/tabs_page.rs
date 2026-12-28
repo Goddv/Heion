@@ -20,7 +20,7 @@ use super::{
 use crate::glass;
 use crate::icons::{self, Icon};
 use crate::l10n::text as tr;
-use crate::state::{BrowserState, Tab, TabKind, Workspace};
+use crate::state::{BrowserState, Tab, TabId, TabKind, Workspace};
 use crate::theme::{Palette, Tier};
 
 /// The choices for putting background tabs to sleep, in minutes.
@@ -165,17 +165,17 @@ pub(super) fn draw(
             );
             let states = entries.iter().map(|entry| state_of(chrome, entry.tab));
             let activity = overview(ui, &palette, states, chrome.memory_footprint, &mut memory);
+            entries.retain(|entry| activity.includes(state_of(chrome, entry.tab)));
             memory.show_body_unindented(ui, |ui| {
                 sleep_settings(
                     ui,
                     &palette,
-                    chrome.browser,
+                    bulk_targets(chrome.browser, &entries),
                     &mut chrome.settings.suspend_tabs_after,
                     actions,
                 );
             });
             ui.add_space(10.0);
-            entries.retain(|entry| activity.includes(state_of(chrome, entry.tab)));
             lists(ui, chrome, entries, activity, actions);
             ui.add_space(24.0);
         });
@@ -317,14 +317,31 @@ fn memory_row(
     }
 }
 
+struct BulkTargets {
+    copies: Vec<TabId>,
+    idle: Vec<TabId>,
+}
+
+/// Count and act on the same results, including the Space, activity and
+/// text filters. The automatic sleep interval is a profile preference.
+fn bulk_targets(browser: &BrowserState, entries: &[Entry<'_>]) -> BulkTargets {
+    let visible: std::collections::HashSet<_> = entries.iter().map(|entry| entry.tab.id).collect();
+    let mut idle = browser.suspendable_tabs();
+    idle.retain(|id| visible.contains(id));
+    BulkTargets {
+        copies: browser.duplicate_tabs_matching(|id| visible.contains(&id)),
+        idle,
+    }
+}
+
 fn sleep_settings(
     ui: &mut Ui,
     palette: &Palette,
-    browser: &BrowserState,
+    targets: BulkTargets,
     after: &mut u32,
     actions: &mut Vec<UiAction>,
 ) {
-    let duplicates = browser.duplicate_tabs().len();
+    let duplicates = targets.copies.len();
     let note = if duplicates == 0 {
         tr("tabs-duplicates-none").to_owned()
     } else {
@@ -350,14 +367,14 @@ fn sleep_settings(
                 action_button(ui, palette, Icon::Copy, tr("tabs-duplicates-close"), false)
             });
             if close.inner.clicked() {
-                actions.push(UiAction::CloseDuplicateTabs);
+                actions.extend(targets.copies.iter().copied().map(UiAction::CloseTab));
             }
         });
-        let sleep = ui.add_enabled_ui(!browser.suspendable_tabs().is_empty(), |ui| {
+        let sleep = ui.add_enabled_ui(!targets.idle.is_empty(), |ui| {
             action_button(ui, palette, Icon::Moon, tr("tabs-suspend-idle"), false)
         });
         if sleep.inner.clicked() {
-            actions.push(UiAction::SuspendIdleTabs);
+            actions.extend(targets.idle.iter().copied().map(UiAction::SuspendTab));
         }
     });
 }
@@ -955,6 +972,27 @@ fn action_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bulk_close_keeps_hidden_spaces_and_the_first_visible_copy() {
+        let mut browser = BrowserState::new("https://home.test/");
+        let work = browser.add_workspace("Work");
+        browser.add_tab(work, "https://work.test/");
+        let second = browser.add_tab(work, "https://work.test/");
+        let third = browser.add_tab(work, "https://work.test/");
+        browser.tab_mut(second).unwrap().title = "Draft".into();
+        browser.tab_mut(third).unwrap().title = "Draft 2".into();
+        let copies =
+            |browser: &BrowserState| bulk_targets(browser, &matching_tabs(browser, 0)).copies;
+        assert_eq!(copies(&browser), [second, third]);
+        browser.tabs_space = Some(0);
+        assert!(copies(&browser).is_empty());
+        browser.tabs_space = Some(work);
+        browser.tabs_query = "Draft".into();
+        assert_eq!(copies(&browser), [third]);
+        browser.tabs_query = "Draft 2".into();
+        assert!(copies(&browser).is_empty());
+    }
 
     #[test]
     fn tab_manager_only_searches_spaces_of_its_own_privacy_mode() {

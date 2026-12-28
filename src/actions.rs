@@ -722,6 +722,7 @@ impl RunningApp {
             UiAction::CloseDuplicateTabs => {
                 let duplicates = state.browser.borrow().duplicate_tabs();
                 for tab_id in duplicates {
+                    self.favicons.remove(&tab_id);
                     state.close_tab(tab_id);
                 }
             },
