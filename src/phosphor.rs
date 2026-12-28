@@ -179,6 +179,9 @@ pub mod glyph {
     /// Phosphor `speaker-high`
     pub const SPEAKERHIGH: &str = "\u{e44a}";
 
+    /// Phosphor `speaker-x`
+    pub const SPEAKERX: &str = "\u{e458}";
+
     /// Phosphor `stack`
     pub const STACK: &str = "\u{e466}";
 

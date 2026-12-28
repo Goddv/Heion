@@ -10,16 +10,23 @@ fn version<'a>(lock: &'a str, name: &str) -> &'a str {
 
 fn main() {
     println!("cargo:rustc-check-cfg=cfg(servo_tooltip)");
+    println!("cargo:rustc-check-cfg=cfg(servo_tab_mute)");
     println!("cargo:rerun-if-env-changed=HEION_SERVO_CHECKOUT");
     // The release key the Linux updater checks feeds against.
     println!("cargo:rerun-if-env-changed=HEION_UPDATE_PUBLIC_KEY");
     if let Some(checkout) = env::var_os("HEION_SERVO_CHECKOUT") {
-        let delegate = PathBuf::from(checkout).join("components/servo/webview_delegate.rs");
+        let servo = PathBuf::from(checkout).join("components/servo");
+        let delegate = servo.join("webview_delegate.rs");
         println!("cargo:rerun-if-changed={}", delegate.display());
         if fs::read_to_string(delegate)
             .is_ok_and(|source| source.contains("Tooltip(TooltipControl)"))
         {
             println!("cargo:rustc-cfg=servo_tooltip");
+        }
+        let webview = servo.join("webview.rs");
+        println!("cargo:rerun-if-changed={}", webview.display());
+        if fs::read_to_string(webview).is_ok_and(|source| source.contains("pub fn set_muted(")) {
+            println!("cargo:rustc-cfg=servo_tab_mute");
         }
     }
 

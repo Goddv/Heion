@@ -151,6 +151,8 @@ pub struct Tab {
     pub webview: Option<WebView>,
     /// Whether this tab's current media session is playing.
     pub playing: bool,
+    /// The user's choice for the lifetime of this tab, across loads and sleep.
+    pub muted: bool,
     pub loading: bool,
     pub can_go_back: bool,
     pub can_go_forward: bool,
@@ -169,6 +171,7 @@ impl Tab {
             url,
             webview: None,
             playing: false,
+            muted: false,
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -189,6 +192,7 @@ impl Tab {
             url: "heion://settings".to_owned(),
             webview: None,
             playing: false,
+            muted: false,
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -209,6 +213,7 @@ impl Tab {
             url: "heion://history".to_owned(),
             webview: None,
             playing: false,
+            muted: false,
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -229,6 +234,7 @@ impl Tab {
             url: "heion://downloads".to_owned(),
             webview: None,
             playing: false,
+            muted: false,
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -253,6 +259,7 @@ impl Tab {
             url,
             webview: None,
             playing: false,
+            muted: false,
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -288,6 +295,7 @@ impl Tab {
             url: "heion://newtab".to_owned(),
             webview: None,
             playing: false,
+            muted: false,
             loading: false,
             can_go_back: false,
             can_go_forward: false,
@@ -863,6 +871,15 @@ impl BrowserState {
     /// alive until the split ends, including while tab management is open.
     pub fn protected_from_sleep(&self, id: TabId) -> bool {
         self.active_tab == Some(id) || self.split.is_some_and(|pair| pair.contains(&id))
+    }
+
+    /// Change this tab alone. A sleeping tab will apply its choice when it
+    /// wakes. For a live one, return the view to update outside the borrow.
+    #[cfg(any(servo_tab_mute, test))]
+    pub fn toggle_tab_mute(&mut self, id: TabId) -> Option<(WebView, bool)> {
+        let tab = self.tab_mut(id).filter(|tab| tab.kind == TabKind::Web)?;
+        tab.muted = !tab.muted;
+        Some((tab.webview.clone()?, tab.muted))
     }
 
     /// Let go of a background web tab's engine view, so the page stops
@@ -1629,6 +1646,36 @@ mod tests {
             state.idle_tabs(Duration::ZERO, Duration::ZERO).is_empty(),
             "a sleeping tab is not idle: it has nothing left to free"
         );
+    }
+
+    #[test]
+    fn mute_stays_with_one_tab_across_playback_navigation_and_sleep() {
+        let mut state = BrowserState::new("https://example.com/");
+        let front = state.active_tab.unwrap();
+        let other = state.add_tab(0, "https://example.com/");
+        assert!(state.toggle_tab_mute(other).is_none());
+        assert!(state.tab(other).unwrap().muted);
+        assert!(!state.tab(front).unwrap().muted);
+        assert_eq!(state.active_tab, Some(front));
+
+        let tab = state.tab_mut(other).unwrap();
+        assert!(tab.is_asleep());
+        tab.playing = true;
+        tab.loading = true;
+        state.suspend_tab(other);
+        assert!(state.tab(other).unwrap().loading);
+
+        let tab = state.tab_mut(other).unwrap();
+        tab.playing = false;
+        tab.url = "https://elsewhere.test/".into();
+        state.suspend_tab(other);
+        assert!(!state.tab(other).unwrap().loading);
+        assert!(state.tab(other).unwrap().muted);
+        state.toggle_tab_mute(other);
+        assert!(!state.tab(other).unwrap().muted);
+        let settings = state.find_or_create_settings_tab();
+        state.toggle_tab_mute(settings);
+        assert!(!state.tab(settings).unwrap().muted);
     }
 
     #[test]

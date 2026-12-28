@@ -661,6 +661,9 @@ sidebar-collapse-folder = Réduire « { $name } »
 sidebar-unload-pin = Décharger l’onglet épinglé
 sidebar-unload-pin-title = Décharger « { $title } »
 sidebar-tab-playing = { $title }, en lecture
+sidebar-tab-muted = { $title }, son coupé
+sidebar-mute-tab = Couper le son de l’onglet
+sidebar-unmute-tab = Réactiver le son de l’onglet
 
 ## Éditeur de disposition
 
