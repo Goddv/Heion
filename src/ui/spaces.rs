@@ -888,7 +888,7 @@ fn pinned_tile(
     }
     let out = TabRowOut {
         clicked: response.clicked(),
-        close_clicked: false,
+        close_clicked: response.middle_clicked(),
         drag_started: response.drag_started(),
         drop_at,
     };
@@ -999,6 +999,17 @@ pub(super) fn favourites(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<
     ui.add_space(6.0);
 }
 
+/// A pin keeps its old folder so unpinning can put it back. While pinned
+/// it lives either in the tile grid or alongside the other open tabs.
+fn in_open_tabs(tab: &Tab, show_pinned_section: bool) -> bool {
+    tab.kind != TabKind::Tabs
+        && if tab.pinned {
+            !show_pinned_section
+        } else {
+            tab.folder.is_none()
+        }
+}
+
 pub(super) fn body(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
@@ -1070,7 +1081,7 @@ pub(super) fn body(
             pinnable: tab.kind == TabKind::Web,
             pinned: tab.pinned,
             workspace: active,
-            folder: tab.folder,
+            folder: tab.folder.filter(|_| !tab.pinned),
             spaces: &chrome.browser.workspaces,
             glyph: internal_glyph(tab.kind),
             always_show_close: chrome.settings.always_show_tab_close,
@@ -1078,11 +1089,11 @@ pub(super) fn body(
             dragging,
             native_overlay,
         };
-        let favicon = chrome.tab_icon(ui.ctx(), tab);
-        let out = if tab.pinned {
-            pinned_tile(ui, style, &palette, favicon.as_ref(), actions)
+        let favicon = || chrome.tab_icon(&ctx, tab);
+        let out = if tab.pinned && chrome.settings.show_pinned_section {
+            pinned_tile(ui, style, &palette, favicon().as_ref(), actions)
         } else {
-            tab_row(ui, style, &palette, favicon.as_ref(), actions)
+            tab_row(ui, style, &palette, favicon, actions)
         };
         if out.drag_started {
             ctx.data_mut(|data| data.insert_temp(drag_id, tab.id));
@@ -1192,9 +1203,11 @@ pub(super) fn body(
             }
             manager_row(ui, chrome, &palette, actions);
             if chrome.settings.show_open_tabs {
-                let tabs = space.tabs.iter().enumerate().filter(|(_, tab)| {
-                    tab.folder.is_none() && !tab.pinned && tab.kind != TabKind::Tabs
-                });
+                let tabs = space
+                    .tabs
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, tab)| in_open_tabs(tab, chrome.settings.show_pinned_section));
                 for (index, tab) in tabs {
                     target = draw_tab(ui, index, tab, actions).or(target);
                 }
@@ -1666,8 +1679,26 @@ pub(crate) fn folder_icon(name: &str) -> Option<Icon> {
 }
 
 #[cfg(test)]
-mod folder_icon_tests {
+mod tests {
     use super::*;
+
+    #[test]
+    fn hiding_the_pin_grid_keeps_pins_in_open_tabs() {
+        let mut browser = crate::state::BrowserState::new("https://example.org/");
+        let mut tab = Tab::new(TabId::default(), "https://example.org/");
+        assert!(in_open_tabs(&tab, true));
+        tab.folder = Some(browser.add_folder(0, "Work".into()));
+        assert!(!in_open_tabs(&tab, false));
+        tab.pinned = true;
+        assert!(in_open_tabs(&tab, false));
+        assert!(!in_open_tabs(&tab, true));
+        tab.folder = None;
+        assert!(in_open_tabs(&tab, false));
+        assert!(!in_open_tabs(
+            &Tab::new_tab_manager(TabId::default()),
+            false
+        ));
+    }
 
     #[test]
     fn folders_take_an_icon_from_their_name() {

@@ -200,9 +200,9 @@ pub(super) fn draw_sidebar(
             // Slide the full-width body inside the panel's visible slice.
             // Keeping the width fixed preserves the alignment of every row.
             let full = Rect::from_min_size(
-                ui.max_rect().min - vec2(stored - visible_width, 0.0),
+                ui.max_rect().min - vec2(shown - visible_width, 0.0),
                 vec2(
-                    stored - f32::from(SIDEBAR_MARGIN.left + SIDEBAR_MARGIN.right),
+                    shown - f32::from(SIDEBAR_MARGIN.left + SIDEBAR_MARGIN.right),
                     ui.max_rect().height(),
                 ),
             );
@@ -276,7 +276,9 @@ pub(super) fn sidebar_body(
                 // and the one marking the page in front, read over any page
                 // the sidebar floats on.
                 let palette = chrome.palette;
-                let height = super::sidebar_tools::SIDEBAR_ICON + 8.0 + 10.0;
+                let layout =
+                    ToolLayout::new(ui.available_width(), chrome.settings.sidebar_tools.len());
+                let height = layout.height();
                 let (rect, _) =
                     ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
                 let radius = palette.rounding(Tier::Field, rect);
@@ -296,7 +298,7 @@ pub(super) fn sidebar_body(
                         .max_rect(rect.shrink2(vec2(6.0, 0.0)))
                         .layout(egui::Layout::left_to_right(egui::Align::Center)),
                 );
-                draw_sidebar_tools(&mut row, chrome, actions);
+                draw_sidebar_tools(&mut row, chrome, actions, layout);
                 surface.finish(ui, rect, crate::overlay_glass::Role::Field);
             }
         });

@@ -279,7 +279,7 @@ pub(super) fn tab_row(
     ui: &mut Ui,
     style: TabRowStyle,
     palette: &Palette,
-    favicon: Option<&crate::favicons::SiteIcon>,
+    load_favicon: impl FnOnce() -> Option<crate::favicons::SiteIcon>,
     actions: &mut Vec<UiAction>,
 ) -> TabRowOut {
     let row_height = if style.compact { 28.0 } else { 34.0 };
@@ -310,7 +310,6 @@ pub(super) fn tab_row(
     if style.folder.is_some() {
         rect.min.x += 14.0;
     }
-    note_tab_trace(&ctx, &style, rect);
     let mut row_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     if intro < 1.0 {
         row_ui.set_clip_rect(ui.clip_rect().intersect(slot.expand2(vec2(0.0, 1.0))));
@@ -392,6 +391,23 @@ pub(super) fn tab_row(
         )
     });
 
+    tab_context_menu(&response, &style, actions);
+    let out = TabRowOut {
+        clicked: response.clicked() && !close_response.clicked(),
+        // The middle button closes a tab wherever it lands on the row.
+        close_clicked: close_response.clicked()
+            || close_response.middle_clicked()
+            || response.middle_clicked(),
+        drag_started: response.drag_started(),
+        drop_at,
+    };
+    // Keep clipped rows in the layout and accessibility tree. Loading a saved
+    // favicon can touch disk, and a spinner would keep waking the window.
+    if !ui.is_visible() || !rect.intersect(ui.clip_rect()).is_positive() {
+        return out;
+    }
+    note_tab_trace(&ctx, &style, rect);
+    let favicon = load_favicon();
     let hovered = response.hovered() || close_response.hovered();
     // Keyed by tab identity, not layout position, so closing a tab doesn't
     // shift animation state onto its neighbor.
@@ -415,9 +431,9 @@ pub(super) fn tab_row(
     // selected row is half its accent, and the theme's ink is not guaranteed to
     // read on that.
     let (ink, ink_muted) = row_ink(palette, select_t);
-    let visible = rect.intersect(ui.clip_rect());
     // Rows on native glass share the sidebar’s ink buffer.
-    let frost = (style.native_overlay && visible.is_positive())
+    let frost = style
+        .native_overlay
         .then(|| crate::overlay_glass::Surface::begin(ui));
     let painter = ui.painter();
 
@@ -437,10 +453,17 @@ pub(super) fn tab_row(
     // Favicon slot: loading spinner arc, gear, favicon, or globe placeholder.
     let icon_center = pos2(rect.min.x + 19.0, rect.center().y);
     if style.loading {
-        let time = ui.input(|input| input.time) as f32;
+        // A throttled background tab can remain loading indefinitely. Limit
+        // the spinner to 30 fps and leave the arc still under Reduce Motion.
+        let phase = if duration > 0.0 {
+            ctx.request_repaint_after(std::time::Duration::from_millis(33));
+            ui.input(|input| input.time) as f32 * 5.0
+        } else {
+            0.0
+        };
         let points: Vec<egui::Pos2> = (0..=12)
             .map(|step| {
-                let angle = time * 5.0 + step as f32 * 0.35;
+                let angle = phase + step as f32 * 0.35;
                 pos2(
                     icon_center.x + 5.5 * angle.cos(),
                     icon_center.y + 5.5 * angle.sin(),
@@ -448,18 +471,10 @@ pub(super) fn tab_row(
             })
             .collect();
         painter.add(Shape::line(points, Stroke::new(1.8_f32, palette.accent)));
-        // Thirty a second, not the display's maximum. A spinner reads the same
-        // either way, and this one can run indefinitely: opening Heion with a
-        // `heion://` address puts the homepage behind the internal page, and a
-        // background tab is throttled, so the engine may never call its load
-        // complete. That left this arc turning at a hundred and twelve frames a
-        // second, forever, for a tab nobody is looking at.
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(33));
     } else if let Some(glyph) = style.glyph {
         let icon_rect = Rect::from_center_size(icon_center, vec2(14.0, 14.0));
         icons::draw_icon(painter, icon_rect, glyph, ink_muted);
-    } else if let Some(texture) = favicon {
+    } else if let Some(texture) = &favicon {
         let icon_rect = Rect::from_center_size(icon_center, vec2(15.0, 15.0));
         texture.paint(painter, icon_rect, palette.dark, 1.0);
     } else {
@@ -478,6 +493,8 @@ pub(super) fn tab_row(
     // button would, and steps left of it when the button shows.
     let status = if style.playing {
         Some((Icon::Speaker, ink))
+    } else if style.pinned {
+        Some((Icon::Pin, ink_muted))
     } else if style.asleep {
         Some((Icon::Moon, ink_muted.gamma_multiply(0.8)))
     } else {
@@ -544,8 +561,6 @@ pub(super) fn tab_row(
         icons::paint_icon_button(ui, &close_response, Icon::Close, 11.0, palette);
     }
 
-    tab_context_menu(&response, &style, actions);
-
     // The drop affordance, over everything else the row drew.
     match drop_at {
         Some(DropAt::Onto) => {
@@ -578,15 +593,12 @@ pub(super) fn tab_row(
         None => {},
     }
 
-    let row_clicked = response.clicked() && !close_response.clicked();
-    // The middle button closes a tab wherever it lands on the row.
-    let close_clicked =
-        close_response.clicked() || close_response.middle_clicked() || response.middle_clicked();
-    let drag_started = response.drag_started();
     if style.dragging.is_none() {
         let response = response.on_hover_cursor(CursorIcon::PointingHand);
         match &style.preview {
-            Some(preview) => super::tab_preview::show(ui, &response, palette, favicon, preview),
+            Some(preview) => {
+                super::tab_preview::show(ui, &response, palette, favicon.as_ref(), preview);
+            },
             None => {
                 response.on_hover_text(style.url);
             },
@@ -601,12 +613,7 @@ pub(super) fn tab_row(
             .unlit()
             .finish(ui, rect, crate::overlay_glass::Role::Tab);
     }
-    TabRowOut {
-        clicked: row_clicked,
-        close_clicked,
-        drag_started,
-        drop_at,
-    }
+    out
 }
 
 /// Two panes in a rounded frame, the tab's own filled: in the accent for the
