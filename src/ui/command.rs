@@ -866,7 +866,7 @@ fn results<'a>(
             }
         }
     }
-    for (title, icon, action) in commands(chrome, workspace) {
+    for (title, icon, action) in commands(chrome.browser.active_tab(), workspace) {
         if results.len() >= MAX_ROWS {
             break;
         }
@@ -911,12 +911,10 @@ fn mark(query: &str, chrome: &ChromeContext) -> Mark {
 
 /// Everything `>` can do, in the order it lists them with nothing typed.
 /// Page commands are offered only when there is a page to act on.
-fn commands(chrome: &ChromeContext, workspace: usize) -> Vec<(&'static str, Icon, UiAction)> {
-    let active = chrome
-        .browser
-        .active_tab
-        .and_then(|id| chrome.browser.tab(id));
-    let page = active.filter(|tab| tab.kind == crate::state::TabKind::Web);
+fn commands(
+    active: Option<&crate::state::Tab>,
+    workspace: usize,
+) -> Vec<(&'static str, Icon, UiAction)> {
     let mut commands = vec![
         (
             tr("command-open-new-tab"),
@@ -929,11 +927,15 @@ fn commands(chrome: &ChromeContext, workspace: usize) -> Vec<(&'static str, Icon
             UiAction::OpenCommand(CommandMode::TabSearch),
         ),
     ];
-    if page.is_some() {
-        commands.extend([
-            (tr("command-back"), Icon::Back, UiAction::Back),
-            (tr("command-forward"), Icon::Forward, UiAction::Forward),
-            if page.is_some_and(|tab| tab.loading) {
+    if let Some(tab) = active {
+        if tab.can_go_back {
+            commands.push((tr("command-back"), Icon::Back, UiAction::Back));
+        }
+        if tab.can_go_forward {
+            commands.push((tr("command-forward"), Icon::Forward, UiAction::Forward));
+        }
+        if reloadable(tab.kind) {
+            commands.push(if tab.loading {
                 (
                     tr("chrome-stop-loading"),
                     Icon::Close,
@@ -941,7 +943,11 @@ fn commands(chrome: &ChromeContext, workspace: usize) -> Vec<(&'static str, Icon
                 )
             } else {
                 (tr("command-reload"), Icon::Reload, UiAction::Reload)
-            },
+            });
+        }
+    }
+    if let Some(tab) = active.filter(|tab| tab.kind == TabKind::Web) {
+        commands.extend([
             (tr("command-find"), Icon::Search, UiAction::FindInPage),
             (
                 tr("command-fill-login"),
@@ -949,8 +955,6 @@ fn commands(chrome: &ChromeContext, workspace: usize) -> Vec<(&'static str, Icon
                 UiAction::FillSavedLogin,
             ),
         ]);
-    }
-    if let Some(tab) = active {
         commands.push(if tab.pinned {
             (
                 tr("command-unpin-tab"),
@@ -1126,6 +1130,49 @@ fn site_origin(address: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn palette_actions_match_the_available_page_controls() {
+        use crate::state::Tab;
+
+        let id = TabId::from_raw(1);
+        let downloads = Tab::new_downloads(id);
+        assert!(
+            !commands(Some(&downloads), 0)
+                .iter()
+                .any(|(_, _, action)| matches!(
+                    action,
+                    UiAction::TogglePin(_) | UiAction::Reload | UiAction::Back | UiAction::Forward
+                ))
+        );
+        let mut web = Tab::new(id, "https://example.test");
+        web.can_go_back = true;
+        let list = commands(Some(&web), 0);
+        assert!(
+            list.iter()
+                .any(|(_, _, action)| matches!(action, UiAction::TogglePin(tab) if *tab == id))
+        );
+        assert!(
+            list.iter()
+                .any(|(_, _, action)| matches!(action, UiAction::Back))
+        );
+        assert!(
+            !list
+                .iter()
+                .any(|(_, _, action)| matches!(action, UiAction::Forward))
+        );
+        web.loading = true;
+        let list = commands(Some(&web), 0);
+        assert!(
+            list.iter()
+                .any(|(_, _, action)| matches!(action, UiAction::StopLoading))
+        );
+        assert!(
+            !list
+                .iter()
+                .any(|(_, _, action)| matches!(action, UiAction::Reload))
+        );
+    }
 
     #[test]
     fn changing_scope_preserves_the_typed_query_and_destination() {

@@ -87,14 +87,20 @@ pub(super) fn draw_address_pill(
             .max_rect(pill_rect.shrink2(vec2(12.0, 0.0)))
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    // What the leading icon says about the connection. With no page there it
-    // describes the box instead: what is typed goes to this engine.
-    let engine = chrome
-        .browser
-        .address_bar
-        .is_empty()
-        .then_some(chrome.settings.search_engine);
-    let (icon, tint, hint) = if chrome.browser.address_bar.is_empty() {
+    // The New Tab page already has a large search field and engine picker.
+    // Give it a page title in the wide toolbar, like the other built-in
+    // pages. Keep the search prompt when the field lives in the sidebar.
+    let empty = chrome.browser.address_bar.is_empty();
+    let new_tab = empty
+        && chrome
+            .browser
+            .active_tab()
+            .is_some_and(|tab| tab.kind == TabKind::NewTab)
+        && toolbar::available(&ctx, chrome);
+    let engine = (empty && !new_tab).then_some(chrome.settings.search_engine);
+    let (icon, tint, hint) = if new_tab {
+        (Icon::Apps, palette.text_muted, "")
+    } else if empty {
         (Icon::Search, palette.text_muted, "")
     } else {
         let tab = chrome.browser.active_tab();
@@ -329,7 +335,11 @@ pub(super) fn draw_address_pill(
     }
 
     let lead_width = lead.min_rect().width() + lead.spacing().item_spacing.x;
-    inner.add_space((lead_width * (1.0 - zoom_open)).round());
+    // The static grid belongs to the field. Let a click on it open the
+    // command bar too, without covering an interactive badge or the bell.
+    if !new_tab || chrome.notifications.count > 0 || chrome.quiet.is_some() {
+        inner.add_space((lead_width * (1.0 - zoom_open)).round());
+    }
 
     let right_inset = zoom.as_ref().map_or(0.0, |zoom| {
         inner.spacing_mut().item_spacing.x *= zoom.visibility;
@@ -346,7 +356,9 @@ pub(super) fn draw_address_pill(
             .flatten()
             .filter(|title| !title.is_empty())
     });
-    let label = if address.is_empty() {
+    let label = if new_tab {
+        tr("common-new-tab")
+    } else if empty {
         tr("chrome-search-or-url")
     } else {
         site.as_deref().unwrap_or(address)
@@ -357,7 +369,7 @@ pub(super) fn draw_address_pill(
             .truncate()
             .frame(false),
     );
-    let tooltip = if address.is_empty() {
+    let tooltip = if empty {
         tr("chrome-search-or-enter-an-address")
     } else {
         address
