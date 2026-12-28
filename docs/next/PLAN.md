@@ -13,3 +13,11 @@ Keep Heion recognisable with its two light bars, vertical tabs, independent spac
 3. Coordinate the sidebar, address bar, tabs, tools, page frame and command bar with the New Tab image and clock. Keep existing controls, privacy cues, themes, layouts, keyboard shortcuts, translation, wallpaper and widget options.
 4. Implement in native Rust and egui. Animate changes in selection, command focus and pointer feedback with a common clock, limited to the controls that changed. Keep hit regions still and use the user's reduced motion setting. Make the experiment runnable with its own profile.
 5. Check native builds in both appearances, at narrow widths, with and without motion, on real pages and internal views. Revisit results side by side with the mockups. Capture the actual result and package it for testing. Leave the branch available for review.
+
+## Choice after prototyping
+
+[The first Stitch study](https://stitch.withgoogle.com/projects/6966715759239884205) leaves generous room around the tabs. Its clock lands on the high contrast skyline. Move that group into the open sky, roughly a third of the way down. The light study needs deep blue text and a bright search surface. Use the paired glacial scenes in this directory's [interactive study](index.html). Both images were created for Heion and are bundled locally.
+
+The expanded sidebar wins for daily work. A narrow rail fits windows under pressure but hides the meaning of repeated icons. Keep it as a choice. Use a single selected row with a short luminous edge, unboxed background tabs, a small dimensional space marker, soft corners and a grounded tool shelf. Keep the system window buttons and site identity untouched.
+
+In the study, use the bottom-right buttons for light and compact modes. Click a tab, search with Command-K or Control-K, then press Enter or Escape. Those interactions change a fictional tab list over a fixed landscape so that the chrome can be compared on the same background. The browser keeps real web search, page navigation and its own shortcuts.
