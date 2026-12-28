@@ -171,9 +171,21 @@ pub(in crate::ui) fn builtin_search(
         .with_max_x(field.right() - if hint { 56.0 } else { 34.0 });
     let mut entry = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(area));
     entry.style_mut().visuals.weak_text_color = Some(palette.text_muted);
+    // TextEdit consumes input while it is drawn. A paste or keystroke can
+    // arrive in the same frame as the shortcut that focused this field.
+    let editor = entry.scope_id().with("search");
+    let asked = first && crate::find::page_search_asked(ui.ctx());
+    if asked {
+        ui.memory_mut(|memory| memory.request_focus(editor));
+        let mut state = TextEdit::load_state(ui.ctx(), editor).unwrap_or_default();
+        let all = CCursorRange::two(CCursor::new(0), CCursor::new(query.chars().count()));
+        state.cursor.set_char_range(Some(all));
+        state.store(ui.ctx(), editor);
+    }
     let search = entry.put(
         area,
         TextEdit::singleline(query)
+            .id(editor)
             .font(font)
             .text_color(palette.text)
             .hint_text(label)
@@ -184,13 +196,7 @@ pub(in crate::ui) fn builtin_search(
             .desired_width(area.width()),
     );
     search.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, label));
-    let asked = crate::find::page_search_asked(ui.ctx());
     if asked {
-        search.request_focus();
-        let mut state = TextEdit::load_state(ui.ctx(), search.id).unwrap_or_default();
-        let all = CCursorRange::two(CCursor::new(0), CCursor::new(query.chars().count()));
-        state.cursor.set_char_range(Some(all));
-        state.store(ui.ctx(), search.id);
         // It may be far above what a long page is showing.
         ui.scroll_to_rect_animation(field.expand2(vec2(0.0, 24.0)), None, travel(palette));
     } else if over && !search.hovered() && ui.input(|input| input.pointer.primary_pressed()) {
@@ -425,4 +431,49 @@ fn row(
         }
         ui.add_space(5.0);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, Modifiers, RawInput};
+
+    #[test]
+    fn search_accepts_the_shortcut_and_replacement_in_one_frame() {
+        let ctx = egui::Context::default();
+        let palette = theme::resolve(
+            ThemeMode::Dark,
+            true,
+            AccentColor::Blue,
+            &theme::Appearance::default(),
+        );
+        let mut query = String::from("旧しい🌊");
+        let mut secondary = String::from("other");
+        for (replacement, expected) in [
+            (Event::Text("p".into()), "p"),
+            (Event::Paste("café".into()), "café"),
+        ] {
+            let input = RawInput {
+                events: vec![
+                    Event::Key {
+                        key: Key::F,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Modifiers::COMMAND,
+                    },
+                    replacement,
+                ],
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                crate::find::route_page_search(ui.ctx(), Some(crate::state::TabId::from_raw(1)));
+                builtin_search(ui, &palette, "main", &mut query, "Find");
+                builtin_search(ui, &palette, "secondary", &mut secondary, "Other");
+            });
+            output.textures_delta.clear();
+            assert_eq!(query, expected);
+            assert_eq!(secondary, "other");
+        }
+    }
 }
