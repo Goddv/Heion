@@ -226,6 +226,44 @@
     return await reaches(9.5);
   }
 
+  async function checkPausedSeek() {
+    // Leave the stream open. After a seek near the last decodable frame,
+    // a pause can be waiting for another frame that will never arrive.
+    const { append } = await open(12);
+    for (const fragment of fragments.slice(0, 4)) await append(fragment);
+    for (const target of [4.7, 1.1, 4.7, 1.1]) {
+      await video.play();
+      await new Promise(resolve => setTimeout(resolve, 350));
+      video.pause();
+      const sought = once(video, "seeked");
+      video.currentTime = target;
+      await sought;
+      if (!video.paused || video.seeking || Math.abs(video.currentTime - target) > 0.1) {
+        return false;
+      }
+    }
+    await video.play();
+    return await reaches(1.7);
+  }
+
+  async function checkSupersededSeek() {
+    // Change direction while a seek is still waiting for a later fragment.
+    // No bytes for the first target will arrive.
+    const { append } = await open(12);
+    for (const fragment of fragments.slice(0, 3)) await append(fragment);
+    await video.play();
+    if (!await reaches(0.5)) return false;
+    video.currentTime = 8.6;
+    await new Promise(resolve => setTimeout(resolve, 85));
+    const sought = once(video, "seeked");
+    video.currentTime = 0.9;
+    await sought;
+    if (video.seeking || video.paused || Math.abs(video.currentTime - 0.9) > 0.3) {
+      return false;
+    }
+    return await reaches(1.45);
+  }
+
   const checks = {
     "H.264 streams": () => MediaSource.isTypeSupported(H264),
     "Opus streams": () => MediaSource.isTypeSupported('audio/webm; codecs="opus"'),
@@ -234,6 +272,8 @@
     "Media past the duration extends it": checkGrowingDuration,
     "Cancelling the first fragment keeps the track": checkFirstAbort,
     "A seek past the buffer plays on": checkUnbufferedSeek,
+    "Seeking while paused goes back and plays again": checkPausedSeek,
+    "A newer seek returns to buffered video": checkSupersededSeek,
   };
   const lines = [];
   let passed = true;
