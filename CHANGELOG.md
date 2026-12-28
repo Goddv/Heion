@@ -11,6 +11,11 @@
 - Switch between web search, open tabs and actions in the command
   palette. Controls respond to keyboard focus, reduced motion and long
   labels. New Tab follows the system appearance with paired landscapes.
+- Settings has searchable sections, live layout previews and a compact
+  navigation strip. Find targets the current page. Tab Management keeps
+  bulk actions within the filtered results and preserves the first copy.
+- Follow desktop motion settings on Windows and Linux, retain the saved
+  animation speed, and use Segoe UI Variable or Segoe UI on Windows.
 
 ## 0.2.9.3 — 28 December 2026
 

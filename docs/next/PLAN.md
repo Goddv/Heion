@@ -32,3 +32,18 @@ Fjord is the name of the experiment and the new landscape. Afterglow was the wor
 2. Give the sidebar one job, switching context. Put a direct Space picker above favourites and pinned sites, then open tabs. Anchor New Tab above the profile and library shelf. Retain drag targets, keyboard access, private indicators and folder editing.
 3. Rework built-in pages as a family. Use quick filters to narrow history, files and open tabs. Give Settings navigation, search and controls the same visual hierarchy. Make active, pressed, focused and disabled states distinct throughout. Use system curves and theme motion.
 4. Compare the [window prototype](window.html), [tab overview](tabs.html), [library](library.html) and [Settings](settings.html) in both appearances. Check the real app's transitions, content geometry and keyboard paths at small and wide sizes. Capture the native UI on a working page and when switching tasks.
+
+## Platform checks
+
+- On macOS, keep the traffic lights clear, including the wider screen sharing indicator. Let site navigation travel with the page and keep tab selection visible in the sidebar. See Apple's [toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars) and [sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars).
+- On Windows, leave the caption buttons and drag space usable, even when the sidebar is hidden. Use Segoe UI Variable when installed, then Segoe UI. Check the window against the [title bar guidance](https://learn.microsoft.com/en-us/windows/apps/design/basics/titlebar-design) and [typography guidance](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography).
+- On Linux, check both left and right window controls, the space left to drag, the desktop font, and the menu at the narrowest size. See [GNOME header bars](https://developer.gnome.org/hig/patterns/containers/header-bars.html).
+- Turn off animations in the desktop settings, switch back to Heion and try scrolling, switching Spaces and opening the command palette. Re-enable animations and verify that the saved speed returns. The non-Mac implementations use the [Settings portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html) and [Windows system parameters](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow).
+
+## Try the native preview
+
+Open the separate Heion Fjord app. Use Command-L on macOS or Control-L elsewhere, then choose Tabs or Actions. Type a few letters, change scope, and check that typing continues in the same field. Use the arrow keys to reach an item beyond the first seven. Press Enter to open it.
+
+Try a search in History, Downloads, Tab Management and Settings. Escape clears a populated search field. In Tab Management, filter by Space before expanding the memory controls. Only duplicate tabs in the results count, and the first visible copy stays open.
+
+Open Updates and click the picture to compare the two landscapes without changing the saved theme. Switch the app's appearance in Settings to see it across the whole window.

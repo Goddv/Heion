@@ -8,6 +8,9 @@
 - Find a playing tab, filter your history by site or search for a file
   in Downloads. Select the picture in Updates to see Fjord by day and
   by night. The preview keeps your regular profile separate.
+- Preview a new appearance or layout in Settings. Use Find to jump
+  to the search field and Escape to clear it. When you filter tabs,
+  Close Duplicates keeps the first visible copy in each Space.
 
 ## 0.2.9.3 — 28 December 2026
 
