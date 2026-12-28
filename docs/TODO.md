@@ -85,6 +85,15 @@ regression fixture and run the affected
 - [ ] **Per-site HTTP cache clearing**, and taking back a forgotten
   permission from a page already open. Both need engine APIs.
 - [ ] **Find in cross-origin frames.** Needs an engine find API.
+- [ ] **Icons on links that wrap.** Servo paints the background of an inline
+  box anew on every line, so the icon after a wrapped link also covers the
+  end of each earlier line, as in Wikipedia’s references. It belongs only at
+  the end of the last one, as `box-decoration-break: slice` asks.
+- [ ] **`blob:` addresses in local pages.** A page opened from a file cannot
+  load the `blob:` addresses it creates: images, scripts, frames, workers,
+  `fetch()` and media fail as “Blocked as mixed content”. Servo trusts the
+  origin of a file, but not the `blob:null/…` addresses made there. Judge
+  them by the origin that created them. Pages from a server are not affected.
 
 ## 4. Larger engine work
 
@@ -96,6 +105,9 @@ regression fixture and run the affected
 - [ ] **Media gaps.** Broader MSE coverage (workers, `ManagedMediaSource`,
   `changeType`, AV1), screen sharing and DRM. Record the Servo issue and a
   regression test for each.
+- [ ] **Custom number styles and containment.** Lists and counters work with
+  the predefined styles. `@counter-style` rules, `contain: style` and
+  `content-visibility`, which also limits counters, are still off in Servo.
 - [ ] **Process isolation and private sessions per Space.** Separate
   browsing contexts and sandboxing on every platform; check that a private
   session cannot read the regular profile's data.
