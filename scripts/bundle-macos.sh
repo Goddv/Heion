@@ -226,8 +226,11 @@ if [ "$WITH_MEDIA" = 1 ]; then
         if [ -z "$mse_library" ]; then
             mse_library="$(scripts/build-gstreamer-mse.sh --download "$(heion_target_dir)/gstreamer-mse" "$BUNDLE_ARCHS")"
         fi
-        [ "$(lipo -archs "$mse_library")" = "$BUNDLE_ARCHS" ] ||
-            die "the patched GStreamer MSE library does not match the app architectures"
+        for patched in "$mse_library" "$(dirname "$mse_library")/libgstplay-1.0.0.dylib"; do
+            [ -f "$patched" ] || die "missing patched GStreamer library: $patched"
+            [ "$(lipo -archs "$patched")" = "$BUNDLE_ARCHS" ] ||
+                die "the patched library $patched does not match the app architectures"
+        done
         ./scripts/bundle-gstreamer.py "$APP" "$mse_library"
     else
         ./scripts/bundle-gstreamer.py "$APP"

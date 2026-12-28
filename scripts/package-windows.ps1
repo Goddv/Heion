@@ -58,8 +58,9 @@
     scripts/windows/install-gstreamer.ps1 unpacks one.
 
 .PARAMETER MseLibrary
-    The patched gstmse-1.0-0.dll from scripts/windows/build-gstreamer-mse.ps1,
-    shipped in place of GStreamer's own. Needed with -Features media-source.
+    The patched gstmse-1.0-0.dll from scripts/windows/build-gstreamer-mse.ps1.
+    With -Features media-source, this and gstplay-1.0-0.dll beside it are
+    both required and shipped in place of the SDK's DLLs.
 
 .EXAMPLE
     pwsh scripts/package-windows.ps1 -Features engine-downloads -Installer
@@ -206,6 +207,22 @@ $Arch = switch ($Arch) {
 }
 if (-not $Output) { $Output = Join-Path $TargetDir 'windows' }
 
+$streaming = ($Features -split '[,\s]+') -contains 'media-source'
+$patched = @{}
+if ($streaming) {
+    if (-not $GStreamerRoot -or -not $MseLibrary) {
+        Die 'media-source needs -GStreamerRoot and -MseLibrary from scripts\windows\build-gstreamer-mse.ps1'
+    }
+    $mse = (Resolve-Path -LiteralPath $MseLibrary).Path
+    $patched['gstmse-1.0-0.dll'] = $mse
+    $patched['gstplay-1.0-0.dll'] = Join-Path (Split-Path -Parent $mse) 'gstplay-1.0-0.dll'
+    foreach ($file in $patched.Values) {
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+            Die "missing patched library $file. Run scripts\windows\build-gstreamer-mse.ps1"
+        }
+    }
+}
+
 $what = "profile: $CargoProfile"
 if ($Features) { $what += ", features: $Features" }
 Say "Heion $Version for windows-$Arch ($what)"
@@ -324,11 +341,6 @@ if ($GStreamerRoot) {
     if (-not (Test-Path $gstBin)) { Die "no bin directory under $GStreamerRoot" }
     if (-not (Test-Path $gstPlugins)) { Die "no lib\gstreamer-1.0 under $GStreamerRoot" }
 
-    $streaming = ($Features -split ',') -contains 'media-source'
-    if ($streaming -and -not $MseLibrary) {
-        Die 'media-source needs -MseLibrary, from scripts\windows\build-gstreamer-mse.ps1'
-    }
-
     $metadata = & cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-msvc |
         ConvertFrom-Json -Depth 100
     $servo = @($metadata.packages | Where-Object name -eq 'servo')
@@ -362,22 +374,23 @@ if ($GStreamerRoot) {
         $imports = & $dumpbin /nologo /dependents $queue.Dequeue() |
             ForEach-Object { if ($_ -match '^\s+(\S+\.dll)\s*$') { $Matches[1] } }
         foreach ($import in $imports) {
-            # Whatever is staged already stays: ANGLE and the C runtime. What
-            # GStreamer does not have is Windows' own.
-            if (Test-Path (Join-Path $Stage $import)) { continue }
-            $file = Join-Path $gstBin $import
-            if (-not (Test-Path $file)) { continue }
-            Copy-Item $file $Stage
-            $queue.Enqueue((Join-Path $Stage $import))
+            $destination = Join-Path $Stage $import
+            if ($patched.ContainsKey($import)) {
+                # Follow the imports of the actual DLLs going in the package.
+                $file = $patched[$import]
+                $patched.Remove($import)
+            } else {
+                # Keep ANGLE, the C runtime and any DLLs already visited.
+                if (Test-Path $destination) { continue }
+                $file = Join-Path $gstBin $import
+                if (-not (Test-Path $file)) { continue }
+            }
+            Copy-Item -LiteralPath $file -Destination $destination -Force
+            $queue.Enqueue($destination)
             $libraries++
         }
     }
-    if ($streaming) {
-        # In place of the SDK's: the same exports, with Heion's patch.
-        $mse = Join-Path $Stage 'gstmse-1.0-0.dll'
-        if (-not (Test-Path $mse)) { Die 'nothing staged links to gstmse-1.0-0.dll' }
-        Copy-Item $MseLibrary $mse -Force
-    }
+    if ($patched.Count) { Die "nothing staged links to $($patched.Keys -join ', ')" }
     $size = (Get-ChildItem $Stage -Filter *.dll | Measure-Object Length -Sum).Sum / 1MB
     Note ("GStreamer: {0} plugins, {1} libraries; {2:N0} MB of DLLs in all" -f $plugins.Count, $libraries, $size)
 }

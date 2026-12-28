@@ -208,7 +208,7 @@ crate.
 
 Expect the bundle to grow by roughly 100 MB — 150 MB before thinning.
 
-The bundler builds the patched MSE library against the installed SDK.
+The bundler builds the patched MSE and Play libraries against the installed SDK.
 Use `media` for progressive audio and video without MSE.
 
 ---
@@ -454,8 +454,10 @@ scripts/package-windows.ps1 -Features engine-downloads,media-source `
 ```
 
 The first unpacks the official SDK and changes nothing else on the machine. The
-second builds its MSE library again with
-[Heion's patch](../patches/gstreamer/1.28.10-media-source.patch). For the build
+second builds the MSE and Play libraries with
+[Heion's patch](../patches/gstreamer/1.28.10-media-source.patch).
+Keep both DLLs together so the packager can find `gstplay-1.0-0.dll`
+beside the file passed to `-MseLibrary`. For the build
 itself, put the SDK's `bin` first on `PATH`: its `pkg-config` finds the rest.
 
 ### The installer
