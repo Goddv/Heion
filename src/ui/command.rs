@@ -78,7 +78,7 @@ impl CommandBar {
         self.transition.is_some()
     }
 
-    fn prepare_editor(&mut self, ctx: &egui::Context, id: Id) {
+    fn prepare_editor(&mut self, ctx: &egui::Context, id: Id) -> bool {
         if std::mem::take(&mut self.select_all) {
             // TextEdit processes input as it draws, including a paste in the
             // same frame as ⌘L. Start with a fresh undo history for each bar.
@@ -89,7 +89,19 @@ impl CommandBar {
             state.store(ctx, id);
             ctx.memory_mut(|memory| memory.request_focus(id));
         }
+        ctx.memory(|memory| memory.has_focus(id))
     }
+}
+
+fn query_field(ui: &mut Ui, edit: TextEdit<'_>, editing: bool) -> egui::text_edit::TextEditOutput {
+    let editor = crate::overlay_glass::text_field(ui, edit);
+    // On first open the modal measures its contents with disabled widgets.
+    // Registering the editor then clears focus. Restore only focus, keeping
+    // any text and caret changes already made by an immediate keystroke.
+    if editing && ui.is_sizing_pass() {
+        editor.response.request_focus();
+    }
+    editor
 }
 
 fn next_selection(current: usize, count: usize, down: bool, up: bool) -> usize {
@@ -284,9 +296,8 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                     ui.disable();
                 }
                 let edit_id = id.with("query");
-                bar.prepare_editor(ctx, edit_id);
                 // Leave Enter to a focused result.
-                let editing = ctx.memory(|memory| memory.has_focus(edit_id));
+                let editing = bar.prepare_editor(ctx, edit_id);
                 let consume =
                     |mods, key| editing && ui.input_mut(|input| input.consume_key(mods, key));
                 let down = consume(egui::Modifiers::NONE, Key::ArrowDown);
@@ -356,7 +367,7 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                     .min_size(vec2(0.0, field.height()))
                     .margin(Margin::symmetric(12, 11))
                     .background_color(palette.surface);
-                let mut editor = crate::overlay_glass::text_field(ui, edit);
+                let mut editor = query_field(ui, edit, editing);
                 editor
                     .response
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, hint));
@@ -979,27 +990,53 @@ mod tests {
         assert_eq!(next_selection(bar.selection, 0, true, false), 0);
     }
 
+    fn type_in_fresh_modal(
+        mode: CommandMode,
+        frames: impl IntoIterator<Item = Vec<egui::Event>>,
+    ) -> String {
+        let ctx = egui::Context::default();
+        let id = Id::unique("heion_command_bar");
+        let edit_id = id.with("query");
+        let mut bar = CommandBar::new(mode, "https://example.test/前");
+        for events in frames {
+            let raw = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut frame = ctx.run_ui(raw, |root| {
+                egui::Modal::new(id).show(root.ctx(), |ui| {
+                    let editing = bar.prepare_editor(ui.ctx(), edit_id);
+                    let edit = TextEdit::singleline(&mut bar.query)
+                        .id(edit_id)
+                        .hint_text("Search");
+                    query_field(ui, edit, editing);
+                });
+            });
+            frame.textures_delta.clear();
+            assert!(ctx.memory(|memory| memory.has_focus(edit_id)));
+        }
+        bar.query
+    }
+
+    #[test]
+    fn first_tab_search_keeps_focus_until_typing_begins() {
+        let frames = [vec![], vec![], vec![egui::Event::Text("site".into())]];
+        assert_eq!(type_in_fresh_modal(CommandMode::TabSearch, frames), "site");
+        let immediate = ["si", "te"].map(|text| vec![egui::Event::Text(text.into())]);
+        assert_eq!(
+            type_in_fresh_modal(CommandMode::TabSearch, immediate),
+            "site"
+        );
+    }
+
     #[test]
     fn immediate_input_replaces_the_address_and_keeps_the_caret_at_the_end() {
         for event in [
             egui::Event::Text("新".into()),
             egui::Event::Paste("新".into()),
         ] {
-            let ctx = egui::Context::default();
-            let id = Id::unique("query");
-            let mut bar = CommandBar::new(CommandMode::CurrentTab, "https://example.test/前");
-            for input in [event, egui::Event::Text("聞".into())] {
-                let raw = egui::RawInput {
-                    events: vec![input],
-                    ..Default::default()
-                };
-                let mut frame = ctx.run_ui(raw, |ui| {
-                    bar.prepare_editor(ui.ctx(), id);
-                    ui.add(TextEdit::singleline(&mut bar.query).id(id));
-                });
-                frame.textures_delta.clear();
-            }
-            assert_eq!(bar.query, "新聞");
+            let frames = [vec![event], vec![egui::Event::Text("聞".into())]];
+            assert_eq!(type_in_fresh_modal(CommandMode::CurrentTab, frames), "新聞");
         }
     }
 
