@@ -278,6 +278,16 @@ either.
 - [Bodies inserted later](https://github.com/Goddv/servo/commit/101166093f2) no
   longer put a loaded page back to `LoadStatus::HeadParsed`, from which it never
   completed again. `DOMParser` and script that replaces the body did that.
+- [List numbers and counters](https://github.com/Goddv/servo/commit/6aebef877973)
+  gives CSS counters their values, which were always zero. Boxes are built in
+  parallel and often for a part of the page only, so a pass of its own counts
+  through the whole flat tree. It first runs when a box shows a number, then
+  before boxes are rebuilt, and dirties the elements that show an outdated one.
+  Scopes follow the current CSS Lists draft, except that `ol`, `ul` and `menu`
+  number their items even if the page replaces their `counter-reset`, as in
+  Chrome and Safari. `@counter-style` rules and `contain: style` are not
+  supported. Upstream tracks counters in
+  [Servo issue #30365](https://github.com/servo/servo/issues/30365).
 
 ## Stylo patches
 

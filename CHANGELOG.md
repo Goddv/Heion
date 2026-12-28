@@ -5,6 +5,12 @@
 - Debian, RPM and Arch packages declare the X11 libraries loaded by winit.
   The AppImage CI runner installs the same libraries. Launch checks wait
   for the local test page and tolerate legacy X11 window title encoding.
+- Numbered lists and CSS counters count. Servo gave every counter the value
+  zero, so each item showed “0.”. Layout now counts through the whole page
+  once a box shows a number, and again only when boxes change. It rebuilds
+  just the boxes whose number is outdated. `start`, `reversed` and `value`
+  work, and so do all predefined number styles and `symbols()`.
+  `@counter-style` rules and `contain: style` are not supported.
 
 ## 0.2.9.3 — 28 December 2026
 

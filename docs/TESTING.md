@@ -161,6 +161,10 @@ clear site data or terminate the app.
 - [ ] Open [the gradient text fixture](../tests/rendering/gradient-text.html).
       The green text on the left matches the text on the right, and the colours
       below appear only inside the letters, also while they move and fade.
+- [ ] Open [the numbered lists fixture](../tests/rendering/numbered-lists.html).
+      In every group the numbers on the left match those written on the right,
+      also in the last four, which the page's script changes after the first
+      paint.
 - [ ] Open [the `:has()` fixture](../tests/rendering/has-selector.html).
       Every box is green and says PASS, including the rows the page's script
       changes after the first paint.
