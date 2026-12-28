@@ -77,12 +77,13 @@ fn preview(ui: &mut Ui, chrome: &ChromeContext, palette: &Palette) {
         for index in 0..4 {
             let along = (index as f32 - 1.5) * step;
             let place = middle + vec2(along, 21.0 * k + 5.0 * k * (1.0 - cards));
-            painter.rect(
+            super::setup::pane_sketch(
+                &painter,
+                palette,
                 Rect::from_center_size(place, card),
                 f32::from(palette.radius(Tier::Tile)) / 8.0 * k,
-                words.gamma_multiply(0.16 * cards),
-                Stroke::new(1.0, words.gamma_multiply(0.22 * cards)),
-                StrokeKind::Inside,
+                words,
+                cards,
             );
         }
     }

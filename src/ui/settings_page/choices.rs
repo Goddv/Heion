@@ -122,8 +122,11 @@ pub(super) fn picture_choice(
     let radius = super::setup::sketch_radius(palette, width);
     let painter = ui.painter();
     let shade = egui::Color32::from_black_alpha(if palette.dark { 90 } else { 38 });
+    let under = at.translate(vec2(0.0, 5.0 + 2.0 * hover));
+    // The shadow is only what is around it, and some of this one is seen.
+    painter.rect_filled(under, radius, shade);
     painter.add(glass::shadow(
-        at.translate(vec2(0.0, 5.0 + 2.0 * hover)),
+        under,
         radius,
         shade,
         14.0,

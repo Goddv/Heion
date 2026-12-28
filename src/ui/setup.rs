@@ -2239,11 +2239,33 @@ pub(super) fn start_page_sketch(
         time,
         light,
     );
-    painter.rect_filled(
-        Rect::from_center_size(middle + vec2(0.0, 4.0 * k), vec2(58.0, 7.0) * k),
-        // An eighth of the real field's size.
-        (f32::from(palette.radius(Tier::Hero)) / 8.0 * k) as u8,
-        words.gamma_multiply(0.27),
+    let field = Rect::from_center_size(middle + vec2(0.0, 4.0 * k), vec2(58.0, 7.0) * k);
+    // An eighth of the real field's size.
+    let radius = f32::from(palette.radius(Tier::Hero)) / 8.0 * k;
+    pane_sketch(painter, palette, field, radius, words, 1.0);
+}
+
+/// The glass of the start page's field and cards, `there` as far as they are:
+/// white by day and a little light by night.
+pub(super) fn pane_sketch(
+    painter: &egui::Painter,
+    palette: &Palette,
+    rect: Rect,
+    radius: f32,
+    words: Color32,
+    there: f32,
+) {
+    let glass = if palette.dark {
+        words.gamma_multiply(0.24)
+    } else {
+        Color32::from_white_alpha(184)
+    };
+    painter.rect(
+        rect,
+        radius,
+        glass.gamma_multiply(there),
+        Stroke::new(1.0, words.gamma_multiply(0.16 * there)),
+        egui::StrokeKind::Inside,
     );
 }
 

@@ -135,15 +135,16 @@ pub(crate) fn draw_settings_page(
     if !searching {
         let seen: Seen = ctx.data(|data| data.get_temp(seen_id)).unwrap_or_default();
         if let Some(card) = jump_chips(&mut body, &palette, section, &seen) {
+            // Read first: asking the context for it in there would wait for
+            // itself for ever.
+            let now = ctx_time(&ctx);
+            let jump = Jump {
+                section,
+                card: card.clone(),
+            };
             ctx.data_mut(|data| {
-                data.insert_temp(
-                    jump_id(),
-                    Jump {
-                        section,
-                        card: card.clone(),
-                    },
-                );
-                data.insert_temp(seen_id.with("held"), (card, ctx_time(&ctx)));
+                data.insert_temp(jump_id(), jump);
+                data.insert_temp(seen_id.with("held"), (card, now));
             });
             ctx.request_repaint();
         }

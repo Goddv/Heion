@@ -57,14 +57,6 @@ pub(crate) fn settings_sidebar(
                 &mut chrome.settings.show_tab_counts,
                 tr("settings-show-workspace-tab-counts"),
             ),
-        ] {
-            if switch(ui, value, label, None, palette) {
-                actions.push(UiAction::SettingsChanged);
-            }
-        }
-    });
-    settings_section(ui, palette, tr("settings-toolbar"), |ui| {
-        for (value, label) in [
             (
                 &mut chrome.settings.show_forward_button,
                 tr("settings-show-forward-button"),

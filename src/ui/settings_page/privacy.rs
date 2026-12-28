@@ -83,9 +83,9 @@ pub(super) fn settings_privacy(
 ) {
     browsing_data_settings(ui, chrome, palette, actions);
     site_data_settings(ui, chrome, palette, actions);
+    settings_passwords(ui, chrome, actions);
     site_permission_settings(ui, chrome, palette, actions);
     protocol_handler_settings(ui, chrome, palette, actions);
-    settings_passwords(ui, chrome, actions);
     settings_section(ui, palette, tr("settings-compatibility"), |ui| {
         if switch(
             ui,

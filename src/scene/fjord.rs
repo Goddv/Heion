@@ -89,19 +89,27 @@ fn decode(light: bool, small: bool) -> Option<ColorImage> {
 
 /// Where a picture of `picture` size goes on a page of `page` size.
 ///
-/// It covers the page with a little to spare, for the land to lean into. The
+/// It covers a wide page with a little to spare, for the land to lean into.
+/// Covering a narrower one would cut off the slopes and the moon, so there it
+/// is smaller and stands at the foot, under more of the sky at its top. The
 /// far peaks keep below `rim`, where the words end: a page with little room
-/// has the picture further down, under more of the sky at its top.
+/// has the picture further down.
 fn fit(picture: Vec2, page: Vec2, rim: f32, zoom: f32) -> Rect {
     /// How far down the picture the far peaks are.
     const PEAKS: f32 = 0.60;
     /// Over how many points it goes from standing still to being pushed.
     const SOFT: f32 = 24.0;
-    let scale = (page / picture).max_elem() * 1.014 * (1.0 + 0.10 * (zoom - 1.0));
-    let size = picture * scale;
-    // What does not fit is left out on the left, where there is no moon, and
-    // at the top.
-    let from = (page - size) * vec2(0.57, 0.60);
+    /// How much of its width is always in view, down to where it would be
+    /// lower than this much of the page.
+    const WIDE: f32 = 0.86;
+    const HIGH: f32 = 0.70;
+    let Vec2 { x: across, y: down } = page / picture;
+    let scale = across.max(down.min((across / WIDE).max(down * HIGH)));
+    let size = picture * scale * 1.014 * (1.0 + 0.10 * (zoom - 1.0));
+    // What does not fit is left out more on the left, where there is no moon,
+    // and at the top.
+    let spare = page - size;
+    let from = vec2(spare.x * 0.57, spare.y.max(spare.y * 0.60));
     let over = rim - (from.y + PEAKS * size.y);
     let down = 0.5 * (over + (over * over + SOFT * SOFT).sqrt());
     Rect::from_min_size((from + vec2(0.0, down)).to_pos2(), size)
@@ -325,6 +333,17 @@ mod tests {
                     "{page:?} at {rim} and {zoom} has {at:?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_page_that_is_not_narrow_has_the_whole_moon() {
+        /// Its right edge, as `MOON` in the shader has it.
+        const MOON: f32 = 0.922;
+        for across in [800.0, 900.0, 1000.0, 1100.0, 1300.0] {
+            let page = vec2(across, 800.0);
+            let at = fit(PICTURE, page, 300.0, 1.0);
+            assert!(at.min.x + MOON * at.width() < page.x, "{page:?} has {at:?}");
         }
     }
 

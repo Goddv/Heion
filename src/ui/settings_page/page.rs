@@ -112,6 +112,20 @@ pub(super) fn travel(palette: &Palette) -> egui::style::ScrollAnimation {
     }
 }
 
+/// Whether a search field is the first of its page, which is the one that
+/// Command-F goes to.
+fn first_search(ctx: &egui::Context, field: Id) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|data| {
+        let id = Id::unique("page_search_first");
+        let first = data.get_temp_mut_or_insert_with(id, || (pass, field));
+        if first.0 != pass {
+            *first = (pass, field);
+        }
+        first.1 == field
+    })
+}
+
 pub(in crate::ui) fn builtin_search(
     ui: &mut Ui,
     palette: &Palette,
@@ -150,7 +164,8 @@ pub(in crate::ui) fn builtin_search(
         .layout_no_wrap(label.to_owned(), font.clone(), palette.text_muted)
         .size()
         .x;
-    let hint = query.is_empty() && field.width() - words > 104.0;
+    let first = first_search(ui.ctx(), ui.scope_id().with(id));
+    let hint = first && query.is_empty() && field.width() - words > 104.0;
     let area = field
         .with_min_x(field.left() + 37.0)
         .with_max_x(field.right() - if hint { 56.0 } else { 34.0 });
@@ -321,7 +336,7 @@ fn row(
     description: Option<&str>,
     control: impl FnOnce(&mut Ui),
 ) {
-    /// The least a title and its description are read well in.
+    /// The least a longer title or description is read well in.
     const WORDS: f32 = 190.0;
     const GAP: f32 = 12.0;
     let description = description.filter(|text| !text.is_empty());
@@ -373,8 +388,11 @@ fn row(
         let id = ui.scope_id().with(("control", title));
         let room = ui.available_width();
         let took: f32 = ui.ctx().data(|data| data.get_temp(id)).unwrap_or_default();
+        let (name, detail, _) = set(ui, f32::INFINITY);
+        let long = detail.map_or(0.0, |detail| detail.size().x);
+        let words_need = name.size().x.max(long).min(WORDS);
         ui.add_space(5.0);
-        if took > 0.0 && room - before - took < WORDS {
+        if took > 0.0 && room - before - took - GAP < words_need {
             let height = set(ui, room - before).2.max(picture.y);
             ui.horizontal_top(|ui| words(ui, height));
             ui.add_space(6.0);

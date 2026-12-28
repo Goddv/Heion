@@ -10,7 +10,7 @@ pub(super) fn settings_downloads(
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    settings_section(ui, palette, tr("common-downloads"), |ui| {
+    settings_section(ui, palette, tr("settings-saving-files"), |ui| {
         if switch(
             ui,
             &mut chrome.settings.downloads_auto,
