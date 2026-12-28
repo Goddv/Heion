@@ -15,3 +15,16 @@
 ```sh
 git worktree add -b heion/short-description .branches/short-description main
 ```
+
+## In-browser changelogs
+
+- Whenever Heion is updated, present the changelog in `heion://updates` as
+  an interactive page. Follow the [working example](docs/changelog-example.html)
+  for the dark gradient, Heion header, large headline, rounded feature preview,
+  sky-blue action and numbered links that stack on narrow screens.
+- Show the version and what changed in plain language. Let people try the
+  featured change and open relevant demos or settings from the page. Verify
+  the actions in Heion with both keyboard and pointer.
+- Keep the technical record in `CHANGELOG.md` and the plain-text summary in
+  `RELEASE_NOTES.md` in sync. Bundle the page's assets so it works after
+  installation without a development server or a checkout.

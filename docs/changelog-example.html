@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What’s new in Heion · Preview</title>
+  <link rel="icon" href="../assets/icon/heion-128.png">
+  <style>
+    * { box-sizing: border-box }
+    :root { color-scheme: dark; --sky: #9ad9fc; --white: #f4f8ff; --muted: #a9bacd; --line: #ffffff22 }
+    body {
+      margin: 0; min-height: 100vh; color: var(--white); font: 16px/1.5 system-ui, sans-serif;
+      background: #0b1019 radial-gradient(ellipse at 68% 0%, #152c40 0%, #0b1019 60%) no-repeat;
+    }
+    main { width: 90%; max-width: 970px; margin: auto; padding: 36px 0 }
+    header, section, nav a { display: flex; align-items: center }
+    header { gap: 10px; font-size: 19px; font-weight: 650 }
+    header small, footer { font-size: 13px; font-weight: 500; color: var(--muted) }
+    header small { margin-left: auto; letter-spacing: .025em }
+    h1 { font-size: clamp(31px, 4.6vw, 49px); letter-spacing: -.04em; line-height: 1.04; font-weight: 620; margin: 28px 0 16px }
+    h2 { font-size: 18px; font-weight: 550; letter-spacing: -.015em; margin: 0 }
+    p { color: var(--muted); font-size: 15px; margin: 5px 0 0 }
+    section { margin: 26px 0 20px; gap: 4%; border: 1px solid var(--line); border-radius: 24px; padding: 20px; background: #141e2e }
+    section div { flex: 1 }
+    section p { margin: 8px 0 20px }
+    .preview {
+      display: grid; grid-template-columns: auto auto; place-content: center; align-items: center; gap: 14px 6px; cursor: pointer;
+      width: 52%; aspect-ratio: 16/9; border-radius: 12px; background: #070a12; color: var(--sky);
+    }
+    .preview input { accent-color: var(--sky) }
+    .preview svg { grid-row: 1; grid-column: 1 / -1; justify-self: center; fill: currentColor }
+    .preview .pause, input:checked ~ .play { display: none }
+    input:checked ~ .pause { display: block }
+    a { color: var(--sky); text-decoration: none }
+    :focus-visible { outline: 3px solid var(--sky); outline-offset: 3px }
+    .button { display: inline-block; background: var(--sky); color: #082334; font-size: 15px; font-weight: 600; padding: 10px 17px; border-radius: 22px }
+    .button:hover { background: #ccedff }
+    nav a { gap: 2%; border-bottom: 1px solid var(--line); padding: 17px 8px }
+    nav a:hover { background: #ffffff06 }
+    nav h2 { color: var(--white) }
+    nav a:hover h2 { color: var(--sky) }
+    nav b { font: 500 14px ui-monospace, monospace }
+    nav span { margin-left: auto; font-size: 22px }
+    footer { padding: 18px 0 }
+    @media (max-width: 670px) {
+      main { padding: 20px 0 }
+      section { display: block }
+      .preview { width: 100%; margin-bottom: 20px }
+      nav a { gap: 14px }
+      nav h2 { font-size: 16px }
+      nav p { font-size: 14px }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <img width="42" height="42" alt="" src="../assets/icon/heion-128.png">
+    Heion <small>Unreleased · Preview</small>
+  </header>
+  <h1>What’s new in Heion</h1>
+  <p>Video controls are visible again, logos keep their shape and colourful headlines are easier to read.</p>
+  <section aria-labelledby="feature">
+    <label class="preview">
+      <input type="checkbox">
+      <span>Show the pause icon</span>
+      <svg class="play" xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 3L21 12L6 21Z"/>
+      </svg>
+      <svg class="pause" xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 3H10V21H5ZM14 3H19V21H14Z"/>
+      </svg>
+    </label>
+    <div>
+      <h2 id="feature">Try the player icons</h2>
+      <p>YouTube’s search and player buttons used to look empty. Toggle the preview to switch between play and pause.</p>
+      <a class="button" href="../tests/rendering/svg-namespace.html" target="_blank" rel="noopener">See eight more icons ↗</a>
+    </div>
+  </section>
+  <nav aria-label="More changes">
+    <a href="../tests/rendering/svg-viewbox-copies.html" target="_blank" rel="noopener">
+      <b>01</b><div><h2>Logos keep their proportions</h2><p>Compare five copies of the same circle.</p></div><span aria-hidden="true">↗</span>
+    </a>
+    <a href="../tests/rendering/gradient-text.html" target="_blank" rel="noopener">
+      <b>02</b><div><h2>Gradients follow the letters</h2><p>See colour flow through a headline.</p></div><span aria-hidden="true">↗</span>
+    </a>
+    <a href="../tests/rendering/web-animation-playback.html" target="_blank" rel="noopener">
+      <b>03</b><div><h2>Animations pause and resume</h2><p>Watch a green square fade, pause and return to full colour.</p></div><span aria-hidden="true">↗</span>
+    </a>
+  </nav>
+  <footer>Each example opens in a new tab and works offline.</footer>
+</main>
+</body>
+</html>
