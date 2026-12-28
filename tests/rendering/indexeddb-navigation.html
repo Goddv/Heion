@@ -61,9 +61,11 @@ open.onsuccess = () => {
     const request = store.put(++count, 'progress');
     request.onerror = () => finish(false, request.error.message);
     request.onsuccess = () => {
-      if (count === 1) setTimeout(() => link.click(), 18);
-      // Keep just one request in flight. Bound the work if navigation fails.
+      // Queue another write before navigating. A timer can be throttled in
+      // background tabs until after the entire transaction has committed.
+      const first = count === 1;
       if (count < 5000) write();
+      if (first) link.click();
     };
   }
   write();
