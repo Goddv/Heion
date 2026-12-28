@@ -419,6 +419,7 @@ fn page_pressed_id() -> Id {
 /// closes, though egui saw no click.
 pub(crate) fn note_page_pressed(ctx: &egui::Context) {
     ctx.data_mut(|data| data.insert_temp(page_pressed_id(), true));
+    super::tab_volume::close(ctx);
 }
 
 /// The zoom pill's measurements.

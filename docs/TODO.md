@@ -102,6 +102,9 @@ regression fixture and run the affected
 - [ ] **Video and audio calls.** Origin-scoped camera and microphone
   prompts, a capture indicator, device switching and cleanup when the tab
   closes. Check one real call.
+- [ ] **WAV files are silent in a Web Audio graph.** A player that a page
+  routes through `createMediaElementSource()` can be heard with Ogg and MP3
+  files, but not with a WAV file. Seen with 48 kHz mono and stereo files.
 - [ ] **Media gaps.** Broader MSE coverage (workers, `ManagedMediaSource`,
   `changeType`, AV1), screen sharing and DRM. Record the Servo issue and a
   regression test for each.

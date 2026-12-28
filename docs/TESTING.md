@@ -677,12 +677,25 @@ holds permission. Any local file with a few buttons on it does.
       seek beyond the buffer, then back to 0:12. Switch tabs again and check
       that sound continues. Pause and resume. Record any stalls and whether
       the test used a watch page or an embedded player.
-- [ ] Serve this repository as described under “Page rendering”. In a build with
-      tab mute, open [Listen across tabs](http://127.0.0.1:8000/tests/rendering/tab-audio.html).
-      Follow the steps on the page. Repeat with a pinned tab. Right-click a
+- [ ] Serve this repository as described under “Page rendering”. Open
+      [Listen across tabs](http://127.0.0.1:8000/tests/rendering/tab-audio.html)
+      and follow the steps on the page. Repeat with a pinned tab. Right-click a
       silent tab to mute it before starting playback. Reload while muted
       and confirm that a new player stays silent. The muted speaker should
       remain available while paused. Other tabs should be unaffected.
+- [ ] Click a playing tab's speaker. The slider opens in the row without
+      moving the speaker, and over the tiles for a pinned tab. The speaker
+      loses a wave below two thirds and the other below one third. Drag to
+      the end to mute the tab, then click the speaker to bring back the
+      level from before the drag. A click on the page, elsewhere in the
+      sidebar or on another tab's speaker closes the slider. Check the
+      narrowest and the floating sidebar, Split View, light and dark.
+- [ ] Reach the speaker with Tab and open it with Space. The arrow keys move
+      the slider by five percent, Tab goes on to the speaker, and Escape
+      closes the slider and returns to the speaker. VoiceOver reads the
+      slider's value and can change it.
+- [ ] Set a tab to half volume and mute another. Quit and open Heion again.
+      Both keep their volume, also after they sleep, reload or open a new page.
 - [ ] A local or progressive `.mp4` plays, with sound.
 - [ ] A tab that plays something you can hear shows a speaker in its sidebar
       row (left of the close button when that shows) and on its pinned tile;

@@ -6,6 +6,9 @@
   in the libraries needed to open a window on a minimal X11 desktop.
 - Numbered lists on websites now count. Every item used to show a zero.
 - Tabs no longer show a speaker for videos that are muted or have no sound.
+- Each tab now has its own volume. Click the speaker on a playing tab to
+  open a slider, and click it again to mute the tab. The speaker shows how
+  loud the tab is. Heion remembers the volume the next time you open it.
 
 ## 0.2.9.3 — 28 December 2026
 

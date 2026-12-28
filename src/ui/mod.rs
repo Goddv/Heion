@@ -45,6 +45,7 @@ mod tab_preview;
 /// The shape of a tab's picture on its hover card: height over width.
 pub const TAB_PICTURE_ASPECT: f32 = 10.0 / 16.0;
 mod tab_row;
+mod tab_volume;
 mod text;
 mod updates_page;
 
@@ -95,7 +96,7 @@ pub enum UiAction {
     /// Bring back the most recently closed tab.
     ReopenClosedTab,
     TogglePin(TabId),
-    ToggleTabMute(TabId),
+    SetTabSound(TabId, crate::state::TabSound),
     /// The tab management page, in the active Space.
     OpenTabManager,
     /// Put a background tab to sleep.

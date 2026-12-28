@@ -583,14 +583,9 @@ impl AppState {
             .hidpi_scale_factor(self.hidpi_scale_factor())
             .delegate(self.clone());
         let webview = self.with_location(builder).build();
-        #[cfg(servo_tab_mute)]
-        if self
-            .browser
-            .borrow()
-            .tab(tab_id)
-            .is_some_and(|tab| tab.muted)
-        {
-            webview.set_muted(true);
+        #[cfg(servo_tab_volume)]
+        if let Some(tab) = self.browser.borrow().tab(tab_id) {
+            webview.set_volume(tab.sound.gain());
         }
         webview.notify_theme_change(engine_theme(self.dark_theme.get()));
         {

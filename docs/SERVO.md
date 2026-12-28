@@ -61,6 +61,13 @@ either.
   media that is muted, has a volume of zero or has no audio track. Media sources
   and streams count as audible, since they can get audio at any time. Heion
   shows a tab's speaker only for `Playing`, but keeps the tab awake for both.
+- [The volume of a webview](https://github.com/Goddv/servo/commit/2a377780901)
+  adds `WebView::set_volume()`, which scales the players and audio contexts of
+  a page and its frames on top of what the page sets. Each player has its own
+  GStreamer `volume` element, since the volume of an audio sink can belong to
+  the whole application. `build.rs` looks for this function and sets
+  `servo_tab_volume`. With an engine that lacks it, a tab's speaker can't be
+  clicked.
 - [The Opus parser on macOS](https://github.com/Goddv/servo/commit/bb78d8bb500)
   is in the plugin list both macOS and Windows load, for Opus in WebM.
 - [Inline SVG color](https://github.com/Goddv/servo/commit/5e8ff4d06950)

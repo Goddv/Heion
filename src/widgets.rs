@@ -79,11 +79,21 @@ pub(crate) fn paint_control(
 }
 
 /// The knob of a switch or a slider.
-fn paint_knob(painter: &egui::Painter, centre: egui::Pos2, palette: &Palette, hover: f32) {
-    painter.circle_filled(centre, 9.0 + hover, palette.shadow.gamma_multiply(0.5));
+fn paint_knob(
+    painter: &egui::Painter,
+    centre: egui::Pos2,
+    radius: f32,
+    palette: &Palette,
+    hover: f32,
+) {
+    painter.circle_filled(
+        centre,
+        radius + 1.0 + hover,
+        palette.shadow.gamma_multiply(0.5),
+    );
     painter.circle(
         centre,
-        8.0 + hover * 0.5,
+        radius + hover * 0.5,
         Color32::WHITE,
         Stroke::new(1.0, Color32::from_black_alpha(36)),
     );
@@ -283,7 +293,7 @@ pub fn toggle_row(
     paint_control(ui, track, round, palette, hover + sunk, on);
     // Knob slides across as the value animates.
     let knob_x = track.min.x + 11.0 + on * (track.width() - 22.0);
-    paint_knob(painter, pos2(knob_x, track.center().y), palette, hover);
+    paint_knob(painter, pos2(knob_x, track.center().y), 8.0, palette, hover);
 
     response.on_hover_cursor(CursorIcon::PointingHand);
     changed
@@ -378,32 +388,39 @@ pub fn slider(
         0.12,
     ));
 
-    let painter = ui.painter();
-    // Half the track's height again: a slider's groove is a capsule.
-    let groove = CornerRadius::same((track.height() * 0.5) as u8);
-    painter.rect_filled(
-        track,
-        groove,
-        palette
-            .field_fill()
-            .blend(
-                palette
-                    .text
-                    .gamma_multiply(if palette.dark { 0.10 } else { 0.12 }),
-            ),
-    );
-    let filled = Rect::from_min_max(
-        track.min,
-        pos2(track.min.x + track.width() * t, track.max.y),
-    );
-    if filled.width() > 0.0 {
-        painter.rect_filled(filled, groove, palette.accent);
-    }
-    let knob = pos2(track.min.x + track.width() * t, track.center().y);
-    paint_knob(painter, knob, palette, hover);
+    let empty = palette
+        .field_fill()
+        .blend(
+            palette
+                .text
+                .gamma_multiply(if palette.dark { 0.10 } else { 0.12 }),
+        );
+    paint_slider(ui.painter(), track, empty, t, 8.0, palette, hover);
 
     response.on_hover_cursor(CursorIcon::ResizeHorizontal);
     SliderOut { settled }
+}
+
+/// A slider's groove, filled as far as `t`, with a knob of this radius there.
+/// The rest of the groove is `empty`, which has to suit what lies below it.
+pub(crate) fn paint_slider(
+    painter: &egui::Painter,
+    track: Rect,
+    empty: Color32,
+    t: f32,
+    knob: f32,
+    palette: &Palette,
+    hover: f32,
+) {
+    // Half the track's height again: a slider's groove is a capsule.
+    let groove = CornerRadius::same((track.height() * 0.5) as u8);
+    painter.rect_filled(track, groove, empty);
+    let end = pos2(track.min.x + track.width() * t, track.center().y);
+    let filled = Rect::from_min_max(track.min, pos2(end.x, track.max.y));
+    if filled.width() > 0.0 {
+        painter.rect_filled(filled, groove, palette.accent);
+    }
+    paint_knob(painter, end, knob, palette, hover);
 }
 
 /// A segmented control — the consistent replacement for rows of radio

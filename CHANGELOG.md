@@ -16,6 +16,15 @@
   playback, and the constellation combines the frames of each tab. Playing
   tabs stay awake either way. Sound from Web Audio alone still shows no
   speaker.
+- Each tab has its own volume. Its speaker has fewer waves at a lower
+  volume and opens a slider in place, like the zoom figure in the address
+  field. A second click on the speaker mutes the tab. The arrow keys, a
+  screen reader and the far end of the slider work too, and unmuting brings
+  back the last level. The choice is saved with the tab. The engine gives
+  every player its own GStreamer volume element and scales the output of
+  Web Audio, on top of what the page sets. The slider’s position is squared
+  first, so half way sounds about half as loud. Without
+  `WebView::set_volume()` in the engine the speaker is only a sign.
 
 ## 0.2.9.3 — 28 December 2026
 
