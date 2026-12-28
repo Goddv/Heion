@@ -365,6 +365,13 @@ jobs:
           ./scripts/package-linux.sh --profile "$PROFILE" --binary target/portable/heion \
             --deb --output target/linux
           dpkg-deb --info target/linux/*.deb
+          # A runner may already have the X11 libraries. Verify the package
+          # will bring them to a minimal desktop too.
+          depends="$(dpkg-deb --field target/linux/*.deb Depends)"
+          for pkg in libx11-xcb1 libxcursor1 libxi6 libxkbcommon-x11-0; do
+            grep -Eq "(^|, )$pkg( |,|$)" <<< "$depends" ||
+              { echo "::error::the .deb is missing $pkg"; exit 1; }
+          done
           # grep to /dev/null, not grep -q: -q stops reading at the first
           # match, and under pipefail the writer's broken pipe fails the test.
           if [ -d target/portable/lib/heion ] &&
@@ -397,7 +404,12 @@ jobs:
             ./scripts/package-linux.sh --profile "$PROFILE" --binary target/portable/heion \
               --rpm --output target/linux
             rpm -qip target/linux/*.rpm
-            rpm -qRp target/linux/*.rpm
+            requires="$(rpm -qRp target/linux/*.rpm)"
+            echo "$requires"
+            for pkg in libX11-xcb libXcursor libXi libxkbcommon-x11; do
+              grep -Eq "^$pkg(\(|$)" <<< "$requires" ||
+                { echo "::error::the .rpm is missing $pkg"; exit 1; }
+            done
             if [ -d target/portable/lib/heion ]; then
               rpm -qlp target/linux/*.rpm | grep "^/usr/lib/heion/gst-plugin-scanner$" > /dev/null ||
                 { echo "::error::the .rpm is missing the bundled GStreamer"; exit 1; }
@@ -558,9 +570,11 @@ jobs:
         run: |
           sudo systemctl stop unattended-upgrades apt-daily.service apt-daily-upgrade.service || true
           sudo apt-get -o DPkg::Lock::Timeout=300 update
+          # shellcheck source=scripts/lib/common.sh
+          source scripts/lib/common.sh
           # shellcheck disable=SC2046
           sudo apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
-            file patchelf zsync desktop-file-utils imagemagick \
+            file patchelf zsync desktop-file-utils imagemagick "${HEION_DEB_X11[@]}" \
             xvfb xdotool xauth $(scripts/lib/runtime-packages.sh target/portable/runtime-packages.txt)
           missing="$(find target/portable -type f \( -name heion -o -name '*.so*' -o -name gst-plugin-scanner \) \
             -exec ldd {} + 2>/dev/null | grep 'not found' | sort -u || true)"

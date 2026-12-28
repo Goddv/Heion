@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Debian, RPM and Arch packages declare the X11 libraries loaded by winit.
+  The AppImage CI runner installs the same libraries. Launch checks wait
+  for the local test page and tolerate legacy X11 window title encoding.
+
 ## 0.2.9.3 — 28 December 2026
 
 - The interactive Updates page follows Heion’s light or dark appearance.

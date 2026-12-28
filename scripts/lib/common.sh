@@ -450,6 +450,11 @@ heion_gstreamer_runtime() {
     [ -z "$missing" ] || die "bundled GStreamer is missing libraries:"$'\n'"$missing"
 }
 
+# winit opens these X11 libraries at runtime. Both the installed browser and
+# the AppImage's Xvfb host need them even when ldd sees no direct link.
+# shellcheck disable=SC2034
+HEION_DEB_X11=(libx11-xcb1 libxcursor1 libxi6 libxkbcommon-x11-0)
+
 # What Heion shells out to at runtime on Linux, per packaging system.
 #
 #   zenity      the file chooser for <input type=file>  (src/platform.rs)

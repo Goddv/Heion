@@ -207,11 +207,20 @@ if [ "$WANT_DEB" = 1 ]; then
         die "dpkg-shlibdeps did not finish: Depends is only '$DEPENDS'"
     fi
     if [ -z "$DEPENDS" ]; then
-        warn "dpkg-shlibdeps produced nothing; shipping without Depends"
+        warn "dpkg-shlibdeps produced nothing; using only explicit dependencies"
         if [ -s "$WORK/shlibdeps.err" ]; then
             sed 's/^/    /' "$WORK/shlibdeps.err" >&2
         fi
     fi
+
+    # Keep any versioned dependency that dpkg-shlibdeps found, for example
+    # libx11-xcb1 when the package includes GStreamer.
+    for pkg in "${HEION_DEB_X11[@]}"; do
+        case ", $DEPENDS," in
+            *", $pkg,"*|*", $pkg ("*) ;;
+            *) DEPENDS="${DEPENDS:+$DEPENDS, }$pkg" ;;
+        esac
+    done
 
     # Debian rounds Installed-Size to whole kibibytes and apt shows it before
     # downloading. du -sk is what dh_gencontrol uses.
@@ -332,6 +341,8 @@ $RPM_BUNDLE_HEADER
 # cache; desktop-file-utils and shared-mime-info carry the equivalents for the
 # desktop and MIME databases. That is why there are no %%post scriptlets here.
 Requires:       ca-certificates, hicolor-icon-theme
+# winit loads the X11 backend with dlopen. Require libraries of the same ISA.
+Requires:       libX11-xcb%{?_isa}, libXcursor%{?_isa}, libXi%{?_isa}, libxkbcommon-x11%{?_isa}
 $RPM_RECOMMENDS_LINES
 %description
 $HEION_DESCRIPTION

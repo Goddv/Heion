@@ -263,11 +263,10 @@ Ubuntu's libraries will not reliably run on Fedora, and both `dpkg-shlibdeps`
 and `rpmbuild` derive the package's requirements from the binary itself, which
 means those requirements have to be that distribution's sonames.
 
-Neither package carries a hand-written library list. What they *do* carry, and
-did not before, is the list of programs Heion shells out to — `zenity` for the
-file chooser, `xdg-utils` for opening a download, `libsecret` for the keyring.
-None of those are linked, so no dependency generator finds them, and without
-them the feature silently does nothing.
+The X11 backend loads libraries at runtime, so dependency scanners can
+miss them. The Debian and RPM packages declare these requirements explicitly.
+They also recommend `zenity` for the file chooser, `xdg-utils` for opening a
+download and the distribution’s libsecret tools for the keyring.
 
 Neither carries a `%post` scriptlet either: the desktop database, the icon cache
 and the MIME cache are all refreshed by triggers that `desktop-file-utils`,
@@ -296,13 +295,16 @@ label, whose deprecation started in September 2026. The Linux binary every
 package shares is built in the same container, so the `.deb`, Flatpak and
 snap carry it too.
 
-The AppImage uses the host graphics and display libraries and the system CA certificate bundle. In media builds
-it also uses the host’s GStreamer 1.20+ and GLib as a unit, including the
-host’s plugin scanner and plugins. The packaging script checks the AppDir for
-copies of these libraries before building the image. On Debian-family systems
-with media enabled, install `gstreamer1.0-gl`,
-`gstreamer1.0-plugins-{base,good,bad,ugly}`, and `gstreamer1.0-libav`.
-The linked GL, base, and bad libraries are required to start a media build.
+The AppImage uses the host graphics and display libraries and the system CA
+certificate bundle. Minimal X11 installations on Debian and Ubuntu need
+`libx11-xcb1`, `libxcursor1`, `libxi6` and `libxkbcommon-x11-0`. The Fedora
+equivalents are `libX11-xcb`, `libXcursor`, `libXi` and `libxkbcommon-x11`.
+
+For builds using system GStreamer, the AppImage relies on the host’s GLib,
+plugin scanner and plugins. On Debian-family systems with media enabled,
+install `gstreamer1.0-gl`, `gstreamer1.0-plugins-{base,good,bad,ugly}`, and
+`gstreamer1.0-libav`. Builds carrying their own GStreamer still use the host
+libav plugin for H.264 and AAC.
 
 Tagged release AppImages include a `.zsync` file for delta updates. If FUSE is
 unavailable, run the image with `--appimage-extract-and-run`:
@@ -612,5 +614,7 @@ otherwise surface three hours into a release build.
 - **No vibrancy on Linux or Windows.** The translucent chrome is an AppKit
   feature; the other platforms draw the same chrome without the frosted backdrop
   behind it.
-- **Wayland versus X11** has had no testing at all.
+- **Wayland versus X11.** The Linux launch check uses Xvfb and software GL.
+  It verifies a local page stays visible for ten seconds. Native Wayland
+  still needs a separate check.
 - **Nothing is signed**, on any platform.

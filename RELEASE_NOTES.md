@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On Linux, installing Heion from a Debian, RPM or Arch package now brings
+  in the libraries needed to open a window on a minimal X11 desktop.
+
 ## 0.2.9.3 — 28 December 2026
 
 - If a site cancels a save, Heion keeps the last complete version. Sites

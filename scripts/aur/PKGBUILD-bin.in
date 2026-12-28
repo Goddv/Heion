@@ -33,6 +33,8 @@ depends=(
     'libstdc++'
     'libx11'
     'libxcb'
+    'libxcursor'
+    'libxi'
     'libxkbcommon'
     'libxkbcommon-x11'
     'systemd-libs'
