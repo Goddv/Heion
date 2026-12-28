@@ -866,7 +866,11 @@ fn results<'a>(
             }
         }
     }
-    for (title, icon, action) in commands(chrome.browser.active_tab(), workspace) {
+    for (title, icon, action) in commands(
+        chrome.browser.active_tab(),
+        workspace,
+        !chrome.downloads.items.is_empty(),
+    ) {
         // The mixed list is a short set of suggestions. The Actions scope
         // is the full menu, including actions below the first screenful.
         if !command_only && results.len() >= MAX_ROWS {
@@ -916,6 +920,7 @@ fn mark(query: &str, chrome: &ChromeContext) -> Mark {
 fn commands(
     active: Option<&crate::state::Tab>,
     workspace: usize,
+    has_downloads: bool,
 ) -> Vec<(&'static str, Icon, UiAction)> {
     let mut commands = vec![
         (
@@ -948,15 +953,15 @@ fn commands(
             });
         }
     }
+    if active.is_some_and(|tab| crate::find::has_search(tab.kind, has_downloads)) {
+        commands.push((tr("command-find"), Icon::Search, UiAction::FindInPage));
+    }
     if let Some(tab) = active.filter(|tab| tab.kind == TabKind::Web) {
-        commands.extend([
-            (tr("command-find"), Icon::Search, UiAction::FindInPage),
-            (
-                tr("command-fill-login"),
-                Icon::Lock,
-                UiAction::FillSavedLogin,
-            ),
-        ]);
+        commands.push((
+            tr("command-fill-login"),
+            Icon::Lock,
+            UiAction::FillSavedLogin,
+        ));
         commands.push(if tab.pinned {
             (
                 tr("command-unpin-tab"),
@@ -1140,7 +1145,7 @@ mod tests {
         let id = TabId::from_raw(1);
         let downloads = Tab::new_downloads(id);
         assert!(
-            !commands(Some(&downloads), 0)
+            !commands(Some(&downloads), 0, true)
                 .iter()
                 .any(|(_, _, action)| matches!(
                     action,
@@ -1149,7 +1154,7 @@ mod tests {
         );
         let mut web = Tab::new(id, "https://example.test");
         web.can_go_back = true;
-        let list = commands(Some(&web), 0);
+        let list = commands(Some(&web), 0, false);
         assert!(
             list.iter()
                 .any(|(_, _, action)| matches!(action, UiAction::TogglePin(tab) if *tab == id))
@@ -1164,7 +1169,7 @@ mod tests {
                 .any(|(_, _, action)| matches!(action, UiAction::Forward))
         );
         web.loading = true;
-        let list = commands(Some(&web), 0);
+        let list = commands(Some(&web), 0, false);
         assert!(
             list.iter()
                 .any(|(_, _, action)| matches!(action, UiAction::StopLoading))

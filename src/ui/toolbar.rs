@@ -112,8 +112,12 @@ pub(super) fn draw(
                         None
                     }
                 };
-                if web {
+                if chrome.browser.active_tab().is_some_and(|tab| {
+                    crate::find::has_search(tab.kind, !chrome.downloads.items.is_empty())
+                }) {
                     actions.extend(entry(ui, Icon::Search, "menu-find", UiAction::FindInPage));
+                }
+                if web {
                     actions.extend(entry(
                         ui,
                         Icon::ExternalLink,

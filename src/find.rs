@@ -16,6 +16,7 @@ use crate::app::load_settled;
 use crate::glass::{self, Glass};
 use crate::icons::{self, Icon};
 use crate::l10n::text as tr;
+use crate::state::{TabId, TabKind};
 use crate::theme::{Palette, Surface, Tier};
 use crate::{RunningApp, WakerEvent};
 
@@ -111,19 +112,40 @@ fn script(query: &str, wanted: i64, accent: Option<Color32>, options: Options) -
     )
 }
 
-/// Where ⌘F on a page of Heion's own leaves word for its search field.
+pub(crate) fn has_search(kind: TabKind, has_downloads: bool) -> bool {
+    match kind {
+        TabKind::History | TabKind::Settings | TabKind::Tabs | TabKind::Web => true,
+        TabKind::Downloads => has_downloads,
+        TabKind::Updates | TabKind::NewTab | TabKind::Trouble(_) => false,
+    }
+}
+
 fn page_search() -> egui::Id {
     egui::Id::unique("page_search_asked")
+}
+
+/// Native menu commands arrive between frames. Discard a pending request
+/// if its tab was switched, the list emptied, or a dialog took the keyboard.
+pub(crate) fn route_page_search(ctx: &egui::Context, target: Option<TabId>) {
+    let shortcut =
+        target.filter(|_| ctx.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::F)));
+    ctx.data_mut(|data| {
+        let id = page_search();
+        if let Some(tab) = shortcut {
+            data.insert_temp(id, tab);
+        } else if data.get_temp::<TabId>(id) != target {
+            data.remove::<TabId>(id);
+        }
+    });
 }
 
 /// Whether ⌘F was just pressed on a page of Heion's own. Answered once, to
 /// the search field that takes the keyboard for it.
 pub(crate) fn page_search_asked(ctx: &egui::Context) -> bool {
     ctx.data_mut(|data| {
-        let asked = data.get_temp::<std::time::Instant>(page_search());
-        data.remove::<std::time::Instant>(page_search());
-        // A page without a field leaves the wish to nobody.
-        asked.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(500))
+        let asked = data.get_temp::<TabId>(page_search()).is_some();
+        data.remove::<TabId>(page_search());
+        asked
     })
 }
 
@@ -132,11 +154,12 @@ impl RunningApp {
     /// a page of Heion's own, go to its search field.
     pub(crate) fn open_find(&mut self) {
         let Some(webview) = self.state.active_webview() else {
-            // A page of Heion's own has a field for it.
-            self.egui_glow.egui_ctx.data_mut(|data| {
-                data.insert_temp(page_search(), std::time::Instant::now());
-            });
-            self.state.window.request_redraw();
+            if let Some(tab) = self.state.browser.borrow().active_tab {
+                self.egui_glow.egui_ctx.data_mut(|data| {
+                    data.insert_temp(page_search(), tab);
+                });
+                self.state.window.request_redraw();
+            }
             return;
         };
         let find = &mut self.find;
@@ -535,6 +558,25 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
+
+    #[test]
+    fn find_targets_one_search_field_on_the_requesting_tab() {
+        let ctx = egui::Context::default();
+        let tab = TabId::from_raw(1);
+        let ask = || ctx.data_mut(|data| data.insert_temp(page_search(), tab));
+        ask();
+        route_page_search(&ctx, Some(TabId::from_raw(2)));
+        assert!(!page_search_asked(&ctx));
+        ask();
+        route_page_search(&ctx, None);
+        assert!(!page_search_asked(&ctx));
+        ask();
+        route_page_search(&ctx, Some(tab));
+        assert!(page_search_asked(&ctx));
+        assert!(!page_search_asked(&ctx));
+        assert!(!has_search(TabKind::Downloads, false));
+        assert!(has_search(TabKind::Downloads, true));
+    }
 
     #[test]
     fn the_query_cannot_escape_its_string() {

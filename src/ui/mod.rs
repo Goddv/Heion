@@ -761,6 +761,15 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     let peek = sidebar_peek(root, chrome, present);
     let docking_from_peek = layout.is_sidebar() && peek.is_some_and(|(_, open)| open);
     let active_kind = chrome.browser.active_tab().map(|tab| tab.kind);
+    let search_target = chrome.browser.active_tab.filter(|_| {
+        chrome.controls.is_empty()
+            && chrome.browser.command_bar.is_none()
+            && active_kind.is_some_and(|kind| {
+                kind != TabKind::Web
+                    && crate::find::has_search(kind, !chrome.downloads.items.is_empty())
+            })
+    });
+    crate::find::route_page_search(root.ctx(), search_target);
     let will_float = layout.is_sidebar()
         && !chrome.uses_native_sidebar()
         && chrome.palette.appearance.seam.chrome_floats()
