@@ -176,6 +176,10 @@ clear site data or terminate the app.
       corner triangle. The last three rows show no red.
 - [ ] Open [the non-wrapping float fixture](../tests/rendering/nowrap-float.html).
       Expect `PASS`. A non-wrapping preview stays beside its leading float.
+- [ ] Open [Inline SVG namespace declarations](../tests/rendering/svg-namespace.html).
+      Look for eight identical green check marks and a PASS for the live
+      attributes. On YouTube, check the logo, menu, search, sign-in and
+      player icons after the page finishes loading.
 - [ ] Open [Copied inline SVGs](../tests/rendering/svg-viewbox-copies.html).
       Expect PASS and five identical green circles. Removing and replacing
       the viewBox should update the intrinsic size.
@@ -629,9 +633,11 @@ holds permission. Any local file with a few buttons on it does.
 
 - [ ] On YouTube, click Pause and Play. Check that the video and the button
       icon switch state together after each click.
-- [ ] With sound enabled on a public YouTube video, switch to another
-      tab for 30 seconds. Return after the first minute, seek past the
-      buffered range, then seek back to 0:12. Switch tabs again and check
+- [ ] Open a regular YouTube watch page in the packaged app and select 1080p
+      from the player's Quality menu. Check the current resolution in Stats for
+      nerds or the decoded frame dimensions in the media log. With sound on,
+      switch to another tab for 30 seconds. Return after the first minute,
+      seek beyond the buffer, then back to 0:12. Switch tabs again and check
       that sound continues. Pause and resume. Record any stalls and whether
       the test used a watch page or an embedded player.
 - [ ] In a build with tab mute, open [Listen across tabs](../tests/rendering/tab-audio.html).
