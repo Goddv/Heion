@@ -1,0 +1,63 @@
+diff --git a/components/script/dom/globalscope/globalscope.rs b/components/script/dom/globalscope/globalscope.rs
+--- a/components/script/dom/globalscope/globalscope.rs
++++ b/components/script/dom/globalscope/globalscope.rs
+@@ -74,9 +74,6 @@
+ use servo_url::{ImmutableOrigin, MutableOrigin, ServoUrl};
+ use storage_traits::StorageThreads;
+-<<<<<<< refs/heion/upstream
+ use storage_traits::client_storage::connection::ClientStorageConnection;
+-=======
+ use storage_traits::weblocks::{WebLocksClientId, WebLocksThreadMsg};
+->>>>>>> refs/heion/fork
+ use strum::VariantArray;
+ use timers::{TimerEventRequest, TimerId};
+@@ -249,5 +246,4 @@
+     storage_threads: StorageThreads,
+
+-<<<<<<< refs/heion/upstream
+     /// This global's connection to the client storage thread, opened on first
+     /// use.
+@@ -255,5 +251,5 @@
+     #[ignore_malloc_size_of = "Channels are hard"]
+     client_storage_connection: OnceCell<ClientStorageConnection>,
+-=======
++
+     /// The client that this global's lock requests and locks belong to, once it made
+     /// one. <https://w3c.github.io/web-locks/#lock-request-clientid>
+@@ -268,5 +264,4 @@
+     #[no_trace]
+     web_locks_owner: Cell<Option<WebLocksClientId>>,
+->>>>>>> refs/heion/fork
+
+     /// <https://html.spec.whatwg.org/multipage/#concept-environment-creation-url>
+@@ -488,11 +483,8 @@
+             resource_threads,
+             storage_threads,
+-<<<<<<< refs/heion/upstream
+             client_storage_connection: OnceCell::new(),
+-=======
+             web_locks_client: Default::default(),
+             web_locks_used: Default::default(),
+             web_locks_owner: Default::default(),
+->>>>>>> refs/heion/fork
+             creation_url: DomRefCell::new(creation_url),
+             top_level_creation_url: DomRefCell::new(top_level_creation_url),
+@@ -2805,5 +2797,4 @@
+     }
+
+-<<<<<<< refs/heion/upstream
+     /// Close this global's connection to the client storage thread, if it was
+     /// opened, so that the client storage thread can release what it keeps for
+@@ -2832,5 +2823,6 @@
+         });
+         Some(connection)
+-=======
++    }
++
+     /// The id of the client that this global's lock requests and locks belong to.
+     pub(crate) fn web_locks_client(&self) -> WebLocksClientId {
+@@ -2866,4 +2858,3 @@
+             .send(WebLocksThreadMsg::ClientGone { client });
+         self.web_locks_used.replace(false)
+->>>>>>> refs/heion/fork
+     }

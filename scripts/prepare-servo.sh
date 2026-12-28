@@ -125,11 +125,14 @@ else
     else
         if ! merge_result="$(merge_servo_trees)"; then
             conflicts="$(printf '%s\n' "$merge_result" | awk 'NR == 1 { next } /^$/ { exit } { print }')"
-            if [ "$conflicts" != components/servo/lib.rs ]; then
-                printf '%s\n' "$merge_result" >&2
-                die "could not merge Servo fork main with upstream main"
-            fi
-            merge_resolution="$PWD/patches/servo/merge-resolutions/servo-public-exports.patch"
+            case "$conflicts" in
+                components/servo/lib.rs) merge_resolution=servo-public-exports ;;
+                components/script/dom/globalscope/globalscope.rs) merge_resolution=global-storage ;;
+                *)
+                    printf '%s\n' "$merge_result" >&2
+                    die "could not merge Servo fork main with upstream main"
+                    ;;
+            esac
         fi
         source_tree="${merge_result%%$'\n'*}"
     fi
@@ -141,11 +144,12 @@ patched_tree="$(
     export GIT_INDEX_FILE="$scratch/index"
     servo read-tree "$source_tree"
     if [ -n "$merge_resolution" ]; then
-        servo apply --cached "$merge_resolution" >&2 || die "could not resolve Servo public exports"
-        if servo show :components/servo/lib.rs | grep -E '^(<<<<<<<|=======|>>>>>>>)' >&2; then
-            die "unresolved conflict in Servo public exports"
+        servo apply --cached "$PWD/patches/servo/merge-resolutions/$merge_resolution.patch" >&2 ||
+            die "could not resolve $conflicts"
+        if servo show ":$conflicts" | grep -E '^(<<<<<<<|=======|>>>>>>>)' >&2; then
+            die "unresolved conflict in $conflicts"
         fi
-        note "resolved overlapping Servo tooltip and download exports"
+        note "resolved overlapping changes in $conflicts"
     fi
     # Engine changes live on the fork; a patch here is one not yet moved there.
     for patch in "$PWD"/patches/servo/*.patch; do
