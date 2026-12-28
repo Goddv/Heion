@@ -625,6 +625,11 @@ holds permission. Any local file with a few buttons on it does.
 - [ ] A playing tab keeps its speaker through a same-page route change.
       Navigating to a new page, closing it or crashing its content process
       clears its speaker. Any other playing tab keeps its own.
+- [ ] The media widgets clear the title of a closed or crashed player.
+      Check again when a paused player goes to sleep.
+- [ ] Let a short video finish and wait a second. Its final frame and
+      position should stay put. Replay should start at the beginning.
+      After another finish, seek back and check it stays paused until Play.
 - [ ] In a packaged `media-source` build, play a non-DRM adaptive stream from a
       local fixture. Seek forward and backward, pause and resume, and let
       playback continue through a refill and to the end.
