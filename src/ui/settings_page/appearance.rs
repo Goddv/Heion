@@ -11,25 +11,18 @@ pub(crate) fn settings_appearance(
     actions: &mut Vec<UiAction>,
 ) {
     settings_section(ui, palette, tr("common-theme"), |ui| {
-        if choose(
-            ui,
-            palette,
-            &mut chrome.settings.theme,
-            &ThemeMode::ALL,
-            |mode| mode.label(),
-        ) {
-            actions.push(UiAction::SettingsChanged);
-        }
+        themes(ui, chrome, palette, actions);
         note(
             ui,
             palette,
             tr("settings-auto-follows-the-system-appearance-and-day"),
         );
-        ui.add_space(12.0);
-        subhead(ui, palette, tr("settings-base"));
-        ui.add_space(4.0);
+    });
+
+    settings_section(ui, palette, tr("settings-base"), |ui| {
         let bases = theme::Base::ALL;
         let card = base_card_width(ui.available_width(), bases.len(), 10.0);
+        ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
             for base in bases {
@@ -41,27 +34,32 @@ pub(crate) fn settings_appearance(
                 }
             }
         });
-        ui.add_space(10.0);
+        ui.add_space(4.0);
         note(ui, palette, tr("settings-base-note"));
         #[cfg(target_os = "macos")]
         {
-            ui.add_space(12.0);
-            subhead(ui, palette, tr("common-liquid-glass"));
-            note(ui, palette, tr("settings-liquid-glass-native"));
             ui.add_space(6.0);
-            if ui.press(tr("settings-open-macos-appearance")).clicked() {
-                actions.push(UiAction::OpenSystemAppearance);
-            }
+            setting_row(
+                ui,
+                palette,
+                tr("common-liquid-glass"),
+                Some(tr("settings-liquid-glass-native")),
+                |ui| {
+                    if ui.press(tr("settings-open-macos-appearance")).clicked() {
+                        actions.push(UiAction::OpenSystemAppearance);
+                    }
+                },
+            );
         }
     });
 
     settings_section(ui, palette, tr("settings-accent-colour"), |ui| {
         accent_swatches(ui, chrome, palette, actions);
+        ui.add_space(4.0);
 
         // The desktop's own accent, where the desktop has one: GNOME and
         // Plasma both publish it through the portal.
         if theme::system_accent().is_some() && !chrome.settings.appearance.workspace_accent {
-            ui.add_space(10.0);
             let mut follow = chrome.settings.accent == AccentColor::System;
             if switch(ui, &mut follow, tr("theme-system-accent"), None, palette) {
                 chrome.settings.accent = if follow {
@@ -74,7 +72,6 @@ pub(crate) fn settings_appearance(
             }
         }
 
-        ui.add_space(10.0);
         if switch(
             ui,
             &mut chrome.settings.appearance.workspace_accent,
@@ -87,32 +84,19 @@ pub(crate) fn settings_appearance(
     });
 
     settings_section(ui, palette, tr("settings-motion"), |ui| {
-        if tuning(
+        let mut speed = speed_of(chrome.settings.appearance.motion);
+        if choice_row(
             ui,
             palette,
-            tr("settings-settle-time"),
-            &mut chrome.settings.appearance.motion,
-            0.0..=0.4,
-            |value| format!("{value:.2}s"),
-        )
-        .settled
-        {
+            tr("settings-animation-speed"),
+            Some(tr("settings-animation-speed-note")),
+            &mut speed,
+            &[0, 1, 2, 3],
+            |speed| tr(SPEEDS[speed].1),
+        ) {
+            chrome.settings.appearance.motion = SPEEDS[speed].0;
             actions.push(UiAction::SettingsChanged);
         }
-        let motion = chrome.settings.appearance.motion;
-        note(
-            ui,
-            palette,
-            if motion <= 0.001 {
-                tr("settings-off-nothing-animates-what-reduce-motion-should")
-            } else if motion < 0.1 {
-                tr("settings-under-a-tenth-of-a-second-reads")
-            } else if motion > 0.3 {
-                tr("settings-slow-enough-to-notice-you-are-waiting")
-            } else {
-                tr("settings-what-shipped-is-0-14-hovers-selections")
-            },
-        );
         if switch(
             ui,
             &mut chrome.settings.smooth_scrolling,
@@ -121,6 +105,65 @@ pub(crate) fn settings_appearance(
             palette,
         ) {
             actions.push(UiAction::SettingsChanged);
+        }
+    });
+}
+
+/// How long things take to settle, in seconds, and what that is called.
+const SPEEDS: [(f32, &str); 4] = [
+    (0.0, "settings-animation-off"),
+    (0.08, "settings-animation-quick"),
+    (0.14, "settings-animation-standard"),
+    (0.25, "settings-animation-relaxed"),
+];
+
+/// Which of [`SPEEDS`] is closest to `motion`, which a settings file can put
+/// anywhere between them. Only what does not move at all is off.
+fn speed_of(motion: f32) -> usize {
+    if motion <= 0.001 {
+        return 0;
+    }
+    let far = |speed: &usize| (SPEEDS[*speed].0 - motion).abs();
+    (1..SPEEDS.len())
+        .min_by(|a, b| far(a).total_cmp(&far(b)))
+        .unwrap_or(0)
+}
+
+/// Automatic, light and dark, each as the window looks in it: with the
+/// colours, the layout and the backdrop there are now. Automatic is one half
+/// of each.
+fn themes(ui: &mut Ui, chrome: &mut ChromeContext, palette: &Palette, actions: &mut Vec<UiAction>) {
+    const GAP: f32 = 16.0;
+    let accent = chosen_accent(chrome, palette);
+    let accent = AccentColor::Custom(accent.r(), accent.g(), accent.b());
+    let [light, dark] = [(ThemeMode::Light, false), (ThemeMode::Dark, true)]
+        .map(|(mode, dark)| theme::resolve(mode, dark, accent, &chrome.settings.appearance));
+    let width = picture_width(ui, ThemeMode::ALL.len(), GAP, 260.0);
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = GAP;
+        for mode in ThemeMode::ALL {
+            let selected = chrome.settings.theme == mode;
+            let layout = chrome.settings.layout;
+            let shown = &*chrome;
+            let paint = |painter: &egui::Painter, at: Rect, acting: f32| {
+                let sketch = |painter: &egui::Painter, palette: &Palette| {
+                    window_sketch(painter, shown, palette, at, layout, acting);
+                };
+                match mode {
+                    ThemeMode::Light => sketch(painter, &light),
+                    ThemeMode::Dark => sketch(painter, &dark),
+                    ThemeMode::Auto => {
+                        let (left, right) = at.expand(1.0).split_left_right_at_fraction(0.5);
+                        sketch(&painter.with_clip_rect(left), &light);
+                        sketch(&painter.with_clip_rect(right), &dark);
+                    },
+                }
+            };
+            if picture_choice(ui, palette, width, selected, mode.label(), paint) {
+                chrome.settings.theme = mode;
+                actions.push(UiAction::SettingsChanged);
+            }
         }
     });
 }
@@ -137,7 +180,8 @@ fn base_card_width(available: f32, count: usize, gap: f32) -> f32 {
 }
 
 /// A base to choose, shown as a small window made of it, half in light and
-/// half in dark: the base, a surface on it and the accent, each resolved the way the browser would resolve them, then its name.
+/// half in dark: the base, a surface on it and the accent, each resolved the
+/// way the browser would resolve them, then its name.
 pub(in crate::ui) fn base_card(
     ui: &mut Ui,
     palette: &Palette,
@@ -250,6 +294,20 @@ pub(in crate::ui) fn base_card(
     response
 }
 
+/// The accent as it was chosen, not as the palette adjusts it for light or
+/// dark: the colour of the active Space while the accent follows that.
+fn chosen_accent(chrome: &ChromeContext, palette: &Palette) -> egui::Color32 {
+    if chrome.settings.appearance.workspace_accent {
+        let active = chrome.browser.active_workspace;
+        chrome
+            .browser
+            .space_colour(active, chrome.settings.space_colour)
+    } else {
+        let [r, g, b] = chrome.settings.accent.rgb(palette.dark);
+        egui::Color32::from_rgb(r, g, b)
+    }
+}
+
 /// The accent in force, chosen the way setup chooses it: an intensity —
 /// deep, classic or soft — then ten hues in it, with a mixer for anything
 /// else.
@@ -263,17 +321,7 @@ pub(super) fn accent_swatches(
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    // The colour as chosen, not as the palette adjusts it for light or dark,
-    // so the picker finds it among its own.
-    let current = if chrome.settings.appearance.workspace_accent {
-        let active = chrome.browser.active_workspace;
-        chrome
-            .browser
-            .space_colour(active, chrome.settings.space_colour)
-    } else {
-        let [r, g, b] = chrome.settings.accent.rgb(palette.dark);
-        egui::Color32::from_rgb(r, g, b)
-    };
+    let current = chosen_accent(chrome, palette);
     let width = ui.available_width();
     let mut picked = super::setup::tone_picker(
         ui,
@@ -317,7 +365,7 @@ pub(super) fn accent_swatches(
         });
         ui.label(
             RichText::new(tr("settings-mix-your-own"))
-                .size(12.0)
+                .size(12.5)
                 .color(palette.text_muted),
         );
         let popup = egui::Popup::from_toggle_button_response(&response)
@@ -350,4 +398,20 @@ pub(super) fn accent_swatches(
         chrome.settings.accent = AccentColor::Custom(rgb[0], rgb[1], rgb[2]);
     }
     actions.push(UiAction::SettingsChanged);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_speed_is_told_by_the_one_nearest_to_it() {
+        for (index, (motion, _)) in SPEEDS.into_iter().enumerate() {
+            assert_eq!(speed_of(motion), index);
+        }
+        // Barely there is still not off.
+        assert_eq!(speed_of(0.02), 1);
+        assert_eq!(speed_of(0.12), 2);
+        assert_eq!(speed_of(0.4), 3);
+    }
 }

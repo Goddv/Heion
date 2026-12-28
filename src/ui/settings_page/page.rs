@@ -6,11 +6,16 @@ use egui::epaint::text::VariationCoords;
 use egui::text::{CCursor, CCursorRange, LayoutJob};
 
 /// Text in the window's own face at a weight, where the face has weights.
-/// `strong()` changes the ink alone.
+/// `strong()` changes the ink alone. Only a title is cut for its size: small
+/// text keeps the cut, and so the spacing, of the text around it.
 pub(in crate::ui) fn weighted(text: &str, size: f32, weight: f32, ink: egui::Color32) -> LayoutJob {
     let mut job = crate::newtab_hero::set_thin(text, size, weight, ink);
     for section in &mut job.sections {
-        section.format.coords = VariationCoords::new([(b"wght", weight), (b"opsz", size)]);
+        section.format.coords = if size >= 24.0 {
+            VariationCoords::new([(b"wght", weight), (b"opsz", size)])
+        } else {
+            VariationCoords::new([(b"wght", weight)])
+        };
     }
     job
 }
@@ -98,6 +103,15 @@ fn heading(
     ui.add_space(16.0);
 }
 
+/// How a page scrolls to something that was asked for.
+pub(super) fn travel(palette: &Palette) -> egui::style::ScrollAnimation {
+    if palette.material.animation > 0.0 {
+        egui::style::ScrollAnimation::duration(0.28)
+    } else {
+        egui::style::ScrollAnimation::none()
+    }
+}
+
 pub(in crate::ui) fn builtin_search(
     ui: &mut Ui,
     palette: &Palette,
@@ -162,14 +176,20 @@ pub(in crate::ui) fn builtin_search(
         let all = CCursorRange::two(CCursor::new(0), CCursor::new(query.chars().count()));
         state.cursor.set_char_range(Some(all));
         state.store(ui.ctx(), search.id);
+        // It may be far above what a long page is showing.
+        ui.scroll_to_rect_animation(field.expand2(vec2(0.0, 24.0)), None, travel(palette));
     } else if over && !search.hovered() && ui.input(|input| input.pointer.primary_pressed()) {
         // The icon and the edge of the field are the field too.
         search.request_focus();
     }
-    let focused = search.has_focus();
-    if focused && entry.input(|input| input.key_pressed(Key::Escape)) {
+    // By now Escape has taken the keyboard from the field. It clears the words
+    // first, and leaves the field only once there are none.
+    let escaped = search.lost_focus() && ui.input(|input| input.key_pressed(Key::Escape));
+    if escaped && !query.is_empty() {
         query.clear();
+        search.request_focus();
     }
+    let focused = search.has_focus();
     icons::draw_icon(
         ui.painter(),
         Rect::from_center_size(
@@ -264,51 +284,122 @@ pub(in crate::ui) fn setting_row(
     description: Option<&str>,
     control: impl FnOnce(&mut Ui),
 ) {
+    let nothing = (Vec2::ZERO, |_: &mut Ui| {});
+    row(ui, palette, nothing, (title, 14.0), description, control);
+}
+
+/// The same led by a picture of what the row is about: how much room that
+/// takes, and what draws it.
+pub(super) fn led_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    picture: (Vec2, impl FnOnce(&mut Ui)),
+    title: &str,
+    description: Option<&str>,
+    control: impl FnOnce(&mut Ui),
+) {
+    row(ui, palette, picture, (title, 14.0), description, control);
+}
+
+/// The same for the one thing a card is about, whose name is set larger.
+pub(super) fn headline_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    picture: (Vec2, impl FnOnce(&mut Ui)),
+    title: &str,
+    description: Option<&str>,
+    control: impl FnOnce(&mut Ui),
+) {
+    row(ui, palette, picture, (title, 18.0), description, control);
+}
+
+fn row(
+    ui: &mut Ui,
+    palette: &Palette,
+    (picture, lead): (Vec2, impl FnOnce(&mut Ui)),
+    (title, size): (&str, f32),
+    description: Option<&str>,
+    control: impl FnOnce(&mut Ui),
+) {
     /// The least a title and its description are read well in.
     const WORDS: f32 = 190.0;
+    const GAP: f32 = 12.0;
     let description = description.filter(|text| !text.is_empty());
-    on_row(ui, palette, title, description, |ui| {
-        let words = |ui: &mut Ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(RichText::new(title).size(14.0).color(palette.text));
-            if let Some(description) = description {
-                ui.label(
-                    RichText::new(description)
-                        .size(12.5)
-                        .color(palette.text_muted),
-                );
-            }
+    let before = if picture.x > 0.0 {
+        picture.x + GAP
+    } else {
+        0.0
+    };
+    // The words as they come out `width` wide, and how high that makes them.
+    let set = |ui: &Ui, width: f32| {
+        let lay = |text: &str, size: f32, weight: f32, ink: egui::Color32| {
+            let mut job = if weight > 400.0 {
+                weighted(text, size, weight, ink)
+            } else {
+                LayoutJob::simple(text.to_owned(), FontId::proportional(size), ink, 0.0)
+            };
+            job.wrap.max_width = width.max(1.0);
+            ui.painter().layout_job(job)
         };
+        let weight = if size > 14.0 { 620.0 } else { 400.0 };
+        let title = lay(title, size, weight, palette.text);
+        let detail = description.map(|text| lay(text, 12.5, 400.0, palette.text_muted));
+        let high = title.size().y + detail.as_ref().map_or(0.0, |detail| detail.size().y + 2.0);
+        (title, detail, high)
+    };
+    // The picture and the words, each centred on a row this high.
+    let words = |ui: &mut Ui, height: f32| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        if before > 0.0 {
+            ui.vertical(|ui| {
+                ui.add_space(((height - picture.y) * 0.5).max(0.0));
+                lead(ui);
+            });
+            ui.add_space(GAP);
+        }
+        let (title, detail, high) = set(ui, ui.available_width());
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.add_space(((height - high) * 0.5).max(0.0));
+            ui.label(title);
+            if let Some(detail) = detail {
+                ui.label(detail);
+            }
+        });
+    };
+    on_row(ui, palette, title, description, |ui| {
         // How wide a control is comes out only once it has been drawn, so
         // where it goes is settled by the last time it was.
         let id = ui.scope_id().with(("control", title));
         let room = ui.available_width();
         let took: f32 = ui.ctx().data(|data| data.get_temp(id)).unwrap_or_default();
         ui.add_space(5.0);
-        if took > 0.0 && room - took < WORDS {
-            ui.vertical(words);
-            ui.add_space(4.0);
-            ui.horizontal_wrapped(control);
-        } else {
-            // Sized to one control's height, so the controls centre on the
-            // row and not on whatever is left of the page below it.
+        if took > 0.0 && room - before - took < WORDS {
+            let height = set(ui, room - before).2.max(picture.y);
+            ui.horizontal_top(|ui| words(ui, height));
+            ui.add_space(6.0);
+            // On the right here too, where the rows around it have theirs.
             ui.allocate_ui_with_layout(
                 vec2(room, 30.0),
+                egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
+                control,
+            );
+        } else {
+            let beside = if took > 0.0 { took + GAP } else { 0.0 };
+            let height = set(ui, room - before - beside).2.max(picture.y).max(30.0);
+            ui.allocate_ui_with_layout(
+                vec2(room, height),
                 egui::Layout::right_to_left(egui::Align::Center),
                 |ui| {
                     control(ui);
                     let took = room - ui.available_width();
                     ui.ctx().data_mut(|data| data.insert_temp(id, took));
-                    ui.add_space(12.0);
-                    // A lone title centres on the control; a title with a
-                    // line under it sits at the top, the pair centred as one
-                    // block.
-                    let layout = if description.is_some() {
-                        egui::Layout::top_down(egui::Align::Min)
-                    } else {
-                        egui::Layout::left_to_right(egui::Align::Center)
-                    };
-                    ui.with_layout(layout, words);
+                    if took > 0.0 {
+                        ui.add_space(GAP);
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                        words(ui, height);
+                    });
                 },
             );
         }

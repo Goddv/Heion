@@ -11,6 +11,9 @@ pub(super) type Found = [usize; SettingsSection::ALL.len()];
 pub(super) const WIDTH: f32 = 216.0;
 pub(super) const GAP: f32 = 36.0;
 
+/// The least height it needs, for search and the sections close together.
+pub(super) const LEAST: f32 = 326.0;
+
 /// The sections that open a group: how Heion looks and works, what it keeps,
 /// and Heion itself.
 const GROUPS: [SettingsSection; 2] = [SettingsSection::Privacy, SettingsSection::Updates];
@@ -57,13 +60,20 @@ pub(super) fn draw(
         }
         ui.add_space(8.0);
     }
-    let high = if rect.height() > 500.0 { 37.0 } else { 32.0 };
+    // The rows take the room there is, up to what reads well, and the version
+    // gives way before they get close.
+    const FOOT: f32 = 74.0;
+    let apart = if rect.height() > 460.0 { 13.0 } else { 7.0 };
+    let room = rect.bottom() - ui.cursor().top() - apart * GROUPS.len() as f32;
+    let each = |room: f32| (room / SettingsSection::ALL.len() as f32 - 1.0).floor();
+    let foot = each(room - FOOT) >= 31.0;
+    let high = each(if foot { room - FOOT } else { room }).clamp(27.0, 37.0);
     let now = chrome.browser.settings_section;
     let shown = found.is_none().then_some(now);
     let mut top = ui.cursor().top();
     let rows = SettingsSection::ALL.map(|section| {
         if GROUPS.contains(&section) {
-            top += 13.0;
+            top += apart;
         }
         let row = Rect::from_min_size(pos2(rect.left(), top), vec2(rect.width(), high));
         top = row.bottom() + 1.0;
@@ -94,7 +104,7 @@ pub(super) fn draw(
             chosen = Some(go);
         }
     }
-    if top + 74.0 < rect.bottom() {
+    if foot {
         let foot = rect.with_min_y(rect.bottom() - 60.0);
         if version(&ui, palette, foot, chrome.updates, actions) {
             chosen = Some(SettingsSection::Updates);
@@ -240,7 +250,7 @@ fn item(
     // arrives under it.
     let pane = Rect::from_center_size(
         pos2(row.left() + 18.0 + 4.0 * look.named, row.center().y),
-        vec2(26.0, 26.0),
+        Vec2::splat((row.height() - 5.0).min(26.0)),
     );
     let radius = palette.rounding(Tier::Control, pane);
     if chosen < 1.0 {

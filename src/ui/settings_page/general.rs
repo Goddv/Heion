@@ -1,4 +1,5 @@
-//! Settings › General: profiles, sync, language, startup and resetting Heion.
+//! Settings › General: profiles, browsing, the trackpad, sync and resetting
+//! Heion.
 
 use super::*;
 use crate::engines;
@@ -10,7 +11,6 @@ pub(crate) fn settings_general(
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    sync_placeholder(ui, palette);
     profile_settings(
         ui,
         palette,
@@ -18,36 +18,34 @@ pub(crate) fn settings_general(
         chrome.wallpaper.can_generate(),
         actions,
     );
+    browsing_settings(ui, chrome, palette, actions);
+    trackpad_settings(ui, chrome, palette, actions);
+    sync_placeholder(ui, palette);
+    reset_settings(ui, palette, actions);
+}
 
-    settings_section(ui, palette, tr("settings-language"), |ui| {
-        setting_row(
-            ui,
-            palette,
-            tr("ui-language"),
-            Some(tr("language-fallback")),
-            |ui| language_picker(ui, chrome.settings, true, actions),
-        );
-    });
-
-    settings_section(ui, palette, tr("settings-startup"), |ui| {
-        ui.label(
-            RichText::new(tr("settings-homepage"))
-                .size(12.0)
-                .color(palette.text_muted),
-        );
-        let response = crate::overlay_glass::text_field(
-            ui,
-            TextEdit::singleline(&mut chrome.settings.homepage)
-                .font(FontId::proportional(13.0))
-                .desired_width(f32::INFINITY),
-        )
-        .response;
-        if response.lost_focus() {
-            actions.push(UiAction::SettingsChanged);
-        }
-    });
-
-    settings_section(ui, palette, tr("common-search"), |ui| {
+/// Where Heion starts, where it searches, and in which language.
+fn browsing_settings(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    settings_section(ui, palette, tr("settings-browsing"), |ui| {
+        let homepage = tr("settings-homepage");
+        setting_row(ui, palette, homepage, None, |ui| {
+            let field = crate::overlay_glass::text_field(
+                ui,
+                TextEdit::singleline(&mut chrome.settings.homepage)
+                    .font(FontId::proportional(13.0))
+                    .desired_width(250.0_f32.min(ui.available_width() - 24.0)),
+            )
+            .response;
+            field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, homepage));
+            if field.lost_focus() {
+                actions.push(UiAction::SettingsChanged);
+            }
+        });
         setting_row(ui, palette, tr("settings-search-engine"), None, |ui| {
             egui::ComboBox::from_id_salt("search_engine")
                 .selected_text(engines::named(ui.ctx(), chrome.settings.search_engine))
@@ -67,10 +65,14 @@ pub(crate) fn settings_general(
                     }
                 });
         });
+        setting_row(
+            ui,
+            palette,
+            tr("ui-language"),
+            Some(tr("language-fallback")),
+            |ui| language_picker(ui, chrome.settings, true, actions),
+        );
     });
-
-    trackpad_settings(ui, chrome, palette, actions);
-    reset_settings(ui, palette, actions);
 }
 
 /// The profiles on this Mac: open, rename, remove and add them.
@@ -115,94 +117,41 @@ pub(super) fn profile_settings(
         listed.sort_by_key(|profile| profile.id != in_use);
         for profile in listed {
             let current = profile.id == in_use;
-            row_divider(ui, palette);
-            ui.add_space(if current { 2.0 } else { 0.0 });
-            ui.horizontal(|ui| {
-                profile_badge(
-                    ui,
-                    palette,
-                    shown,
-                    &profile,
-                    if current { 44.0 } else { 28.0 },
-                    can_generate,
-                    actions,
-                );
-                ui.add_space(6.0);
-                let renaming = editing
-                    .rename
-                    .as_ref()
-                    .is_some_and(|(which, _)| *which == profile.id);
-                if renaming {
-                    let (_, name) = editing.rename.as_mut().expect("renaming");
-                    let field = crate::overlay_glass::text_field(
-                        ui,
-                        TextEdit::singleline(name)
-                            .char_limit(profiles::MAX_NAME)
-                            .font(FontId::proportional(13.0))
-                            .desired_width((ui.available_width() - 120.0).clamp(80.0, 260.0)),
-                    )
-                    .response;
-                    if std::mem::take(&mut editing.focus) {
-                        field.request_focus();
+            let size = if current { 44.0 } else { 32.0 };
+            let name = profile.label();
+            let typed = match &mut editing.rename {
+                Some((which, typed)) if *which == profile.id => Some(typed),
+                _ => None,
+            };
+            let badge = |ui: &mut Ui| {
+                profile_badge(ui, palette, shown, &profile, size, can_generate, actions);
+            };
+            let pressed = ui
+                .push_id(&profile.id, |ui| match typed {
+                    Some(typed) => {
+                        let focus = std::mem::take(&mut editing.focus);
+                        rename_row(ui, palette, badge, typed, focus)
+                    },
+                    None => profile_row(ui, palette, (Vec2::splat(size), badge), &name, current),
+                })
+                .inner;
+            match pressed {
+                Some(Pressed::Open) => {
+                    actions.push(UiAction::SwitchProfile(profile.id.clone()));
+                },
+                Some(Pressed::Rename) => {
+                    editing.rename = Some((profile.id.clone(), name));
+                    editing.focus = true;
+                },
+                Some(Pressed::Remove) => editing.remove = Some(profile.id.clone()),
+                Some(Pressed::Done) => {
+                    if let Some((which, typed)) = editing.rename.take() {
+                        changed |= registry.rename(&which, &typed);
                     }
-                    let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
-                    let escape = ui.input(|input| input.key_pressed(egui::Key::Escape));
-                    if ui.press(tr("common-done")).clicked() || (field.lost_focus() && enter) {
-                        let name = name.clone();
-                        changed |= registry.rename(&profile.id, &name);
-                        editing.rename = None;
-                    } else if escape {
-                        editing.rename = None;
-                    }
-                    return;
-                }
-                if current {
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.add_space(3.0);
-                        ui.label(
-                            RichText::new(profile.label())
-                                .size(16.0)
-                                .strong()
-                                .color(palette.text),
-                        );
-                        ui.label(
-                            RichText::new(tr("profiles-in-use"))
-                                .size(12.0)
-                                .color(palette.text_muted),
-                        );
-                    });
-                } else {
-                    ui.label(
-                        RichText::new(profile.label())
-                            .size(13.5)
-                            .color(palette.text),
-                    );
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if !current {
-                        if registry.profiles.len() > 1
-                            && ui
-                                .button(RichText::new(tr("profiles-remove")).color(palette.danger))
-                                .clicked()
-                        {
-                            editing.remove = Some(profile.id.clone());
-                        }
-                        if ui.press(tr("profiles-open")).clicked() {
-                            actions.push(UiAction::SwitchProfile(profile.id.clone()));
-                        }
-                    }
-                    if ui
-                        .button(tr("profiles-rename"))
-                        .on_hover_text(tr("profiles-rename"))
-                        .clicked()
-                    {
-                        editing.rename = Some((profile.id.clone(), profile.label()));
-                        editing.focus = true;
-                    }
-                });
-            });
-            ui.add_space(if current { 4.0 } else { 0.0 });
+                },
+                Some(Pressed::Cancel) => editing.rename = None,
+                None => {},
+            }
         }
 
         row_divider(ui, palette);
@@ -281,6 +230,85 @@ pub(super) fn profile_settings(
     ctx.data_mut(|data| data.insert_temp(id.with("editing"), editing));
 }
 
+/// What was pressed on the row of a profile.
+enum Pressed {
+    Open,
+    Rename,
+    Remove,
+    /// The name typed is the one to have.
+    Done,
+    /// The name stays what it was.
+    Cancel,
+}
+
+fn profile_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    badge: (Vec2, impl FnOnce(&mut Ui)),
+    name: &str,
+    current: bool,
+) -> Option<Pressed> {
+    let mut pressed = None;
+    let description = current.then(|| tr("profiles-in-use"));
+    led_row(ui, palette, badge, name, description, |ui| {
+        if !current {
+            let label = RichText::new(tr("profiles-remove")).color(palette.danger);
+            if ui.press(label).clicked() {
+                pressed = Some(Pressed::Remove);
+            }
+            if ui.press(tr("profiles-open")).clicked() {
+                pressed = Some(Pressed::Open);
+            }
+        }
+        if ui.press(tr("profiles-rename")).clicked() {
+            pressed = Some(Pressed::Rename);
+        }
+    });
+    pressed
+}
+
+/// The row of a profile while its name is being changed.
+fn rename_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    badge: impl FnOnce(&mut Ui),
+    typed: &mut String,
+    focus: bool,
+) -> Option<Pressed> {
+    on_row(ui, palette, "", None, |ui| {
+        ui.add_space(5.0);
+        let pressed = ui.horizontal(|ui| {
+            badge(ui);
+            ui.add_space(4.0);
+            let field = crate::overlay_glass::text_field(
+                ui,
+                TextEdit::singleline(typed)
+                    .char_limit(crate::profiles::MAX_NAME)
+                    .font(FontId::proportional(13.0))
+                    .desired_width((ui.available_width() - 120.0).clamp(80.0, 260.0)),
+            )
+            .response;
+            field.widget_info(|| {
+                let label = tr("profiles-new-name");
+                egui::WidgetInfo::labeled(egui::Role::TextInput, true, label)
+            });
+            if focus {
+                field.request_focus();
+            }
+            let pressed = |key| ui.input(|input| input.key_pressed(key));
+            let enter = field.lost_focus() && pressed(Key::Enter);
+            let escape = pressed(Key::Escape);
+            if ui.press(tr("common-done")).clicked() || enter {
+                Some(Pressed::Done)
+            } else {
+                escape.then_some(Pressed::Cancel)
+            }
+        });
+        ui.add_space(5.0);
+        pressed.inner
+    })
+}
+
 /// A profile's photo or initial. Clicking it offers a photo from a file, one
 /// made with Image Playground where this Mac has it, or going back to the
 /// initial.
@@ -354,47 +382,23 @@ pub(super) fn profile_badge(
 /// than offering a sign-in that goes nowhere.
 pub(super) fn sync_placeholder(ui: &mut Ui, palette: &Palette) {
     settings_section(ui, palette, tr("sync-title"), |ui| {
-        ui.allocate_ui_with_layout(
-            vec2(ui.available_width(), 52.0),
-            egui::Layout::right_to_left(egui::Align::Center),
+        let size = Vec2::splat(40.0);
+        let picture = |ui: &mut Ui| {
+            let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+            icon_tile(ui.painter(), rect, Icon::Cloud, palette);
+        };
+        led_row(
+            ui,
+            palette,
+            (size, picture),
+            tr("sync-account-name"),
+            Some(tr(crate::l10n::on_this_device(
+                "sync-account-detail",
+                "sync-account-detail-computer",
+            ))),
             |ui| {
-                ui.press_if(false, egui::Button::new(tr("sync-manage-account")));
-                ui.add_space(12.0);
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let (rect, _) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::hover());
-                    ui.painter().circle_filled(
-                        rect.center(),
-                        24.0,
-                        palette.accent.gamma_multiply(0.18),
-                    );
-                    icons::draw_icon(
-                        ui.painter(),
-                        Rect::from_center_size(rect.center(), vec2(22.0, 22.0)),
-                        Icon::Cloud,
-                        palette.accent_ink(),
-                    );
-                    ui.add_space(10.0);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 3.0;
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(tr("sync-account-name"))
-                                    .size(16.0)
-                                    .strong()
-                                    .color(palette.text),
-                            );
-                            status_pill(ui, palette, tr("sync-work-in-progress"), palette.warning);
-                        });
-                        ui.label(
-                            RichText::new(tr(crate::l10n::on_this_device(
-                                "sync-account-detail",
-                                "sync-account-detail-computer",
-                            )))
-                            .size(12.5)
-                            .color(palette.text_muted),
-                        );
-                    });
-                });
+                let label = tr("sync-work-in-progress");
+                status_pill(ui, palette, label, palette.warning, Sense::hover());
             },
         );
         note(

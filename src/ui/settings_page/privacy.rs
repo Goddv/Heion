@@ -1,9 +1,10 @@
-//! Settings › Privacy & Passwords: browsing data, site data and saved logins.
+//! Settings › Privacy & Passwords: what this profile keeps, what sites may do
+//! with it, the saved logins, and how Heion shows itself to sites.
 
 use super::*;
 use crate::widgets::Controls as _;
 
-pub(super) fn browsing_data_settings(
+fn browsing_data_settings(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
     palette: &Palette,
@@ -20,26 +21,30 @@ pub(super) fn browsing_data_settings(
         .data(|data| data.get_temp::<bool>(confirm_id))
         .unwrap_or_default();
     settings_section(ui, palette, tr("browsing-data-title"), |ui| {
-        note(ui, palette, tr("browsing-data-description"));
-        ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            egui::ComboBox::from_id_salt("site_data_type")
-                .selected_text(selection.label())
-                .show_glass(ui, |ui| {
-                    for choice in Selection::ALL {
-                        if ui
-                            .selectable_value(&mut selection, choice, choice.label())
-                            .changed()
-                        {
-                            chrome.browser.browsing_data_cleared = false;
+        setting_row(
+            ui,
+            palette,
+            tr("browsing-data-clear").trim_end_matches('…'),
+            Some(tr("browsing-data-description")),
+            |ui| {
+                if ui.press(tr("browsing-data-confirm-button")).clicked() {
+                    confirm = true;
+                    chrome.browser.browsing_data_cleared = false;
+                }
+                egui::ComboBox::from_id_salt("site_data_type")
+                    .selected_text(selection.label())
+                    .show_glass(ui, |ui| {
+                        for choice in Selection::ALL {
+                            if ui
+                                .selectable_value(&mut selection, choice, choice.label())
+                                .changed()
+                            {
+                                chrome.browser.browsing_data_cleared = false;
+                            }
                         }
-                    }
-                });
-            if ui.press(tr("browsing-data-clear")).clicked() {
-                confirm = true;
-                chrome.browser.browsing_data_cleared = false;
-            }
-        });
+                    });
+            },
+        );
         if chrome.browser.browsing_data_cleared {
             note(ui, palette, tr("browsing-data-cleared"));
         }
@@ -48,7 +53,7 @@ pub(super) fn browsing_data_settings(
     if confirm {
         let modal = confirm_modal(confirm_id, palette).show(&ctx, |ui| {
             ui.set_max_width(340.0);
-            ui.heading(tr("browsing-data-clear"));
+            ui.heading(tr("browsing-data-clear").trim_end_matches('…'));
             ui.label(selection.label());
             note(ui, palette, tr("browsing-data-confirm"));
             ui.add_space(10.0);
@@ -143,11 +148,12 @@ fn developer_tools_settings(
             note(ui, palette, status);
         }
         if chrome.settings.developer_tools != devtools.launched {
-            note(ui, palette, tr("settings-developer-tools-restart-note"));
-            ui.add_space(6.0);
-            if ui.press(tr("settings-developer-tools-restart")).clicked() {
-                actions.push(UiAction::Relaunch);
-            }
+            let note = tr("settings-developer-tools-restart-note");
+            setting_row(ui, palette, note, None, |ui| {
+                if ui.press(tr("settings-developer-tools-restart")).clicked() {
+                    actions.push(UiAction::Relaunch);
+                }
+            });
         }
     });
 }
@@ -177,7 +183,7 @@ pub(crate) fn devtools_prompt(ctx: &egui::Context, palette: &Palette, actions: &
 }
 
 /// The sites keeping cookies or storage, each with a way to remove it.
-pub(super) fn site_data_settings(
+fn site_data_settings(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
     palette: &Palette,
@@ -192,7 +198,6 @@ pub(super) fn site_data_settings(
                 "site-data-description-computer",
             )),
         );
-        ui.add_space(8.0);
         let Some(sites) = &chrome.browser.site_data else {
             // Read once when the page is first shown, and again after
             // anything is removed: asking the engine every frame would
@@ -201,51 +206,26 @@ pub(super) fn site_data_settings(
             return;
         };
         if sites.is_empty() {
-            note(ui, palette, tr("site-data-empty"));
+            nothing_yet(ui, palette, tr("site-data-empty"));
         }
-        for site in sites {
-            let row = list_row(ui, palette);
-            crate::overlay_glass::row_label(
-                ui,
-                Rect::from_min_size(row.min + vec2(6.0, 0.0), vec2(210.0, row.height())),
-                &site.name,
-                FontId::proportional(13.0),
-                palette.text,
-            );
-            crate::overlay_glass::row_label(
-                ui,
-                row.with_min_x(row.left() + 226.0)
-                    .with_max_x(row.right() - 34.0),
-                site.label(),
-                FontId::proportional(12.5),
-                palette.text_muted,
-            );
-            let id = Id::unique("heion_site_data_remove").with(&site.name);
-            let hint = format!("{} · {}", tr("site-data-remove"), site.name);
-            if remove_button(ui, palette, row, id, &hint) {
-                actions.push(UiAction::ClearSite(site.name.clone()));
-            }
+        let kept: Vec<Kept> = sites
+            .iter()
+            .map(|site| Kept {
+                name: site.name.clone(),
+                detail: site.label().to_owned(),
+                remove: format!("{} · {}", tr("site-data-remove"), site.name),
+            })
+            .collect();
+        if let Some(gone) = kept_list(ui, palette, &kept) {
+            actions.push(UiAction::ClearSite(sites[gone].name.clone()));
         }
     });
 }
 
-/// One row of a list, lit under the pointer, its remove button included.
-fn list_row(ui: &mut Ui, palette: &Palette) -> Rect {
-    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
-    if ui.rect_contains_pointer(row) {
-        ui.painter()
-            .rect_filled(row, palette.corner(Tier::Control), palette.surface_hover);
-    }
-    row
-}
-
-/// The button at the end of a row that takes it away. True when pressed.
-fn remove_button(ui: &Ui, palette: &Palette, row: Rect, id: Id, label: &str) -> bool {
-    let rect = Rect::from_center_size(pos2(row.right() - 15.0, row.center().y), vec2(26.0, 26.0));
-    let response = ui.interact(rect, id, Sense::click());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    icons::paint_icon_button(ui, &response, Icon::Trash, 13.0, palette);
-    crate::overlay_glass::tooltip(response, palette, label).clicked()
+/// What a list says while there is nothing in it.
+fn nothing_yet(ui: &mut Ui, palette: &Palette, text: &str) {
+    ui.add_space(4.0);
+    ui.label(RichText::new(text).size(13.5).color(palette.text));
 }
 
 /// What each site was allowed or blocked from, each with a way to forget it.
@@ -257,64 +237,35 @@ fn site_permission_settings(
 ) {
     settings_section(ui, palette, tr("site-permissions-title"), |ui| {
         note(ui, palette, tr("site-permissions-description"));
-        ui.add_space(8.0);
         let grants = chrome.site_permissions.all();
         if grants.is_empty() {
-            note(ui, palette, tr("site-permissions-empty"));
+            nothing_yet(ui, palette, tr("site-permissions-empty"));
         }
-        for grant in grants {
-            let row = list_row(ui, palette);
-            // The scheme is part of the origin, and an http and https
-            // answer are kept apart, so it is shown only when it is not
-            // the usual one.
-            let name = grant
-                .origin
-                .strip_prefix("https://")
-                .unwrap_or(&grant.origin);
-            let galley = ui.painter().layout_no_wrap(
-                name.to_owned(),
-                FontId::proportional(13.0),
-                palette.text,
-            );
-            let name_width = (row.width() - 220.0 - 40.0).max(80.0);
-            ui.painter()
-                .with_clip_rect(Rect::from_min_size(
-                    row.min,
-                    vec2(6.0 + name_width, row.height()),
-                ))
-                .galley(
-                    pos2(row.min.x + 6.0, row.center().y - galley.size().y / 2.0),
-                    galley,
-                    palette.text,
-                );
-            ui.painter().text(
-                pos2(row.max.x - 220.0, row.center().y),
-                Align2::LEFT_CENTER,
-                grant.kind.label(),
-                FontId::proportional(12.5),
-                palette.text_muted,
-            );
-            ui.painter().text(
-                pos2(row.max.x - 110.0, row.center().y),
-                Align2::LEFT_CENTER,
-                grant.decision.label(),
-                FontId::proportional(12.5),
-                match grant.decision {
-                    crate::site_permissions::Decision::Allow => palette.text,
-                    crate::site_permissions::Decision::Block => palette.text_muted,
-                },
-            );
-            let hint = crate::l10n::message(
-                "site-permissions-forget",
-                [
-                    ("kind", grant.kind.label().into()),
-                    ("site", name.to_owned().into()),
-                ],
-            );
-            let id = Id::unique("heion_site_permission_forget").with((&grant.origin, grant.kind));
-            if remove_button(ui, palette, row, id, &hint) {
-                actions.push(UiAction::ForgetPermission(grant.origin.clone(), grant.kind));
-            }
+        let kept: Vec<Kept> = grants
+            .iter()
+            .map(|grant| {
+                // The scheme is part of the origin, and an http and https
+                // answer are kept apart, so it is shown only when it is not
+                // the usual one.
+                let name = grant
+                    .origin
+                    .strip_prefix("https://")
+                    .unwrap_or(&grant.origin)
+                    .to_owned();
+                let kind = grant.kind.label();
+                Kept {
+                    detail: format!("{kind} · {}", grant.decision.label()),
+                    remove: crate::l10n::message(
+                        "site-permissions-forget",
+                        [("kind", kind.into()), ("site", name.clone().into())],
+                    ),
+                    name,
+                }
+            })
+            .collect();
+        if let Some(gone) = kept_list(ui, palette, &kept) {
+            let grant = &grants[gone];
+            actions.push(UiAction::ForgetPermission(grant.origin.clone(), grant.kind));
         }
     });
 }
@@ -329,191 +280,142 @@ fn protocol_handler_settings(
 ) {
     settings_section(ui, palette, tr("protocol-handlers-title"), |ui| {
         note(ui, palette, tr("protocol-handlers-description"));
-        ui.add_space(8.0);
         let handlers = chrome.protocol_handlers.all();
         if handlers.is_empty() {
-            note(ui, palette, tr("protocol-handlers-empty"));
+            nothing_yet(ui, palette, tr("protocol-handlers-empty"));
         }
-        for handler in handlers {
-            let row = list_row(ui, palette);
-            let site = handler.host();
-            let galley =
-                ui.painter()
-                    .layout_no_wrap(site.clone(), FontId::proportional(13.0), palette.text);
-            let name_width = (row.width() - 220.0 - 40.0).max(80.0);
-            ui.painter()
-                .with_clip_rect(Rect::from_min_size(
-                    row.min,
-                    vec2(6.0 + name_width, row.height()),
-                ))
-                .galley(
-                    pos2(row.min.x + 6.0, row.center().y - galley.size().y / 2.0),
-                    galley,
-                    palette.text,
-                );
-            ui.painter().text(
-                pos2(row.max.x - 220.0, row.center().y),
-                Align2::LEFT_CENTER,
-                format!("{}:", handler.scheme),
-                FontId::proportional(12.5),
-                palette.text_muted,
-            );
-            ui.painter().text(
-                pos2(row.max.x - 110.0, row.center().y),
-                Align2::LEFT_CENTER,
-                handler.decision.label(),
-                FontId::proportional(12.5),
-                match handler.decision {
-                    crate::site_permissions::Decision::Allow => palette.text,
-                    crate::site_permissions::Decision::Block => palette.text_muted,
-                },
-            );
-            let hint = crate::l10n::message(
-                "protocol-handlers-forget",
-                [
-                    ("site", site.into()),
-                    ("scheme", handler.scheme.clone().into()),
-                ],
-            );
-            let id = Id::unique("heion_protocol_handler_forget")
-                .with((&handler.scheme, &handler.template));
-            if remove_button(ui, palette, row, id, &hint) {
-                actions.push(UiAction::ForgetProtocolHandler(
-                    handler.scheme.clone(),
-                    handler.template.clone(),
-                ));
-            }
+        let kept: Vec<Kept> = handlers
+            .iter()
+            .map(|handler| {
+                let (site, scheme) = (handler.host(), &handler.scheme);
+                Kept {
+                    detail: format!("{scheme}: · {}", handler.decision.label()),
+                    remove: crate::l10n::message(
+                        "protocol-handlers-forget",
+                        [
+                            ("site", site.clone().into()),
+                            ("scheme", scheme.clone().into()),
+                        ],
+                    ),
+                    name: site,
+                }
+            })
+            .collect();
+        if let Some(gone) = kept_list(ui, palette, &kept) {
+            let handler = &handlers[gone];
+            actions.push(UiAction::ForgetProtocolHandler(
+                handler.scheme.clone(),
+                handler.template.clone(),
+            ));
         }
     });
 }
 
-/// Saved logins.
-///
-/// Deliberately plain about what this can and cannot do: Servo gives the
-/// embedder no way to see a submitted form or write into a page, so there is no
-/// autofill to offer and pretending otherwise would be worse than saying so.
-pub(crate) fn settings_passwords(
-    ui: &mut Ui,
-    chrome: &mut ChromeContext,
-    actions: &mut Vec<UiAction>,
-) {
+/// The saved logins, each with a way to forget it, and under them the fields
+/// for one typed by hand and files of them in and out.
+fn settings_passwords(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) {
     let palette = chrome.palette;
     let fill_keys = if cfg!(target_os = "macos") {
         "⇧⌘L"
     } else {
         "Ctrl+Shift+L"
     };
-
     settings_section(ui, &palette, tr("settings-saved-logins"), |ui| {
-        ui.label(
-            RichText::new(crate::l10n::message(
-                "settings-passwords-are-kept-in-your-system-keychain",
-                [("keys", fill_keys.into())],
-            ))
-            .size(12.0)
-            .color(palette.text_muted),
-        );
-        ui.add_space(10.0);
-        // What the engine cannot do, said where the feature is rather than in
-        // the README where nobody using the browser will read it. Somebody who
-        // signs in, is never offered a save, and is not told why concludes the
-        // password manager is broken; somebody who was told concludes the
-        // engine is young. Same fact, opposite conclusion.
-        crate::ui::limitation(
-            ui,
-            &palette,
-            Icon::Info,
-            tr("settings-the-engine-gives-heion-no-hook-for"),
-        );
-        ui.add_space(12.0);
-
+        let about = crate::l10n::message("settings-logins-note", [("keys", fill_keys.into())]);
+        note(ui, &palette, about);
         if chrome.vault.is_empty() {
-            ui.label(
-                RichText::new(tr("settings-nothing-saved-yet"))
-                    .size(13.0)
-                    .color(palette.text_muted),
-            );
+            nothing_yet(ui, &palette, tr("settings-nothing-saved-yet"));
         }
-        let logins: Vec<(String, String)> = chrome
-            .vault
-            .logins()
+        let logins = chrome.vault.logins();
+        let kept: Vec<Kept> = logins
             .iter()
-            .map(|login| (login.site.clone(), login.username.clone()))
+            .map(|login| {
+                let (site, username) = (login.site.clone(), login.username.clone());
+                Kept {
+                    remove: format!("{} · {site} · {username}", tr("settings-forget-this-login")),
+                    name: site,
+                    detail: username,
+                }
+            })
             .collect();
-        for (site, username) in logins {
-            let row = list_row(ui, &palette);
-            crate::overlay_glass::row_label(
-                ui,
-                Rect::from_min_size(row.min + vec2(6.0, 0.0), vec2(160.0, row.height())),
-                &site,
-                FontId::proportional(13.0),
-                palette.text,
-            );
-            crate::overlay_glass::row_label(
-                ui,
-                row.with_min_x(row.left() + 176.0)
-                    .with_max_x(row.right() - 34.0),
-                &username,
-                FontId::proportional(12.5),
-                palette.text_muted,
-            );
-            let id = Id::unique("heion_pw_remove").with((&site, &username));
-            let hint = format!("{} · {site} · {username}", tr("settings-forget-this-login"));
-            if remove_button(ui, &palette, row, id, &hint) {
-                actions.push(UiAction::RemovePassword(site, username));
-            }
+        if let Some(gone) = kept_list(ui, &palette, &kept) {
+            let login = &logins[gone];
+            let (site, username) = (login.site.clone(), login.username.clone());
+            actions.push(UiAction::RemovePassword(site, username));
         }
-    });
-
-    settings_section(ui, &palette, tr("settings-add-a-login"), |ui| {
-        let field = |ui: &mut Ui, label: &str, value: &mut String, secret: bool| {
-            ui.horizontal(|ui| {
-                // A fixed label column, so the three fields line up.
-                let (rect, _) = ui.allocate_exact_size(vec2(90.0, 26.0), Sense::hover());
-                ui.painter().text(
-                    rect.left_center(),
-                    egui::Align2::LEFT_CENTER,
-                    label,
-                    FontId::proportional(12.5),
-                    palette.text_muted,
-                );
-                crate::overlay_glass::text_field(
-                    ui,
-                    TextEdit::singleline(value)
-                        .password(secret)
-                        .font(FontId::proportional(13.0))
-                        .desired_width(ui.available_width().min(260.0)),
-                );
-            });
-        };
-        let draft = &mut chrome.browser.password_draft;
-        field(ui, tr("settings-site"), &mut draft.0, false);
-        field(ui, tr("settings-username"), &mut draft.1, false);
-        field(ui, tr("settings-password"), &mut draft.2, true);
+        ui.add_space(6.0);
+        row_divider(ui, &palette);
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if ui.press(tr("settings-save-login")).clicked() {
-                actions.push(UiAction::SavePassword);
-            }
-            ui.add_space(6.0);
-            if ui.press(tr("settings-import")).clicked() {
-                actions.push(UiAction::ImportPasswords);
-            }
-            if ui
-                .button(tr("settings-export"))
-                .on_hover_text(tr("settings-writes-every-password-to-a-plain-unencrypted"))
-                .clicked()
-            {
-                actions.push(UiAction::ExportPasswords);
-            }
-        });
-        if !chrome.browser.password_notice.is_empty() {
-            ui.add_space(8.0);
-            ui.label(
-                RichText::new(chrome.browser.password_notice.clone())
-                    .size(12.0)
-                    .color(palette.text_muted),
-            );
+        add_login(ui, chrome, &palette, actions);
+    });
+}
+
+fn add_login(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    const GAP: f32 = 12.0;
+    ui.label(weighted(
+        tr("settings-add-a-login"),
+        14.0,
+        580.0,
+        palette.text,
+    ));
+    ui.add_space(4.0);
+    let room = ui.available_width();
+    let across = room >= 480.0;
+    let width = if across {
+        (room - 2.0 * GAP) / 3.0
+    } else {
+        room
+    };
+    let draft = &mut chrome.browser.password_draft;
+    let fields = [
+        (tr("settings-site"), &mut draft.0, false),
+        (tr("settings-username"), &mut draft.1, false),
+        (tr("settings-password"), &mut draft.2, true),
+    ];
+    let along = if across {
+        egui::Layout::left_to_right(egui::Align::Min)
+    } else {
+        egui::Layout::top_down(egui::Align::Min)
+    };
+    ui.with_layout(along, |ui| {
+        ui.spacing_mut().item_spacing = vec2(GAP, 10.0);
+        for (label, value, secret) in fields {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 5.0;
+                ui.set_width(width);
+                let name = ui.label(RichText::new(label).size(12.5).color(palette.text_muted));
+                let edit = TextEdit::singleline(value)
+                    .password(secret)
+                    .font(FontId::proportional(13.0))
+                    .desired_width(width - 24.0);
+                let field = crate::overlay_glass::text_field(ui, edit).response;
+                field.response.labelled_by(name.id);
+            });
         }
     });
+    ui.add_space(10.0);
+    ui.horizontal_wrapped(|ui| {
+        if ui.press(tr("settings-save-login")).clicked() {
+            actions.push(UiAction::SavePassword);
+        }
+        ui.add_space(6.0);
+        if ui.press(tr("settings-import")).clicked() {
+            actions.push(UiAction::ImportPasswords);
+        }
+        if ui
+            .press(tr("settings-export"))
+            .on_hover_text(tr("settings-writes-every-password-to-a-plain-unencrypted"))
+            .clicked()
+        {
+            actions.push(UiAction::ExportPasswords);
+        }
+    });
+    if !chrome.browser.password_notice.is_empty() {
+        note(ui, palette, chrome.browser.password_notice.clone());
+    }
 }

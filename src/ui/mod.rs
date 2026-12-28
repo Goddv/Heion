@@ -21,7 +21,6 @@ use crate::theme::{self, Palette, Surface, Tier};
 
 mod command;
 mod frame;
-mod layout_editor;
 mod motion;
 mod settings_page;
 mod setup;

@@ -1253,7 +1253,7 @@ fn layout(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
             halo_behind(ui.painter(), palette, rect, Tier::Tile, view.colour, lit);
             on_glass(ui, rect, palette, Role::DashboardCard, |ui| {
                 layout_sketch(
-                    ui,
+                    ui.painter(),
                     palette,
                     Rect::from_min_size(rect.min + vec2(INSET, INSET), picture),
                     option,
@@ -2085,12 +2085,23 @@ fn radial(painter: &egui::Painter, centre: Pos2, radius: f32, colour: Color32) {
     painter.add(mesh);
 }
 
+/// How round the corners of a sketched window this wide are: this system's
+/// window's, as small as the rest of it.
+pub(super) fn sketch_radius(palette: &Palette, width: f32) -> f32 {
+    f32::from(palette.radius(Tier::Window)) * 0.6 * width / SKETCH
+}
+
+/// The width a window is sketched at. Any other is scaled from there.
+const SKETCH: f32 = 182.0;
+
 /// Sketch the layout as a small window, with the chosen backdrop in it.
 ///
 /// `acting`, from 0 to 1, plays the layout's one move: another tab chosen in
 /// the sidebar, or the full page's controls sliding in from the edge.
-fn layout_sketch(
-    ui: &Ui,
+///
+/// Shared by first run and by Settings, which draws it in other colours too.
+pub(super) fn layout_sketch(
+    painter: &egui::Painter,
     palette: &Palette,
     rect: Rect,
     option: Layout,
@@ -2099,13 +2110,10 @@ fn layout_sketch(
     words: Color32,
     page_of: impl Fn(&egui::Painter, Rect, CornerRadius),
 ) {
-    let painter = ui.painter();
-    // Drawn for a window this wide, and scaled from there.
-    let k = rect.width() / 182.0;
+    let k = rect.width() / SKETCH;
     let vec2 = |x: f32, y: f32| vec2(x * k, y * k);
-    // Its corners are this system's window's, as small as the rest of it.
     let small = |tier: Tier| f32::from(palette.radius(tier)) * 0.6 * k;
-    let radius = CornerRadius::same(small(Tier::Window) as u8);
+    let radius = CornerRadius::same(sketch_radius(palette, rect.width()) as u8);
     let window = palette.bg;
     let ink = palette.text_muted.gamma_multiply(0.35);
     let bar = |rect: Rect, color: Color32| {
@@ -2170,17 +2178,7 @@ fn layout_sketch(
         page,
         CornerRadius::same((small(Tier::Window) * 0.5) as u8),
     );
-    // The new tab page in it: the time, and the field under it.
-    let light = words.gamma_multiply(0.82);
-    let middle = page.center();
-    let text = painter.layout_no_wrap("10:09".into(), FontId::proportional(13.0 * k), light);
-    painter.galley(middle - text.size() * 0.5 - vec2(0.0, 13.0), text, light);
-    painter.rect_filled(
-        Rect::from_center_size(middle + vec2(0.0, 4.0), vec2(58.0, 7.0)),
-        // An eighth of the real field's size.
-        (f32::from(palette.radius(Tier::Hero)) / 8.0 * k) as u8,
-        words.gamma_multiply(0.27),
-    );
+    start_page_sketch(painter, palette, page.center(), k, words);
     if option == Layout::FullPage && acting > 0.0 {
         // The controls, floating over the page from the edge.
         let width = 46.0 * k;
@@ -2222,6 +2220,31 @@ fn layout_sketch(
             );
         }
     }
+}
+
+/// The start page's time about `middle`, and the field under it.
+pub(super) fn start_page_sketch(
+    painter: &egui::Painter,
+    palette: &Palette,
+    middle: Pos2,
+    k: f32,
+    words: Color32,
+) {
+    let light = words.gamma_multiply(0.82);
+    // Thin as the page's own once it is large enough to be read so.
+    let weight = if k > 2.0 { 250.0 } else { 400.0 };
+    let time = crate::newtab_hero::thin(painter, "10:09", 13.0 * k, weight, light);
+    painter.galley(
+        middle - time.size() * 0.5 - vec2(0.0, 13.0 * k),
+        time,
+        light,
+    );
+    painter.rect_filled(
+        Rect::from_center_size(middle + vec2(0.0, 4.0 * k), vec2(58.0, 7.0) * k),
+        // An eighth of the real field's size.
+        (f32::from(palette.radius(Tier::Hero)) / 8.0 * k) as u8,
+        words.gamma_multiply(0.27),
+    );
 }
 
 /// The way forward, in the accent colour, like a default button in AppKit,

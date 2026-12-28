@@ -128,9 +128,14 @@ fn lay(
     );
 }
 
-/// The scene as a small picture, for the background picker.
+/// The scene as a still picture, for the background picker and wherever a
+/// page is shown in small. One larger than the small picture waits for the
+/// whole one, and has the small one until then.
 pub(super) fn swatch(painter: &Painter, rect: Rect, corners: CornerRadius, look: &Look) {
-    match read(painter.ctx(), look.light, true) {
+    let ctx = painter.ctx();
+    let large = rect.width() > SMALL as f32;
+    let whole = large.then(|| read(ctx, look.light, false)).flatten();
+    match whole.or_else(|| read(ctx, look.light, true)) {
         Some(texture) => lay(painter, rect, corners, &texture, 0.0, look),
         None => {
             let ground = ground(look.light).gamma_multiply(look.there);

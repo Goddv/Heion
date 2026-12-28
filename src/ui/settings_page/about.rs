@@ -6,22 +6,30 @@ use crate::widgets::Controls as _;
 pub(super) fn settings_about(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
     settings_section(ui, palette, tr("settings-build-and-engine"), |ui| {
         let icon = application_icon(ui, palette.dark);
-        ui.horizontal(|ui| {
+        let size = Vec2::splat(56.0);
+        let picture = |ui: &mut Ui| {
             if let Some(icon) = icon.as_ref() {
-                ui.image((icon.id(), vec2(50.0, 50.0)));
+                ui.image((icon.id(), size));
+            } else {
+                ui.allocate_exact_size(size, Sense::hover());
             }
-            ui.vertical(|ui| {
-                ui.label(RichText::new(heion_core::APP_NAME).size(20.0).strong());
-                ui.label(
-                    RichText::new(crate::l10n::message(
-                        "settings-version",
-                        [("version", crate::updates::installed_version().into())],
-                    ))
-                    .color(palette.text_muted),
-                );
-            });
-        });
-        ui.add_space(8.0);
+        };
+        let version = crate::l10n::message(
+            "settings-version",
+            [("version", crate::updates::installed_version().into())],
+        );
+        headline_row(
+            ui,
+            palette,
+            (size, picture),
+            heion_core::APP_NAME,
+            Some(&version),
+            |ui| {
+                if ui.press(tr("settings-open-updates")).clicked() {
+                    actions.push(UiAction::OpenSettingsSection(SettingsSection::Updates));
+                }
+            },
+        );
         about_detail(
             ui,
             palette,
@@ -40,12 +48,6 @@ pub(super) fn settings_about(ui: &mut Ui, palette: &Palette, actions: &mut Vec<U
             toolkit.to_owned()
         };
         about_detail(ui, palette, tr("settings-ui-toolkit"), &toolkit);
-        ui.add_space(8.0);
-        if ui.press(tr("settings-open-updates")).clicked() {
-            actions.push(UiAction::OpenSettingsSection(
-                crate::state::SettingsSection::Updates,
-            ));
-        }
     });
 
     settings_section(ui, palette, tr("settings-graphics"), |ui| {
@@ -68,49 +70,75 @@ pub(super) fn settings_about(ui: &mut Ui, palette: &Palette, actions: &mut Vec<U
     });
 }
 
-/// Settings › Updates: where the updater stands, checking and installing,
-/// and how often and how quietly it does so.
+/// Settings › Updates: where the updater stands and the one step it waits
+/// for, then how often and how quietly it does the rest.
 pub(super) fn settings_updates(
     ui: &mut Ui,
     palette: &Palette,
     updates: &crate::updates::Snapshot,
     actions: &mut Vec<UiAction>,
 ) {
+    use crate::updates::Status;
+
     settings_section(ui, palette, tr("settings-updates-status"), |ui| {
-        about_detail(
+        let icon = match updates.status {
+            Status::Current | Status::Store => Icon::CheckCircle,
+            Status::Failed | Status::NoCompatible => Icon::Warning,
+            Status::Available
+            | Status::Downloading
+            | Status::Staging
+            | Status::Ready
+            | Status::Installing
+            | Status::Installed => Icon::Download,
+            _ => Icon::Sync,
+        };
+        let size = Vec2::splat(48.0);
+        let picture = |ui: &mut Ui| {
+            let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+            icon_tile(ui.painter(), rect, icon, palette);
+        };
+        let mut about = format!(
+            "{} {}",
+            tr("settings-updates-installed"),
+            crate::updates::installed_version()
+        );
+        if icon == Icon::Download && !updates.version.is_empty() {
+            about = format!(
+                "{about} · {} {}",
+                tr("settings-updates-latest"),
+                updates.version
+            );
+        }
+        headline_row(
             ui,
             palette,
-            tr("settings-updates-installed"),
-            &crate::updates::installed_version(),
+            (size, picture),
+            updates.label().trim_end_matches('.'),
+            Some(&about),
+            |ui| {
+                let mut step = |ui: &mut Ui, key: &'static str, main: bool, action: UiAction| {
+                    if widgets::label_button(ui, palette, tr(key), 32.0, 28.0, main)
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                        .clicked()
+                    {
+                        actions.push(action);
+                    }
+                };
+                // Where the updater leaves installing and restarting to the
+                // window, that is the step to take: Linux and Windows.
+                let waiting = updates.can_restart || updates.can_install;
+                if updates.can_restart {
+                    step(ui, "updates-restart-now", true, UiAction::RestartToUpdate);
+                }
+                if updates.can_install {
+                    step(ui, "updates-install-now", true, UiAction::InstallUpdate);
+                }
+                if updates.can_check {
+                    step(ui, "updates-check", !waiting, UiAction::CheckForUpdates);
+                }
+                step(ui, "updates-release-notes", false, UiAction::OpenUpdates);
+            },
         );
-        if !updates.version.is_empty()
-            && matches!(
-                updates.status,
-                crate::updates::Status::Available
-                    | crate::updates::Status::Downloading
-                    | crate::updates::Status::Staging
-                    | crate::updates::Status::Ready
-                    | crate::updates::Status::Installing
-                    | crate::updates::Status::Installed
-            )
-        {
-            about_detail(ui, palette, tr("settings-updates-latest"), &updates.version);
-        }
-        ui.add_space(6.0);
-        note(ui, palette, updates.label());
-        ui.add_space(10.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .press_if(updates.can_check, egui::Button::new(tr("updates-check")))
-                .clicked()
-            {
-                actions.push(UiAction::CheckForUpdates);
-            }
-            if ui.press(tr("updates-release-notes")).clicked() {
-                actions.push(UiAction::OpenUpdates);
-            }
-        });
-        super::updates_page::update_buttons(ui, updates, actions);
     });
     if updates.enabled() {
         settings_section(ui, palette, tr("settings-updates-preferences"), |ui| {
@@ -119,7 +147,7 @@ pub(super) fn settings_updates(
     }
 }
 
-pub(super) fn update_preferences(
+fn update_preferences(
     ui: &mut Ui,
     palette: &Palette,
     updates: &crate::updates::Snapshot,
@@ -127,25 +155,21 @@ pub(super) fn update_preferences(
 ) {
     use crate::updates::{CHECK_INTERVALS, Preference, check_interval_label};
 
-    ui.add_space(10.0);
     let mut checks = updates.automatic_checks;
-    if switch(
-        ui,
-        &mut checks,
-        tr("updates-automatic-checks"),
-        None,
-        palette,
-    ) {
+    let label = tr("updates-automatic-checks");
+    if switch(ui, &mut checks, label, None, palette) {
         actions.push(UiAction::ConfigureUpdates(Preference::AutomaticChecks(
             checks,
         )));
     }
+    // What follows from the checks waits for them to be on.
+    row_divider(ui, palette);
     ui.add_enabled_ui(checks, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("updates-check-frequency"));
+        setting_row(ui, palette, tr("updates-check-frequency"), None, |ui| {
             let mut interval = updates.check_interval;
             egui::ComboBox::from_id_salt("update_check_interval")
                 .selected_text(tr(check_interval_label(interval)))
+                .width(170.0)
                 .show_glass(ui, |ui| {
                     for (seconds, label) in CHECK_INTERVALS {
                         if ui
@@ -159,31 +183,27 @@ pub(super) fn update_preferences(
                     }
                 });
         });
-    });
-    // A .deb or .rpm install asks for a password, so only an AppImage on
-    // Linux can install by itself.
-    if updates.automatic_install_available {
-        ui.add_space(8.0);
-        ui.add_enabled_ui(checks, |ui| {
+        // A .deb or .rpm install asks for a password, so only an AppImage on
+        // Linux can install by itself.
+        if updates.automatic_install_available {
             let mut automatic = updates.automatic_install;
-            if switch(ui, &mut automatic, tr("updates-automatic"), None, palette) {
+            let hint = tr(if cfg!(target_os = "macos") {
+                "updates-automatic-hint"
+            } else {
+                "updates-automatic-hint-linux"
+            });
+            let label = tr("updates-automatic");
+            if switch(ui, &mut automatic, label, Some(hint), palette) {
                 actions.push(UiAction::ConfigureUpdates(Preference::AutomaticInstall(
                     automatic,
                 )));
             }
-        });
-        note(
-            ui,
-            palette,
-            tr(if cfg!(target_os = "macos") {
-                "updates-automatic-hint"
-            } else {
-                "updates-automatic-hint-linux"
-            }),
-        );
-    }
-    ui.add_space(8.0);
+        }
+    });
     let mut notifications = updates.system_notifications;
+    let blocked = updates
+        .notifications_blocked
+        .then(|| tr("updates-notifications-blocked"));
     if switch(
         ui,
         &mut notifications,
@@ -192,18 +212,15 @@ pub(super) fn update_preferences(
         } else {
             "updates-desktop-notifications"
         }),
-        None,
+        blocked,
         palette,
     ) {
         actions.push(UiAction::ConfigureUpdates(Preference::SystemNotifications(
             notifications,
         )));
     }
-    if updates.notifications_blocked {
-        note(ui, palette, tr("updates-notifications-blocked"));
-    }
 }
 
-pub(super) fn about_detail(ui: &mut Ui, palette: &Palette, label: &str, value: &str) {
+fn about_detail(ui: &mut Ui, palette: &Palette, label: &str, value: &str) {
     setting_row(ui, palette, label, Some(value), |_| {});
 }

@@ -421,15 +421,24 @@ pub(crate) fn paint(
     });
 }
 
-/// `look` as a small still picture: the swatch in the background picker, and
-/// the scene itself where the GPU cannot draw it.
+/// `look` as a small still picture: the swatch in the background picker, a
+/// page shown in small, and the scene itself where the GPU cannot draw it.
 pub(crate) fn picture(painter: &Painter, rect: Rect, corners: CornerRadius, look: Look) {
-    const SIZE: [usize; 2] = [256, 160];
     if look.scene == Scene::Fjord {
         fjord::swatch(painter, rect, corners, &look);
         return;
     }
-    let id = Id::unique(("heion_scene_picture", look.scene, look.light));
+    // One is kept for each shape there is on a page, so that two of them do
+    // not make each other's anew on every frame.
+    let large = rect.width() > 360.0;
+    let tall = rect.height() / rect.width();
+    let shape = (large, (tall * 8.0).round() as i32);
+    let size = if large {
+        [640, ((640.0 * tall) as usize).clamp(120, 480)]
+    } else {
+        [256, 160]
+    };
+    let id = Id::unique(("heion_scene_picture", look.scene, look.light, shape));
     let key = (look.tint, (look.rim / rect.height() * 100.0) as i32);
     let kept = painter
         .ctx()
@@ -437,7 +446,7 @@ pub(crate) fn picture(painter: &Painter, rect: Rect, corners: CornerRadius, look
     let texture = match kept {
         Some((made, texture)) if made == key => texture,
         _ => {
-            let image = still(look, rect.size(), SIZE);
+            let image = still(look, rect.size(), size);
             let texture =
                 painter
                     .ctx()

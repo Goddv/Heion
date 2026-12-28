@@ -22,9 +22,11 @@ use crate::widgets;
 use super::*;
 mod about;
 mod appearance;
+mod choices;
 mod downloads;
 mod general;
 mod history;
+mod layout;
 mod new_tab;
 mod page;
 mod privacy;
@@ -33,10 +35,12 @@ mod sidebar_window;
 
 use about::*;
 pub(in crate::ui) use appearance::*;
+use choices::*;
 use downloads::*;
 pub(in crate::ui) use general::*;
 pub(in crate::ui) use history::danger_ink;
 use history::*;
+use layout::*;
 use new_tab::*;
 pub(in crate::ui) use page::*;
 pub(in crate::ui) use privacy::*;
@@ -72,7 +76,7 @@ pub(crate) fn draw_settings_page(
             // Not counted yet: none is faded until it is known to be empty.
             .unwrap_or([1; SettingsSection::ALL.len()])
     });
-    let wide = page.width() >= 700.0;
+    let wide = page.width() >= 700.0 && page.height() >= rail::LEAST;
     let column = if wide {
         // The rail and the cards are one group. Centre the group so the
         // cards never drift away from the rail on a wide window.
@@ -278,9 +282,9 @@ fn jump_chips(
     section: SettingsSection,
     seen: &Seen,
 ) -> Option<String> {
-    // A narrow window has more use for the room, and a short section is
-    // seen whole.
-    if seen.cards.len() < 4 || ui.available_width() < 440.0 {
+    // A small window has more use for the room, and a short section is seen
+    // whole.
+    if seen.cards.len() < 4 || ui.available_width() < 440.0 || ui.available_height() < 290.0 {
         return None;
     }
     // The last cards may not reach the top. The one that was asked for stays
@@ -367,6 +371,7 @@ fn search_cards(
             section,
             name: section.label().to_lowercase().into(),
             matches: 0,
+            reading: false,
         };
         ctx.data_mut(|data| data.insert_temp(id, filter));
         draw_settings_cards(ui, section, chrome, palette, actions);
@@ -438,7 +443,7 @@ fn page_header(
         Some(section_description(section)),
         |ui| {
             if let Some((label, colour)) = pill
-                && status_pill(ui, palette, label, colour)
+                && status_pill(ui, palette, label, colour, Sense::click()).clicked()
             {
                 actions.push(UiAction::OpenSettingsSection(SettingsSection::Updates));
             }
@@ -460,22 +465,27 @@ fn section_description(section: crate::state::SettingsSection) -> &'static str {
     })
 }
 
-/// A rounded pill with a coloured dot and a short state. True when clicked.
-pub(super) fn status_pill(
+/// A rounded pill with a coloured dot and a short state: a button where
+/// `sense` says it can be pressed, and otherwise only there to be read.
+fn status_pill(
     ui: &mut Ui,
     palette: &Palette,
     label: &str,
     colour: egui::Color32,
-) -> bool {
+    sense: Sense,
+) -> egui::Response {
+    let pressable = sense.senses_click();
     let font = FontId::proportional(12.0);
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_owned(), font, palette.text);
     let size = vec2(galley.size().x + 32.0, 26.0);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    let hover = ui
-        .ctx()
-        .animate_bool_with_time(response.id, response.hovered(), 0.12);
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    let hover = ui.ctx().animate_bool_with_time(
+        response.id,
+        pressable && response.hovered(),
+        palette.material.animation.min(0.12),
+    );
     let round = palette.rounding(Tier::Pill, rect);
     ui.painter().rect(
         rect,
@@ -486,7 +496,9 @@ pub(super) fn status_pill(
         Stroke::new(1.0, colour.gamma_multiply(0.35)),
         StrokeKind::Inside,
     );
-    crate::widgets::outline(ui, rect, round, 0.0);
+    if pressable {
+        crate::widgets::outline(ui, rect, round, 0.0);
+    }
     if response.has_focus() {
         ui.painter().rect_stroke(
             rect,
@@ -502,8 +514,17 @@ pub(super) fn status_pill(
         galley,
         palette.text,
     );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    response.on_hover_cursor(CursorIcon::PointingHand).clicked()
+    let role = if pressable {
+        egui::Role::Button
+    } else {
+        egui::Role::Label
+    };
+    response.widget_info(|| egui::WidgetInfo::labeled(role, true, label));
+    if pressable {
+        response.on_hover_cursor(CursorIcon::PointingHand)
+    } else {
+        response
+    }
 }
 
 /// The search in force while the cards of one section are drawn.
@@ -515,6 +536,8 @@ struct CardSearch {
     name: std::sync::Arc<str>,
     /// How many of its cards answered so far.
     matches: usize,
+    /// Whether a card is only being read for its words, unseen.
+    reading: bool,
 }
 
 fn settings_search_id() -> Id {
@@ -567,41 +590,14 @@ fn switch(
     })
 }
 
-/// The muted line that goes under a control and says what it does.
-/// A heading for a group of controls inside one card.
-fn subhead(ui: &mut Ui, palette: &Palette, text: &str) {
-    ui.label(RichText::new(text).size(13.0).strong().color(palette.text));
-}
-
+/// The muted lines that go with a card's controls and say what they do.
 fn note(ui: &mut Ui, palette: &Palette, text: impl Into<String>) {
     ui.add_space(4.0);
     ui.label(
         RichText::new(text.into())
-            .size(11.5)
+            .size(12.5)
             .color(palette.text_muted),
     );
-}
-
-/// A segmented control over a fixed set of variants. True when it moved.
-fn choose<T: PartialEq + Copy>(
-    ui: &mut Ui,
-    palette: &Palette,
-    value: &mut T,
-    options: &[T],
-    label: impl Fn(T) -> &'static str,
-) -> bool {
-    let labels: Vec<&str> = options.iter().map(|option| label(*option)).collect();
-    let current = options
-        .iter()
-        .position(|option| option == value)
-        .unwrap_or(0);
-    match widgets::segmented(ui, current, &labels, palette) {
-        Some(index) if options[index] != *value => {
-            *value = options[index];
-            true
-        },
-        _ => false,
-    }
 }
 
 /// A labelled slider with its reading in the corner.
@@ -744,13 +740,8 @@ fn note_card(ui: &Ui, palette: &Palette, title: &str, heading: Rect) {
         wanted
     });
     if wanted {
-        let motion = if palette.material.animation > 0.0 {
-            egui::style::ScrollAnimation::duration(0.28)
-        } else {
-            egui::style::ScrollAnimation::none()
-        };
         let top = heading.translate(vec2(0.0, -4.0));
-        ui.scroll_to_rect_animation(top, Some(egui::Align::TOP), motion);
+        ui.scroll_to_rect_animation(top, Some(egui::Align::TOP), travel(palette));
     }
 }
 
@@ -820,7 +811,18 @@ fn card_text(ui: &mut Ui, title: &str, add_contents: &mut dyn FnMut(&mut Ui)) ->
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     probe.set_clip_rect(far);
+    let ctx = ui.ctx().clone();
+    let reading = |on: bool| {
+        ctx.data_mut(|data| {
+            if let Some(mut search) = data.get_temp::<CardSearch>(settings_search_id()) {
+                search.reading = on;
+                data.insert_temp(settings_search_id(), search);
+            }
+        });
+    };
+    reading(true);
     add_contents(&mut probe);
+    reading(false);
 
     let mut text = String::new();
     fn collect(shape: &Shape, text: &mut String) {
