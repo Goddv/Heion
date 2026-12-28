@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- YouTube’s logo, search button and video controls show their icons again.
+  The same fix restores missing icons and diagrams on other sites.
 - Animations that a page runs from its own code are now drawn from start to
   finish. Menus, cards and banners on many modern sites used to jump straight
   to their final position; they now fade, slide and grow as intended.

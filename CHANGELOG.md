@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Inline SVGs with explicit `xmlns` attributes render again. Servo removes
+  redundant default namespace declarations from the copy it paints after
+  expanding `<use>`, leaving the live DOM unchanged. This also covers nested
+  SVGs and HTML inside `<foreignObject>`.
 - Inline SVGs copied from templates, cloned or imported from another document
   retain their viewBox proportions. Removing the viewBox resets the ratio.
 - Click a playing tab’s speaker or right-click a tab to mute it. Muting
