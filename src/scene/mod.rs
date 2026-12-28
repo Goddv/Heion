@@ -19,6 +19,7 @@
 //! painting.
 
 mod fjord;
+pub(crate) use fjord::fjord_preview_dark;
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;

@@ -249,12 +249,13 @@ fn fjord_preview(ui: &mut Ui, palette: &Palette) {
         tr("theme-dark")
     };
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    let night = ui
-        .ctx()
-        .animate_bool_with_time(response.id, dark, palette.material.animation);
     let painter = ui.painter();
     let radius = palette.corner(Tier::Card);
     if ui.is_rect_visible(rect) {
+        let visible = crate::scene::fjord_preview_dark(ui.ctx(), dark);
+        let night =
+            ui.ctx()
+                .animate_bool_with_time(response.id, visible, palette.material.animation);
         for (is_dark, alpha) in [(false, 1.0), (true, night)] {
             if alpha == 0.0 || (!is_dark && night == 1.0) {
                 continue;
