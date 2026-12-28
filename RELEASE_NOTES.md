@@ -2,52 +2,33 @@
 
 ## Unreleased
 
-- Heion’s Dock icon stays the same size when you switch between light and
-  dark on macOS.
-- When you skip back to part of a video that is still loading, playback
-  waits for that part instead of getting stuck on a later scene.
-- If Heion quits while a site is setting up storage, the site can try
-  again. One damaged database no longer hides the site's other databases.
-- A site can find or delete its saved database after a restart, even
-  before opening it. Privacy settings explain what Clear Data removes.
-- If you move a profile or restore a complete backup, sites use the saved
-  data in that folder. Clearing a copy leaves the original alone.
-- Sites now get an error for each canceled request, even when the browser
-  had already started processing it.
-- If a site cancels a save or you leave halfway through it, Heion keeps the
-  last complete version. Two saves at once now get separate record numbers.
-  Sites stuck rejecting new records after a failed save can save again.
-- Try a failed save in Updates and see both settings return to their original
-  values. The example runs offline and leaves your own settings alone.
-- Fixed a crash when closing a video stream or quitting during playback.
-- Close Duplicate Tabs keeps pages with distinct addresses, including paths
-  that differ only by a final slash.
-- Open the menu next to the YouTube logo to see Home, Shorts and your
-  other links, even after following a link or reloading the page.
-- Try the new icon preview in Updates and open YouTube from there.
-- YouTube’s logo, search button and video controls show their icons again.
-  The same fix restores missing icons and diagrams on other sites.
-- Animations that a page runs from its own code are now drawn from start to
-  finish. Menus, cards and banners on many modern sites used to jump straight
-  to their final position; they now fade, slide and grow as intended.
-- Headlines and buttons with gradient colours show their text. Many sites
-  colour letters this way, and Heion used to show a solid block of colour in
-  their place.
-- Pictures that a site blends with a background colour now show the right
-  colours.
-- When several tabs play media, each shows its own speaker and stays awake.
-  Pausing or closing one leaves the others playing.
-- A video holds its last frame when it finishes. You can play it again from
-  the start or seek back and resume when you choose.
-- History stays quick however long it gets, and shows the date of older
-  visits.
-- Downloads, Tabs, Updates and Settings are tidier, react to the pointer and
-  show where you are when you use the keyboard. Downloads of unknown size now
-  show that they are still running.
-- Logos and drawings that some sites showed far too small now fill the space
-  meant for them.
-- Icons and logos keep their proportions. Many looked squashed or stretched
-  when the space for them had another shape.
+## 0.2.9.3 — 28 December 2026
+
+- If a site cancels a save, Heion keeps the last complete version. Sites
+  can also retry if Heion quits while setting up storage.
+- This fix cannot recover records already lost. If you switch back to an
+  older version, some newly saved records may appear without their IDs.
+- Sites can find and delete saved databases after a restart. If you move
+  or copy a profile, sites use the data in that folder.
+- Skipping back now waits for the scene to load. Videos hold their last
+  frame at the end. We fixed a crash when closing a video during playback.
+- YouTube’s menu shows Home, Shorts and your other links again. Missing
+  button icons are back, and logos across the web keep their proportions.
+- Menus and banners animate smoothly. Gradient text is readable again,
+  and pictures blended with a background show the right colours.
+- Press ⇧⌘A on Mac or Ctrl+Shift+A on Windows and Linux to find open tabs
+  by title, address or Space. Close Duplicate Tabs keeps distinct addresses.
+- Click a tab’s speaker to mute it without pausing playback. Each playing
+  tab stays awake, even when you pause or close another.
+- History scrolls faster and shows dates for older visits. Downloads show
+  progress even when the file size is unknown.
+- It’s easier to see which control has keyboard focus in Downloads, Tabs,
+  Settings and Updates.
+- Updates follows your light or dark theme. The Privacy & Passwords button
+  keeps its rounded corners when you move the pointer over it.
+- Try a failed save or preview the YouTube controls in Updates. Both demos
+  work offline. Privacy settings explain what Clear Data removes.
+- Heion’s Dock icon stays the same size in light and dark mode on macOS.
 
 ## 0.2.9.2 — 28 December 2026
 

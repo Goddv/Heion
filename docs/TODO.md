@@ -6,9 +6,10 @@ and describe it there. [PARITY.md](PARITY.md) records the current gaps
 against Safari and Firefox, and [TESTING.md](TESTING.md) is the smoke
 checklist.
 
-Heion 0.2.9.2 is the baseline: macOS (Apple Silicon and Intel), Linux and
-Windows builds from one release. For each item, record the Heion build, the
-OS and architecture, and the Servo revisions from `servo-revisions.txt`.
+Heion 0.2.9.2 is the published baseline for macOS (Apple Silicon and Intel),
+Linux and Windows. Heion 0.2.9.3 is the local hotfix candidate.
+For each item, record the Heion build, the OS and architecture, and the
+Servo revisions from `servo-revisions.txt`.
 Verify in packaged Heion. For a web compatibility issue, reproduce it in
 servoshell with the same user agent and viewport, then add a small
 regression fixture and run the affected

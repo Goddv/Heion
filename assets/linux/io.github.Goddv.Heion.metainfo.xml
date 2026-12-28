@@ -107,6 +107,17 @@
     plain words of RELEASE_NOTES.md; a test checks the newest is listed.
   -->
   <releases>
+    <release version="0.2.9.3" date="2026-12-28">
+      <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.9.3</url>
+      <description>
+        <p>Heion keeps the last complete save when a site cancels a write.
+        Sites can retry after an interrupted setup. Try a failed save in
+        Updates, which now follows your light or dark theme.</p>
+        <p>YouTube’s icons and navigation menu are back. Jumping back in a
+        video works while it loads. Click a tab’s speaker to mute it, or
+        press Ctrl+Shift+A to find an open tab.</p>
+      </description>
+    </release>
     <release version="0.2.9.2" date="2026-12-28">
       <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.2.9.2</url>
       <description>
