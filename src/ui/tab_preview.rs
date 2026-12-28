@@ -36,31 +36,43 @@ pub(super) fn show(
     preview: &Preview<'_>,
 ) {
     let ctx = ui.ctx();
-    let id = Id::unique("heion_tab_preview");
-    let now = ctx.input(|input| input.time);
-    let busy = ctx.input(|input| input.pointer.any_down()) || ctx.dragged_id().is_some();
-    let rest = id.with(response.id);
-    if !response.hovered() || busy || egui::Popup::is_any_open(ctx) {
-        ctx.data_mut(|data| data.remove::<f64>(rest));
+    if !response.hovered()
+        || ctx.input(|input| input.pointer.any_down())
+        || ctx.dragged_id().is_some()
+        || egui::Popup::is_any_open(ctx)
+    {
         return;
     }
-    let since = ctx.data_mut(|data| *data.get_temp_mut_or_insert_with(rest, || now));
-    let warm = ctx
-        .data(|data| data.get_temp::<f64>(id.with("shown")))
-        .is_some_and(|shown| now - shown < WARM);
-    if now - since < DELAY && !warm {
-        ctx.request_repaint_after(std::time::Duration::from_secs_f64(DELAY - (now - since)));
+    let id = Id::unique("heion_tab_preview");
+    let intro = id.with("intro");
+    let now = ctx.input(|input| input.time);
+    let frame = ctx.cumulative_frame_nr();
+    // A row scrolled out of view stops calling show. A gap in frames therefore
+    // ends the hover even when the pointer never moved.
+    let ready_at = ctx.data_mut(|data| {
+        let warm = data
+            .get_temp::<f64>(id.with("shown"))
+            .is_some_and(|shown| now - shown < WARM);
+        let ready_at = match data.get_temp::<(Id, u64, f64)>(id) {
+            Some((row, last, ready)) if row == response.id && last + 1 >= frame => ready,
+            _ if warm => {
+                data.remove::<f64>(intro);
+                now
+            },
+            _ => {
+                data.insert_temp(intro, now + DELAY);
+                now + DELAY
+            },
+        };
+        data.insert_temp(id, (response.id, frame, ready_at));
+        ready_at
+    });
+    if now < ready_at {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(ready_at - now));
         return;
     }
     ctx.data_mut(|data| data.insert_temp(id.with("shown"), now));
-    let reveal = glass::ease_out(ctx.animate_bool_with_time(
-        id.with(("reveal", response.id)),
-        true,
-        palette.material.animation.max(0.12),
-    ));
-    if reveal < 1.0 {
-        ctx.request_repaint();
-    }
+    let reveal = motion::intro(ctx, intro, palette.material.animation.min(0.18));
 
     let screen = ctx.content_rect();
     let row = response.rect;
@@ -82,6 +94,7 @@ pub(super) fn show(
 
     egui::Area::new(id.with("card"))
         .order(egui::Order::Tooltip)
+        .fade_in(false)
         .fixed_pos(drawn.min)
         .constrain(false)
         .interactable(false)

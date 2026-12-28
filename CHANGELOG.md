@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Pinning a tab keeps it in Open tabs when the pinned grid is hidden.
+  Sidebar tools wrap at narrow widths, and offscreen tabs no longer wake
+  the window to draw loading spinners.
+- The address bar accepts text pasted immediately after ⌘L. Zoom controls
+  fold away after a reset, favourite names fit their tiles, and download
+  menu commands remain clickable beyond the card.
+
 - Playback state belongs to each tab. A title or position update in one
   tab can no longer move another tab's speaker or make it eligible for sleep.
 - The GStreamer player keeps the last frame and playback position at the

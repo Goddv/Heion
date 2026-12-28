@@ -1,7 +1,7 @@
 //! The downloads card in the sidebar.
 
 use super::*;
-use crate::downloads::DownloadId;
+use crate::downloads::{DownloadState, RowView, format_bytes};
 
 /// Hovering the downloads button opens the list, with the controls that
 /// actually do something on each row.
@@ -16,14 +16,12 @@ pub(super) fn draw_downloads_card(
     actions: &mut Vec<UiAction>,
     anchor: Rect,
 ) {
-    use crate::downloads::{DownloadState, format_bytes};
     const ROW: f32 = 46.0;
 
     let palette = chrome.palette;
     let rows = chrome.downloads.items.len().clamp(1, 8) as f32;
     let size = vec2(360.0, rows * ROW + 52.0);
     let id = Id::unique("heion_downloads_card");
-    let menu_id = Id::unique("heion_download_menu");
 
     hover_card(
         root,
@@ -292,11 +290,7 @@ pub(super) fn draw_downloads_card(
                         }
                     }
 
-                    if response.secondary_clicked()
-                        && let Some(pos) = pointer
-                    {
-                        ctx.data_mut(|data| data.insert_temp(menu_id, (*download, pos)));
-                    }
+                    card_context_menu(id, &response, |ui| download_menu(ui, entry, actions));
                     if *state == DownloadState::Complete && response.drag_started() {
                         actions.push(UiAction::DragDownloadOut(*download));
                     }
@@ -307,53 +301,113 @@ pub(super) fn draw_downloads_card(
                     }
                 }
             });
-
-            // ── Right-click menu.
-            if let Some((download, at)) =
-                ctx.data(|data| data.get_temp::<(DownloadId, egui::Pos2)>(menu_id))
-            {
-                let Some(chosen) = items.iter().find(|entry| entry.id == download) else {
-                    ctx.data_mut(|data| data.remove::<(DownloadId, egui::Pos2)>(menu_id));
-                    return;
-                };
-                let mut rows = vec![
-                    (tr("chrome-copy-download-link").to_owned(), 0u8),
-                    (tr("chrome-copy-file-name").to_owned(), 1),
-                    (tr("chrome-show-in-folder").to_owned(), 2),
-                    (tr("common-open").to_owned(), 3),
-                    (tr("chrome-start-again").to_owned(), 4),
-                    (tr("chrome-remove-from-list").to_owned(), 5),
-                ];
-                if chosen.state != DownloadState::Complete {
-                    rows.retain(|(_, action)| !matches!(*action, 2 | 3));
-                }
-                if !cfg!(feature = "engine-downloads") || !chosen.can_retry {
-                    rows.retain(|(_, action)| *action != 4);
-                }
-                if chosen.state == DownloadState::Running {
-                    rows.retain(|(_, action)| *action != 5);
-                    rows.push((tr("chrome-stop").to_owned(), 6));
-                }
-                match popup_menu(&ctx, &palette, menu_id.with("area"), at, &rows) {
-                    Some(choice) => {
-                        ctx.data_mut(|data| data.remove::<(DownloadId, egui::Pos2)>(menu_id));
-                        match choice {
-                            0 => ctx.copy_text(chosen.url.clone()),
-                            1 => ctx.copy_text(chosen.filename.clone()),
-                            2 => actions.push(UiAction::RevealDownload(download)),
-                            3 => actions.push(UiAction::OpenDownload(download)),
-                            4 => actions.push(UiAction::RestartDownload(download)),
-                            6 => actions.push(UiAction::CancelDownload(download)),
-                            _ => actions.push(UiAction::RemoveDownload(download)),
-                        }
-                    },
-                    // A press anywhere else puts it away.
-                    None if ctx.input(|input| input.pointer.any_pressed()) => {
-                        ctx.data_mut(|data| data.remove::<(DownloadId, egui::Pos2)>(menu_id));
-                    },
-                    None => {},
-                }
-            }
         },
     );
+}
+
+fn download_menu(ui: &mut Ui, item: &RowView, actions: &mut Vec<UiAction>) {
+    ui.set_min_width(184.0);
+    ui.spacing_mut().interact_size.y = 28.0;
+    let mut clicked = |key| {
+        let clicked = ui.button(tr(key)).clicked();
+        if clicked {
+            ui.close();
+        }
+        clicked
+    };
+    let complete = item.state == DownloadState::Complete;
+    let running = item.state == DownloadState::Running;
+    if clicked("chrome-copy-download-link") {
+        ui.ctx().copy_text(item.url.clone());
+    } else if clicked("chrome-copy-file-name") {
+        ui.ctx().copy_text(item.filename.clone());
+    } else if complete && clicked("chrome-show-in-folder") {
+        actions.push(UiAction::RevealDownload(item.id));
+    } else if complete && clicked("common-open") {
+        actions.push(UiAction::OpenDownload(item.id));
+    } else if cfg!(feature = "engine-downloads") && item.can_retry && clicked("chrome-start-again")
+    {
+        actions.push(UiAction::RestartDownload(item.id));
+    } else if running && clicked("chrome-stop") {
+        actions.push(UiAction::CancelDownload(item.id));
+    } else if !running && clicked("chrome-remove-from-list") {
+        actions.push(UiAction::RemoveDownload(item.id));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, PointerButton};
+
+    #[test]
+    fn download_menu_accepts_a_press_and_release_beyond_the_card() {
+        let ctx = egui::Context::default();
+        let mut palette = theme::resolve(
+            theme::ThemeMode::Dark,
+            true,
+            theme::AccentColor::Blue,
+            &theme::Appearance::default(),
+        );
+        palette.material.animation = 0.0;
+        let item = RowView {
+            id: Default::default(),
+            filename: "file".into(),
+            url: "https://example.org/file".into(),
+            state: DownloadState::Cancelled,
+            fraction: None,
+            received: 0,
+            total: None,
+            can_retry: false,
+        };
+        let anchor = Rect::from_center_size(pos2(110.0, 40.0), vec2(22.0, 22.0));
+        let size = vec2(160.0, 54.0);
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(900.0, 500.0));
+        let row = anchored_popup(anchor, size, screen, true).shrink(4.0);
+        let at = row.right_bottom() - vec2(8.0, 8.0);
+        let pass = |pos, button: Option<(PointerButton, bool)>| {
+            let mut events = vec![Event::PointerMoved(pos)];
+            if let Some((button, pressed)) = button {
+                events.push(Event::PointerButton {
+                    pos,
+                    button,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let mut target = None;
+            let mut actions = Vec::new();
+            let mut output = ctx.run_ui(input, |ui| {
+                hover_card(ui, &palette, "downloads", anchor, size, |ui, _, _| {
+                    let response = ui.interact(row, Id::unique("row"), Sense::click_and_drag());
+                    card_context_menu(Id::unique("downloads"), &response, |ui| {
+                        download_menu(ui, &item, &mut actions);
+                        target = Some(ui.min_rect().center_bottom() - vec2(0.0, 12.0));
+                    });
+                });
+            });
+            output.textures_delta.clear();
+            (target, actions)
+        };
+        pass(anchor.center(), None);
+        pass(at, None);
+        pass(at, Some((PointerButton::Secondary, true)));
+        pass(at, Some((PointerButton::Secondary, false)));
+        let target = pass(at, None).0.expect("menu opened");
+        assert!(!row.expand(12.0).contains(target));
+        pass(target, None);
+        assert!(
+            pass(target, Some((PointerButton::Primary, true)))
+                .0
+                .is_some()
+        );
+        let (_, actions) = pass(target, Some((PointerButton::Primary, false)));
+        assert!(matches!(actions[..], [UiAction::RemoveDownload(id)] if id == item.id));
+        assert!(!egui::Popup::is_any_open(&ctx));
+    }
 }

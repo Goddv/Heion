@@ -315,6 +315,7 @@ pub(super) fn draw_address_pill(
     inner.add_space((lead_width * (1.0 - zoom_open)).round());
 
     let right_inset = zoom.as_ref().map_or(0.0, |zoom| {
+        inner.spacing_mut().item_spacing.x *= zoom.visibility;
         zoom.width(&inner) + inner.spacing().item_spacing.x
     });
     let width = (inner.available_width() - right_inset).max(1.0);
@@ -405,6 +406,8 @@ struct ZoomPill {
     label: String,
     /// How far open, 0 to 1.
     open_t: f32,
+    /// At actual size the closed badge and its gap fade away together.
+    visibility: f32,
     open: bool,
 }
 
@@ -442,18 +445,28 @@ impl ZoomPill {
             .ctx()
             .data(|data| data.get_temp::<bool>(id))
             .unwrap_or(false);
-        // Kept open at actual size, so the controls do not vanish from
-        // under the pointer when − or + lands on 100%.
-        let label = zoom_label(page_zoom).or_else(|| open.then(|| "100%".to_owned()))?;
+        // Finish folding even at 100%, or the next zoom inherits the
+        // expanded controls and briefly hides the connection badge.
         let open_t = glass::ease_out(ui.ctx().animate_bool_with_time(
             id.with("open"),
             open,
             palette.material.animation * 1.3,
         ));
+        let label = zoom_label(page_zoom);
+        let visibility = if label.is_none() && !open {
+            // Let the buttons finish fading before shrinking the badge.
+            (2.0 * open_t).min(1.0)
+        } else {
+            1.0
+        };
+        if visibility == 0.0 {
+            return None;
+        }
         Some(Self {
             id,
-            label,
+            label: label.unwrap_or_else(|| "100%".to_owned()),
             open_t,
+            visibility,
             open,
         })
     }
@@ -493,7 +506,8 @@ impl ZoomPill {
         let closed = number + sign + 2.0 * CLOSED_PAD;
         let inner = PAD + number + GAP + sign + RESET + INSET;
         let open = 2.0 * BUTTON + inner + 2.0 * INSET;
-        (number, sign, closed + (open - closed) * self.open_t)
+        let width = closed + (open - closed) * self.open_t;
+        (number, sign, width * self.visibility)
     }
 
     fn show(self, ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
@@ -508,14 +522,15 @@ impl ZoomPill {
         let mut typed = self.typed(&ctx);
         let (number_width, sign_width, width) = self.layout(ui, &typed);
         let t = self.open_t;
-        let sense = if self.open {
+        let sense = if self.open || self.visibility < 1.0 {
             Sense::hover()
         } else {
             Sense::click()
         };
         let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), sense);
         let mid = rect.center().y;
-        let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+        let mut painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+        painter.multiply_opacity(self.visibility);
         // − + and reset show only over the second half of the opening, once
         // the track has made room for them, so nothing overlaps on the way.
         let buttons = ((t - 0.5) * 2.0).clamp(0.0, 1.0);
@@ -602,6 +617,9 @@ impl ZoomPill {
         );
 
         if !self.open {
+            if self.visibility < 1.0 {
+                return;
+            }
             if response.has_focus() {
                 icons::paint_focus(ui, palette, rect, Tier::Control);
             }
