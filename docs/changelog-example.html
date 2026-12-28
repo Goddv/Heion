@@ -7,10 +7,22 @@
   <link rel="icon" href="../assets/icon/heion-128.png">
   <style>
     * { box-sizing: border-box }
-    :root { color-scheme: dark; --sky: #9ad9fc; --white: #f4f8ff; --muted: #a9bacd; --line: #ffffff22 }
+    :root {
+      color-scheme: light dark;
+      --page: #f1f6fc; --glow: #d7ecfa; --card: #fff; --preview: #e8f4fc;
+      --sky: #16598c; --text: #152539; --muted: #425975; --line: #18395d26;
+      --button-text: #fff; --hover: #10436b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #0b1019; --glow: #152c40; --card: #141e2e; --preview: #070a12;
+        --sky: #9ad9fc; --text: #f4f8ff; --muted: #a9bacd; --line: #ffffff22;
+        --button-text: #082334; --hover: #ccedff;
+      }
+    }
     body {
-      margin: 0; min-height: 100vh; color: var(--white); font: 16px/1.5 system-ui, sans-serif;
-      background: #0b1019 radial-gradient(ellipse at 68% 0%, #152c40 0%, #0b1019 60%) no-repeat;
+      margin: 0; min-height: 100vh; color: var(--text); font: 16px/1.5 system-ui, sans-serif;
+      background: var(--page) radial-gradient(ellipse at 68% 0%, var(--glow) 0%, var(--page) 60%) no-repeat;
     }
     main { width: 90%; max-width: 970px; margin: auto; padding: 36px 0 }
     header, section, nav a { display: flex; align-items: center }
@@ -20,12 +32,12 @@
     h1 { font-size: clamp(31px, 4.6vw, 49px); letter-spacing: -.04em; line-height: 1.04; font-weight: 620; margin: 28px 0 16px }
     h2 { font-size: 18px; font-weight: 550; letter-spacing: -.015em; margin: 0 }
     p { color: var(--muted); font-size: 15px; margin: 5px 0 0 }
-    section { margin: 26px 0 20px; gap: 4%; border: 1px solid var(--line); border-radius: 24px; padding: 20px; background: #141e2e }
+    section { margin: 26px 0 20px; gap: 4%; border: 1px solid var(--line); border-radius: 24px; padding: 20px; background: var(--card) }
     section div { flex: 1 }
     section p { margin: 8px 0 20px }
     .preview {
       display: grid; grid-template-columns: auto auto; place-content: center; align-items: center; gap: 14px 6px; cursor: pointer;
-      width: 52%; aspect-ratio: 16/9; border-radius: 12px; background: #070a12; color: var(--sky);
+      width: 52%; aspect-ratio: 16/9; border-radius: 12px; background: var(--preview); color: var(--sky);
     }
     .preview input { accent-color: var(--sky) }
     .preview svg { grid-row: 1; grid-column: 1 / -1; justify-self: center; fill: currentColor }
@@ -33,11 +45,11 @@
     input:checked ~ .pause { display: block }
     a { color: var(--sky); text-decoration: none }
     :focus-visible { outline: 3px solid var(--sky); outline-offset: 3px }
-    .button { display: inline-block; background: var(--sky); color: #082334; font-size: 15px; font-weight: 600; padding: 10px 17px; border-radius: 22px }
-    .button:hover { background: #ccedff }
+    .button { display: inline-block; background: var(--sky); color: var(--button-text); font-size: 15px; font-weight: 600; padding: 10px 17px; border-radius: 12px }
+    .button:hover { background: var(--hover) }
     nav a { gap: 2%; border-bottom: 1px solid var(--line); padding: 17px 8px }
-    nav a:hover { background: #ffffff06 }
-    nav h2 { color: var(--white) }
+    nav a:hover { background: var(--card) }
+    nav h2 { color: var(--text) }
     nav a:hover h2 { color: var(--sky) }
     nav b { font: 500 14px ui-monospace, monospace }
     nav span { margin-left: auto; font-size: 22px }

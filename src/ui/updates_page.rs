@@ -2,7 +2,7 @@ use egui::collapsing_header::CollapsingState;
 use egui::text::LayoutJob;
 use egui::{
     Align, Color32, CursorIcon, FontId, Frame, Layout, Margin, Rect, RichText, ScrollArea, Sense,
-    Shape, Stroke, TextFormat, Ui, UiBuilder, vec2,
+    Shape, Stroke, StrokeKind, TextFormat, Ui, UiBuilder, vec2,
 };
 
 use crate::glass;
@@ -29,8 +29,18 @@ fn plain_notes(version: &str) -> Option<&'static str> {
     NOTES.split("\n## ").skip(1).find_map(|release| {
         let (heading, body) = release.split_once('\n')?;
         let heading_version = heading.split(" — ").next()?.trim();
-        (heading_version == version).then_some(body)
+        (heading_version == version && !body.trim().is_empty()).then_some(body)
     })
+}
+
+// On release day the next Unreleased section is still empty. Open the
+// first entry with notes, so the installed version is immediately visible.
+fn releases(history: &str) -> impl Iterator<Item = (&str, &str)> {
+    history
+        .split("\n## ")
+        .skip(1)
+        .filter_map(|release| release.split_once('\n'))
+        .filter(|(_, body)| !body.trim().is_empty())
 }
 
 /// Keep the actions local to the bundled feature. Downloaded release notes
@@ -43,20 +53,35 @@ const FEATURE_LINKS: [(&str, &str); 2] = [
     ("updates-youtube-menu", "https://www.youtube.com/"),
 ];
 
+// Keep the sky-blue identity of the changelog, including when a custom
+// accent is selected. Deepen small coloured labels on the pale gradient.
+fn feature_color(accent: theme::AccentColor, palette: &Palette) -> Color32 {
+    let color = accent.color(palette.dark);
+    if palette.dark {
+        color
+    } else {
+        theme::mix(color, palette.text, 0.25)
+    }
+}
+
 fn preview_tile(ui: &mut Ui, palette: &Palette, sky: Color32) -> (Rect, egui::Response) {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), 128.0), Sense::click());
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
     let painter = ui.painter();
-    let dark = theme::mix(Color32::BLACK, sky, 0.06);
-    let top = theme::mix(dark, sky, if response.hovered() { 0.24 } else { 0.14 });
+    let base = if palette.dark {
+        theme::mix(Color32::BLACK, sky, 0.06)
+    } else {
+        Color32::WHITE
+    };
+    let top = theme::mix(base, sky, if response.hovered() { 0.24 } else { 0.14 });
     // Round the solid ends without clipping the gradient mesh.
     let radius = palette.rounding(Tier::Card, rect);
     let mut lower = rect;
     lower.min.y = rect.center().y;
     painter.rect_filled(rect, radius, top);
-    painter.rect_filled(lower, radius, dark);
-    eased_gradient(painter, rect.shrink2(vec2(0.0, radius)), top, dark);
+    painter.rect_filled(lower, radius, base);
+    eased_gradient(painter, rect.shrink2(vec2(0.0, radius)), top, base);
     if response.has_focus() {
         icons::paint_focus(ui, palette, rect, Tier::Card);
     }
@@ -95,7 +120,7 @@ fn save_preview(ui: &mut Ui, palette: &Palette, sky: Color32) {
         Edited => (
             tr("updates-save-amber"),
             20.0,
-            theme::AccentColor::Amber.color(true),
+            feature_color(theme::AccentColor::Amber, palette),
         ),
         Original | Restored => (tr("updates-save-blue"), 16.0, sky),
     };
@@ -110,7 +135,7 @@ fn save_preview(ui: &mut Ui, palette: &Palette, sky: Color32) {
     for (offset, label, size, color) in [
         (-43.0, demo, 12.0, sky),
         (-14.0, values, size, color),
-        (12.0, status, 13.0, Color32::WHITE),
+        (12.0, status, 13.0, palette.text),
         (41.0, action, 14.0, sky),
     ] {
         ui.painter().text(
@@ -142,14 +167,13 @@ fn player_preview(ui: &mut Ui, palette: &Palette, sky: Color32) {
     };
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let painter = ui.painter();
-    let dark = theme::mix(Color32::BLACK, sky, 0.06);
     let center = rect.center() - vec2(0.0, 12.0);
     painter.circle_filled(center, 26.0, sky);
     icons::draw_icon(
         painter,
         Rect::from_center_size(center, vec2(28.0, 28.0)),
         icon,
-        dark,
+        palette.ink_on(sky).0,
     );
     painter.text(
         center + vec2(0.0, 44.0),
@@ -180,27 +204,38 @@ fn feature_button(
     fill: Color32,
     ink: Color32,
 ) -> bool {
+    let corners = palette.corner(Tier::Field);
     let button = egui::Button::new(RichText::new(label).color(ink).size(14.0))
         .fill(fill)
-        .corner_radius(palette.corner(Tier::Pill))
+        .corner_radius(corners)
         .min_size(vec2(ui.available_width(), 36.0))
         .wrap();
     let response = ui.press_if(true, button);
     if response.has_focus() {
-        icons::paint_focus(ui, palette, response.rect.expand(2.0), Tier::Pill);
+        ui.painter().rect_stroke(
+            response.rect,
+            corners,
+            Stroke::new(1.5, ink),
+            StrokeKind::Inside,
+        );
     }
     response.clicked()
 }
 
 fn whats_new(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
-    let sky = theme::AccentColor::Sky.color(true);
-    let navy = theme::mix(Color32::BLACK, sky, 0.17);
-    let (text, muted) = palette.ink_on(navy);
-    let card = builtin_card(palette).fill(navy);
+    let sky = feature_color(theme::AccentColor::Sky, palette);
+    let surface = if palette.dark {
+        theme::mix(Color32::BLACK, sky, 0.17)
+    } else {
+        theme::mix(Color32::WHITE, sky, 0.05)
+    };
+    let (text, muted) = palette.ink_on(surface);
+    let button_ink = palette.ink_on(sky).0;
+    let card = builtin_card(palette).fill(surface);
     super::show_card(ui, palette, card, |ui| {
         ui.set_min_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
-            if let Some(icon) = application_icon(ui, true) {
+            if let Some(icon) = application_icon(ui, palette.dark) {
                 ui.image((icon.id(), vec2(38.0, 38.0)));
             }
             ui.label(
@@ -248,7 +283,7 @@ fn whats_new(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
                         .color(muted),
                 );
                 ui.add_space(6.0);
-                if feature_button(ui, palette, tr("settings-nav-privacy"), sky, navy) {
+                if feature_button(ui, palette, tr("settings-nav-privacy"), sky, button_ink) {
                     actions.push(UiAction::OpenSettingsSection(
                         crate::state::SettingsSection::Privacy,
                     ));
@@ -277,7 +312,11 @@ fn whats_new(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
                         );
                         ui.add_space(6.0);
                         for (index, (key, address)) in FEATURE_LINKS.iter().copied().enumerate() {
-                            let (fill, ink) = if index == 0 { (sky, navy) } else { (navy, sky) };
+                            let (fill, ink) = if index == 0 {
+                                (sky, button_ink)
+                            } else {
+                                (surface, sky)
+                            };
                             let label = format!("{:02}   {}", index + 1, tr(key));
                             if feature_button(ui, palette, &label, fill, ink) {
                                 actions.push(UiAction::OpenAddress(address.into()));
@@ -292,7 +331,7 @@ fn whats_new(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
                 ui,
                 palette,
                 youtube.header_response.rect.expand(2.0),
-                Tier::Pill,
+                Tier::Field,
             );
         }
     });
@@ -404,10 +443,7 @@ pub(super) fn draw(
             );
             ui.add_space(10.0);
             let installed = crate::updates::installed_version();
-            for (index, release) in HISTORY.split("\n## ").skip(1).enumerate() {
-                let Some((heading, body)) = release.split_once('\n') else {
-                    continue;
-                };
+            for (index, (heading, body)) in releases(HISTORY).enumerate() {
                 let (version, date) = heading
                     .split_once(" — ")
                     .map_or((heading.trim(), ""), |(version, date)| {
@@ -664,6 +700,71 @@ fn rich_text(palette: &Palette, text: &str) -> LayoutJob {
 #[cfg(test)]
 mod tests {
     use super::{HISTORY, NOTES, plain_notes};
+
+    #[test]
+    fn empty_unreleased_notes_do_not_hide_the_newest_release() {
+        let history = "# History\n\n## Unreleased\n\n## 1.0 — Today\n\n- A fix";
+        assert_eq!(super::releases(history).next().unwrap().0, "1.0 — Today");
+        let pending = "# History\n\n## Unreleased\n- A fix";
+        assert_eq!(super::releases(pending).next().unwrap().0, "Unreleased");
+    }
+
+    #[test]
+    fn feature_button_keeps_platform_corners_when_hovered_and_focused() {
+        use crate::theme;
+        use egui::{Event, Key, Shape};
+        for dark in [true, false] {
+            let ctx = egui::Context::default();
+            crate::redraw::install_fonts(&ctx);
+            let palette = theme::resolve(
+                theme::ThemeMode::Auto,
+                dark,
+                theme::AccentColor::Sky,
+                &theme::Appearance::default(),
+            );
+            theme::apply(&ctx, &palette);
+            let fill = super::feature_color(theme::AccentColor::Sky, &palette);
+            let ink = palette.ink_on(fill).0;
+            assert_eq!(fill.intensity() > ink.intensity(), dark);
+            for (step, events) in [
+                vec![],
+                vec![Event::PointerMoved(egui::pos2(40.0, 18.0))],
+                vec![Event::Key {
+                    key: Key::Tab,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        super::feature_button(ui, &palette, "Privacy & Passwords", fill, ink);
+                    },
+                );
+                output.textures_delta.clear();
+                let mut rects = output.shapes.iter().filter_map(|shape| match &shape.shape {
+                    Shape::Rect(rect) => Some(rect),
+                    _ => None,
+                });
+                let button = rects.clone().find(|r| r.fill == fill).unwrap();
+                let radius = crate::widgets::control_radius(button.rect);
+                assert_eq!(button.corner_radius, egui::CornerRadius::same(radius as u8));
+                if step == 2 {
+                    let focus = rects.find(|r| r.stroke.color == ink).expect("focus ring");
+                    assert_eq!(focus.rect, button.rect);
+                    assert_eq!(focus.corner_radius, button.corner_radius);
+                }
+            }
+        }
+    }
 
     #[test]
     fn update_preview_fits_both_widths_without_opening_a_site() {

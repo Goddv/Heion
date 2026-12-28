@@ -752,6 +752,25 @@ widgets-row-height =
 ## Software updates
 
 updates-title = Updates
+updates-whats-new = Novidades do Heion
+updates-save-summary = Se uma alteração for interrompida, o Heion mantém a última versão salva por completo. Após uma falha, os sites podem tentar configurar o armazenamento de novo. Mude a cor e o tamanho do texto e simule uma falha ao salvar.
+updates-save-demo = Simulação offline
+updates-save-original = Preferências salvas
+updates-save-edited = Alterações não salvas
+updates-save-restored = Os dois valores foram restaurados
+updates-save-change = Alterar os dois valores
+updates-save-fail = Simular falha ao salvar
+updates-save-retry = Tentar de novo
+updates-save-blue = Azul · 16 px
+updates-save-amber = Âmbar · 20 px
+updates-save-settings = Ao mover ou copiar um perfil, os sites passam a usar os dados desse perfil. Confira aqui os cookies e os dados armazenados pelos sites.
+updates-youtube-heading = Ícones e navegação do YouTube
+updates-youtube-summary = Os ícones e os links do menu do YouTube estão de volta. Tente voltar a um trecho que ainda não carregou. No macOS, o ícone do Heion no Dock mantém o mesmo tamanho no modo escuro.
+updates-preview-play = Mostrar ícone de pausa
+updates-preview-pause = Mostrar ícone de reprodução
+updates-try-youtube = Testar em uma nova aba
+updates-youtube-watch = Assistir a um vídeo
+updates-youtube-menu = Abrir a página inicial do YouTube
 updates-check = Check for Updates
 updates-release-notes = Release Notes
 updates-automatic = Install updates automatically

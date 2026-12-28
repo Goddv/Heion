@@ -205,7 +205,11 @@ clear site data or terminate the app.
       close the menu and open it again after reloading the page.
 - [ ] In Settings → Updates → Release Notes, change both sample values,
       simulate a failed save and check both return to their original values.
-      Open Privacy & Passwords and check it shows the site data settings.
+      Switch between light and dark appearance with Updates open. Check the
+      header, icon, both previews and release history follow the theme. Hover
+      and Tab to Privacy & Passwords. Check that the outline follows the
+      button corners in both modes. Open it and check the site data settings.
+      The newest release with notes should start expanded.
       Expand YouTube icons and navigation. Try the preview and both links
       with a pointer and with Tab and Enter. Each link opens a new tab.
       Resize the window and check that the controls stack without clipping.
