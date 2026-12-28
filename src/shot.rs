@@ -126,6 +126,28 @@ pub fn setup_step() -> Option<u8> {
         .and_then(|value| value.parse().ok())
 }
 
+/// A press and a release addressed only to the debug window. These go
+/// through the same egui path as a pointer step, never a global event tap.
+fn hand_key(step: &str, frame: u32) -> Option<egui::Event> {
+    let (at, key) = step.split_once(":key:")?;
+    let elapsed = frame.checked_sub(at.parse().ok()?)?;
+    if elapsed > 1 {
+        return None;
+    }
+    let (name, modifiers) = key
+        .strip_prefix("Cmd+")
+        .map_or((key, egui::Modifiers::NONE), |name| {
+            (name, egui::Modifiers::COMMAND)
+        });
+    Some(egui::Event::Key {
+        key: egui::Key::from_name(name)?,
+        physical_key: None,
+        pressed: elapsed == 0,
+        repeat: false,
+        modifiers,
+    })
+}
+
 impl Shot {
     /// Asked for, or not. Absent in a release build whatever the environment
     /// says: a browser that can be told to write a picture of itself somewhere
@@ -189,12 +211,18 @@ impl Shot {
     /// another, are parted by semicolons. So what lights up under the pointer
     /// can be photographed, and so can a menu that a press opens.
     /// `<frame>:"<words>` types them instead, into whatever has the keyboard.
+    /// `<frame>:key:Enter` presses Enter, `<frame>:key:Cmd+L` starts
+    /// address entry. A key is released on the following frame.
     pub fn hand(&self) -> Vec<egui::Event> {
         let Ok(moves) = std::env::var("HEION_SHOT_HAND") else {
             return Vec::new();
         };
         let mut events = Vec::new();
         for each in moves.split(';') {
+            if let Some(key) = hand_key(each, self.frame) {
+                events.push(key);
+                continue;
+            }
             if let Some((frame, words)) = each.split_once(":\"") {
                 if frame.parse() == Ok(self.frame) {
                     events.push(egui::Event::Text(words.to_owned()));
@@ -291,5 +319,32 @@ impl Shot {
             None => log::warn!("the framebuffer did not come back the size it said"),
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn simulated_keys_press_once_and_release_locally() {
+        use egui::{Event, Key, Modifiers};
+        for frame in [11, 12] {
+            let Some(Event::Key {
+                key: Key::L,
+                pressed,
+                repeat: false,
+                modifiers,
+                ..
+            }) = super::hand_key("11:key:Cmd+L", frame)
+            else {
+                panic!("missing key")
+            };
+            assert_eq!(pressed, frame == 11);
+            assert_eq!(modifiers, Modifiers::COMMAND);
+        }
+        for frame in [10, 13, 925] {
+            assert!(super::hand_key("11:key:Enter", frame).is_none());
+        }
+        assert!(super::hand_key("11:120,60!", 11).is_none());
+        assert!(super::hand_key("11:\"a:key:Enter", 11).is_none());
     }
 }
