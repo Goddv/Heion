@@ -904,3 +904,4 @@ menu-window = Fenêtre
 menu-minimize = Placer dans le Dock
 menu-zoom-window = Zoom
 menu-bring-all-to-front = Tout ramener au premier plan
+updates-fjord-summary = Fjord suit le thème de Heion. Cliquez sur l’image pour passer du jour à la nuit. La loupe à côté des onglets ouverts permet de retrouver une page dans tous vos espaces.

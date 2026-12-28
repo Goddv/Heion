@@ -1050,3 +1050,4 @@ settings-updates-installed = Installed
 settings-updates-latest = Latest
 settings-updates-preferences = Checking and installing
 settings-open-updates = Updates…
+updates-fjord-summary = Fjord follows your theme. Select the picture to switch between day and night. Use the magnifying glass beside Open tabs to find a page across your Spaces.

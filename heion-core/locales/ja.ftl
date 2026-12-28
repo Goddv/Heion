@@ -529,3 +529,4 @@ menu-window = ウインドウ
 menu-minimize = しまう
 menu-zoom-window = 拡大/縮小
 menu-bring-all-to-front = すべてを手前に移動
+updates-fjord-summary = フィヨルドの風景はテーマに合わせて変わります。画像を押して昼と夜を切り替えてみましょう。開いているタブの横にある虫眼鏡から、すべてのスペースのページを検索できます。

@@ -1050,3 +1050,4 @@ settings-updates-installed = Installed
 settings-updates-latest = Latest
 settings-updates-preferences = Checking and installing
 settings-open-updates = Updates…
+updates-fjord-summary = O Fjord acompanha o tema do Heion. Toque na imagem para alternar entre dia e noite. Use a lupa ao lado das abas abertas para buscar uma página em qualquer espaço.
