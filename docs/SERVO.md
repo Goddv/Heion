@@ -329,7 +329,7 @@ patches. Adapt patches that need changes against the current engine.
 ## Build the macOS streaming package
 
 Install the [GStreamer 1.28.10 SDK](PACKAGING.md#audio-and-video). The bundler
-downloads the matching source and builds the patched MSE library.
+downloads the matching source and builds the patched MSE and Play libraries.
 The [native patch](../patches/gstreamer/1.28.10-media-source.patch) fixes a
 deadlock during separate audio and video initialization and corrects the
 source-buffer update, abort, removal, and seek behavior needed for adaptive
@@ -337,6 +337,12 @@ playback. It also keeps the duration a page sets, takes its locks in one order
 when a seek meets an append, and waits for an element that is linked but not
 started yet. It gives compressed video a 128 MiB per-buffer limit and retains
 the 16 MiB audio limit.
+
+During a seek, MSE wakes the track feed before joining it. GstPlay can
+flush a stream when the pending pause needs data from the new position.
+It waits for that data before reporting the seek complete. When supplying
+`HEION_GSTREAMER_MSE_LIBRARY` on macOS, keep the matching patched
+`libgstplay-1.0.0.dylib` beside it.
 Keep `CARGO_TARGET_DIR` pointed to the same Heion target directory across
 worktrees and rebuilds.
 

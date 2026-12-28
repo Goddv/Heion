@@ -325,6 +325,7 @@ jobs:
           echo "--- signature ---"
           if [ "$FEATURES_MEDIA" = true ]; then
             test "$(lipo -archs "$APP/Contents/MacOS/lib/libgstmse-1.0.0.dylib")" = "$WANT_ARCH"
+            test "$(lipo -archs "$APP/Contents/MacOS/lib/libgstplay-1.0.0.dylib")" = "$WANT_ARCH"
             test -f "$APP/Contents/MacOS/lib/libgstmse.dylib"
           fi
           codesign -dv --verbose=4 "$APP" 2>&1 | head -20

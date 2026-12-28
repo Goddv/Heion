@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build only the patched MSE library against an existing GStreamer 1.28.10 SDK.
+# Build the patched MSE and Play libraries against an existing GStreamer 1.28.10 SDK.
 set -euo pipefail
 
 repo="$(cd "$(dirname -- "$0")/.." && pwd)"
@@ -18,6 +18,7 @@ fi
 mkdir -p "$output"
 output="$(cd "$output" && pwd)"
 library="$output/libgstmse-1.0.0.dylib"
+play_library="$output/libgstplay-1.0.0.dylib"
 inputs="$output/build-inputs.sha256"
 fingerprint=
 if [ "$source_dir" = --download ]; then
@@ -29,7 +30,7 @@ if [ "$source_dir" = --download ]; then
             pkg-config --cflags --libs gstreamer-app-1.0
         } | shasum -a 256 | cut -d ' ' -f1
     )"
-    if [ -f "$library" ] && [ -f "$inputs" ] && [ "$(cat "$inputs")" = "$fingerprint" ]; then
+    if [ -f "$library" ] && [ -f "$play_library" ] && [ -f "$inputs" ] && [ "$(cat "$inputs")" = "$fingerprint" ]; then
         printf '%s\n' "$library"
         exit
     fi
@@ -38,7 +39,8 @@ fi
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 relative="subprojects/gst-plugins-bad/gst-libs/gst/mse"
-mkdir -p "$scratch/$relative"
+play_dir="subprojects/gst-plugins-bad/gst-libs/gst/play"
+mkdir -p "$scratch/$relative" "$scratch/$play_dir"
 if [ "$source_dir" = --download ]; then
     package=gst-plugins-bad-1.28.10
     archive="$output/$package.tar.xz"
@@ -50,9 +52,11 @@ if [ "$source_dir" = --download ]; then
         mv "$scratch/$package.tar.xz" "$archive"
     fi
     printf '%s  %s\n' "$checksum" "$archive" | shasum -a 256 -c >&2
-    tar -xf "$archive" -C "$scratch" "$package/gst-libs/gst/mse"
+    tar -xf "$archive" -C "$scratch" "$package/gst-libs/gst/mse" "$package/gst-libs/gst/play"
+    cp "$scratch/$package/gst-libs/gst/play/"*.{c,h} "$scratch/$play_dir/"
     cp "$scratch/$package/gst-libs/gst/mse/"*.{c,h} "$scratch/$relative/"
 else
+    cp "$source_dir/$play_dir/"*.{c,h} "$scratch/$play_dir/"
     cp "$source_dir/$relative/"*.{c,h} "$scratch/$relative/"
 fi
 cd "$scratch"
@@ -98,6 +102,15 @@ clang "${arch_flags[@]}" -dynamiclib -mmacosx-version-min=15.0 \
     -I "$PWD/include" $(pkg-config --cflags gstreamer-app-1.0) \
     -install_name "$library" -compatibility_version 2810.0.0 \
     ./*.c $(pkg-config --libs gstreamer-app-1.0) -o "$scratch/libgstmse-1.0.0.dylib"
+cd "$scratch/$play_dir"
+play_deps=(gstreamer-base-1.0 gstreamer-video-1.0 gstreamer-audio-1.0 gstreamer-tag-1.0 gstreamer-pbutils-1.0)
+# shellcheck disable=SC2046
+clang "${arch_flags[@]}" -dynamiclib -mmacosx-version-min=15.0 -Wl,-headerpad_max_install_names \
+    -DBUILDING_GST_PLAY -DGST_USE_UNSTABLE_API '-DG_LOG_DOMAIN="GStreamer-Play"' \
+    $(pkg-config --cflags "${play_deps[@]}") \
+    -install_name "$play_library" -compatibility_version 2811.0.0 -current_version 2811.0.0 \
+    ./*.c $(pkg-config --libs "${play_deps[@]}") -o "$scratch/libgstplay-1.0.0.dylib"
+mv "$scratch/libgstplay-1.0.0.dylib" "$play_library"
 mv "$scratch/libgstmse-1.0.0.dylib" "$library"
 printf '%s\n' "$fingerprint" > "$scratch/build-inputs.sha256"
 mv "$scratch/build-inputs.sha256" "$inputs"

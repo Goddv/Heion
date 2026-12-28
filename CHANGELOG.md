@@ -14,6 +14,9 @@
 - The GStreamer player keeps the last frame and playback position at the
   end of the stream. It defers the backend pause that rewound the video
   until the page actually seeks. Looping and replay remain available.
+- Seeking back in a stream can now interrupt a pending jump to a section
+  that has yet to load. Repeated seeks wake the media feed immediately
+  and no longer need another frame from the old position to finish pausing.
 - The offline fixture in `tests/animation` checks eleven JavaScript animation
   libraries during playback and tab switches. Its npm dependencies stay
   outside the app.

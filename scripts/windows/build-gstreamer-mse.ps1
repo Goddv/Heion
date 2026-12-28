@@ -1,23 +1,21 @@
 <#
 .SYNOPSIS
-    Build GStreamer's Media Source library for Windows with Heion's patch.
+    Build GStreamer's Media Source and Play libraries for Windows with Heion's patch.
 
 .DESCRIPTION
-    The Windows counterpart of scripts/build-gstreamer-mse.sh. It builds that
-    one library, gstmse-1.0-0.dll, from the gst-plugins-bad release tarball
-    against an SDK from install-gstreamer.ps1. It has the exports of the SDK's
-    own, so the engine links to the SDK's and package-windows.ps1 ships this
-    one (-MseLibrary).
+    The Windows counterpart of scripts/build-gstreamer-mse.sh. It builds both
+    libraries from the gst-plugins-bad release tarball against an SDK from
+    install-gstreamer.ps1. The engine links to the SDK's import libraries and
+    package-windows.ps1 ships the patched DLLs together (-MseLibrary).
 
     Needs Visual Studio's C++ tools, Git and Python: python on PATH, or the
-    one HEION_PYTHON names. A library built before from the same inputs is
-    kept.
+    one HEION_PYTHON names. A pair built before from the same inputs is kept.
 
 .PARAMETER GStreamerRoot
     The SDK's directory.
 
 .PARAMETER Output
-    The directory that receives gstmse-1.0-0.dll.
+    The directory that receives gstmse-1.0-0.dll and gstplay-1.0-0.dll.
 #>
 [CmdletBinding()]
 param(
@@ -31,7 +29,8 @@ $ErrorActionPreference = 'Stop'
 $Version = '1.28.10'
 $Sha256 = 'd1f977b31a955f2e4056bf76e4140aedb6514dd4ac6cf827677053b6778b37ae'
 $Name = "gst-plugins-bad-$Version"
-$Library = 'gstmse-1.0-0.dll'
+$MseLibrary = 'gstmse-1.0-0.dll'
+$PlayLibrary = 'gstplay-1.0-0.dll'
 
 function Invoke-Tool {
     param([string] $What, [scriptblock] $Command)
@@ -51,9 +50,10 @@ $fingerprint = @(
     (Get-FileHash -Algorithm SHA256 $patch).Hash
     (Get-FileHash -Algorithm SHA256 (Join-Path $GStreamerRoot 'bin\gstreamer-1.0-0.dll')).Hash
 ) -join ' '
-if ((Test-Path "$Output\$Library") -and (Test-Path $inputs) -and
+if ((Test-Path -LiteralPath "$Output\$MseLibrary" -PathType Leaf) -and
+    (Test-Path -LiteralPath "$Output\$PlayLibrary" -PathType Leaf) -and (Test-Path $inputs) -and
     (Get-Content $inputs -Raw).Trim() -eq $fingerprint) {
-    Write-Host "==> $Library is already built in $Output"
+    Write-Host "==> $MseLibrary and $PlayLibrary are already built in $Output"
     exit 0
 }
 
@@ -67,7 +67,7 @@ $python = if ($env:HEION_PYTHON) { $env:HEION_PYTHON } else { 'python' }
 $work = Join-Path ([IO.Path]::GetTempPath()) "heion-mse-$PID"
 New-Item -ItemType Directory -Path $work | Out-Null
 
-Write-Host "==> building $Library $Version with Heion's patch"
+Write-Host "==> building $MseLibrary and $PlayLibrary $Version with Heion's patch"
 $archive = Join-Path $work "$Name.tar.xz"
 Invoke-Tool 'downloading gst-plugins-bad' {
     & curl.exe -fLsS --retry 5 --retry-delay 2 --retry-all-errors -o $archive `
@@ -84,6 +84,8 @@ Invoke-Tool 'unpacking gst-plugins-bad' {
 # The patch is written against the monorepo; -p3 strips its subproject prefix.
 # Its lines end in LF, whatever Git made of them in the checkout.
 $source = Join-Path $work $Name
+$playSource = Join-Path $source 'gst-libs\gst\play\gstplay.c'
+$originalPlay = (Get-FileHash -LiteralPath $playSource).Hash
 $lf = Join-Path $work 'media-source.patch'
 [IO.File]::WriteAllText($lf, [IO.File]::ReadAllText($patch).Replace("`r`n", "`n"))
 Push-Location $source
@@ -94,7 +96,8 @@ try {
 }
 # git apply skips a file it takes to be outside its repository and says
 # nothing, so see that the patch is really in.
-if (-not (Select-String -Quiet -SimpleMatch 'append_with_seqnum' "$source\gst-libs\gst\mse\gstappendpipeline.c")) {
+if ((Get-FileHash -LiteralPath $playSource).Hash -eq $originalPlay -or
+    -not (Select-String -Quiet -SimpleMatch 'append_with_seqnum' "$source\gst-libs\gst\mse\gstappendpipeline.c")) {
     throw "the patch did not apply in $source"
 }
 
@@ -125,11 +128,13 @@ set "PKG_CONFIG_PATH=$GStreamerRoot\lib\pkgconfig"
 set "CC=cl"
 set "CXX=cl"
 meson setup "$work\build" "$source" --native-file "$native" --buildtype=release -Db_ndebug=if-release -Dauto_features=disabled -Dmse=enabled -Dtests=disabled -Dexamples=disabled -Ddoc=disabled -Dnls=disabled -Dintrospection=disabled || exit /b 1
-meson compile -C "$work\build" gstmse-1.0:shared_library || exit /b 1
+meson compile -C "$work\build" gstmse-1.0:shared_library gstplay-1.0:shared_library || exit /b 1
 "@.Replace("`r`n", "`n").Replace("`n", "`r`n"))
-Invoke-Tool "building $Library" { & cmd.exe /d /c $batch }
+Invoke-Tool "building $MseLibrary and $PlayLibrary" { & cmd.exe /d /c $batch }
 
-Copy-Item "$work\build\gst-libs\gst\mse\$Library" $Output -Force
+Copy-Item "$work\build\gst-libs\gst\mse\$MseLibrary" $Output -Force
+Copy-Item "$work\build\gst-libs\gst\play\$PlayLibrary" $Output -Force
 [IO.File]::WriteAllText($inputs, "$fingerprint`n")
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
-Write-Host "    $Output\$Library"
+Write-Host "    $Output\$MseLibrary"
+Write-Host "    $Output\$PlayLibrary"

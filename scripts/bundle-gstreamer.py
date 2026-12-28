@@ -26,6 +26,7 @@ GSTREAMER_ROOT = os.environ.get(
     "HEION_GSTREAMER_ROOT", "/Library/Frameworks/GStreamer.framework/Versions/1.0"
 )
 MSE_LIBRARY = "libgstmse-1.0.0.dylib"
+PLAY_LIBRARY = "libgstplay-1.0.0.dylib"
 
 # Taken from the `gstreamer_plugin_lists` directory of the servo 0.5.0 crate
 # (common.rs.in and macos.rs.in). Kept here rather than read out of the crate
@@ -187,7 +188,10 @@ def main(app, mse_library=None):
     pending = set(binary_dependencies)
     missing = []
     plugins = [*PLUGINS]
+    overrides = {}
     if mse_library:
+        overrides[MSE_LIBRARY] = mse_library
+        overrides[PLAY_LIBRARY] = os.path.join(os.path.dirname(mse_library), PLAY_LIBRARY)
         plugins.append("gstmse")
         mse_plugin = os.path.join(gstreamer_libs, "gstreamer-1.0", "libgstmse.dylib")
         if not os.path.isfile(mse_plugin):
@@ -219,8 +223,7 @@ def main(app, mse_library=None):
             copied.add(dependency)
             source = resolve_rpath(dependency, gstreamer_libs)
             name = os.path.basename(source)
-            if mse_library and name == MSE_LIBRARY:
-                source = mse_library
+            source = overrides.get(name, source)
             transitive = non_system_dependencies(source)
             destination = os.path.join(libraries, name)
             if not os.path.exists(destination):
@@ -248,6 +251,10 @@ def main(app, mse_library=None):
                 )
 
             pending.update(transitive - copied)
+
+    for name in overrides:
+        if name not in by_basename:
+            raise SystemExit(f"no packaged dependency links to {name}")
 
     total = sum(
         os.path.getsize(os.path.join(libraries, name)) for name in os.listdir(libraries)
