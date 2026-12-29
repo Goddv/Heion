@@ -22,53 +22,51 @@ pub(super) fn draw_downloads_page(
             .max_rect(page)
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
-    pane.shrink_clip_rect(page);
+    pane.shrink_clip_rect(super::builtin_clip(page));
     let ui = &mut pane;
 
-    egui::ScrollArea::vertical()
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            let can_clear = chrome
-                .downloads
-                .items
-                .iter()
-                .any(|item| item.state != DownloadState::Running);
-            settings_page::page_heading_icon(
+    super::builtin_scroll(ui, egui::ScrollArea::vertical(), |ui| {
+        let can_clear = chrome
+            .downloads
+            .items
+            .iter()
+            .any(|item| item.state != DownloadState::Running);
+        settings_page::page_heading_icon(
+            ui,
+            &palette,
+            Icon::Download,
+            tr("common-downloads"),
+            Some(tr("downloads-description")),
+            |ui| {
+                if can_clear
+                    && icons::labelled_button(
+                        ui,
+                        Icon::Trash,
+                        15.0,
+                        &palette,
+                        true,
+                        tr("chrome-clear-finished"),
+                    )
+                    .clicked()
+                {
+                    actions.push(UiAction::ClearDownloads);
+                }
+            },
+        );
+        downloads_folder_row(ui, &palette, actions);
+        ui.add_space(12.0);
+        if !cfg!(feature = "engine-downloads") {
+            limitation(
                 ui,
                 &palette,
-                Icon::Download,
-                tr("common-downloads"),
-                Some(tr("downloads-description")),
-                |ui| {
-                    if can_clear
-                        && icons::labelled_button(
-                            ui,
-                            Icon::Trash,
-                            15.0,
-                            &palette,
-                            true,
-                            tr("chrome-clear-finished"),
-                        )
-                        .clicked()
-                    {
-                        actions.push(UiAction::ClearDownloads);
-                    }
-                },
+                Icon::Info,
+                tr("chrome-built-without-engine-downloads-responses-the-engine"),
             );
-            downloads_folder_row(ui, &palette, actions);
-            ui.add_space(12.0);
-            if !cfg!(feature = "engine-downloads") {
-                limitation(
-                    ui,
-                    &palette,
-                    Icon::Info,
-                    tr("chrome-built-without-engine-downloads-responses-the-engine"),
-                );
-                ui.add_space(14.0);
-            }
-            downloads_overview(ui, chrome, actions);
-            downloads_list(ui, chrome, actions);
-        });
+            ui.add_space(14.0);
+        }
+        downloads_overview(ui, chrome, actions);
+        downloads_list(ui, chrome, actions);
+    });
 }
 
 /// Where downloads go, with a way to look in the folder and to change it.

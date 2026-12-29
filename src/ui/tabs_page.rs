@@ -140,7 +140,7 @@ pub(super) fn draw(
             .max_rect(page)
             .layout(Layout::top_down(Align::Min)),
     );
-    ui.shrink_clip_rect(page);
+    ui.shrink_clip_rect(super::builtin_clip(page));
 
     let new_tab = |ui: &mut Ui| {
         let new = if page.width() < 430.0 {
@@ -167,32 +167,30 @@ pub(super) fn draw(
         page_heading(&mut ui, &palette, tr("tabs-title"), None, new_tab);
     }
 
-    egui::ScrollArea::vertical()
-        .auto_shrink([false, false])
-        .show(&mut ui, |ui| {
-            filters(ui, chrome);
-            let mut entries = matching_tabs(chrome.browser, chrome.settings.space_colour);
-            let mut memory = egui::collapsing_header::CollapsingState::load_with_default_open(
-                ui.ctx(),
-                ui.scope_id().with("memory"),
-                false,
+    super::builtin_scroll(&mut ui, egui::ScrollArea::vertical(), |ui| {
+        filters(ui, chrome);
+        let mut entries = matching_tabs(chrome.browser, chrome.settings.space_colour);
+        let mut memory = egui::collapsing_header::CollapsingState::load_with_default_open(
+            ui.ctx(),
+            ui.scope_id().with("memory"),
+            false,
+        );
+        let states = entries.iter().map(|entry| state_of(chrome, entry.tab));
+        let activity = overview(ui, &palette, states, chrome.memory_footprint, &mut memory);
+        entries.retain(|entry| activity.includes(state_of(chrome, entry.tab)));
+        memory.show_body_unindented(ui, |ui| {
+            sleep_settings(
+                ui,
+                &palette,
+                bulk_targets(chrome.browser, &entries),
+                &mut chrome.settings.suspend_tabs_after,
+                actions,
             );
-            let states = entries.iter().map(|entry| state_of(chrome, entry.tab));
-            let activity = overview(ui, &palette, states, chrome.memory_footprint, &mut memory);
-            entries.retain(|entry| activity.includes(state_of(chrome, entry.tab)));
-            memory.show_body_unindented(ui, |ui| {
-                sleep_settings(
-                    ui,
-                    &palette,
-                    bulk_targets(chrome.browser, &entries),
-                    &mut chrome.settings.suspend_tabs_after,
-                    actions,
-                );
-            });
-            ui.add_space(10.0);
-            lists(ui, chrome, entries, activity, actions);
-            ui.add_space(24.0);
         });
+        ui.add_space(10.0);
+        lists(ui, chrome, entries, activity, actions);
+        ui.add_space(24.0);
+    });
 }
 
 /// Counts and results use exactly the same predicates, within the current

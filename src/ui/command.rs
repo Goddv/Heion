@@ -1042,7 +1042,7 @@ fn commands(
         (
             tr("command-clear-browsing-data"),
             Icon::Trash,
-            UiAction::OpenSettingsSection(crate::state::SettingsSection::Privacy),
+            UiAction::OpenSetting("browsing-data-title"),
         ),
         (
             tr("command-import-bookmarks"),

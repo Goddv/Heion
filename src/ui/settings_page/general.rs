@@ -1,11 +1,10 @@
-//! Settings › General: profiles, browsing, the trackpad, sync and resetting
-//! Heion.
+//! Settings › Profiles and General.
 
 use super::*;
 use crate::engines;
 use crate::widgets::Controls as _;
 
-pub(crate) fn settings_general(
+pub(super) fn settings_profiles(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
     palette: &Palette,
@@ -18,60 +17,76 @@ pub(crate) fn settings_general(
         chrome.wallpaper.can_generate(),
         actions,
     );
-    browsing_settings(ui, chrome, palette, actions);
-    trackpad_settings(ui, chrome, palette, actions);
-    sync_placeholder(ui, palette);
-    reset_settings(ui, palette, actions);
+    bookmark_settings(ui, chrome, palette, actions);
+    reset_settings(ui, palette, chrome.profiles, actions);
 }
 
-/// Where Heion starts, where it searches, and in which language.
+pub(super) fn settings_general(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    browsing_settings(ui, chrome, palette, actions);
+    trackpad_settings(ui, chrome, palette, actions);
+    settings_downloads(ui, chrome, palette, actions);
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    if crate::macos_sheet::summary_available() {
+        settings_section(ui, palette, "settings-quiet-mode", |ui| {
+            super::target_row(ui, "settings-quiet-summary", |ui| {
+                if switch(
+                    ui,
+                    &mut chrome.settings.quiet_summary,
+                    tr("settings-quiet-summary"),
+                    Some(tr("settings-quiet-summary-detail")),
+                    palette,
+                ) {
+                    actions.push(UiAction::SettingsChanged);
+                }
+            });
+        });
+    }
+}
+
+/// Where Heion searches, and in which language.
 fn browsing_settings(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    settings_section(ui, palette, tr("settings-browsing"), |ui| {
-        let homepage = tr("settings-homepage");
-        setting_row(ui, palette, homepage, None, |ui| {
-            let field = crate::overlay_glass::text_field(
-                ui,
-                TextEdit::singleline(&mut chrome.settings.homepage)
-                    .font(FontId::proportional(13.0))
-                    .desired_width(250.0_f32.min(ui.available_width() - 24.0)),
-            )
-            .response;
-            field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, homepage));
-            if field.lost_focus() {
-                actions.push(UiAction::SettingsChanged);
-            }
-        });
-        setting_row(ui, palette, tr("settings-search-engine"), None, |ui| {
-            egui::ComboBox::from_id_salt("search_engine")
-                .selected_text(engines::named(ui.ctx(), chrome.settings.search_engine))
-                .width(170.0)
-                .show_glass(ui, |ui| {
-                    for engine in SearchEngine::ALL {
-                        if ui
-                            .selectable_value(
-                                &mut chrome.settings.search_engine,
-                                engine,
-                                engines::named(ui.ctx(), engine),
-                            )
-                            .changed()
-                        {
-                            actions.push(UiAction::SettingsChanged);
+    settings_section(ui, palette, "settings-browsing", |ui| {
+        super::target_row(ui, "settings-search-engine", |ui| {
+            setting_row(ui, palette, tr("settings-search-engine"), None, |ui| {
+                egui::ComboBox::from_id_salt("search_engine")
+                    .selected_text(engines::named(ui.ctx(), chrome.settings.search_engine))
+                    .width(170.0)
+                    .show_glass(ui, |ui| {
+                        for engine in SearchEngine::ALL {
+                            if ui
+                                .selectable_value(
+                                    &mut chrome.settings.search_engine,
+                                    engine,
+                                    engines::named(ui.ctx(), engine),
+                                )
+                                .changed()
+                            {
+                                actions.push(UiAction::SettingsChanged);
+                            }
                         }
-                    }
-                });
+                    });
+            });
         });
-        setting_row(
-            ui,
-            palette,
-            tr("ui-language"),
-            Some(tr("language-fallback")),
-            |ui| language_picker(ui, chrome.settings, true, actions),
-        );
+
+        super::target_row(ui, "ui-language", |ui| {
+            setting_row(
+                ui,
+                palette,
+                tr("ui-language"),
+                Some(tr("language-fallback")),
+                |ui| language_picker(ui, chrome.settings, true, actions),
+            );
+        });
     });
 }
 
@@ -80,7 +95,7 @@ fn browsing_settings(
 /// The list is the app's: each change goes back to it as an action, which
 /// writes it to disk. Opening one reopens Heion on it, because the engine
 /// cannot change folders while it runs.
-pub(super) fn profile_settings(
+fn profile_settings(
     ui: &mut Ui,
     palette: &Palette,
     shown: &crate::profiles::Shown,
@@ -110,7 +125,7 @@ pub(super) fn profile_settings(
     let in_use = shown.active.as_str();
     let mut changed = false;
 
-    settings_section(ui, palette, tr("profiles-title"), |ui| {
+    settings_section(ui, palette, "profiles-title", |ui| {
         // The profile in use leads, larger, as who you are here; the others
         // follow as rows to open.
         let mut listed = registry.profiles.clone();
@@ -156,28 +171,39 @@ pub(super) fn profile_settings(
 
         row_divider(ui, palette);
         ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            let field = crate::overlay_glass::text_field(
-                ui,
-                TextEdit::singleline(&mut editing.new_name)
-                    .char_limit(profiles::MAX_NAME)
-                    .hint_text(tr("profiles-new-name"))
-                    .font(FontId::proportional(13.0))
-                    .desired_width((ui.available_width() - 120.0).clamp(120.0, 280.0)),
-            )
-            .response;
-            let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            let ready = !editing.new_name.trim().is_empty();
-            if (ui
-                .press_if(ready, egui::Button::new(tr("profiles-add")))
-                .clicked()
-                || enter)
-                && ready
-            {
-                registry.add(&editing.new_name);
-                editing.new_name.clear();
-                changed = true;
-            }
+        let focus = super::target_requested(ui, "profiles-new-name");
+        super::target_row(ui, "profiles-new-name", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let field = crate::overlay_glass::text_field(
+                    ui,
+                    TextEdit::singleline(&mut editing.new_name)
+                        .char_limit(profiles::MAX_NAME)
+                        .hint_text(tr("profiles-new-name"))
+                        .font(FontId::proportional(13.0))
+                        .desired_width((ui.available_width() - 120.0).clamp(120.0, 280.0)),
+                )
+                .response;
+                field.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::TextInput, true, tr("profiles-new-name"))
+                });
+                if focus {
+                    field.request_focus();
+                }
+                let enter = !focus
+                    && field.lost_focus()
+                    && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                let ready = !editing.new_name.trim().is_empty();
+                if (ui
+                    .press_if(ready, egui::Button::new(tr("profiles-add")))
+                    .clicked()
+                    || enter)
+                    && ready
+                {
+                    registry.add(&editing.new_name);
+                    editing.new_name.clear();
+                    changed = true;
+                }
+            });
         });
         note(ui, palette, tr("profiles-note"));
     });
@@ -203,7 +229,7 @@ pub(super) fn profile_settings(
                 )),
             );
             ui.add_space(12.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.press(tr("common-cancel")).clicked() {
                     ui.close();
                 }
@@ -377,44 +403,109 @@ pub(super) fn profile_badge(
     });
 }
 
-/// Where Heion Sync will be: an account to keep Spaces, tabs and passwords
-/// the same on each Mac. Not built yet, and the card says so plainly rather
-/// than offering a sign-in that goes nowhere.
-pub(super) fn sync_placeholder(ui: &mut Ui, palette: &Palette) {
-    settings_section(ui, palette, tr("sync-title"), |ui| {
-        let size = Vec2::splat(40.0);
-        let picture = |ui: &mut Ui| {
-            let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-            icon_tile(ui.painter(), rect, Icon::Cloud, palette);
-        };
-        led_row(
+/// Display the identity that owns the data before destructive operations.
+pub(super) fn profile_scope(profiles: &crate::profiles::Shown) -> String {
+    let name = profiles
+        .registry
+        .get(&profiles.active)
+        .map(crate::profiles::Profile::label)
+        .unwrap_or_else(|| tr("profiles-default-name").to_owned());
+    crate::l10n::message("settings-profile-scope", [("name", name.into())])
+}
+
+/// Bookmark files: the pinned tabs, folders and favourites, in and out.
+fn bookmark_settings(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    settings_section(ui, palette, "settings-bookmarks", |ui| {
+        if let Some(space) = chrome
+            .browser
+            .workspaces
+            .get(chrome.browser.active_workspace)
+        {
+            ui.label(crate::l10n::message(
+                "settings-space-scope",
+                [("name", space.name.clone().into())],
+            ));
+        }
+        note(ui, palette, tr("settings-bookmarks-note"));
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            if ui.press(tr("settings-import")).clicked() {
+                actions.push(UiAction::ImportBookmarks);
+            }
+            if ui.press(tr("settings-export")).clicked() {
+                actions.push(UiAction::ExportBookmarks);
+            }
+        });
+        if !chrome.browser.bookmark_notice.is_empty() {
+            note(ui, palette, chrome.browser.bookmark_notice.clone());
+        }
+    });
+}
+
+/// What a two-finger swipe each way does over a page.
+fn trackpad_settings(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    use crate::gestures::GestureAction;
+
+    settings_section(ui, palette, "settings-trackpad", |ui| {
+        let gestures = &mut chrome.settings.gestures;
+        let mut changed = switch(
             ui,
+            &mut gestures.enabled,
+            tr("settings-two-finger-swipes"),
+            Some(tr("settings-a-quick-straight-flick-a-slow-or")),
             palette,
-            (size, picture),
-            tr("sync-account-name"),
-            Some(tr(crate::l10n::on_this_device(
-                "sync-account-detail",
-                "sync-account-detail-computer",
-            ))),
-            |ui| {
-                let label = tr("sync-work-in-progress");
-                status_pill(ui, palette, label, palette.warning, Sense::hover());
-            },
         );
-        note(
-            ui,
-            palette,
-            tr(crate::l10n::on_this_device(
-                "sync-placeholder-note",
-                "sync-placeholder-note-computer",
-            )),
-        );
+        if gestures.enabled {
+            let refresh =
+                (gestures.down == GestureAction::Reload).then(|| tr("settings-pull-to-refresh"));
+            for (label, hint, slot) in [
+                (
+                    tr("settings-swipe-right"),
+                    Some(tr("settings-outside-sidebar")),
+                    &mut gestures.right,
+                ),
+                (tr("settings-swipe-left"), None, &mut gestures.left),
+                (tr("settings-swipe-down"), refresh, &mut gestures.down),
+                (tr("settings-swipe-up"), None, &mut gestures.up),
+            ] {
+                setting_row(ui, palette, label, hint, |ui| {
+                    egui::ComboBox::from_id_salt(("gesture", label))
+                        .selected_text(slot.label())
+                        .width(170.0)
+                        .show_glass(ui, |ui| {
+                            for option in GestureAction::ALL {
+                                changed |=
+                                    ui.selectable_value(slot, option, option.label()).changed();
+                            }
+                        });
+                });
+            }
+            note(ui, palette, tr("settings-sidebar-space-swipes"));
+        }
+        if changed {
+            actions.push(UiAction::SettingsChanged);
+        }
     });
 }
 
 /// Restore the default settings, or erase everything and start again. Each
 /// asks first, and says what it keeps and what it removes.
-pub(super) fn reset_settings(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
+fn reset_settings(
+    ui: &mut Ui,
+    palette: &Palette,
+    profiles: &crate::profiles::Shown,
+    actions: &mut Vec<UiAction>,
+) {
     #[derive(Clone, Copy, PartialEq)]
     enum Confirm {
         Defaults,
@@ -425,7 +516,8 @@ pub(super) fn reset_settings(ui: &mut Ui, palette: &Palette, actions: &mut Vec<U
     let mut confirm = ctx
         .data(|data| data.get_temp::<Option<Confirm>>(confirm_id))
         .flatten();
-    danger_section(ui, palette, tr("settings-reset-heion"), |ui| {
+    danger_section(ui, palette, "settings-reset-heion", |ui| {
+        ui.label(profile_scope(profiles));
         setting_row(
             ui,
             palette,
@@ -474,10 +566,11 @@ pub(super) fn reset_settings(ui: &mut Ui, palette: &Palette, actions: &mut Vec<U
         let modal = confirm_modal(confirm_id.with("modal"), palette).show(&ctx, |ui| {
             ui.set_max_width(360.0);
             ui.heading(title.trim_end_matches('…'));
+            ui.label(profile_scope(profiles));
             ui.add_space(4.0);
             note(ui, palette, body);
             ui.add_space(12.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.press(tr("common-cancel")).clicked() {
                     ui.close();
                 }

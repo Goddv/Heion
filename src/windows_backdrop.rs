@@ -2,7 +2,7 @@
 //! `docs/WINDOWS-MATERIALS.md`. On by default from Windows 11 22H2, the
 //! first release with these backdrops; `HEION_MICA=0` turns it off.
 //! They stand where the Mac's materials do: Mica for Frosted, Acrylic for
-//! Liquid Glass, and Settings › Sidebar & Window chooses between them as it
+//! Liquid Glass, and Settings › Appearance chooses between them as it
 //! chooses Frosted or Liquid Glass on the Mac.
 //!
 //! Two things have to hold for the Desktop Window Manager's backdrop to show

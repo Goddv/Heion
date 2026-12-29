@@ -209,30 +209,74 @@ pub(super) struct Kept {
     pub remove: String,
 }
 
-/// The things of one kind kept about sites, each with the button that takes
-/// it away. A long list opens on its first few, and a search on the ones that
-/// answer it. Returns which of them is to go.
-pub(super) fn kept_list(ui: &mut Ui, palette: &Palette, kept: &[Kept]) -> Option<usize> {
+/// Keep the original index, since removal is applied to the unfiltered list.
+fn matching_records(kept: &[Kept], filter: &str) -> Vec<usize> {
+    let query = filter.to_lowercase();
+    let words: Vec<_> = query.split_whitespace().collect();
+    if words.is_empty() {
+        return (0..kept.len()).collect();
+    }
+    kept.iter()
+        .enumerate()
+        .filter_map(|(index, record)| {
+            let name = record.name.to_lowercase();
+            let detail = record.detail.to_lowercase();
+            words
+                .iter()
+                .all(|&word| name.contains(word) || detail.contains(word))
+                .then_some(index)
+        })
+        .collect()
+}
+
+/// Only filter records inside their own card, never in the Settings index.
+/// The query and disclosure are transient and scoped to the current tab.
+pub(super) fn kept_list(
+    ui: &mut Ui,
+    palette: &Palette,
+    tab: Option<TabId>,
+    kept: &[Kept],
+) -> Option<usize> {
     const FEW: usize = 6;
     let ctx = ui.ctx().clone();
-    let id = ui.scope_id().with("all");
-    let all = ctx
-        .data(|data| data.get_temp::<bool>(id))
+    let id = ui.scope_id().with(("kept", tab));
+    let mut filter = ctx
+        .data(|data| data.get_temp::<String>(id))
         .unwrap_or_default();
-    let search = ctx.data(|data| data.get_temp::<CardSearch>(settings_search_id()));
-    let reading = search.as_ref().is_some_and(|search| search.reading);
-    let mut listed: Vec<usize> = (0..kept.len()).collect();
-    if search.is_some() && !reading {
-        let answers = |&index: &usize| {
-            let Kept { name, detail, .. } = &kept[index];
-            answers_search(&ctx, name, Some(detail))
-        };
-        if listed.iter().any(answers) {
-            listed.retain(answers);
-        }
+    if kept.is_empty() {
+        ctx.data_mut(|data| {
+            data.remove::<String>(id);
+            data.remove::<bool>(id.with("all"));
+        });
+        return None;
     }
-    // One or two more are not worth a button.
-    let long = listed.len() > FEW + 2 && !reading;
+    let previous = filter.clone();
+    ui.add_space(6.0);
+    ui.push_id(id, |ui| {
+        builtin_search(
+            ui,
+            palette,
+            "record_filter",
+            &mut filter,
+            tr("settings-record-filter"),
+        );
+    });
+    ui.add_space(4.0);
+    let listed = matching_records(kept, &filter);
+    if filter != previous {
+        ctx.data_mut(|data| {
+            data.insert_temp(id, filter);
+            data.remove::<bool>(id.with("all"));
+        });
+    }
+    if listed.is_empty() {
+        note(ui, palette, tr("find-no-matches"));
+        return None;
+    }
+    let all = ctx
+        .data(|data| data.get_temp::<bool>(id.with("all")))
+        .unwrap_or_default();
+    let long = listed.len() > FEW + 2;
     let shown = if long && !all { FEW } else { listed.len() };
     let mut gone = None;
     for &index in &listed[..shown] {
@@ -250,7 +294,7 @@ pub(super) fn kept_list(ui: &mut Ui, palette: &Palette, kept: &[Kept]) -> Option
         row_divider(ui, palette);
         ui.add_space(4.0);
         if ui.press(label).clicked() {
-            ctx.data_mut(|data| data.insert_temp(id, !all));
+            ctx.data_mut(|data| data.insert_temp(id.with("all"), !all));
         }
     }
     gone
@@ -291,4 +335,22 @@ fn kept_row(ui: &mut Ui, palette: &Palette, kept: &Kept) -> bool {
         icons::paint_icon_button(ui, &response, Icon::Trash, 14.0, palette);
         crate::overlay_glass::tooltip(response, palette, remove).clicked()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_local_filter_keeps_the_original_record_indices() {
+        let records = ["Pia", "Aki", "Amélie"].map(|name| Kept {
+            name: "Example.com".into(),
+            detail: name.into(),
+            remove: "Forget".into(),
+        });
+        assert_eq!(matching_records(&records, "   "), [0, 1, 2]);
+        assert_eq!(matching_records(&records, "example  MÉLIE"), [2]);
+        assert_eq!(matching_records(&records, "aki"), [1]);
+        assert!(matching_records(&records, "forget").is_empty());
+    }
 }

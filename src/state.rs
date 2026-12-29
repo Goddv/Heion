@@ -207,6 +207,7 @@ pub struct Tab {
     pub loading: bool,
     pub can_go_back: bool,
     pub can_go_forward: bool,
+    pub settings_navigation: Option<Box<SettingsNavigation>>,
 }
 
 impl Tab {
@@ -227,6 +228,7 @@ impl Tab {
             loading: false,
             can_go_back: false,
             can_go_forward: false,
+            settings_navigation: None,
         }
     }
 
@@ -249,6 +251,7 @@ impl Tab {
             loading: false,
             can_go_back: false,
             can_go_forward: false,
+            settings_navigation: Some(Box::default()),
         }
     }
 
@@ -271,6 +274,7 @@ impl Tab {
             loading: false,
             can_go_back: false,
             can_go_forward: false,
+            settings_navigation: None,
         }
     }
 
@@ -293,6 +297,7 @@ impl Tab {
             loading: false,
             can_go_back: false,
             can_go_forward: false,
+            settings_navigation: None,
         }
     }
 
@@ -319,6 +324,7 @@ impl Tab {
             loading: false,
             can_go_back: false,
             can_go_forward: false,
+            settings_navigation: None,
         }
     }
 
@@ -356,51 +362,13 @@ impl Tab {
             loading: false,
             can_go_back: false,
             can_go_forward: false,
+            settings_navigation: None,
         }
     }
 }
 
-/// Categories in the settings page's left-hand navigation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SettingsSection {
-    General,
-    Appearance,
-    Sidebar,
-    NewTab,
-    Privacy,
-    History,
-    Downloads,
-    Updates,
-    About,
-}
-
-impl SettingsSection {
-    pub const ALL: [SettingsSection; 9] = [
-        SettingsSection::General,
-        SettingsSection::Appearance,
-        SettingsSection::Sidebar,
-        SettingsSection::NewTab,
-        SettingsSection::Privacy,
-        SettingsSection::History,
-        SettingsSection::Downloads,
-        SettingsSection::Updates,
-        SettingsSection::About,
-    ];
-
-    pub fn label(&self) -> &'static str {
-        match self {
-            SettingsSection::General => tr("common-general"),
-            SettingsSection::Appearance => tr("common-appearance"),
-            SettingsSection::Sidebar => tr("settings-nav-sidebar"),
-            SettingsSection::NewTab => tr("common-new-tab"),
-            SettingsSection::Privacy => tr("settings-nav-privacy"),
-            SettingsSection::History => tr("common-history"),
-            SettingsSection::Downloads => tr("common-downloads"),
-            SettingsSection::Updates => tr("updates-title"),
-            SettingsSection::About => tr("common-about"),
-        }
-    }
-}
+mod settings_navigation;
+pub use settings_navigation::{SettingsNavigation, SettingsSection};
 
 pub struct Workspace {
     pub name: String,
@@ -458,9 +426,6 @@ pub struct BrowserState {
     /// What the last bookmark import or export did.
     pub bookmark_notice: String,
     pub command_bar: Option<crate::ui::CommandBar>,
-    /// Which settings category the settings page is showing.
-    pub settings_section: SettingsSection,
-    pub settings_query: String,
     /// Search box on the tab management page.
     pub tabs_query: String,
     /// The Space the tab management page is narrowed to, or `None` for all.
@@ -533,8 +498,6 @@ impl BrowserState {
             password_notice: String::new(),
             bookmark_notice: String::new(),
             command_bar: None,
-            settings_section: SettingsSection::General,
-            settings_query: String::new(),
             tabs_query: String::new(),
             tabs_space: None,
             last_seen: HashMap::new(),

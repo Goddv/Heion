@@ -1330,7 +1330,12 @@ impl RunningApp {
                 && let Some(section) = crate::shot::settings_section()
                     .and_then(|index| crate::state::SettingsSection::ALL.get(index))
             {
-                self.state.browser.borrow_mut().settings_section = *section;
+                let mut browser = self.state.browser.borrow_mut();
+                if let Some(id) = browser.active_tab
+                    && let Some(tab) = browser.tab_mut(id)
+                {
+                    tab.edit_settings_navigation(|nav| nav.page.section = *section);
+                }
             }
             if self.shot.as_ref().is_some_and(crate::shot::Shot::new_space) {
                 self.draining = true;

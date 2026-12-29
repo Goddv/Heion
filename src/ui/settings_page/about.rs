@@ -1,10 +1,14 @@
-//! Settings › About, the build and its engine, and Settings › Updates.
+//! Settings › About & Updates.
 
 use super::*;
-use crate::widgets::Controls as _;
 
-pub(super) fn settings_about(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
-    settings_section(ui, palette, tr("settings-build-and-engine"), |ui| {
+pub(super) fn settings_about(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    settings_section(ui, palette, "settings-build-and-engine", |ui| {
         let icon = application_icon(ui, palette.dark);
         let size = Vec2::splat(56.0);
         let picture = |ui: &mut Ui| {
@@ -25,8 +29,16 @@ pub(super) fn settings_about(ui: &mut Ui, palette: &Palette, actions: &mut Vec<U
             heion_core::APP_NAME,
             Some(&version),
             |ui| {
-                if ui.press(tr("settings-open-updates")).clicked() {
-                    actions.push(UiAction::OpenSettingsSection(SettingsSection::Updates));
+                if widgets::action_button(
+                    ui,
+                    palette,
+                    Icon::Note,
+                    tr("updates-release-notes"),
+                    false,
+                )
+                .clicked()
+                {
+                    actions.push(UiAction::OpenUpdates);
                 }
             },
         );
@@ -50,7 +62,8 @@ pub(super) fn settings_about(ui: &mut Ui, palette: &Palette, actions: &mut Vec<U
         about_detail(ui, palette, tr("settings-ui-toolkit"), &toolkit);
     });
 
-    settings_section(ui, palette, tr("settings-graphics"), |ui| {
+    settings_updates(ui, palette, chrome.updates, actions);
+    settings_section(ui, palette, "settings-graphics", |ui| {
         let adapter = crate::gpu::adapter();
         if !adapter.renderer.is_empty() {
             about_detail(
@@ -72,7 +85,7 @@ pub(super) fn settings_about(ui: &mut Ui, palette: &Palette, actions: &mut Vec<U
 
 /// Settings › Updates: where the updater stands and the one step it waits
 /// for, then how often and how quietly it does the rest.
-pub(super) fn settings_updates(
+fn settings_updates(
     ui: &mut Ui,
     palette: &Palette,
     updates: &crate::updates::Snapshot,
@@ -80,7 +93,7 @@ pub(super) fn settings_updates(
 ) {
     use crate::updates::Status;
 
-    settings_section(ui, palette, tr("settings-updates-status"), |ui| {
+    settings_section(ui, palette, "settings-updates-status", |ui| {
         let icon = match updates.status {
             Status::Current | Status::Store => Icon::CheckCircle,
             Status::Failed | Status::NoCompatible => Icon::Warning,
@@ -97,51 +110,56 @@ pub(super) fn settings_updates(
             let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
             icon_tile(ui.painter(), rect, icon, palette);
         };
-        let mut about = format!(
-            "{} {}",
-            tr("settings-updates-installed"),
-            crate::updates::installed_version()
-        );
-        if icon == Icon::Download && !updates.version.is_empty() {
-            about = format!(
-                "{about} · {} {}",
-                tr("settings-updates-latest"),
-                updates.version
-            );
-        }
+        let latest = (icon == Icon::Download && !updates.version.is_empty())
+            .then(|| format!("{} {}", tr("settings-updates-latest"), updates.version));
         headline_row(
             ui,
             palette,
             (size, picture),
             updates.label().trim_end_matches('.'),
-            Some(&about),
+            latest.as_deref(),
             |ui| {
-                let mut step = |ui: &mut Ui, key: &'static str, main: bool, action: UiAction| {
-                    if widgets::label_button(ui, palette, tr(key), 32.0, 28.0, main)
-                        .on_hover_cursor(CursorIcon::PointingHand)
-                        .clicked()
-                    {
-                        actions.push(action);
-                    }
-                };
+                let mut step =
+                    |ui: &mut Ui, glyph, key: &'static str, main: bool, action: UiAction| {
+                        if widgets::action_button(ui, palette, glyph, tr(key), main).clicked() {
+                            actions.push(action);
+                        }
+                    };
                 // Where the updater leaves installing and restarting to the
                 // window, that is the step to take: Linux and Windows.
                 let waiting = updates.can_restart || updates.can_install;
                 if updates.can_restart {
-                    step(ui, "updates-restart-now", true, UiAction::RestartToUpdate);
+                    step(
+                        ui,
+                        Icon::Reload,
+                        "updates-restart-now",
+                        true,
+                        UiAction::RestartToUpdate,
+                    );
                 }
                 if updates.can_install {
-                    step(ui, "updates-install-now", true, UiAction::InstallUpdate);
+                    step(
+                        ui,
+                        Icon::Download,
+                        "updates-install-now",
+                        true,
+                        UiAction::InstallUpdate,
+                    );
                 }
                 if updates.can_check {
-                    step(ui, "updates-check", !waiting, UiAction::CheckForUpdates);
+                    step(
+                        ui,
+                        Icon::Sync,
+                        "updates-check",
+                        !waiting,
+                        UiAction::CheckForUpdates,
+                    );
                 }
-                step(ui, "updates-release-notes", false, UiAction::OpenUpdates);
             },
         );
     });
     if updates.enabled() {
-        settings_section(ui, palette, tr("settings-updates-preferences"), |ui| {
+        settings_section(ui, palette, "settings-updates-preferences", |ui| {
             update_preferences(ui, palette, updates, actions);
         });
     }

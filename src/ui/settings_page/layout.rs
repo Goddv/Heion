@@ -1,4 +1,4 @@
-//! Settings › Sidebar & Window: where the sidebar is, and what is in it.
+//! Settings › Tabs & Sidebar layout.
 
 use super::*;
 use crate::settings::Layout;
@@ -10,7 +10,7 @@ pub(super) fn layout_settings(
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    settings_section(ui, palette, tr("layout-customize"), |ui| {
+    settings_section(ui, palette, "layout-customize", |ui| {
         layouts(ui, chrome, palette, actions);
         if !chrome.settings.layout.is_sidebar() {
             let spine = &mut chrome.settings.appearance.spine;
@@ -41,8 +41,15 @@ pub(super) fn layout_settings(
                 actions.push(UiAction::SettingsChanged);
             }
         }
+        setting_row(ui, palette, tr("settings-page-frame"), None, |ui| {
+            if widgets::action_button(ui, palette, Icon::Palette, tr("common-appearance"), false)
+                .clicked()
+            {
+                actions.push(UiAction::OpenSetting("settings-page-frame"));
+            }
+        });
     });
-    settings_section(ui, palette, tr("layout-sidebar-sections"), |ui| {
+    settings_section(ui, palette, "layout-sidebar-sections", |ui| {
         let settings = &mut *chrome.settings;
         for (visible, label) in [
             (&mut settings.show_essentials, tr("common-favourites")),

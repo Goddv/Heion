@@ -1,16 +1,16 @@
-//! Settings › Appearance: theme, base, accent and motion.
+//! Settings › Appearance, Space colours, motion and the page frame.
 
 use super::*;
 use crate::rim;
 use crate::widgets::Controls as _;
 
-pub(crate) fn settings_appearance(
+pub(super) fn settings_appearance(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    settings_section(ui, palette, tr("common-theme"), |ui| {
+    settings_section(ui, palette, "common-theme", |ui| {
         themes(ui, chrome, palette, actions);
         note(
             ui,
@@ -19,7 +19,7 @@ pub(crate) fn settings_appearance(
         );
     });
 
-    settings_section(ui, palette, tr("settings-base"), |ui| {
+    settings_section(ui, palette, "settings-base", |ui| {
         let bases = theme::Base::ALL;
         let card = base_card_width(ui.available_width(), bases.len(), 10.0);
         ui.add_space(4.0);
@@ -53,7 +53,19 @@ pub(crate) fn settings_appearance(
         }
     });
 
-    settings_section(ui, palette, tr("settings-accent-colour"), |ui| {
+    settings_section(ui, palette, "settings-accent-colour", |ui| {
+        if chrome.settings.appearance.workspace_accent
+            && let Some(space) = chrome
+                .browser
+                .workspaces
+                .get(chrome.browser.active_workspace)
+        {
+            ui.label(crate::l10n::message(
+                "settings-space-scope",
+                [("name", space.name.clone().into())],
+            ));
+            ui.add_space(6.0);
+        }
         accent_swatches(ui, chrome, palette, actions);
         ui.add_space(4.0);
 
@@ -83,7 +95,8 @@ pub(crate) fn settings_appearance(
         }
     });
 
-    settings_section(ui, palette, tr("settings-motion"), |ui| {
+    space_colour_settings(ui, chrome, palette, actions);
+    settings_section(ui, palette, "settings-motion", |ui| {
         let mut speed = speed_of(chrome.settings.appearance.motion);
         if choice_row(
             ui,
@@ -104,6 +117,152 @@ pub(crate) fn settings_appearance(
             Some(tr("settings-smooth-scrolling-help")),
             palette,
         ) {
+            actions.push(UiAction::SettingsChanged);
+        }
+        let paused =
+            chrome.settings.new_tab_animate_background && palette.material.animation <= 0.0;
+        setting_row(
+            ui,
+            palette,
+            tr("newtab-wallpaper-animate"),
+            paused.then(|| tr("settings-wallpaper-paused")),
+            |ui| {
+                if widgets::action_button(
+                    ui,
+                    palette,
+                    Icon::Mountains,
+                    tr("newtab-backdrop"),
+                    false,
+                )
+                .clicked()
+                {
+                    actions.push(UiAction::OpenSetting("newtab-wallpaper-animate"));
+                }
+            },
+        );
+    });
+    page_frame_settings(ui, chrome, palette, actions);
+}
+
+/// The colour of the Space you are in, which marks it in the sidebar and
+/// becomes the accent when the accent follows the active Space. Other Spaces
+/// are coloured from their own menu, or when they are made.
+fn space_colour_settings(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    let index = chrome.browser.active_workspace;
+    let Some(space) = chrome.browser.workspaces.get(index) else {
+        return;
+    };
+    let name = space.name.clone();
+    let chosen = space.colour;
+    let follows_space = chrome.settings.appearance.workspace_accent;
+    let shown = chrome
+        .browser
+        .space_colour(index, chrome.settings.space_colour);
+    settings_section(ui, palette, "settings-spaces", |ui| {
+        ui.push_id(("space_colour", index), |ui| {
+            let size = Vec2::splat(32.0);
+            let dot = |ui: &mut Ui| {
+                let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                let wash = shown.gamma_multiply(0.18);
+                ui.painter().circle_filled(rect.center(), 16.0, wash);
+                ui.painter().circle_filled(rect.center(), 8.0, shown);
+            };
+            let about = Some(tr("settings-spaces-note"));
+            led_row(ui, palette, (size, dot), &name, about, |_| {});
+            ui.add_space(4.0);
+            // The full accent palette above already edits this Space when linked.
+            if follows_space {
+                let reset = ui.press_if(
+                    chosen.is_some(),
+                    egui::Button::selectable(chosen.is_none(), tr("space-colour-automatic")),
+                );
+                if reset.clicked() {
+                    actions.push(UiAction::SetSpaceColour(index, None));
+                }
+            } else if let Some(colour) =
+                super::spaces::space_colour_swatches(ui, palette, shown, chosen, true)
+            {
+                actions.push(UiAction::SetSpaceColour(index, colour));
+            }
+        });
+    });
+}
+
+/// How the page sits in the window: the card or edge-to-edge frame, the gap,
+/// and the outline and shadow around it.
+fn page_frame_settings(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
+    use theme::Seam;
+
+    let sidebar = chrome.settings.layout.is_sidebar();
+    settings_section(ui, palette, "settings-page-frame", |ui| {
+        let mut changed = false;
+        if sidebar {
+            let seam = &mut chrome.settings.appearance.seam;
+            let about = match seam {
+                Seam::Card => tr("settings-page-frame-card"),
+                Seam::EdgeToEdge => tr("settings-page-frame-edge-to-edge"),
+                _ => seam.note(),
+            };
+            changed |= choice_row(
+                ui,
+                palette,
+                tr("settings-style"),
+                Some(about),
+                seam,
+                // The Mac's two frames, on every platform, so Heion looks the
+                // same everywhere.
+                &[Seam::Card, Seam::EdgeToEdge],
+                Seam::label,
+            );
+            // Windows sets the card's gap itself: Windows' spacing at the
+            // sides, the caption buttons' height at the top.
+            if !seam.closes_gap() && !cfg!(target_os = "windows") {
+                changed |= slider_row(
+                    ui,
+                    palette,
+                    tr("settings-gap-around-the-content"),
+                    &mut chrome.settings.appearance.gap,
+                    0.0..=20.0,
+                    |value| format!("{value:.0} pt"),
+                );
+            }
+        }
+        changed |= switch(
+            ui,
+            &mut chrome.settings.content_border,
+            tr("settings-outline-around-content"),
+            Some(tr("settings-accent-tinted-edge-framing-the-web-page")),
+            palette,
+        );
+        changed |= switch(
+            ui,
+            &mut chrome.settings.content_shadow,
+            tr("settings-shadow-around-content"),
+            Some(tr("settings-depth-under-the-card-on-a-window")),
+            palette,
+        );
+        if chrome.settings.content_shadow {
+            changed |= slider_row(
+                ui,
+                palette,
+                tr("settings-shadow-strength"),
+                &mut chrome.settings.content_shadow_amount,
+                0.2..=2.0,
+                // A reading here, not a sentence.
+                |value| spread_note(value).trim_end_matches(['.', '。']).to_owned(),
+            );
+        }
+        if changed {
             actions.push(UiAction::SettingsChanged);
         }
     });

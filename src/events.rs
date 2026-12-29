@@ -883,9 +883,7 @@ impl RunningApp {
             CMD_OR_CONTROL_SHIFT
         };
         if modifiers == devtools_modifiers && key_event.event.code == keyboard_types::Code::KeyI {
-            self.apply_action(UiAction::OpenSettingsSection(
-                crate::state::SettingsSection::Privacy,
-            ));
+            self.apply_action(UiAction::OpenSetting("settings-developer-tools"));
             return true;
         }
         // Quiet Mode: ⇧⌘R as Safari's Reader. Elsewhere Control-Shift-R is

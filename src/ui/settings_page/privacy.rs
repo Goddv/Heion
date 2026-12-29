@@ -1,5 +1,4 @@
-//! Settings › Privacy & Passwords: what this profile keeps, what sites may do
-//! with it, the saved logins, and how Heion shows itself to sites.
+//! Settings › Privacy & Data, Passwords and Websites.
 
 use super::*;
 use crate::widgets::Controls as _;
@@ -11,8 +10,10 @@ fn browsing_data_settings(
     actions: &mut Vec<UiAction>,
 ) {
     use crate::browsing_data::Selection;
-    let selection_id = Id::unique("browsing_data_selection");
-    let confirm_id = Id::unique("browsing_data_confirmation");
+    let selection_id = ui
+        .scope_id()
+        .with(("browsing_data_selection", chrome.browser.active_tab));
+    let confirm_id = selection_id.with("confirmation");
     let ctx = ui.ctx().clone();
     let mut selection = ctx
         .data(|data| data.get_temp::<Selection>(selection_id))
@@ -20,7 +21,7 @@ fn browsing_data_settings(
     let mut confirm = ctx
         .data(|data| data.get_temp::<bool>(confirm_id))
         .unwrap_or_default();
-    settings_section(ui, palette, tr("browsing-data-title"), |ui| {
+    settings_section(ui, palette, "browsing-data-title", |ui| {
         setting_row(
             ui,
             palette,
@@ -54,10 +55,11 @@ fn browsing_data_settings(
         let modal = confirm_modal(confirm_id, palette).show(&ctx, |ui| {
             ui.set_max_width(340.0);
             ui.heading(tr("browsing-data-clear").trim_end_matches('…'));
+            ui.label(profile_scope(chrome.profiles));
             ui.label(selection.label());
             note(ui, palette, tr("browsing-data-confirm"));
             ui.add_space(10.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.press(tr("common-cancel")).clicked() {
                     ui.close();
                 }
@@ -83,10 +85,18 @@ pub(super) fn settings_privacy(
 ) {
     browsing_data_settings(ui, chrome, palette, actions);
     site_data_settings(ui, chrome, palette, actions);
-    settings_passwords(ui, chrome, actions);
+    settings_history(ui, chrome, palette, actions);
+}
+
+pub(super) fn settings_websites(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
     site_permission_settings(ui, chrome, palette, actions);
     protocol_handler_settings(ui, chrome, palette, actions);
-    settings_section(ui, palette, tr("settings-compatibility"), |ui| {
+    settings_section(ui, palette, "settings-compatibility", |ui| {
         if switch(
             ui,
             &mut chrome.settings.user_agent_compat,
@@ -97,20 +107,6 @@ pub(super) fn settings_privacy(
             actions.push(UiAction::SettingsChanged);
         }
     });
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    if crate::macos_sheet::summary_available() {
-        settings_section(ui, palette, tr("settings-quiet-mode"), |ui| {
-            if switch(
-                ui,
-                &mut chrome.settings.quiet_summary,
-                tr("settings-quiet-summary"),
-                Some(tr("settings-quiet-summary-detail")),
-                palette,
-            ) {
-                actions.push(UiAction::SettingsChanged);
-            }
-        });
-    }
     developer_tools_settings(ui, chrome, palette, actions);
 }
 
@@ -121,7 +117,7 @@ fn developer_tools_settings(
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    settings_section(ui, palette, tr("settings-developer-tools"), |ui| {
+    settings_section(ui, palette, "settings-developer-tools", |ui| {
         if switch(
             ui,
             &mut chrome.settings.developer_tools,
@@ -167,7 +163,7 @@ pub(crate) fn devtools_prompt(ctx: &egui::Context, palette: &Palette, actions: &
         ui.add_space(4.0);
         note(ui, palette, tr("devtools-prompt-detail"));
         ui.add_space(12.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui.press(tr("devtools-prompt-deny")).clicked() {
                 actions.push(UiAction::AnswerDevtools(false));
             }
@@ -189,7 +185,7 @@ fn site_data_settings(
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    settings_section(ui, palette, tr("site-data-title"), |ui| {
+    settings_section(ui, palette, "site-data-title", |ui| {
         note(
             ui,
             palette,
@@ -216,7 +212,7 @@ fn site_data_settings(
                 remove: format!("{} · {}", tr("site-data-remove"), site.name),
             })
             .collect();
-        if let Some(gone) = kept_list(ui, palette, &kept) {
+        if let Some(gone) = kept_list(ui, palette, chrome.browser.active_tab, &kept) {
             actions.push(UiAction::ClearSite(sites[gone].name.clone()));
         }
     });
@@ -235,9 +231,12 @@ fn site_permission_settings(
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    settings_section(ui, palette, tr("site-permissions-title"), |ui| {
+    settings_section(ui, palette, "site-permissions-title", |ui| {
         note(ui, palette, tr("site-permissions-description"));
         let grants = chrome.site_permissions.all();
+        if !grants.is_empty() {
+            note(ui, palette, tr("site-permissions-reload"));
+        }
         if grants.is_empty() {
             nothing_yet(ui, palette, tr("site-permissions-empty"));
         }
@@ -263,7 +262,7 @@ fn site_permission_settings(
                 }
             })
             .collect();
-        if let Some(gone) = kept_list(ui, palette, &kept) {
+        if let Some(gone) = kept_list(ui, palette, chrome.browser.active_tab, &kept) {
             let grant = &grants[gone];
             actions.push(UiAction::ForgetPermission(grant.origin.clone(), grant.kind));
         }
@@ -278,7 +277,7 @@ fn protocol_handler_settings(
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    settings_section(ui, palette, tr("protocol-handlers-title"), |ui| {
+    settings_section(ui, palette, "protocol-handlers-title", |ui| {
         note(ui, palette, tr("protocol-handlers-description"));
         let handlers = chrome.protocol_handlers.all();
         if handlers.is_empty() {
@@ -301,7 +300,7 @@ fn protocol_handler_settings(
                 }
             })
             .collect();
-        if let Some(gone) = kept_list(ui, palette, &kept) {
+        if let Some(gone) = kept_list(ui, palette, chrome.browser.active_tab, &kept) {
             let handler = &handlers[gone];
             actions.push(UiAction::ForgetProtocolHandler(
                 handler.scheme.clone(),
@@ -311,20 +310,23 @@ fn protocol_handler_settings(
     });
 }
 
-/// The saved logins, each with a way to forget it, and under them the fields
-/// for one typed by hand and files of them in and out.
-fn settings_passwords(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>) {
-    let palette = chrome.palette;
+/// The saved logins, a local filter and controls to add, import and export.
+pub(super) fn settings_passwords(
+    ui: &mut Ui,
+    chrome: &mut ChromeContext,
+    palette: &Palette,
+    actions: &mut Vec<UiAction>,
+) {
     let fill_keys = if cfg!(target_os = "macos") {
         "⇧⌘L"
     } else {
         "Ctrl+Shift+L"
     };
-    settings_section(ui, &palette, tr("settings-saved-logins"), |ui| {
+    settings_section(ui, palette, "settings-saved-logins", |ui| {
         let about = crate::l10n::message("settings-logins-note", [("keys", fill_keys.into())]);
-        note(ui, &palette, about);
+        note(ui, palette, about);
         if chrome.vault.is_empty() {
-            nothing_yet(ui, &palette, tr("settings-nothing-saved-yet"));
+            nothing_yet(ui, palette, tr("settings-nothing-saved-yet"));
         }
         let logins = chrome.vault.logins();
         let kept: Vec<Kept> = logins
@@ -338,15 +340,15 @@ fn settings_passwords(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec
                 }
             })
             .collect();
-        if let Some(gone) = kept_list(ui, &palette, &kept) {
+        if let Some(gone) = kept_list(ui, palette, chrome.browser.active_tab, &kept) {
             let login = &logins[gone];
             let (site, username) = (login.site.clone(), login.username.clone());
             actions.push(UiAction::RemovePassword(site, username));
         }
         ui.add_space(6.0);
-        row_divider(ui, &palette);
+        row_divider(ui, palette);
         ui.add_space(8.0);
-        add_login(ui, chrome, &palette, actions);
+        add_login(ui, chrome, palette, actions);
     });
 }
 

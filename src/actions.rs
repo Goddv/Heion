@@ -2,6 +2,20 @@
 
 use super::*;
 
+/// Internal navigation only reveals a destination. Query strings and fragments
+/// never select a manager or trigger a setting.
+fn internal_action(url: &Url, workspace: usize) -> UiAction {
+    match url.host_str() {
+        Some("tabs") => UiAction::OpenTabManager,
+        Some("updates") => UiAction::OpenUpdates,
+        Some("history") => UiAction::OpenHistory,
+        Some("downloads") => UiAction::OpenDownloads,
+        Some("newtab") => UiAction::NewTab { workspace },
+        Some("settings") => ui::settings_address(url.path()),
+        _ => UiAction::OpenSettings,
+    }
+}
+
 impl RunningApp {
     /// Ask for a file; the answer comes back as [`WakerEvent::FilePicked`].
     pub(super) fn pick_file(&self, picked: Picked) {
@@ -156,15 +170,16 @@ impl RunningApp {
             },
             UiAction::OpenSettings
             | UiAction::OpenSettingsSection(_)
+            | UiAction::OpenSetting(_)
             | UiAction::OpenHistory
             | UiAction::OpenDownloads
             | UiAction::OpenUpdates
             | UiAction::OpenTabManager => {
                 let kind = state.browser.borrow().active_tab().map(|tab| tab.kind);
                 let already = match action {
-                    UiAction::OpenSettings | UiAction::OpenSettingsSection(_) => {
-                        Some(TabKind::Settings)
-                    },
+                    UiAction::OpenSettings
+                    | UiAction::OpenSettingsSection(_)
+                    | UiAction::OpenSetting(_) => Some(TabKind::Settings),
                     UiAction::OpenHistory => Some(TabKind::History),
                     UiAction::OpenDownloads => Some(TabKind::Downloads),
                     UiAction::OpenTabManager => Some(TabKind::Tabs),
@@ -250,32 +265,14 @@ impl RunningApp {
                     .borrow()
                     .destination(&url)
                     .unwrap_or(url);
-                // Internal Heion URLs never go to the engine. All
-                // four of them: every one is shown in the address bar, so
-                // every one has to be something you can type back into it.
-                // History and the new tab page both used to open Settings.
                 if crate::state::is_internal_scheme(url.scheme()) {
                     let page = url.as_str();
-                    // The four trouble pages first, and by their authority
-                    // rather than by a substring: they carry a query, and
-                    // `contains` on a whole address is a rule that quietly
-                    // stops holding the moment one of them names a host.
-                    if let Some(trouble) = crate::trouble::Trouble::from_url(page) {
-                        self.apply_action(UiAction::OpenTrouble(trouble, page.to_owned()));
-                    } else if url.host_str() == Some("tabs") {
-                        self.apply_action(UiAction::OpenTabManager);
-                    } else if url.host_str() == Some("updates") {
-                        self.apply_action(UiAction::OpenUpdates);
-                    } else if page.contains("downloads") {
-                        self.apply_action(UiAction::OpenDownloads);
-                    } else if page.contains("history") {
-                        self.apply_action(UiAction::OpenHistory);
-                    } else if page.contains("newtab") {
-                        let workspace = state.browser.borrow().active_workspace;
-                        self.apply_action(UiAction::NewTab { workspace });
+                    let action = if let Some(trouble) = crate::trouble::Trouble::from_url(page) {
+                        UiAction::OpenTrouble(trouble, page.to_owned())
                     } else {
-                        self.apply_action(UiAction::OpenSettings);
-                    }
+                        internal_action(&url, state.browser.borrow().active_workspace)
+                    };
+                    self.apply_action(action);
                     return;
                 }
                 // No URL heuristic needed any more: the engine offers us any
@@ -306,18 +303,22 @@ impl RunningApp {
                     state.open_tab(tab_id, url);
                 }
             },
-            UiAction::Back => {
-                if let Some(webview) = state.active_tab_webview()
-                    && webview.can_go_back()
-                {
-                    webview.go_back(1);
-                }
-            },
-            UiAction::Forward => {
-                if let Some(webview) = state.active_tab_webview()
-                    && webview.can_go_forward()
-                {
-                    webview.go_forward(1);
+            UiAction::Back | UiAction::Forward => {
+                let forward = matches!(action, UiAction::Forward);
+                if let Some(webview) = state.active_tab_webview() {
+                    if forward && webview.can_go_forward() {
+                        webview.go_forward(1);
+                    } else if !forward && webview.can_go_back() {
+                        webview.go_back(1);
+                    }
+                } else {
+                    let mut browser = state.browser.borrow_mut();
+                    if let Some(id) = browser.active_tab
+                        && let Some(tab) = browser.tab_mut(id)
+                    {
+                        tab.edit_settings_navigation(|nav| nav.travel(forward));
+                        state.window.request_redraw();
+                    }
                 }
             },
             UiAction::StopLoading => state.stop_loading(),
@@ -860,24 +861,32 @@ impl RunningApp {
                 state.window.request_redraw();
             },
             UiAction::CustomizeChrome => {
-                self.apply_action(UiAction::OpenSettingsSection(
-                    crate::state::SettingsSection::Sidebar,
-                ));
+                self.apply_action(UiAction::OpenSetting("layout-customize"));
             },
             #[cfg(target_os = "macos")]
             UiAction::OpenSystemAppearance => vibrancy::open_appearance_settings(),
-            UiAction::OpenSettings => {
-                let tab_id = state.browser.borrow_mut().find_or_create_settings_tab();
-                state.activate_tab(tab_id);
-            },
-            UiAction::OpenSettingsSection(section) => {
+            UiAction::OpenSettings
+            | UiAction::OpenSettingsSection(_)
+            | UiAction::OpenSetting(_) => {
+                let target = match action {
+                    UiAction::OpenSetting(key) => {
+                        ui::setting_destination(key).map(|section| (section, Some(key)))
+                    },
+                    UiAction::OpenSettingsSection(section) => Some((section, None)),
+                    _ => None,
+                };
                 let tab_id = {
                     let mut browser = state.browser.borrow_mut();
-                    browser.settings_section = section;
-                    browser.settings_query.clear();
-                    browser.find_or_create_settings_tab()
+                    let id = browser.find_or_create_settings_tab();
+                    if let Some((section, key)) = target
+                        && let Some(tab) = browser.tab_mut(id)
+                    {
+                        tab.edit_settings_navigation(|nav| nav.open(section, key));
+                    }
+                    id
                 };
                 state.activate_tab(tab_id);
+                state.window.request_redraw();
             },
             UiAction::DismissNotification(id) => {
                 state.toasts.borrow_mut().dismiss(id);
@@ -1397,4 +1406,36 @@ pub(super) enum Picked {
     PasswordExport,
     Bookmarks,
     DownloadsFolder,
+}
+
+#[cfg(test)]
+mod settings_routing {
+    use super::*;
+    #[test]
+    fn settings_routes_never_open_managers_or_execute_a_change() {
+        let open = |path| internal_action(&Url::parse(&format!("heion://{path}")).unwrap(), 2);
+        assert!(matches!(
+            open("settings/history"),
+            UiAction::OpenSetting("chrome-clear-all-history")
+        ));
+        assert!(matches!(
+            open("settings/downloads"),
+            UiAction::OpenSetting("settings-saving-files")
+        ));
+        assert!(matches!(
+            open("settings/newtab"),
+            UiAction::OpenSettingsSection(crate::state::SettingsSection::NewTab)
+        ));
+        assert!(matches!(
+            open("settings/unknown?downloads#history"),
+            UiAction::OpenSettings
+        ));
+        assert!(matches!(
+            open("settings/privacy?history"),
+            UiAction::OpenSettingsSection(crate::state::SettingsSection::Privacy)
+        ));
+        assert!(matches!(open("history"), UiAction::OpenHistory));
+        assert!(matches!(open("downloads"), UiAction::OpenDownloads));
+        assert!(matches!(open("newtab"), UiAction::NewTab { workspace: 2 }));
+    }
 }

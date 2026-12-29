@@ -364,23 +364,12 @@ fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
                 );
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
-                    use crate::state::SettingsSection;
-                    for (icon, label, section, primary) in [
-                        (
-                            Icon::Mountains,
-                            "newtab-backdrop",
-                            SettingsSection::NewTab,
-                            true,
-                        ),
-                        (
-                            Icon::Palette,
-                            "common-appearance",
-                            SettingsSection::Appearance,
-                            false,
-                        ),
+                    for (icon, label, target, primary) in [
+                        (Icon::Mountains, "newtab-backdrop", "newtab-backdrop", true),
+                        (Icon::Palette, "common-appearance", "common-theme", false),
                     ] {
                         if action_button(ui, palette, icon, tr(label), primary).clicked() {
-                            actions.push(UiAction::OpenSettingsSection(section));
+                            actions.push(UiAction::OpenSetting(target));
                         }
                     }
                 });
@@ -458,9 +447,7 @@ fn whats_new(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
                 )
                 .clicked()
                 {
-                    actions.push(UiAction::OpenSettingsSection(
-                        crate::state::SettingsSection::Privacy,
-                    ));
+                    actions.push(UiAction::OpenSetting("site-data-title"));
                 }
             },
         );
@@ -525,127 +512,125 @@ pub(super) fn draw(
             .max_rect(bounds)
             .layout(Layout::top_down(Align::Min)),
     );
-    pane.shrink_clip_rect(bounds);
+    pane.shrink_clip_rect(super::builtin_clip(bounds));
 
-    ScrollArea::vertical()
-        .auto_shrink([false, false])
-        .show(&mut pane, |ui| {
-            fjord_news(ui, palette, actions);
-            ui.add_space(12.0);
-            ui.collapsing(tr("updates-whats-new"), |ui| {
-                whats_new(ui, palette, actions);
-            });
-            ui.add_space(16.0);
-            let updates = chrome.updates;
-            super::show_card(ui, palette, builtin_card(palette), |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.label(
-                    RichText::new(tr("updates-title"))
-                        .size(18.0)
-                        .strong()
-                        .color(palette.text),
-                );
-                ui.label(
-                    RichText::new(updates.label())
-                        .size(13.0)
-                        .color(palette.text),
-                );
-                update_buttons(ui, palette, updates, actions);
-                if matches!(
-                    updates.status,
-                    Status::Unavailable
-                        | Status::InstallRequired
-                        | Status::Manual
-                        | Status::NoCompatible
-                        | Status::Failed
-                ) && action_button(ui, palette, Icon::ExternalLink, tr("updates-github"), false)
-                    .clicked()
-                {
-                    actions.push(UiAction::OpenAddress(GITHUB_RELEASES.into()));
-                }
-                if matches!(
-                    updates.status,
-                    Status::Available | Status::Ready | Status::Manual
-                ) {
-                    if updates.reminder_scheduled {
-                        ui.label(
-                            RichText::new(tr("updates-reminder-scheduled"))
-                                .size(12.0)
-                                .color(palette.text_muted),
-                        );
-                    } else if action_button(
-                        ui,
-                        palette,
-                        Icon::Clock,
-                        tr("updates-remind-tomorrow"),
-                        false,
-                    )
-                    .clicked()
-                    {
-                        actions.push(UiAction::ConfigureUpdates(
-                            crate::updates::Preference::RemindTomorrow,
-                        ));
-                    }
-                }
-            });
-            if !updates.version.is_empty() {
-                ui.add_space(16.0);
-                ui.label(
-                    RichText::new(message(
-                        "updates-next-version",
-                        [("version", updates.version.as_str().into())],
-                    ))
-                    .size(18.0)
-                    .strong()
-                    .color(palette.text),
-                );
-                if updates.bytes > 0 {
-                    let size_key = if updates.full_download {
-                        "updates-full-download-size"
-                    } else {
-                        "updates-download-size"
-                    };
-                    ui.label(
-                        RichText::new(message(
-                            size_key,
-                            [("size", crate::downloads::format_bytes(updates.bytes).into())],
-                        ))
-                        .size(12.0)
-                        .color(palette.text_muted),
-                    );
-                }
-                if !updates.notes.is_empty() {
-                    release_body(ui, palette, &updates.notes);
-                }
-            }
-            ui.add_space(22.0);
+    super::builtin_scroll(&mut pane, ScrollArea::vertical(), |ui| {
+        fjord_news(ui, palette, actions);
+        ui.add_space(12.0);
+        ui.collapsing(tr("updates-whats-new"), |ui| {
+            whats_new(ui, palette, actions);
+        });
+        ui.add_space(16.0);
+        let updates = chrome.updates;
+        super::show_card(ui, palette, builtin_card(palette), |ui| {
+            ui.set_min_width(ui.available_width());
             ui.label(
-                RichText::new(tr("updates-history"))
+                RichText::new(tr("updates-title"))
                     .size(18.0)
                     .strong()
                     .color(palette.text),
             );
-            ui.add_space(10.0);
-            let installed = crate::updates::installed_version();
-            for (index, (heading, body)) in releases(HISTORY).enumerate() {
-                let (version, date) = heading
-                    .split_once(" — ")
-                    .map_or((heading.trim(), ""), |(version, date)| {
-                        (version.trim(), date.trim())
-                    });
-                release_card(
+            ui.label(
+                RichText::new(updates.label())
+                    .size(13.0)
+                    .color(palette.text),
+            );
+            update_buttons(ui, palette, updates, actions);
+            if matches!(
+                updates.status,
+                Status::Unavailable
+                    | Status::InstallRequired
+                    | Status::Manual
+                    | Status::NoCompatible
+                    | Status::Failed
+            ) && action_button(ui, palette, Icon::ExternalLink, tr("updates-github"), false)
+                .clicked()
+            {
+                actions.push(UiAction::OpenAddress(GITHUB_RELEASES.into()));
+            }
+            if matches!(
+                updates.status,
+                Status::Available | Status::Ready | Status::Manual
+            ) {
+                if updates.reminder_scheduled {
+                    ui.label(
+                        RichText::new(tr("updates-reminder-scheduled"))
+                            .size(12.0)
+                            .color(palette.text_muted),
+                    );
+                } else if action_button(
                     ui,
                     palette,
-                    version,
-                    date,
-                    plain_notes(version).unwrap_or(body),
-                    version == installed,
-                    index == 0,
-                );
-                ui.add_space(10.0);
+                    Icon::Clock,
+                    tr("updates-remind-tomorrow"),
+                    false,
+                )
+                .clicked()
+                {
+                    actions.push(UiAction::ConfigureUpdates(
+                        crate::updates::Preference::RemindTomorrow,
+                    ));
+                }
             }
-            ui.add_space(16.0);
         });
+        if !updates.version.is_empty() {
+            ui.add_space(16.0);
+            ui.label(
+                RichText::new(message(
+                    "updates-next-version",
+                    [("version", updates.version.as_str().into())],
+                ))
+                .size(18.0)
+                .strong()
+                .color(palette.text),
+            );
+            if updates.bytes > 0 {
+                let size_key = if updates.full_download {
+                    "updates-full-download-size"
+                } else {
+                    "updates-download-size"
+                };
+                ui.label(
+                    RichText::new(message(
+                        size_key,
+                        [("size", crate::downloads::format_bytes(updates.bytes).into())],
+                    ))
+                    .size(12.0)
+                    .color(palette.text_muted),
+                );
+            }
+            if !updates.notes.is_empty() {
+                release_body(ui, palette, &updates.notes);
+            }
+        }
+        ui.add_space(22.0);
+        ui.label(
+            RichText::new(tr("updates-history"))
+                .size(18.0)
+                .strong()
+                .color(palette.text),
+        );
+        ui.add_space(10.0);
+        let installed = crate::updates::installed_version();
+        for (index, (heading, body)) in releases(HISTORY).enumerate() {
+            let (version, date) = heading
+                .split_once(" — ")
+                .map_or((heading.trim(), ""), |(version, date)| {
+                    (version.trim(), date.trim())
+                });
+            release_card(
+                ui,
+                palette,
+                version,
+                date,
+                plain_notes(version).unwrap_or(body),
+                version == installed,
+                index == 0,
+            );
+            ui.add_space(10.0);
+        }
+        ui.add_space(16.0);
+    });
 }
 
 /// Install or restart, where the updater leaves that to the window (Linux and
@@ -1074,8 +1059,8 @@ mod tests {
             assert!(matches!(
                 actions.as_slice(),
                 [
-                    super::UiAction::OpenSettingsSection(crate::state::SettingsSection::NewTab),
-                    super::UiAction::OpenSettingsSection(crate::state::SettingsSection::Appearance)
+                    super::UiAction::OpenSetting("newtab-backdrop"),
+                    super::UiAction::OpenSetting("common-theme")
                 ]
             ));
         }
@@ -1164,7 +1149,7 @@ mod tests {
         assert_eq!(actions.len(), super::FEATURE_LINKS.len() + 1);
         assert!(matches!(
             actions[0],
-            super::UiAction::OpenSettingsSection(crate::state::SettingsSection::Privacy)
+            super::UiAction::OpenSetting("site-data-title")
         ));
         for (action, (_, url)) in actions[1..].iter().zip(super::FEATURE_LINKS) {
             assert!(matches!(action, super::UiAction::OpenAddress(address) if address == url));

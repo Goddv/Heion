@@ -1,35 +1,63 @@
-//! The way around Settings: a rail down the left, or a row of icons where
-//! the window is too narrow for one.
+//! Settings navigation. The rail and the compact menu share one order.
 
 use super::*;
-use crate::state::SettingsSection;
+use crate::state::{SettingsNavigation, SettingsSection};
 
-/// How many of its cards a search found in each section.
+/// The number of search results in each section.
 pub(super) type Found = [usize; SettingsSection::ALL.len()];
 
 /// How wide the rail is, and how far the cards stand from it.
 pub(super) const WIDTH: f32 = 216.0;
 pub(super) const GAP: f32 = 36.0;
 
-/// The least height it needs, for search and the sections close together.
-pub(super) const LEAST: f32 = 326.0;
+/// Leave space for Find, the active profile and eight 32-point rows.
+pub(super) const LEAST: f32 = 386.0;
 
-/// The sections that open a group: how Heion looks and works, what it keeps,
-/// and Heion itself.
-const GROUPS: [SettingsSection; 2] = [SettingsSection::Privacy, SettingsSection::Updates];
+const GROUPS: [SettingsSection; 3] = [
+    SettingsSection::General,
+    SettingsSection::Privacy,
+    SettingsSection::About,
+];
 
 pub(super) fn icon_of(section: SettingsSection) -> Icon {
     match section {
+        SettingsSection::Profiles => Icon::UserCircle,
         SettingsSection::General => Icon::Gear,
+        SettingsSection::NewTab => Icon::Home,
         SettingsSection::Appearance => Icon::Palette,
         SettingsSection::Sidebar => Icon::Sidebar,
-        SettingsSection::NewTab => Icon::Apps,
-        SettingsSection::Privacy => Icon::Lock,
-        SettingsSection::History => Icon::History,
-        SettingsSection::Downloads => Icon::Download,
-        SettingsSection::Updates => Icon::Reload,
+        SettingsSection::Privacy => Icon::ShieldCheck,
+        SettingsSection::Passwords => Icon::Lock,
+        SettingsSection::Websites => Icon::Globe,
         SettingsSection::About => Icon::Info,
     }
+}
+
+/// Keep every destination visible. The optional version footer is the
+/// first thing to give way when there is less room under the search field.
+fn layout(space: Rect) -> ([Rect; SettingsSection::ALL.len()], bool) {
+    const PROFILE: f32 = 48.0;
+    const FOOT: f32 = 74.0;
+    let apart = if space.height() > 432.0 { 13.0 } else { 7.0 };
+    let room = space.height() - PROFILE - apart * GROUPS.len() as f32;
+    let each = |room: f32| (room / (SettingsSection::ALL.len() - 1) as f32 - 1.0).floor();
+    let foot = each(room - FOOT) >= 32.0;
+    let high = each(if foot { room - FOOT } else { room }).min(37.0);
+    let mut top = space.top();
+    let rows = SettingsSection::ALL.map(|section| {
+        if GROUPS.contains(&section) {
+            top += apart;
+        }
+        let height = if section == SettingsSection::Profiles {
+            PROFILE
+        } else {
+            high
+        };
+        let row = Rect::from_min_size(pos2(space.left(), top), vec2(space.width(), height));
+        top = row.bottom() + 1.0;
+        row
+    });
+    (rows, foot)
 }
 
 /// The rail, in `rect`: search, who is using Heion, the sections and the
@@ -41,6 +69,7 @@ pub(super) fn draw(
     palette: &Palette,
     found: Option<Found>,
     actions: &mut Vec<UiAction>,
+    nav: &mut SettingsNavigation,
 ) -> bool {
     let mut ui = area.new_child(egui::UiBuilder::new().max_rect(rect));
     // Search heads the rail, as it does in System Settings: it looks through
@@ -49,36 +78,14 @@ pub(super) fn draw(
         &mut ui,
         palette,
         "settings_search",
-        &mut chrome.browser.settings_query,
+        &mut nav.page.query,
         tr("settings-find"),
     );
     ui.add_space(10.0);
     let mut chosen = None;
-    if rect.height() > 560.0 {
-        if who(&mut ui, palette, chrome.profiles) {
-            chosen = Some(SettingsSection::General);
-        }
-        ui.add_space(8.0);
-    }
-    // The rows take the room there is, up to what reads well, and the version
-    // gives way before they get close.
-    const FOOT: f32 = 74.0;
-    let apart = if rect.height() > 460.0 { 13.0 } else { 7.0 };
-    let room = rect.bottom() - ui.cursor().top() - apart * GROUPS.len() as f32;
-    let each = |room: f32| (room / SettingsSection::ALL.len() as f32 - 1.0).floor();
-    let foot = each(room - FOOT) >= 31.0;
-    let high = each(if foot { room - FOOT } else { room }).clamp(27.0, 37.0);
-    let now = chrome.browser.settings_section;
+    let (rows, foot) = layout(rect.with_min_y(ui.cursor().top()));
+    let now = nav.page.section;
     let shown = found.is_none().then_some(now);
-    let mut top = ui.cursor().top();
-    let rows = SettingsSection::ALL.map(|section| {
-        if GROUPS.contains(&section) {
-            top += apart;
-        }
-        let row = Rect::from_min_size(pos2(rect.left(), top), vec2(rect.width(), high));
-        top = row.bottom() + 1.0;
-        row
-    });
     // One plate moves to the section that is chosen, under all of them.
     let at = SettingsSection::ALL
         .iter()
@@ -86,130 +93,111 @@ pub(super) fn draw(
         .unwrap_or_default();
     let duration = palette.material.animation;
     let id = ui.scope_id().with("plate");
-    let offset = glide(ui.ctx(), id, rows[at].top() - rect.top(), duration * 1.5);
+    let shift =
+        |edge: &str, y: f32| motion::slide(ui.ctx(), id.with(edge), y - rect.top(), duration * 1.5);
+    let row = rows[at];
+    let plate = row
+        .with_min_y(row.top() + shift("top", row.top()))
+        .with_max_y(row.bottom() + shift("bottom", row.bottom()));
     let there = glass::ease_out(ui.ctx().animate_bool_with_time(
         id.with("there"),
         shown.is_some(),
         duration,
     ));
-    let plate = Rect::from_min_size(pos2(rect.left(), rect.top() + offset), rows[at].size());
     afterglow::selection(&ui, plate, palette, there);
     for ((index, section), row) in SettingsSection::ALL.into_iter().enumerate().zip(rows) {
         let look = Look {
             selected: shown == Some(section),
-            named: 1.0,
             found: found.map(|found| found[index]),
         };
-        if let Some(go) = item(&ui, palette, section, row, look) {
+        if let Some(go) = item(&ui, palette, section, row, look, chrome.profiles) {
             chosen = Some(go);
         }
     }
     if foot {
         let foot = rect.with_min_y(rect.bottom() - 60.0);
         if version(&ui, palette, foot, chrome.updates, actions) {
-            chosen = Some(SettingsSection::Updates);
+            chosen = Some(SettingsSection::About);
         }
     }
-    choose_section(chrome, chosen)
+    choose_section(nav, chosen)
 }
 
-/// The sections as a row of icons, the chosen one with its name. True when a
-/// section was chosen.
+/// In a narrow or short window, keep the full category name in a single
+/// control and let its menu scroll within the window.
 pub(super) fn draw_narrow(
     ui: &mut Ui,
-    chrome: &mut ChromeContext,
+    nav: &mut SettingsNavigation,
     palette: &Palette,
     found: Option<Found>,
 ) -> bool {
-    const HIGH: f32 = 38.0;
-    const ICON: f32 = 36.0;
-    let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), HIGH), Sense::hover());
-    let shown = found.is_none().then_some(chrome.browser.settings_section);
-    let sections = SettingsSection::ALL;
-    let spare = strip.width() - ICON * sections.len() as f32;
-    let duration = palette.material.animation;
-    // Each opens as the one before it closes, so the row never changes width.
-    let opened = sections.map(|section| {
-        glass::ease_out(ui.ctx().animate_bool_with_time(
-            ui.scope_id().with(("open", section)),
-            shown == Some(section),
-            duration * 1.3,
-        ))
-    });
-    let names = sections.map(|section| {
-        let name = ui.painter().layout_no_wrap(
-            section.label().to_owned(),
-            FontId::proportional(13.5),
-            palette.text,
-        );
-        // Without room for the longest name none is shown, and hovering
-        // says it.
-        name.size().x + 8.0
-    });
-    let room = names.iter().all(|&name| name <= spare);
-    let wide = |index: usize| {
-        ICON + if room {
-            names[index] * opened[index]
-        } else {
-            0.0
-        }
-    };
-    let total: f32 = (0..sections.len()).map(wide).sum();
-    let gap = ((strip.width() - total) / (sections.len() - 1) as f32).clamp(0.0, 12.0);
+    let now = nav.page.section;
+    let chosen = category_picker(ui, palette, now, found);
+    choose_section(nav, chosen)
+}
+
+fn category_picker(
+    ui: &mut Ui,
+    palette: &Palette,
+    now: SettingsSection,
+    found: Option<Found>,
+) -> Option<SettingsSection> {
     let mut chosen = None;
-    let mut left = strip.left();
-    for (index, section) in sections.into_iter().enumerate() {
-        let rect = Rect::from_min_size(pos2(left, strip.top()), vec2(wide(index), HIGH));
-        left = rect.right() + gap;
-        afterglow::selection(ui, rect, palette, opened[index]);
-        let look = Look {
-            selected: shown == Some(section),
-            named: if room { opened[index] } else { 0.0 },
-            found: found.map(|found| found[index]),
-        };
-        if let Some(go) = item(ui, palette, section, rect, look) {
-            chosen = Some(go);
-        }
+    let height = (ui.available_height() - 54.0).clamp(64.0, 360.0);
+    let icon = |glyph| {
+        egui::Atom::paint(Vec2::splat(16.0), move |ui, args| {
+            icons::draw_icon(ui.painter(), args.rect, glyph, args.fallback_text_color);
+        })
+    };
+    let (glyph, label) = if found.is_some() {
+        (Icon::Search, tr("settings-search-results"))
+    } else {
+        (icon_of(now), now.label())
+    };
+    let response = egui::ComboBox::from_id_salt("settings_category")
+        .selected_text((icon(glyph), label))
+        .width(ui.available_width())
+        .height(height)
+        .wrap()
+        .show_glass(ui, |ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+            ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
+                for (index, section) in SettingsSection::ALL.into_iter().enumerate() {
+                    let name = match found.map(|counts| counts[index]) {
+                        Some(n) if n > 0 => format!("{} · {n}", section.label()),
+                        _ => section.label().to_owned(),
+                    };
+                    let selected = found.is_none() && section == now;
+                    let row = ui.selectable_label(selected, (icon(icon_of(section)), name));
+                    if row.gained_focus() {
+                        row.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+                    }
+                    if row.clicked() {
+                        chosen = Some(section);
+                        ui.close();
+                    }
+                }
+            });
+        })
+        .response;
+    if response.has_focus() {
+        icons::paint_focus(ui, palette, response.rect, Tier::Control);
     }
-    choose_section(chrome, chosen)
+    chosen
 }
 
 /// Go to a section, which ends a search.
-fn choose_section(chrome: &mut ChromeContext, chosen: Option<SettingsSection>) -> bool {
+fn choose_section(nav: &mut SettingsNavigation, chosen: Option<SettingsSection>) -> bool {
     if let Some(section) = chosen {
-        chrome.browser.settings_section = section;
-        chrome.browser.settings_query.clear();
+        nav.open(section, None);
     }
     chosen.is_some()
-}
-
-/// A value on its way to `target`, quick at first and then settling.
-fn glide(ctx: &egui::Context, id: Id, target: f32, seconds: f32) -> f32 {
-    let now = ctx.input(|input| input.time);
-    let (from, to, since) = ctx.data_mut(|data| {
-        *data.get_temp_mut_or_insert_with(id, || (target, target, f64::NEG_INFINITY))
-    });
-    let t = if seconds > 0.0 {
-        ((now - since) / f64::from(seconds)).clamp(0.0, 1.0) as f32
-    } else {
-        1.0
-    };
-    let value = egui::lerp(from..=to, glass::ease_out(t));
-    if to != target {
-        ctx.data_mut(|data| data.insert_temp(id, (value, target, now)));
-        ctx.request_repaint();
-    } else if t < 1.0 {
-        ctx.request_repaint();
-    }
-    value
 }
 
 /// How one section is drawn.
 struct Look {
     selected: bool,
-    /// How far its name is out.
-    named: f32,
-    /// How many of its cards a search found, while there is one.
+    /// The number of results in this section during a search.
     found: Option<usize>,
 }
 
@@ -222,14 +210,23 @@ fn item(
     section: SettingsSection,
     row: Rect,
     look: Look,
+    profiles: &crate::profiles::Shown,
 ) -> Option<SettingsSection> {
     let id = ui.scope_id().with(("section", section));
     let response = ui
         .interact(row, id, Sense::click())
         .on_hover_cursor(CursorIcon::PointingHand);
     let label = section.label();
-    response
-        .widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, look.selected, label));
+    let profile = (section == SettingsSection::Profiles)
+        .then(|| profiles.registry.get(&profiles.active))
+        .flatten()
+        .map(crate::profiles::Profile::label);
+    response.widget_info(|| {
+        let accessible = profile
+            .as_ref()
+            .map_or_else(|| label.to_owned(), |name| format!("{label} · {name}"));
+        egui::WidgetInfo::selected(egui::Role::Tab, true, look.selected, accessible)
+    });
     let motion = palette.material.animation;
     let ease = |name: &str, on: bool| {
         glass::ease_out(ui.ctx().animate_bool_with_time(id.with(name), on, motion))
@@ -246,37 +243,8 @@ fn item(
         );
     }
 
-    // The icon stands on a small pane, which takes the accent as the plate
-    // arrives under it.
-    let pane = Rect::from_center_size(
-        pos2(row.left() + 18.0 + 4.0 * look.named, row.center().y),
-        Vec2::splat((row.height() - 5.0).min(26.0)),
-    );
-    let radius = palette.rounding(Tier::Control, pane);
-    if chosen < 1.0 {
-        painter.rect_filled(
-            pane,
-            radius,
-            palette.text.gamma_multiply(0.055 * faint * (1.0 - chosen)),
-        );
-    }
-    if chosen > 0.0 {
-        crate::widgets::paint_accent(painter, pane, radius, palette, 0.0, chosen);
-    }
-    let rest = theme::mix(palette.text_muted, palette.text, hover);
-    let (offset, scale, angle) = acting(ui, id, section, &response, look.selected, motion);
-    icons::draw_icon_turned(
-        painter,
-        pane.center() + offset,
-        15.0,
-        icon_of(section),
-        theme::mix(rest, palette.ink_on(palette.accent).0, chosen).gamma_multiply(faint),
-        scale,
-        angle,
-    );
-
     let mut right = row.right() - 8.0;
-    if let Some(found) = look.found.filter(|&found| found > 0 && look.named > 0.5) {
+    if let Some(found) = look.found.filter(|&found| found > 0) {
         let count = painter.layout_no_wrap(
             found.to_string(),
             FontId::proportional(12.0),
@@ -289,17 +257,57 @@ fn item(
             palette.accent_ink(),
         );
     }
-    if look.named > 0.0 {
+    let rest = theme::mix(palette.text_muted, palette.text, hover);
+    let words = row.with_min_x(row.left() + 44.0).with_max_x(right);
+    let ink = theme::mix(rest, palette.text, chosen).gamma_multiply(faint);
+    if let Some(name) = profile {
+        let photo =
+            Rect::from_center_size(pos2(row.left() + 22.0, row.center().y), Vec2::splat(30.0));
+        super::super::paint_profile_avatar(ui, photo, profiles, &profiles.active, &name);
         crate::overlay_glass::row_label(
             ui,
-            Rect::from_min_max(
-                pos2(pane.right() + 9.0, row.top()),
-                pos2(right, row.bottom()),
-            ),
+            words.with_max_y(row.center().y + 6.0),
             label,
             FontId::proportional(13.5),
-            theme::mix(rest, palette.text, chosen).gamma_multiply(faint * look.named),
+            ink,
         );
+        crate::overlay_glass::row_label(
+            ui,
+            words.with_min_y(row.center().y - 6.0),
+            &name,
+            FontId::proportional(12.0),
+            palette.text_muted.gamma_multiply(faint),
+        );
+    } else {
+        // The icon stands on a small pane, which takes the accent as the plate
+        // arrives under it.
+        let pane = Rect::from_center_size(
+            pos2(row.left() + 22.0, row.center().y),
+            Vec2::splat((row.height() - 5.0).min(26.0)),
+        );
+        let radius = palette.rounding(Tier::Control, pane);
+        if chosen < 1.0 {
+            painter.rect_filled(
+                pane,
+                radius,
+                palette.text.gamma_multiply(0.055 * faint * (1.0 - chosen)),
+            );
+        }
+        if chosen > 0.0 {
+            crate::widgets::paint_accent(painter, pane, radius, palette, 0.0, chosen);
+        }
+        let (offset, scale, angle) = acting(ui, id, section, &response, look.selected, motion);
+        icons::draw_icon_turned(
+            painter,
+            pane.center() + offset,
+            15.0,
+            icon_of(section),
+            theme::mix(rest, palette.ink_on(palette.accent).0, chosen).gamma_multiply(faint),
+            scale,
+            angle,
+        );
+
+        crate::overlay_glass::row_label(ui, words, label, FontId::proportional(13.5), ink);
     }
     // A pressed section has the keyboard, for the arrow keys to go on from.
     // The ring is for whoever came to it by a key.
@@ -313,11 +321,6 @@ fn item(
     if response.has_focus() && ui.ctx().data(|data| data.get_temp::<Id>(pressed)) != Some(id) {
         icons::paint_focus(ui, palette, row, Tier::Row);
     }
-    let response = if look.named < 0.5 {
-        crate::overlay_glass::tooltip(response, palette, label)
-    } else {
-        response
-    };
     if response.clicked() {
         return Some(section);
     }
@@ -397,58 +400,9 @@ fn acting(
     (offset, scale, angle)
 }
 
-/// Who is using Heion here. True when it was pressed, which goes to the
-/// profiles.
-fn who(ui: &mut Ui, palette: &Palette, shown: &crate::profiles::Shown) -> bool {
-    let Some(profile) = shown.registry.get(&shown.active) else {
-        return false;
-    };
-    let name = profile.label();
-    let (row, response) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
-    let label = tr("profiles-manage");
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
-        response.id,
-        response.hovered(),
-        palette.material.animation.min(0.12),
-    ));
-    if hover > 0.0 {
-        ui.painter().rect_filled(
-            row,
-            palette.corner(Tier::Row),
-            palette.surface_hover.gamma_multiply(hover),
-        );
-    }
-    let photo = Rect::from_center_size(pos2(row.left() + 22.0, row.center().y), vec2(32.0, 32.0));
-    super::super::paint_profile_avatar(ui, photo, shown, &profile.id, &name);
-    let words = row
-        .with_min_x(photo.right() + 11.0)
-        .with_max_x(row.right() - 8.0);
-    crate::overlay_glass::row_label(
-        ui,
-        words
-            .with_max_y(row.center().y + 3.0)
-            .translate(vec2(0.0, 1.0)),
-        &name,
-        FontId::proportional(14.0),
-        palette.text,
-    );
-    crate::overlay_glass::row_label(
-        ui,
-        words.with_min_y(row.center().y - 1.0),
-        tr("profiles-in-use"),
-        FontId::proportional(12.0),
-        palette.text_muted,
-    );
-    if response.has_focus() {
-        icons::paint_focus(ui, palette, row, Tier::Row);
-    }
-    response.on_hover_cursor(CursorIcon::PointingHand).clicked()
-}
-
 /// The version of Heion and where its updates stand, at the foot of the
 /// rail, with a button to look for one. True when the words were pressed,
-/// which goes to Updates.
+/// which goes to About & Updates.
 fn version(
     ui: &Ui,
     palette: &Palette,
@@ -526,7 +480,7 @@ fn version(
         Sense::click(),
     );
     let checking = matches!(updates.status, Status::Checking);
-    if checking {
+    if checking && palette.material.animation > 0.0 {
         // Turn the arrows while the check runs.
         let t = ui.input(|input| input.time) as f32;
         let centre = button.center();
@@ -589,7 +543,7 @@ fn icon_motion(
             S::Appearance => angle = (t * 6.0).sin() * 0.38 * grow,
             S::Sidebar => offset.x = (t * 5.0).sin() * 2.6 * grow,
             S::NewTab => scale += (t * 5.0).sin().abs() * 0.16 * grow,
-            S::Privacy => {
+            S::Passwords => {
                 // A shake, a rest, a shake: a lock being tried.
                 let phase = t % 1.1;
                 let burst = if phase < 0.45 {
@@ -600,13 +554,8 @@ fn icon_motion(
                 offset.x = (t * 30.0).sin() * 1.8 * burst * grow;
                 angle = (t * 30.0).sin() * 0.12 * burst * grow;
             },
-            S::History => angle = -t * 2.6,
-            S::Downloads => {
-                offset.y = (t * 4.5).sin().abs() * 3.2 * grow;
-                scale += (1.0 - (t * 4.5).sin().abs()) * 0.06 * grow;
-            },
-            // Round, as a check for updates goes.
-            S::Updates => angle = t * 3.6,
+            S::Websites => angle = (t * 3.2).sin() * 0.22 * grow,
+            S::Privacy | S::Profiles => scale += (t * 2.5).sin() * 0.07 * grow,
             S::About => {
                 offset.y = -(t * 4.5).sin().abs() * 3.2 * grow;
                 angle = (t * 2.25).sin() * 0.15 * grow;
@@ -621,14 +570,11 @@ fn icon_motion(
         let eased = 1.0 - (1.0 - chosen).powi(3);
         match section {
             S::General => angle += eased * TAU,
-            S::History => angle -= eased * TAU,
-            S::Updates => angle += eased * TAU,
-            S::Appearance => angle += spring * 0.6,
-            S::Privacy => offset.x += (chosen * 40.0).sin() * 2.5 * (1.0 - chosen),
+            S::Appearance | S::Websites => angle += spring * 0.6,
+            S::Passwords => offset.x += (chosen * 40.0).sin() * 2.5 * (1.0 - chosen),
             S::Sidebar => offset.x += spring * 4.0,
-            S::Downloads => offset.y += spring * 4.0,
             S::About => offset.y -= spring * 4.0,
-            S::NewTab => scale += 0.15 * spring,
+            S::NewTab | S::Privacy | S::Profiles => scale += 0.15 * spring,
         }
     }
     (
@@ -637,4 +583,70 @@ fn icon_motion(
         angle,
         grow > 0.0 || (0.0..1.0).contains(&chosen),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rail_keeps_the_profile_and_last_category_clear_of_the_footer() {
+        assert_eq!(SettingsSection::ALL[0], SettingsSection::Profiles);
+        assert_eq!(SettingsSection::ALL.last(), Some(&SettingsSection::About));
+        let mut had_footer = false;
+        for height in (LEAST as usize)..=800 {
+            // Search field, item spacing and the gap above Profiles.
+            let start = 38.0 + 5.0 + 10.0;
+            let space = Rect::from_min_max(pos2(0.0, start), pos2(WIDTH, height as f32));
+            let (rows, footer) = layout(space);
+            assert!(
+                rows.iter()
+                    .all(|r| r.height() >= 32.0 && space.contains_rect(*r))
+            );
+            assert!(rows.windows(2).all(|pair| pair[0].bottom() < pair[1].top()));
+            assert!(!had_footer || footer);
+            if footer {
+                assert!(rows.last().unwrap().bottom() < space.bottom() - 60.0);
+            }
+            had_footer = footer;
+        }
+        assert!(had_footer);
+    }
+
+    #[test]
+    fn compact_picker_fits_and_opens_from_the_keyboard() {
+        let ctx = egui::Context::default();
+        crate::redraw::install_fonts(&ctx);
+        let palette = theme::resolve(
+            theme::ThemeMode::Dark,
+            true,
+            theme::AccentColor::Blue,
+            &theme::Appearance::default(),
+        );
+        theme::apply(&ctx, &palette);
+        for key in [None, Some(Key::Tab), Some(Key::Enter)] {
+            let input = egui::RawInput {
+                events: key
+                    .into_iter()
+                    .map(|key| egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    })
+                    .collect(),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                ui.set_width(230.0);
+                ui.set_max_height(182.0);
+                let chosen = category_picker(ui, &palette, SettingsSection::NewTab, None);
+                assert!(chosen.is_none());
+                assert!(ui.min_rect().width() <= 231.0);
+            });
+            output.textures_delta.clear();
+        }
+        assert!(egui::Popup::is_any_open(&ctx));
+    }
 }

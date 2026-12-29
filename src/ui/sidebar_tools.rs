@@ -353,12 +353,11 @@ pub(super) fn profile_switcher(
             }
         }
         ui.separator();
-        if menu_row(ui, palette, Icon::UserPlus, tr("profiles-add")).clicked()
-            || menu_row(ui, palette, Icon::Gear, tr("profiles-manage")).clicked()
-        {
-            actions.push(UiAction::OpenSettingsSection(
-                crate::state::SettingsSection::General,
-            ));
+        if menu_row(ui, palette, Icon::UserPlus, tr("profiles-add")).clicked() {
+            actions.push(UiAction::OpenSetting("profiles-new-name"));
+            ui.close();
+        } else if menu_row(ui, palette, Icon::Gear, tr("profiles-manage")).clicked() {
+            actions.push(UiAction::OpenSetting("profiles-title"));
             ui.close();
         }
     });

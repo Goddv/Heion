@@ -1,4 +1,4 @@
-//! Settings › New Tab: what a new tab opens on, and the start page's look.
+//! Settings › Home & New Tab.
 
 use super::*;
 
@@ -8,7 +8,7 @@ pub(super) fn settings_new_tab(
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
-    settings_section(ui, palette, tr("settings-new-tabs"), |ui| {
+    settings_section(ui, palette, "settings-new-tabs", |ui| {
         let mut changed = choice_row(
             ui,
             palette,
@@ -21,23 +21,61 @@ pub(super) fn settings_new_tab(
                 NewTabPage::Homepage => tr("settings-homepage"),
             },
         );
+        let focus = super::target_requested(ui, "settings-homepage");
+        super::target_row(ui, "settings-homepage", |ui| {
+            let homepage = tr("settings-homepage");
+            setting_row(ui, palette, homepage, None, |ui| {
+                let field = crate::overlay_glass::text_field(
+                    ui,
+                    TextEdit::singleline(&mut chrome.settings.homepage)
+                        .font(FontId::proportional(13.0))
+                        .desired_width((ui.available_width() - 24.0).clamp(1.0, 250.0)),
+                )
+                .response;
+                field.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::TextInput, true, homepage)
+                });
+                if focus {
+                    field.request_focus();
+                }
+                if field.lost_focus() {
+                    actions.push(UiAction::SettingsChanged);
+                }
+            });
+        });
         let widgets = &mut chrome.settings.new_tab_show_widgets;
         let label = tr("newtab-customize-widgets");
-        changed |= switch(ui, widgets, label, None, palette);
+        changed |= super::target_row(ui, "newtab-customize-widgets", |ui| {
+            switch(ui, widgets, label, None, palette)
+        });
         if changed {
             actions.push(UiAction::SettingsChanged);
         }
     });
-    settings_section(ui, palette, tr("newtab-backdrop"), |ui| {
+    settings_section(ui, palette, "newtab-backdrop", |ui| {
+        if chrome.settings.new_tab_page == NewTabPage::Homepage {
+            note(ui, palette, tr("settings-homepage-active"));
+            ui.add_space(8.0);
+        }
         preview(ui, chrome, palette);
         ui.add_space(8.0);
+        super::target_row(ui, "newtab-wallpaper-animate", |ui| {
+            let animate = &mut chrome.settings.new_tab_animate_background;
+            let label = tr("newtab-wallpaper-animate");
+            let paused = *animate && palette.material.animation <= 0.0;
+            let description = paused.then(|| tr("settings-wallpaper-paused"));
+            if switch(ui, animate, label, description, palette) {
+                actions.push(UiAction::SettingsChanged);
+            }
+            if paused
+                && widgets::action_button(ui, palette, Icon::Sliders, tr("settings-motion"), false)
+                    .clicked()
+            {
+                actions.push(UiAction::OpenSetting("settings-motion"));
+            }
+        });
+        ui.add_space(8.0);
         crate::ui::backdrops::gallery(ui, chrome, palette, actions);
-        ui.add_space(4.0);
-        let animate = &mut chrome.settings.new_tab_animate_background;
-        let label = tr("newtab-wallpaper-animate");
-        if switch(ui, animate, label, None, palette) {
-            actions.push(UiAction::SettingsChanged);
-        }
     });
 }
 

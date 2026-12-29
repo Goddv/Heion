@@ -66,6 +66,7 @@ pub(crate) use tab_row::*;
 // the rest of the tree asks for by name.
 use frame::*;
 use settings_page::*;
+pub(crate) use settings_page::{setting_destination, settings_address};
 use text::*;
 
 pub use command::{CommandBar, CommandMode};
@@ -176,6 +177,8 @@ pub enum UiAction {
     OpenSettings,
     /// Open Settings at one category.
     OpenSettingsSection(crate::state::SettingsSection),
+    /// Reveal a setting using its stable message key, never its translated text.
+    OpenSetting(&'static str),
     #[cfg(target_os = "macos")]
     OpenSystemAppearance,
     CustomizeChrome,

@@ -21,9 +21,10 @@ pub(super) fn draw_history_page(
             .max_rect(page)
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
-    ui.shrink_clip_rect(page);
+    ui.shrink_clip_rect(super::builtin_clip(page));
 
     let has_history = !chrome.library.history.is_empty();
+    let mut requested = false;
     settings_page::page_heading_icon(
         &mut ui,
         &palette,
@@ -42,10 +43,11 @@ pub(super) fn draw_history_page(
                 )
                 .clicked()
             {
-                actions.push(UiAction::ClearHistory);
+                requested = true;
             }
         },
     );
+    settings_page::confirm_clear_history(&mut ui, &palette, chrome, requested, actions);
     let last_query = chrome.browser.history_query.clone();
     builtin_search(
         &mut ui,
@@ -55,11 +57,11 @@ pub(super) fn draw_history_page(
         tr("chrome-search-history"),
     );
     ui.add_space(10.0);
-    let mut list = egui::ScrollArea::vertical().auto_shrink([false, false]);
+    let mut list = egui::ScrollArea::vertical();
     if last_query != chrome.browser.history_query {
         list = list.vertical_scroll_offset(0.0);
     }
-    list.show(&mut ui, |ui| {
+    super::builtin_scroll(&mut ui, list, |ui| {
         history_overview(ui, chrome);
         history_list(ui, chrome, actions);
     });

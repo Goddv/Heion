@@ -182,6 +182,28 @@ pub(in crate::ui) fn builtin_search(
         state.cursor.set_char_range(Some(all));
         state.store(ui.ctx(), editor);
     }
+    if id == "settings_search" && !query.trim().is_empty() && ui.memory(|m| m.has_focus(editor)) {
+        let pressed = ui.input_mut(|input| {
+            if input
+                .events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Ime(_)))
+            {
+                return None;
+            }
+            [Key::ArrowDown, Key::ArrowUp, Key::Enter]
+                .into_iter()
+                .find(|&k| input.consume_key(egui::Modifiers::NONE, k))
+        });
+        if let Some(key) = pressed {
+            // egui queues spatial navigation before the editor sees the key.
+            // Keep focus in the search box even on its first focused frame.
+            if matches!(key, Key::ArrowUp | Key::ArrowDown) {
+                ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+            }
+            ui.ctx().data_mut(|d| d.insert_temp(result_key_id(), key));
+        }
+    }
     let search = entry.put(
         area,
         TextEdit::singleline(query)
@@ -264,7 +286,7 @@ pub(super) fn on_row<R>(
     ui: &mut Ui,
     palette: &Palette,
     title: &str,
-    description: Option<&str>,
+    _description: Option<&str>,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> R {
     row_divider(ui, palette);
@@ -282,7 +304,10 @@ pub(super) fn on_row<R>(
         ui.rect_contains_pointer(row),
         palette.material.animation.min(0.12),
     );
-    let found = answers_search(ui.ctx(), title, description);
+    let found = ui
+        .ctx()
+        .data(|d| d.get_temp::<&'static str>(jump_id()))
+        .is_some_and(|key| tr(key) == title);
     if found || hover > 0.0 {
         let light = palette.text.gamma_multiply(0.04 * hover);
         let fill = if found {

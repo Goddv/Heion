@@ -100,11 +100,39 @@ pub(crate) fn paint_card(ui: &Ui, rect: Rect, radius: CornerRadius, palette: &Pa
 }
 
 pub(crate) fn builtin_page_rect(content: Rect, controls_room: f32) -> Rect {
-    let inset = (content.width() * 0.035).clamp(12.0, 36.0);
+    let inset = (content.width() * 0.035).clamp(20.0, 36.0);
     Rect::from_min_max(
         pos2(content.left() + inset, content.top() + controls_room + 22.0),
         pos2(content.right() - inset, content.bottom() - 10.0),
     )
+}
+
+// Keep the full hit target of an expanded scrollbar outside the cards.
+// The small bleed on the other side lets focus rings and outlines paint.
+pub(super) fn builtin_clip(column: Rect) -> Rect {
+    column
+        .with_min_x(column.left() - 9.0)
+        .with_max_x(column.right() + 16.0)
+}
+
+/// Give the scrollbar the outer margin, even when it floats. Changing the
+/// size of a page or hovering its scrollbar must not reflow the column.
+pub(super) fn builtin_scroll<R>(
+    ui: &mut Ui,
+    scroll: egui::ScrollArea,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> egui::scroll_area::ScrollAreaOutput<R> {
+    let column = ui.available_rect_before_wrap();
+    let right = builtin_clip(column).right().min(ui.clip_rect().right());
+    let mut pane = ui.new_child(egui::UiBuilder::new().max_rect(column.with_max_x(right)));
+    let style = ui.spacing().scroll;
+    let width = column
+        .width()
+        .min(right - column.left() - style.bar_width - style.bar_outer_margin - 5.0);
+    scroll.auto_shrink([false, false]).show(&mut pane, |ui| {
+        ui.set_width(width.max(0.0).min(ui.available_width()));
+        add(ui)
+    })
 }
 
 pub(crate) fn centre_builtin_column(rect: Rect) -> Rect {
@@ -491,5 +519,49 @@ pub fn finish_content_frame(
         };
         painter.rect_stroke(content_rect, frame_corners, stroke, StrokeKind::Middle);
         rim::touch(&painter, content_rect, frame_corners, palette.dark);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{RawInput, ScrollArea, UiBuilder, scroll_area::ScrollBarVisibility};
+
+    #[test]
+    fn scrollbar_hit_area_clears_both_edges_of_the_card() {
+        let ctx = egui::Context::default();
+        for width in [320.0, 960.0, 1440.0] {
+            for visible in [
+                ScrollBarVisibility::AlwaysVisible,
+                ScrollBarVisibility::AlwaysHidden,
+            ] {
+                let content = Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 480.0));
+                let column = centre_builtin_column(builtin_page_rect(content, 0.0));
+                let input = RawInput {
+                    screen_rect: Some(content),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |root| {
+                    let mut pane = root.new_child(UiBuilder::new().max_rect(column));
+                    pane.shrink_clip_rect(builtin_clip(column));
+                    let bar = pane.spacing().scroll;
+                    let scroll = ScrollArea::vertical().scroll_bar_visibility(visible);
+                    let shown = builtin_scroll(&mut pane, scroll, |ui| {
+                        let (card, _) = ui.allocate_exact_size(
+                            vec2(ui.available_width(), 900.0),
+                            egui::Sense::hover(),
+                        );
+                        assert!(ui.clip_rect().left() <= card.left());
+                        assert!(ui.clip_rect().right() >= card.right());
+                        card
+                    });
+                    let right = pane.clip_rect().right() - bar.bar_outer_margin;
+                    assert!(right <= content.right());
+                    assert!(shown.inner.right() + 4.0 <= right - bar.bar_width);
+                    assert!((shown.inner.width() - column.width()).abs() < 1.0);
+                });
+                out.textures_delta.clear();
+            }
+        }
     }
 }
