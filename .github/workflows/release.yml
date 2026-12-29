@@ -414,6 +414,37 @@ jobs:
             echo "::warning::Windows finished with '$WINDOWS', omitting Windows packages and feed"
           fi
 
+      - name: Require all desktop packages and update feeds before publication
+        # Keep partial drafts available for diagnosis. An explicit publish
+        # request must never promote one to the stable update channel.
+        if: ${{ inputs.publish && github.repository == 'Goddv/Heion' }}
+        env:
+          VERSION: ${{ needs.draft.outputs.version }}
+          LINUX: ${{ needs.linux.result }}
+          WINDOWS: ${{ needs.windows.result }}
+          LINUX_FEED: ${{ needs.linux-feed.result }}
+          WINDOWS_FEED: ${{ needs.windows-feed.result }}
+          SPARKLE: ${{ needs.updates.result }}
+        run: |
+          for job in LINUX WINDOWS LINUX_FEED WINDOWS_FEED SPARKLE; do
+            if [ "${!job}" != success ]; then
+              echo "::error::$job did not succeed"
+              exit 1
+            fi
+          done
+          cd release
+          for file in Heion-"$VERSION"-{arm64,x86_64}.dmg heion-appcast-{arm64,x86_64}.xml \
+              Heion-"$VERSION"-windows-x64{.msix,.zip,-setup.exe,-install.exe} \
+              heion-{linux,windows}-feed.json{,.sig} heion_"$VERSION"_{amd64,arm64}.{deb,snap} \
+              Heion-"$VERSION"-{aarch64,x86_64}.{flatpak,AppImage,AppImage.zsync} \
+              heion-"$VERSION"-{aarch64,x86_64}-linux-gnu.tar.gz \
+              heion-"$VERSION"-*.{aarch64,x86_64}.rpm; do
+            if [ ! -s "$file" ]; then
+              echo "::error::Missing release asset $file"
+              exit 1
+            fi
+          done
+
       - name: Checksums
         # One file covering every platform, which is the thing three
         # independent release-uploading jobs could never produce.

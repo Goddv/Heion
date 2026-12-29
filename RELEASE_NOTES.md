@@ -2,38 +2,35 @@
 
 ## Unreleased
 
-- Customise layout opens the sidebar controls even after a Settings search.
-- Open Backdrop or Appearance from Updates. The buttons use the same
-  icons and outlines as the rest of Heion. Backdrop uses your accent colour.
-- In Fjord, use the Space name to switch projects and the address bar
-  to search the web, find a tab or run an action. New Tab stays at the
-  bottom of the sidebar while you scroll.
-- Find the sidebar button, tab search and tab overview next to the window
-  buttons. They move down one row if space is tight.
+## 0.3.0 — 29 December 2026
+
+- Welcome to Fjord. Switch projects from the Space name in the sidebar.
+  Use the address bar to search the web, find a tab or run an action.
+  The New Tab button stays in reach while you scroll.
+- Search Settings for what you want to do. In Home & New Tab, choose
+  what opens in a new tab and set your homepage address together.
+  Look under Tabs & Sidebar for layout and tab sleep.
+- Scrollbars now sit beside the cards on Updates, Settings, History,
+  Downloads and Tab Management.
+- Passwords and Websites each have a place in Settings. Use Websites
+  to review permissions. In Privacy & Data, Heion asks before clearing
+  your history and explains that this also resets site zoom.
 - Preview your choices during setup. Your Space colour lights the aurora
-  over the fjord and its reflection in the water.
-- On Mac, choose an aerial wallpaper in New Tab. Use one already on
-  your Mac or download just the one you want. The video keeps its
-  original colours. Turn off Animate wallpapers
-  to keep the picture still.
-- The floating sidebar has clean rounded corners. In edge-to-edge mode
-  the page meets the toolbar along a straight line on both sides.
-- Find a playing tab, filter your history by site or search for a file
-  in Downloads. Select the picture in Updates to see Fjord by day and
-  by night.
-- Preview a new appearance or layout in Settings. Use Find to jump
-  to the search field and Escape to clear it. When you filter tabs,
-  Close Duplicates keeps the first visible copy in each Space.
-- Sites can read files they saved in the cache. If one file in a group
-  fails to download, Heion keeps the previous set.
-- Video players can show the length of a file as soon as its details load.
-- On Linux, installing Heion from a Debian, RPM or Arch package now brings
-  in the libraries needed to open a window on a minimal X11 desktop.
-- Numbered lists on websites now count. Every item used to show a zero.
-- Tabs no longer show a speaker for videos that are muted or have no sound.
-- Each tab now has its own volume. Click the speaker on a playing tab to
-  open a slider, and click it again to mute the tab. The speaker shows how
-  loud the tab is. Heion remembers the volume the next time you open it.
+  over the fjord and its reflection in the water. In Updates, select
+  the landscape to switch between day and night.
+- On Mac, use an aerial wallpaper already on your computer or download
+  one from New Tab. The video keeps its original colours. Turn off
+  Animate wallpapers to keep the picture still.
+- Find a playing tab, filter History by site or search Downloads for a
+  file. Close Duplicates keeps the first visible copy in each Space.
+- Click a playing tab’s speaker to change the volume, then click again
+  to mute. Heion remembers the level for each tab. Silent videos no
+  longer show a speaker.
+- Numbered lists on websites count correctly. Video players can show
+  the length of a file sooner. If a site saves a group of files and
+  one download fails, Heion keeps the previous set.
+- On Linux, Debian, RPM and Arch packages include the dependencies
+  needed to open Heion on a minimal X11 desktop.
 
 ## 0.2.9.3 — 28 December 2026
 

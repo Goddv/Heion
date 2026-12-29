@@ -2,13 +2,24 @@
 
 ## Unreleased
 
-- Customise layout now clears a previous Settings search before opening the sidebar controls.
+## 0.3.0 — 29 December 2026
+
+- Fjord is now Heion’s default interface. The toolbar moves above the
+  page when there is room. Space switching and New Tab stay in reach
+  while tabs scroll. The optional local macOS preview uses its own profile.
+- Settings groups controls into General, Home & New Tab, Appearance,
+  Tabs & Sidebar, Privacy & Data, Passwords, Websites and About & Updates.
+  Profiles has its own entry. History and Downloads keep their own pages.
+- Settings search uses task labels and aliases. It no longer draws controls
+  offscreen or reads the text of saved accounts and site records to find
+  matches. Customise layout clears a previous search before navigating.
+- Clearing history asks for confirmation and explains that it also resets
+  saved site zoom levels.
 - Updates, Tab Management and wallpaper downloads share icon buttons,
   including keyboard focus, hover feedback and wrapping for long labels.
   The primary action on Updates follows the current accent.
-- Fjord is now the main Heion interface. The local macOS preview still
-  uses its own profile. The toolbar moves above the page when there
-  is room. Space switching and New Tab stay in reach while tabs scroll.
+- Built-in pages reserve room for the expanded scrollbar beside the cards
+  so it leaves their borders and controls visible.
 - The sidebar toggle, tab search and tab overview sit together beside
   the window buttons. Their alignment is automatic across presets and
   existing profiles. If space runs out, they move below the window buttons.
@@ -30,8 +41,8 @@
 - Switch between web search, open tabs and actions in the command
   palette. Controls respond to keyboard focus, reduced motion and long
   labels. New Tab follows the system appearance with paired landscapes.
-- Settings has searchable sections, live layout previews and a compact
-  navigation strip. Find targets the current page. Tab Management keeps
+- Settings keeps live layout previews and a labelled category picker in
+  narrow windows. Find targets the current page. Tab Management keeps
   bulk actions within the filtered results and preserves the first copy.
 - Follow desktop motion settings on Windows and Linux, retain the saved
   animation speed, and use Segoe UI Variable or Segoe UI on Windows.
@@ -45,17 +56,13 @@
 - Debian, RPM and Arch packages declare the X11 libraries loaded by winit.
   The AppImage CI runner installs the same libraries. Launch checks wait
   for the local test page and tolerate legacy X11 window title encoding.
-- Numbered lists and CSS counters count. Servo gave every counter the value
-  zero, so each item showed “0.”. Layout now counts through the whole page
-  once a box shows a number, and again only when boxes change. It rebuilds
-  just the boxes whose number is outdated. `start`, `reversed` and `value`
-  work, and so do all predefined number styles and `symbols()`.
+- Servo now computes ordered list markers and CSS counters. Layout updates
+  affected boxes when the counter values change. Supported features include
+  `start`, `reversed`, `value`, predefined number styles and `symbols()`.
   `@counter-style` rules and `contain: style` are not supported.
-- A tab wears a speaker only while something in it can be heard. Media that
-  is muted, has a volume of zero or has no audio track reports silent
-  playback, and the constellation combines the frames of each tab. Playing
-  tabs stay awake either way. Sound from Web Audio alone still shows no
-  speaker.
+- The tab speaker reflects audible media across frames. Muted media, zero
+  volume and video without an audio track report silent playback. Playing
+  tabs stay awake either way. Web Audio alone still shows no speaker.
 - Each tab has its own volume. Its speaker has fewer waves at a lower
   volume and opens a slider in place, like the zoom figure in the address
   field. A second click on the speaker mutes the tab. The arrow keys, a
