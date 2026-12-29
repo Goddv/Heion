@@ -1,6 +1,6 @@
 # Heion Fjord
 
-An experimental interface based on heion-v0.2.9.3. Keep the release and its update channels separate. The experiment lives in the shared heion/next-ui worktree.
+An experimental interface based on heion-v0.2.9.3. Keep the release and its update channels separate. The original experiment was developed in the shared heion/next-ui worktree and has since been integrated into main.
 
 ## Design brief
 
@@ -12,7 +12,7 @@ Keep Heion recognisable with its two light bars, vertical tabs, independent spac
 2. Build an interactive prototype. Test how quickly the current tab can be found, whether the page edge stays quiet and how clearly the address and workspace read. Check the motion with and without animation. Record a choice before editing the native app.
 3. Coordinate the sidebar, address bar, tabs, tools, page frame and command bar with the New Tab image and clock. Keep existing controls, privacy cues, themes, layouts, keyboard shortcuts, translation, wallpaper and widget options.
 4. Implement in native Rust and egui. Animate changes in selection, command focus and pointer feedback with a common clock, limited to the controls that changed. Keep hit regions still and use the user's reduced motion setting. Make the experiment runnable with its own profile.
-5. Check native builds in both appearances, at narrow widths, with and without motion, on real pages and internal views. Revisit results side by side with the mockups. Capture the actual result and package it for testing. Leave the branch available for review.
+5. Check native builds in both appearances, at narrow widths, with and without motion, on real pages and internal views. Revisit results side by side with the mockups. Capture the actual result and package it for testing. Keep the interactive studies available for review.
 
 ## Choice after prototyping
 
@@ -47,3 +47,7 @@ Open the separate Heion Fjord app. Use Command-L on macOS or Control-L elsewhere
 Try a search in History, Downloads, Tab Management and Settings. Escape clears a populated search field. In Tab Management, filter by Space before expanding the memory controls. Only duplicate tabs in the results count, and the first visible copy stays open.
 
 Open Updates and click the picture to compare the two landscapes without changing the saved theme. Switch the app's appearance in Settings to see it across the whole window.
+
+## Settings follow-up
+
+[Read the Settings research](SETTINGS-RESEARCH.md) or [compare the two navigation maps](settings-map.html). The map explores 33 tasks. The proposed categories are still under evaluation.

@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings map · Heion Fjord</title>
+<style>
+:root {
+  color-scheme:light dark;
+  --bg:#edf3f8; --surface:#fff; --ink:#19273b; --muted:#4e6173; --line:#ccd8e1;
+  --accent:#006953; --wash:#d8f1e8; --shadow:#1534480b;
+  font:15px/1.5 system-ui,sans-serif; color:var(--ink); background:var(--bg)
+}
+@media (prefers-color-scheme:dark) {
+  :root { --bg:#101a29; --surface:#1b2738; --ink:#f4f8ff; --muted:#b5c7db; --line:#36475b;
+    --accent:#84e4c2; --wash:#1b413e; --shadow:#0001 }
+}
+* { box-sizing:border-box }
+body { margin:auto; max-width:1100px; padding:clamp(16px,4vw,48px) }
+header,.bar,.tools,.examples,.toggle,summary { display:flex; flex-wrap:wrap; gap:10px; align-items:center }
+header { justify-content:space-between; margin-bottom:22px }
+.bar { gap:14px }
+h1,h2,p { margin:0 }
+h1 { font-size:clamp(24px,3vw,32px); line-height:1.2; letter-spacing:-.04em }
+h2 { font-size:1.4rem; letter-spacing:-.025em }
+small,.label { font-size:.82rem; font-weight:600; color:var(--muted) }
+p,footer { color:var(--muted) }
+button,select,input { font:inherit; font-size:.93rem; color:inherit; background:var(--surface);
+  min-height:36px; border-radius:11px; border:1px solid var(--line); padding:7px 12px }
+button,select,summary { cursor:pointer }
+button:hover,summary:hover { color:var(--accent); background:var(--wash) }
+:focus-visible { outline:3px solid var(--accent); outline-offset:2px }
+.toggle { padding:3px; border:1px solid var(--line); border-radius:14px; gap:2px }
+.toggle button { flex:1; background:none; border-color:transparent; min-width:90px }
+.toggle [aria-pressed=true] { background:var(--accent); color:var(--surface); font-weight:600 }
+.tools { margin-top:14px }
+input { width:100%; min-height:42px; padding-left:15px }
+input::placeholder { color:var(--muted); opacity:1 }
+.examples { margin:10px 0 25px; gap:7px }
+.examples button { border-radius:20px; font-size:.85rem; min-height:32px; padding:4px 11px }
+main { display:grid; grid-template-columns:215px minmax(0,1fr); gap:clamp(18px,3vw,38px) }
+nav { display:grid; gap:3px }
+nav button { width:100%; background:none; text-align:left; border-color:transparent; min-height:40px }
+nav [aria-current] { color:var(--accent); background:var(--wash); font-weight:650; border-color:color-mix(in srgb,var(--accent) 35%,transparent) }
+nav .profile { margin-bottom:9px; border-color:var(--line) }
+select { width:100%; display:none }
+#rows { margin-top:14px }
+details { border-radius:15px; background:var(--surface); border:1px solid var(--line); box-shadow:0 6px 18px var(--shadow); margin-bottom:10px }
+details[open] { border-color:var(--accent) }
+summary { display:grid; grid-template-columns:1fr auto; padding:14px 18px; border-radius:14px; list-style:none }
+summary::-webkit-details-marker { display:none }
+summary::after { content:""; width:7px; height:7px; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(45deg); margin:0 4px }
+details[open] summary::after { transform:rotate(225deg) }
+summary small { display:block; font-weight:400; margin-top:2px }
+.detail { margin:0 18px; padding:14px 0 17px; border-top:1px solid var(--line) }
+.detail p { margin-top:12px; color:var(--ink) }
+.paths { display:grid; grid-template-columns:1fr 1fr; gap:14px }
+.paths strong { display:block; font-weight:550; margin-top:2px }
+.paths div.active { color:var(--accent) }
+.detail button { margin-top:14px; color:var(--accent); font-weight:600 }
+footer { margin-top:24px; padding-top:16px; border-top:1px solid var(--line); font-size:.88rem }
+a { color:var(--accent) }
+@media(max-width:740px) {
+  main,.paths { grid-template-columns:1fr }
+  nav { display:none }
+  select { display:block }
+  .toggle { flex:1 }
+  .examples { margin-bottom:16px }
+  .detail { margin:0 14px }
+  summary { padding:13px 14px }
+}
+</style>
+<header>
+  <div class="bar"><img src="../../assets/icon/heion-128.png" width="50" height="50" alt="">
+    <div><small>Heion Fjord &nbsp; / &nbsp; Design study</small><h1>Settings map</h1></div>
+  </div>
+  <div class="toggle" role="group" aria-label="Layout">
+    <button id="now">Current</button><button id="next">Proposed</button>
+  </div>
+</header>
+<p>Choose a task to compare its two paths. Switch layouts to see what else lives beside it.</p>
+<div class="tools"><input type="search" id="query" aria-label="Find a task in both maps" placeholder="Find a task in both maps"></div>
+<div class="examples" id="examples"><span class="label">Try</span></div>
+<main>
+  <aside><nav aria-label="Settings categories" id="nav"></nav>
+    <select id="compact" aria-label="Settings category"></select>
+  </aside>
+  <section aria-labelledby="title"><h2 aria-live="polite" id="title"></h2><div id="rows"></div></section>
+</main>
+<footer>These sample paths group tasks by purpose. Both layouts use the same English keywords for comparison.
+  This study does not change your preferences or reproduce the installed search engine.
+  <a href="SETTINGS-RESEARCH.md">Read the research</a></footer>
+<script>
+const current = ['General','Appearance','Sidebar & Window','New Tab','Privacy & Passwords','History','Downloads','Updates','About'];
+const proposed = ['Profiles','General','Home & New Tab','Appearance','Tabs & Sidebar','Privacy & Data','Passwords','Websites','About & Updates'];
+const [general, look, side, home, privacy, historyPage, files, updates, about] = current;
+const [profiles, , start, , tabs, data, passwords, sites, build] = proposed;
+// Task, two category and group pairs, search terms, rationale, optional related task.
+const tasks = [
+  ['Add or switch profile', general,'Profiles', profiles,'Manage profiles','accounts identity rename remove',
+   'Show the active profile above the categories. Add should focus the name field. Switching profiles reopens Heion.'],
+  ['Import or export bookmarks', side,'Bookmarks', profiles,'Move bookmarks','favourites pins folders',
+   'Show the destination Space before importing. Keep a shortcut in the Space menu.'],
+  ['Restore defaults or erase profile', general,'Reset Heion', profiles,'Reset this profile','delete restart',
+   'Keep these actions separate. Name the profile, explain which data each choice keeps and ask for confirmation.'],
+  ['Default search engine', general,'Browsing', general,'Search','provider google duckduckgo',
+   'Give the provider its own searchable row. A full category can wait until there are more search preferences.'],
+  ['Interface language', general,'Browsing', general,'Language','locale translation',
+   'Show the current language in its own script so the way back is visible after switching.'],
+  ['Pull to refresh', general,'Trackpad', general,'Trackpad gestures','swipe down reload accidental',
+   'Keep the action discoverable even when gestures are off or a different action is assigned. Show the current assignment.'],
+  ['Change download folder', files,'Saving files', general,'Saving files','save path ask where prompt location',
+   'Keep folder and prompt choices together. Open individual downloads in the existing manager.'],
+  ['Quiet Mode summaries', privacy,'Quiet Mode', general,'Reading','reader summary',
+   'Only offer summaries on a supported Mac. Keep an explanation of where processing happens beside the switch.'],
+  ['What new tabs open', home,'New tabs', start,'Open with','start page homepage',
+   'Show the address field next to the Homepage choice. Explain when the built-in page and its wallpaper will be visible.', 'Homepage address'],
+  ['Homepage address', general,'Browsing', start,'Open with','home page URL startup',
+   'The URL currently lives apart from the control that uses it. Edit and check the address in the same place.'],
+  ['New Tab widgets', home,'New tabs', start,'Widgets','cards',
+   'Preview changes on the page they affect. Keep preferences when switching temporarily to a homepage.'],
+  ['Change wallpaper', home,'Backdrop', start,'Backdrop','aerials video background apple mac',
+   'Keep one gallery for Settings and New Tab. Show download progress and a still frame when an aerial is paused.','Animate wallpapers'],
+  ['Animate wallpapers', home,'Backdrop', start,'Backdrop','aerials video background paused motion',
+   'When motion is off, keep the wallpaper preference and explain why it is paused. Link directly to Motion.', 'Motion'],
+  ['Theme and base', look,'Theme / Base', look,'Theme and base','light dark auto',
+   'Keep the preview beside the choice, with the selected appearance named in text.'],
+  ['Accent source', look,'Accent colour', look,'Accent colour','system space follow custom color',
+   'Say whether the accent follows the system, a fixed colour or a Space. Show the current Space when linked.', 'Space colour'],
+  ['Space colour', side,'Spaces', look,'Accent colour','workspace color swatches',
+   'Use one editor from the Space menu and Settings. Name the Space that changes before displaying the swatches.'],
+  ['Motion', look,'Motion', look,'Motion','speed reduce animations',
+   'Explain the effect on New Tab animation and distinguish an app preference from a system restriction.', 'Animate wallpapers'],
+  ['Page frame', side,'Page frame', look,'Page frame','card edge to edge gap shadow outline corners',
+   'Show a preview of the frame. Link here from the layout editor and explain when the gap is unavailable.'],
+  ['Customise layout', side,'Customise layout', tabs,'Layout','toolbar window position',
+   'Open the editor from the toolbar, clearing a stale search. Preserve a way back to earlier results.'],
+  ['Reorder sidebar sections', side,'Sidebar sections', tabs,'Sidebar sections','tools hide show',
+   'Keep ordering, visibility and resetting the arrangement together.'],
+  ['Sidebar and tab display', side,'Sidebar', tabs,'Tab display','compact close buttons material icons favicons preview glass',
+   'Explain which materials are available for this window. Keep density, icons, close buttons and previews together.'],
+  ['Put idle tabs to sleep', side,'Tab Management', tabs,'Tab sleep','timer suspend memory',
+   'Set the timer here. Leave actions on individual tabs in Tab Management and link to it.'],
+  ['Clear history', historyPage,'Clear all history', data,'Clear history','visited pages site zoom forget',
+   'The existing action also resets site zoom. Explain the effects before confirmation and let search find the action without searching visits.'],
+  ['Clear browsing data', privacy,'Browsing data', data,'Clear browsing data','cookies storage cache',
+   'Show exactly what is selected. Keep a separate route to manage a single site.', 'Review stored site data'],
+  ['Review stored site data', privacy,'Sites with stored data', data,'Sites with stored data','storage cookies indexeddb',
+   'Find a site inside this list. Keep real hosts out of the global Settings index.'],
+  ['Review saved logins', privacy,'Saved logins', passwords,'Saved logins','passwords keychain autofill',
+   'Keep the local account filter separate from global search. Preserve the existing protections for passwords.'],
+  ['Site permissions', privacy,'Site permissions', sites,'Permissions','camera microphone location',
+   'Open the same permission editor from site information and from Settings. State which site the change affects.'],
+  ['Protocol handlers', privacy,'Links opened by sites', sites,'Open links in sites','defaults mailto protocol handlers',
+   'Use a plain-language title and keep the technical term as a search alias.'],
+  ['Browser compatibility', privacy,'Compatibility', sites,'Compatibility','user agent firefox',
+   'Keep a short explanation of what changes for websites. Indicate the setting applies beyond the current site.'],
+  ['Developer tools', privacy,'Developer tools', sites,'Advanced','inspect devtools debugging server',
+   'The shortcut should reveal the exact control, with restart requirements and current server status visible.'],
+  ['Check for updates', updates,'This copy', build,'Updates','automatic install restart releases',
+   'Put version and availability together. Explain manual updates when the build has no updater. Keep the interactive changelog.'],
+  ['Version and engine', about,'Build and engine', build,'Version','servo build',
+   'Place the installed version above update status so there is one place to check both.'],
+  ['Graphics details', about,'Graphics', build,'Diagnostics','gpu rendering',
+   'Keep technical information available on demand below the version.']
+];
+const byId = id => document.getElementById(id);
+const query = byId('query'), rows = byId('rows'), compact = byId('compact');
+const layouts = [byId('now'),byId('next')];
+const path = (task, i) => task.slice(1+i*2,3+i*2).join('  ›  ');
+const getTask = label => tasks.find(t => t[0] === label);
+const words = s => s.trim().toLowerCase().split(/[\s-]+/).filter(Boolean);
+let mode = 1, selected = getTask('Homepage address');
+function add(parent, tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (cls) node.className = cls;
+  parent.append(node);
+  return node;
+}
+function choose(task) {
+  selected = task;
+  query.value = '';
+  render();
+  rows.querySelector('details[open] summary').focus();
+}
+function chooseCategory(category) {
+  choose(tasks.find(t => t[1+2*mode] === category));
+}
+function render() {
+  const ix = 1+2*mode, group = selected[ix], filter = words(query.value);
+  const categories = mode ? proposed : current;
+  layouts.forEach((b,i) => b.setAttribute('aria-pressed',mode === i));
+  byId('nav').replaceChildren();
+  compact.replaceChildren();
+  if (filter.length) add(compact,'option','Choose a category').disabled = true;
+  categories.forEach(name => {
+    const button = add(byId('nav'),'button',name,name === profiles ? 'profile' : '');
+    button.onclick = () => chooseCategory(name);
+    add(compact,'option',name);
+    if (!filter.length && name === group) button.setAttribute('aria-current','page');
+  });
+  compact.selectedIndex = filter.length ? 0 : categories.indexOf(group);
+  const visible = tasks.filter(task => {
+    if (!filter.length) return task[ix] === group;
+    const text = task.slice(0,6).join(' ').toLowerCase();
+    return filter.every(word => text.includes(word));
+  });
+  byId('title').textContent = filter.length ? visible.length + (visible.length === 1 ? ' task' : ' tasks') : group;
+  rows.replaceChildren();
+  if (!visible.length) {
+    add(rows,'p','Try a shorter phrase or browse a category.');
+    add(rows,'button','Clear search').onclick = () => { query.value = ''; render(); query.focus(); };
+  }
+  for (const task of visible) {
+    const row = add(rows,'details');
+    row.name = 'task';
+    row.open = filter.length ? visible.length === 1 : task === selected;
+    const heading = add(row,'summary');
+    const lead = add(heading,'div');
+    add(lead,'strong',task[0]);
+    add(lead,'small',path(task,mode));
+    const detail = add(row,'div',null,'detail');
+    const pair = add(detail,'div',null,'paths');
+    layouts.forEach((button,i) => {
+      const col = add(pair,'div',null,mode===i ? 'active' : '');
+      add(col,'small',button.textContent);
+      add(col,'strong',path(task,i));
+    });
+    add(detail,'p',task[6]);
+    if (task[7]) {
+      add(detail,'button','See '+task[7]+' →').onclick = () => choose(getTask(task[7]));
+    }
+    row.ontoggle = () => { if (row.open && row.isConnected) selected = task; };
+  }
+}
+layouts.forEach((b,i) => b.onclick = () => {
+  const open = rows.querySelector('details[open] summary strong');
+  if (open) selected = getTask(open.textContent);
+  mode = i;
+  render();
+  if (open && query.value) {
+    const match = [...rows.children].find(r => r.querySelector('strong')?.textContent === selected[0]);
+    if (match) match.open = true;
+  }
+});
+for (const example of ['wallpaper','pull to refresh','clear history','permissions','idle tabs','site zoom']) {
+  add(byId('examples'),'button',example).onclick = () => {
+    query.value = example;
+    render();
+    query.focus();
+    query.select();
+  };
+}
+compact.onchange = () => chooseCategory(compact.value);
+query.oninput = render;
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+    e.preventDefault();
+    query.focus();
+    query.select();
+  } else if (e.key === 'Escape' && query.value) {
+    e.preventDefault();
+    query.value = '';
+    render();
+    query.focus();
+  }
+});
+render();
+</script>
+</html>
