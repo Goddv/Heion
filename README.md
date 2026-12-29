@@ -87,9 +87,26 @@ See [Installation and updates](docs/UPDATES.md).
 Press **⌘L** on Mac or **Ctrl+L** on Linux and Windows. Enter an address,
 search the web or type `>` for browser actions. **⇧⌘A** or **Ctrl+Shift+A**
 opens tab search directly. Search by title, address or Space, then press
-Return to switch to a result.
+Return to switch to a result. Below, a search in **Travel** finds a page that
+is open in **Studio**.
 
-<img src="docs/site/fjord-command.webp" width="820" alt="Heion’s command bar with Search, Open tabs and Actions">
+<picture>
+<source media="(prefers-reduced-motion: reduce)" srcset="docs/site/fjord-command.webp">
+<img src="assets/screenshots/heion-macos-spaces.webp" width="820" alt="A short clip of Heion on macOS, dark on the left half and light on the right. The Space menu switches from Studio to Travel, the command bar lists the open tabs, typing fjord finds the Wikipedia page and Return opens it in its own Space.">
+</picture>
+
+<details>
+<summary>See the same steps on Linux and Windows 11</summary>
+
+<br>
+
+<img src="assets/screenshots/heion-linux-spaces.webp" width="820" alt="The same steps in Heion on Linux, dark on the left half and light on the right.">
+
+<br><br>
+
+<img src="assets/screenshots/heion-windows-spaces.webp" width="820" alt="The same steps in Heion on Windows 11, dark on the left half and light on the right.">
+
+</details>
 
 - Give each project a **Space** with its own tabs, folders and colour. Select
   the Space name to switch projects. Use a separate **profile** when you
