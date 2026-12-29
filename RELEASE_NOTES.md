@@ -40,6 +40,8 @@
 - Click a playing tab’s speaker to change the volume, then click again
   to mute. Heion remembers the level for each tab. Silent videos no
   longer show a speaker.
+- When a website loads a script in stages, Heion waits for the script to
+  finish before reporting any error.
 - Numbered lists on websites count correctly. Video players can show
   the length of a file sooner. If a site saves a group of files and
   one download fails, Heion keeps the previous set.

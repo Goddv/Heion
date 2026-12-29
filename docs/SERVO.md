@@ -6,14 +6,16 @@ Heion's engine changes live as commits on
 in. Every platform's build refreshes both: it uses the fork when it already contains
 upstream, and merges the two when upstream has moved on. Any
 `patches/servo/*.patch` file is applied on top, for a change not yet moved to
-the fork. The build can
-[preserve both public exports](../patches/servo/merge-resolutions/servo-public-exports.patch)
-when the tooltip and download exports overlap. Other conflicts stop the build.
+the fork. [Reviewed resolutions](../patches/servo/merge-resolutions)
+cover specific overlaps in the public exports, HTTP loader, global storage
+and module evaluation. Preparation applies each matching patch to a temporary
+index. An unknown conflict, a changed hunk or a remaining conflict marker
+stops preparation before the checkout changes.
 The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The 0.3.0 local build pairs [upstream 6f8af73de2e](https://github.com/servo/servo/commit/6f8af73de2e)
+The 0.3.0 local build pairs [upstream 10f7f5d2441](https://github.com/servo/servo/commit/10f7f5d2441)
 with [fork f4c5daab8a6](https://github.com/Goddv/servo/commit/f4c5daab8a6).
 The cache patch extends upstream’s `Cache.match()` and `matchAll()`. Check
 `servo-revisions.txt` for the pair selected by the release build.
@@ -138,11 +140,11 @@ reads the page's declared duration when the first player snapshot omits it.
   the sum of the items' contributions, or for a multi-line container the
   largest min-content contribution. Upstream still uses the ideal algorithm
   of 9.9.1.1. `row-005` and `row-008` now pass what Chrome passes.
-- [Top-level await errors](https://github.com/Goddv/servo/commit/6d3462d2510)
-  reports a module's evaluation error when its promise rejects, not while a
-  top-level `await` keeps it pending. SpiderMonkey's synchronous
-  `ThrowOnModuleEvaluationFailure` assumes a settled promise. Upstream has the
-  same code.
+- [The fork’s top-level await fix](https://github.com/Goddv/servo/commit/6d3462d2510)
+  deferred error reporting for pending modules. On newer builds,
+  [upstream’s asynchronous handler](https://github.com/servo/servo/commit/7b127267076)
+  covers both pending and settled evaluations. Only one handler reports
+  each rejection.
 - [Web Locks](https://github.com/Goddv/servo/commit/fe984769b83) implements
   `navigator.locks` for windows and workers. A thread in the storage component
   holds every origin's lock manager. Documents release their locks when they

@@ -88,7 +88,26 @@ fetch_revision() {
     fi
 }
 
-merge_resolution=
+resolve_servo_conflict() {
+    local conflict="$1" resolution
+    case "$conflict" in
+        components/servo/lib.rs) resolution=servo-public-exports ;;
+        components/net/http_loader.rs) resolution=http-loader ;;
+        components/script/dom/globalscope/globalscope.rs) resolution=global-storage ;;
+        components/script/scripting/script_execution.rs) resolution=script-execution ;;
+        *) die "unhandled Servo merge conflict in $conflict" ;;
+    esac
+    servo apply --cached "$PWD/patches/servo/merge-resolutions/$resolution.patch" </dev/null >&2 ||
+        die "could not resolve $conflict"
+    if servo grep --cached -nE '^(<<<<<<<|=======|>>>>>>>)' -- "$conflict" >&2; then
+        die "unresolved conflict in $conflict"
+    elif [ "$?" -ne 1 ]; then
+        die "could not check $conflict for remaining conflict markers"
+    fi
+    note "resolved overlapping changes in $conflict"
+}
+
+conflicts=
 if [ "$mode" = pinned ]; then
     # A commit of the Heion fork, which carries Heion's engine changes.
     revision="$(cat patches/servo/fork-revision)"
@@ -125,15 +144,10 @@ else
     else
         if ! merge_result="$(merge_servo_trees)"; then
             conflicts="$(printf '%s\n' "$merge_result" | awk 'NR == 1 { next } /^$/ { exit } { print }')"
-            case "$conflicts" in
-                components/servo/lib.rs) merge_resolution=servo-public-exports ;;
-                components/net/http_loader.rs) merge_resolution=http-loader ;;
-                components/script/dom/globalscope/globalscope.rs) merge_resolution=global-storage ;;
-                *)
-                    printf '%s\n' "$merge_result" >&2
-                    die "could not merge Servo fork main with upstream main"
-                    ;;
-            esac
+            if [ -z "$conflicts" ]; then
+                printf '%s\n' "$merge_result" >&2
+                die "could not merge Servo fork main with upstream main"
+            fi
         fi
         source_tree="${merge_result%%$'\n'*}"
     fi
@@ -144,13 +158,12 @@ fi
 patched_tree="$(
     export GIT_INDEX_FILE="$scratch/index"
     servo read-tree "$source_tree"
-    if [ -n "$merge_resolution" ]; then
-        servo apply --cached "$PWD/patches/servo/merge-resolutions/$merge_resolution.patch" >&2 ||
-            die "could not resolve $conflicts"
-        if servo show ":$conflicts" | grep -E '^(<<<<<<<|=======|>>>>>>>)' >&2; then
-            die "unresolved conflict in $conflicts"
-        fi
-        note "resolved overlapping changes in $conflicts"
+    # Resolve each known overlap independently. The index is private, so an
+    # unknown path or a changed hunk aborts the whole merge before checkout.
+    if [ -n "$conflicts" ]; then
+        while IFS= read -r conflict; do
+            resolve_servo_conflict "$conflict"
+        done <<<"$conflicts"
     fi
     # Engine changes live on the fork; a patch here is one not yet moved there.
     for patch in "$PWD"/patches/servo/*.patch; do

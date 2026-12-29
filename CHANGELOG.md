@@ -73,6 +73,9 @@
 - Debian, RPM and Arch packages declare the X11 libraries loaded by winit.
   The AppImage CI runner installs the same libraries. Launch checks wait
   for the local test page and tolerate legacy X11 window title encoding.
+- The build resolves the HTTP loader and module evaluation changes together.
+  It keeps Servo’s asynchronous error reporting for JavaScript modules,
+  including modules that use top-level `await`.
 - Servo now computes ordered list markers and CSS counters. Layout updates
   affected boxes when the counter values change. Supported features include
   `start`, `reversed`, `value`, predefined number styles and `symbols()`.
