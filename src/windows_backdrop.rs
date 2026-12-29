@@ -5,20 +5,11 @@
 //! Liquid Glass, and Settings › Appearance chooses between them as it
 //! chooses Frosted or Liquid Glass on the Mac.
 //!
-//! Two things have to hold for the Desktop Window Manager's backdrop to show
-//! through Heion's transparent pixels:
-//!
-//! * ANGLE presents through DirectComposition, with a premultiplied-alpha swap
-//!   chain. surfman asks for that when `SURFMAN_ANGLE_DIRECT_COMPOSITION` is
-//!   set (`patches/surfman`), and falls back to an opaque surface otherwise.
-//! * The frame is extended over the whole client area, so the system backdrop
-//!   covers it on a window without a title bar.
-//!
-//! The window keeps its redirection bitmap. Without one
-//! (`WS_EX_NOREDIRECTIONBITMAP`) nothing Heion draws reached the screen in a
-//! Windows 11 VM, with DirectComposition or without: only the backdrop
-//! showed. With it, the composition visual is drawn over the bitmap and the
-//! backdrop shows through the chrome.
+//! Extend the DWM frame across the client area before creating the ANGLE
+//! surface. Keep the redirection bitmap. When surfman supplies its D3D11
+//! device, ANGLE can lack EGL_ANGLE_direct_composition, but the normal
+//! alpha window surface can still show the DWM material through that bitmap.
+//! A successful DWM request is the capability check for the picker.
 
 #![cfg(target_os = "windows")]
 
@@ -95,8 +86,8 @@ pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
 
 /// Give the window the backdrop the Mac would have behind it, in Windows'
 /// materials: none for Solid, Mica where the Mac is frosted, and for Liquid
-/// Glass whichever the sidebar switch asks for, Mica for Frosted and Acrylic
-/// for Liquid Glass. Cheap to call every frame; DWM is only told when the
+/// Glass whichever Appearance asks for, Mica for Frosted and Acrylic
+/// for Liquid Glass. Cheap to call every frame. DWM is only told when the
 /// choice changes.
 pub fn apply(
     window: &Window,
@@ -152,7 +143,6 @@ const SWP_FRAMECHANGED: u32 = 0x0020;
 
 #[link(name = "user32")]
 unsafe extern "system" {
-    fn RemovePropA(window: isize, name: *const std::ffi::c_char) -> isize;
     fn SystemParametersInfoW(
         action: u32,
         param: u32,
@@ -247,12 +237,6 @@ pub fn install(window: &Window) -> bool {
     let Some(hwnd) = hwnd(window) else {
         return false;
     };
-    // The marker is set only when ANGLE accepted DirectComposition.
-    // SAFETY: the live HWND and terminated name match the surfman patch.
-    if unsafe { RemovePropA(hwnd, c"Surfman.DirectComposition".as_ptr()) } != hwnd {
-        log::warn!("No DirectComposition surface, using opaque window chrome");
-        return false;
-    }
     // -1 on every side: "sheet of glass", the whole client area.
     let margins = Margins {
         left: -1,

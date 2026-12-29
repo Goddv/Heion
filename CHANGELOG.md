@@ -12,7 +12,7 @@
   window. On Mac, a saved Frosted backdrop keeps the more opaque material.
   Scenes and photos remain independent of this preference.
 - Settings and search only offer native materials when the window can
-  display them. Windows checks both DirectComposition and DWM. Still
+  display them. Windows checks whether DWM accepts the material. Still
   scene fallbacks stop requesting animation frames after the intro.
   Horizon and Wave use portable highlight calculations on OpenGL ES.
 - Missing photos fall back to Grid in New Tab, setup and Settings,
