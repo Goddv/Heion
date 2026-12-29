@@ -48,6 +48,21 @@ offline. The previews leave your settings and playing tabs alone.
 > Some sites display incorrectly or cannot play video. Extensions and sync
 > are unavailable. See [browser support and limitations](docs/PARITY.md).
 
+<div align="center">
+
+<img src="assets/screenshots/heion-macos.webp" width="820" alt="Heion on macOS with the same fjord at night on the left and at sunrise on the right.">
+
+<sub><b>macOS</b> · Liquid Glass · dark and light</sub>
+
+<table>
+  <tr>
+    <td align="center"><img src="assets/screenshots/heion-linux.webp" width="400" alt="Heion on Linux with the dark theme on the left and the light theme on the right."><br><sub><b>Linux</b></sub></td>
+    <td align="center"><img src="assets/screenshots/heion-windows.webp" width="400" alt="Heion on Windows 11 with the dark theme on the left and the light theme on the right."><br><sub><b>Windows 11</b> · Acrylic</sub></td>
+  </tr>
+</table>
+
+</div>
+
 ## Install
 
 Choose a file from the [latest published release](https://github.com/Goddv/Heion/releases/latest).

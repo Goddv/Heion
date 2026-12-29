@@ -1,6 +1,6 @@
 # Browser parity
 
-This inventory describes the **Heion 0.3.0** (codename Fjord).
+This inventory describes **Heion 0.3.0** (codename Fjord).
 A tagged build resolves Servo upstream
 and the Heion fork together and records both commits and the patched tree
 in `servo-revisions.txt`. See [SERVO.md](SERVO.md) for engine changes and

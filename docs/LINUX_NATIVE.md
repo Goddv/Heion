@@ -95,5 +95,7 @@ On Wayland, Heion [draws the shadow](../src/window_shadow.rs) around its
 rounded window. The shadow accepts no pointer input. On X11 the window
 is square and the window manager controls its shadow.
 
+## Platform differences
+
 Image Playground and Apple aerials are macOS features. Linux uses its own
 signed update feed.
