@@ -103,7 +103,8 @@ fn preview(ui: &mut Ui, chrome: &ChromeContext, palette: &Palette) {
     let radius = palette.corner(Tier::Card);
     let background = chrome.settings.new_tab_background;
     let photo = chrome.wallpaper.photo();
-    crate::newtab::paint_thumbnail(&painter, at, radius, palette, background, photo.as_ref());
+    let shown = crate::newtab::page_palette(chrome, background);
+    crate::newtab::paint_thumbnail(&painter, at, radius, &shown, background, photo.as_ref());
 
     let words = crate::newtab_hero::bare_ink(palette, background.pictured(palette.dark));
     let k = (at.height() / 70.0).min(width / 150.0);

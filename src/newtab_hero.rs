@@ -489,10 +489,10 @@ const CURVE: f32 = 0.42;
 impl Stand {
     /// How far down to draw a card at `card`, on a board whose middle is
     /// `middle` across, on a page of `page` size.
-    pub fn offset(self, card: Rect, middle: f32, page: Vec2) -> f32 {
+    pub fn offset(self, card: Rect, middle: f32, page: Vec2, light: bool) -> f32 {
         match self {
             Self::Level => 0.0,
-            Self::Curve => Look::drop(page, card.center().x - middle) * CURVE,
+            Self::Curve => Look::drop(page, card.center().x - middle, light) * CURVE,
             Self::Stagger if card.center().x > middle => STAGGER,
             Self::Stagger => 0.0,
         }
@@ -592,9 +592,9 @@ mod tests {
     fn a_curve_drops_the_outer_cards_alike() {
         let page = vec2(1200.0, 800.0);
         let card = |x: f32| Rect::from_center_size(pos2(x, 600.0), vec2(240.0, 160.0));
-        let at = |x: f32| Stand::Curve.offset(card(x), 600.0, page);
+        let at = |x: f32| Stand::Curve.offset(card(x), 600.0, page, false);
         assert!((at(200.0) - at(1000.0)).abs() < 0.01);
         assert!(at(200.0) > at(470.0));
-        assert_eq!(Stand::Level.offset(card(200.0), 600.0, page), 0.0);
+        assert_eq!(Stand::Level.offset(card(200.0), 600.0, page, false), 0.0);
     }
 }

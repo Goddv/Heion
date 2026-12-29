@@ -19,7 +19,6 @@
 //! painting.
 
 mod fjord;
-pub(crate) use fjord::fjord_preview_dark;
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -114,14 +113,15 @@ impl Look {
     }
 
     /// The planet's radius on a page of this size.
-    pub fn radius(size: Vec2) -> f32 {
-        (size.x * 0.85).max(size.y * 0.9)
+    fn radius(size: Vec2, light: bool) -> f32 {
+        // By day we are closer, looking across the sunlit cloud tops.
+        (size.x * 0.85).max(size.y * 0.9) * if light { 1.55 } else { 1.0 }
     }
 
     /// How far below its highest point the rim has fallen `aside` points from
     /// the middle.
-    pub fn drop(size: Vec2, aside: f32) -> f32 {
-        let radius = Self::radius(size);
+    pub fn drop(size: Vec2, aside: f32, light: bool) -> f32 {
+        let radius = Self::radius(size, light);
         radius - (radius * radius - aside * aside).max(0.0).sqrt()
     }
 }
@@ -487,10 +487,10 @@ fn still(look: Look, size: Vec2, [width, height]: [usize; 2]) -> egui::ColorImag
     match look.scene {
         // It has pictures of its own.
         Scene::Fjord => {},
-        Scene::Horizon => still_horizon(&mut light, look.rim, size, [width, height], tint),
+        Scene::Horizon => still_horizon(&mut light, look, size, [width, height], tint),
         Scene::Wave => still_wave(&mut light, [width, height], tint),
     }
-    let centre = vec2(size.x * 0.5, look.rim + Look::radius(size));
+    let centre = vec2(size.x * 0.5, look.rim + Look::radius(size, look.light));
     let pixels = light
         .into_iter()
         .enumerate()
@@ -515,7 +515,9 @@ fn still(look: Look, size: Vec2, [width, height]: [usize; 2]) -> egui::ColorImag
             if look.light && look.scene == Scene::Horizon {
                 // Fade the curtains before the top of the sky like the shader.
                 let y = (pixel / width) as f32 / height as f32;
-                amount *= (y * 4.0).min(1.0);
+                let x = (pixel % width) as f32 / width as f32;
+                let dawn = (-28.0 * (x - 0.735).powi(2)).exp();
+                amount *= (y * 4.0).min(1.0) * 0.53 * (1.0 - dawn * 0.92);
             }
             let [r, g, b] = std::array::from_fn(|index| {
                 if look.light {
@@ -546,43 +548,60 @@ fn wander(at: f32) -> f32 {
     egui::lerp(point(at.floor())..=point(at.floor() + 1.0), eased)
 }
 
+/// Sample a small two-dimensional value field. Crossing two independent
+/// one-dimensional waves makes stripes on the curved planet.
+fn cloud_noise(x: f32, y: f32) -> f32 {
+    let line = y.floor() * 137.0;
+    let t = y - y.floor();
+    egui::lerp(
+        wander(line + x)..=wander(line + 137.0 + x),
+        t * t * (3.0 - 2.0 * t),
+    )
+}
+
 /// Keep the same off-centre sunrise, cloud banks and blue ocean in a
 /// picker thumbnail and on systems without a hardware renderer.
 fn daylight(relative: Vec2, size: Vec2, rim: f32) -> [f32; 3] {
-    let radius = Look::radius(size);
+    let radius = Look::radius(size, true);
     let above = relative.length() - radius;
-    let east = relative.x / size.x * 2.0 - 0.43;
+    let unit = size.x.min(size.y * 1.45).max(1.0);
+    let altitude = above / unit;
+    let east = (relative.x - size.x * 0.235) / unit;
     let dawn = (-9.0 * east * east).exp();
+    let mix =
+        |a: [f32; 3], b: [f32; 3], t: f32| std::array::from_fn(|i| egui::lerp(a[i]..=b[i], t));
     if above > 0.0 {
-        let altitude = (above / rim.max(1.0)).clamp(0.0, 1.0);
-        let warmth = dawn * (-above / 72.0).exp();
-        return [
-            246.0 - 46.0 * altitude + 9.0 * warmth,
-            249.0 - 34.0 * altitude - 19.0 * warmth,
-            253.0 - 9.0 * altitude - 45.0 * warmth,
-        ];
+        let height = (above / rim.max(1.0)).clamp(0.0, 1.0);
+        let sky = mix([242.0, 239.0, 247.0], [186.0, 209.0, 237.0], height);
+        let band = mix([147.0, 185.0, 231.0], [255.0, 176.0, 115.0], dawn);
+        let haze = mix(sky, band, (-altitude * 19.0).exp());
+        let distance = east.hypot(altitude - 0.002);
+        let glow = (-distance * 8.0).exp();
+        let lit = mix(haze, [255.0, 213.0, 168.0], glow);
+        return mix(lit, [255.0; 3], ((0.027 - distance) * 70.0).clamp(0.0, 1.0));
     }
-    let along = relative.x.atan2(-relative.y) * radius / 95.0;
-    let depth = (-above * (2.0 * radius + above)).max(0.0).sqrt() / 95.0;
-    let bank = wander(along + 0.6 * depth) * wander(depth * 1.4 - along * 0.35);
-    let cloud = (bank + 0.24 * wander(6.0 * along + depth * 3.0)).clamp(0.0, 1.0);
-    let haze = (above / 44.0).exp();
-    let ocean = [45.0, 100.0, 149.0];
-    let mist = [183.0 + 35.0 * dawn, 210.0 + 9.0 * dawn, 235.0];
-    std::array::from_fn(|i| {
-        let surface = egui::lerp(ocean[i]..=237.0, cloud);
-        egui::lerp(surface..=mist[i], haze)
-    })
+    let along = relative.x.atan2(-relative.y) * radius / unit;
+    let depth = (-above * (2.0 * radius + above)).max(0.0).sqrt() / unit;
+    let front = cloud_noise(along * 7.0 + 1.8, depth * 6.0);
+    let bank = cloud_noise(along * 17.0, depth * 22.0 + 3.0 * front);
+    let flecks = cloud_noise(along * 92.0, depth * 117.0);
+    let cloud = (front * 0.79 + bank * 0.62 + flecks * 0.54 - 0.74).clamp(0.0, 1.0);
+    let glint = (-east * east / (0.002 - 0.15 * altitude) + altitude * 6.0).exp();
+    let sea = mix([22.0, 56.0, 101.0], [251.0, 187.0, 131.0], glint);
+    let top = mix([201.0, 224.0, 251.0], [255.0, 222.0, 186.0], dawn);
+    let mist = mix([125.0, 176.0, 235.0], [255.0, 196.0, 139.0], dawn);
+    mix(mix(sea, top, cloud), mist, (altitude * 23.0).exp())
 }
 
 fn still_horizon(
     light: &mut [[f32; 3]],
-    rim: f32,
+    look: Look,
     size: Vec2,
     [width, height]: [usize; 2],
     [low, mid, high]: [[f32; 3]; 3],
 ) {
-    let radius = Look::radius(size);
+    let rim = look.rim;
+    let radius = Look::radius(size, look.light);
     // The rim is a point or two wide, which a picture this small would lose.
     let grain = size.y / height as f32;
     for (index, light) in light.iter_mut().enumerate() {
@@ -611,7 +630,7 @@ fn still_horizon(
         for curtain in 0..3 {
             let far = curtain as f32;
             let foot = 0.02 + 0.07 * far * wander(turn * 5.0 + far * 3.7);
-            let h = above / rim.max(1.0) - foot;
+            let h = above / rim.max(1.0) * if look.light { 1.65 } else { 1.0 } - foot;
             if h <= 0.0 {
                 continue;
             }
@@ -992,7 +1011,11 @@ impl Programs {
             haze.set(
                 gl,
                 "planet",
-                &[page.x * 0.5, look.rim, Look::radius(page) * look.zoom],
+                &[
+                    page.x * 0.5,
+                    look.rim,
+                    Look::radius(page, look.light) * look.zoom,
+                ],
             );
             haze.set(
                 gl,
@@ -1037,7 +1060,11 @@ impl Programs {
             sky.set(
                 gl,
                 "planet",
-                &[page.x * 0.5, look.rim, Look::radius(page) * look.zoom],
+                &[
+                    page.x * 0.5,
+                    look.rim,
+                    Look::radius(page, look.light) * look.zoom,
+                ],
             );
             sky.set(
                 gl,
@@ -1262,6 +1289,25 @@ mod tests {
     }
 
     #[test]
+    fn horizon_sunrise_stays_over_the_reflection_across_aspect_ratios() {
+        for size in [vec2(128.0, 72.0), vec2(1200.0, 800.0), vec2(480.0, 800.0)] {
+            let radius = Look::radius(size, true);
+            let x = size.x * 0.235;
+            let unit = size.x.min(size.y * 1.45);
+            let pole = vec2(x, -(radius * radius - x * x).sqrt());
+            let colour =
+                |offset: f32| daylight(pole - vec2(0.0, unit * offset), size, size.y * 0.62);
+            let disc = colour(0.004);
+            let surface = colour(-0.035);
+            assert!(disc.iter().all(|c| *c > 245.0));
+            assert!(surface[0] > surface[2] + 30.0);
+            let west = daylight(vec2(-pole.x, pole.y + unit * 0.035), size, size.y * 0.62);
+            assert!(west[2] > west[0]);
+            assert!(Look::drop(size, x, true) < Look::drop(size, x, false));
+        }
+    }
+
+    #[test]
     fn the_pointer_and_the_camera_agree() {
         let page = vec2(1200.0, 800.0);
         let camera = Camera::new(page, Vec2::ZERO);
@@ -1341,8 +1387,11 @@ mod tests {
     #[test]
     fn the_rim_falls_away_from_the_middle() {
         let size = vec2(1200.0, 800.0);
-        assert_eq!(Look::drop(size, 0.0), 0.0);
-        assert!(Look::drop(size, 500.0) > Look::drop(size, 200.0));
-        assert_eq!(Look::drop(size, 200.0), Look::drop(size, -200.0));
+        assert_eq!(Look::drop(size, 0.0, false), 0.0);
+        assert!(Look::drop(size, 500.0, false) > Look::drop(size, 200.0, false));
+        assert_eq!(
+            Look::drop(size, 200.0, false),
+            Look::drop(size, -200.0, false)
+        );
     }
 }

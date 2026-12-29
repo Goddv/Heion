@@ -186,30 +186,22 @@ pub(crate) fn eased_gradient(painter: &egui::Painter, rect: Rect, top: Color32, 
     painter.add(Shape::mesh(mesh));
 }
 
-/// How much of the window's own colour goes over the Mac's glass by day.
-///
-/// That glass is as dark as the desktop behind it, and the ink on it is dark:
-/// over a dark wallpaper the two were nearly the same. With this much there is
-/// a pale pane to read from and still a desktop to see through it. At night
-/// the glass darkens what is behind it by itself, and Windows' materials keep
-/// to the theme.
-pub(crate) fn day_wash(palette: &Palette) -> f32 {
-    if cfg!(target_os = "macos") && !palette.dark {
-        0.36
-    } else {
-        0.0
-    }
-}
-
-/// Tint left over the window's native glass. Keep only a small workspace
-/// wash so the system's material is visible along the inset.
+/// Keep dark ink legible over a dark desktop in light mode. Basic has
+/// no gradient above this layer, so it needs more of its own plain grey.
+/// Windows materials already follow the theme.
 pub fn window_chrome_tint(
     palette: &Palette,
     window_glass: bool,
     material: crate::settings::SidebarMaterial,
 ) -> f32 {
     match (window_glass, material.is_glass()) {
-        (true, _) if day_wash(palette) > 0.0 => day_wash(palette),
+        (true, clear) if cfg!(target_os = "macos") && !palette.dark => {
+            if palette.appearance.base == theme::Base::Basic {
+                if clear { 0.70 } else { 0.82 }
+            } else {
+                0.36
+            }
+        },
         // Liquid Glass carries the chrome. Paint only a trace of the theme.
         (true, true) => 0.04,
         (true, false) => 0.12,
@@ -526,6 +518,29 @@ pub fn finish_content_frame(
 mod tests {
     use super::*;
     use egui::{RawInput, ScrollArea, UiBuilder, scroll_area::ScrollBarVisibility};
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn plain_light_glass_keeps_a_light_ground_over_black() {
+        use crate::settings::SidebarMaterial;
+        let appearance = theme::Appearance {
+            base: theme::Base::Basic,
+            ..theme::Preset::LiquidGlass.appearance()
+        };
+        let plain = theme::resolve(
+            theme::ThemeMode::Light,
+            false,
+            theme::AccentColor::Sky,
+            &appearance,
+        );
+        let clear = window_chrome_tint(&plain, true, SidebarMaterial::Glass);
+        let frosted = window_chrome_tint(&plain, true, SidebarMaterial::Solid);
+        let backing = plain.bg.gamma_multiply(clear);
+        assert!(backing.r() >= 160);
+        assert_eq!(backing.r(), backing.g());
+        assert_eq!(backing.r(), backing.b());
+        assert!(clear < frosted && frosted < 1.0);
+    }
 
     #[test]
     fn scrollbar_hit_area_clears_both_edges_of_the_card() {

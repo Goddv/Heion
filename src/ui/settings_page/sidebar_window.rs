@@ -10,29 +10,6 @@ pub(super) fn settings_sidebar(
 ) {
     layout_settings(ui, chrome, palette, actions);
     settings_section(ui, palette, "common-sidebar", |ui| {
-        // On Windows only once the window has a system backdrop to choose.
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
-        if chrome.settings.layout.is_sidebar()
-            && (cfg!(target_os = "macos") || chrome.native_glass.vibrancy_available)
-        {
-            use crate::settings::SidebarMaterial;
-
-            // Whether the Mac's window has Liquid Glass behind it.
-            let liquid = chrome.native_glass.window_backdrop;
-            let material = &mut chrome.settings.sidebar_material;
-            let about = material.note(liquid);
-            if choice_row(
-                ui,
-                palette,
-                tr("settings-sidebar-material"),
-                Some(about),
-                material,
-                &SidebarMaterial::ALL,
-                |material| material.label(liquid),
-            ) {
-                actions.push(UiAction::SettingsChanged);
-            }
-        }
         for (value, label) in [
             (
                 &mut chrome.settings.compact_sidebar,

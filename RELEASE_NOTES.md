@@ -7,7 +7,11 @@
 - Welcome to Heion 0.3, codenamed Fjord. Switch projects from the Space
   name in the sidebar. Use the address bar to search the web, find a tab
   or run an action. The New Tab button stays in reach while you scroll.
-- Look for sunrise over the clouds in Horizon or fine threads of light
+- In Appearance, choose Basic for a plain window or Neutral for a hint of
+  your accent colour. Select Match window in the New Tab backdrop picker
+  to use the same style and glass there. Crisp now opens as Neutral.
+- Select the picture in Updates to see Horizon at sunrise or at night.
+  Look for sunlight on the ocean in Horizon and fine threads of light
   in Wave. In light mode, your Space colour stands out against a softer
   sky. Aurora, Tidelight and Afterglow have new layers of light and motion.
 - Use the arrow keys to switch sections in Settings. The highlight and

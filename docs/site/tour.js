@@ -16,8 +16,9 @@
     quiet: "Quiet Mode puts the article in a reading view.",
   } : {
     newtab: "Switch themes to see the Fjord landscape by day or night.",
+    horizon: "Switch themes to see the sun rise over the clouds or the aurora light up the night sky.",
     command: "Type “settings” to search the web, switch tabs or open Settings.",
-    settings: "Find a setting by name or choose a category below your profile.",
+    settings: "Choose a plain or tinted base and set the window material in Appearance.",
   };
   let scene = "newtab";
   let dark = scheme.matches;
@@ -33,9 +34,13 @@
         alt: `Heion 0.2 on ${platforms[platform]}. ${notes[scene]}`,
       };
     }
-    const name = scene === "newtab" ? (dark ? "night" : "day") : scene;
+    const time = dark ? "night" : "day";
+    const name = { newtab: time, horizon: `horizon-${time}` }[scene] ?? scene;
     const descriptions = {
       newtab: `The Fjord landscape by ${name} on New Tab beside Heion’s sidebar.`,
+      horizon: dark
+        ? "The aurora above Earth on Heion’s New Tab page."
+        : "Sunrise over the ocean and clouds behind the clock and search field in Heion.",
       command: "The command bar shows web search, a matching Settings tab and the Open Settings action.",
       settings: "Appearance in dark mode, with a profile and eight Settings categories in the sidebar.",
     };
@@ -114,7 +119,7 @@
     const action = dark ? "Switch to light mode" : "Switch to dark mode";
     theme.title = action;
     theme.setAttribute("aria-label", action);
-    if (!archive && scene === "newtab") paint();
+    if (!archive && (scene === "newtab" || scene === "horizon")) paint();
   }
   theme.hidden = false;
   theme.addEventListener("click", () => applyTheme(!dark));

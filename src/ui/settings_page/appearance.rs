@@ -36,21 +36,54 @@ pub(super) fn settings_appearance(
         });
         ui.add_space(4.0);
         note(ui, palette, tr("settings-base-note"));
-        #[cfg(target_os = "macos")]
-        {
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        if chrome.native_glass.vibrancy_available {
+            use crate::settings::SidebarMaterial;
+            let liquid = chrome.native_glass.window_backdrop;
+            let material = &mut chrome.settings.sidebar_material;
             ui.add_space(6.0);
-            setting_row(
+            if choice_row(
                 ui,
                 palette,
-                tr("common-liquid-glass"),
-                Some(tr("settings-liquid-glass-native")),
-                |ui| {
-                    if ui.press(tr("settings-open-macos-appearance")).clicked() {
-                        actions.push(UiAction::OpenSystemAppearance);
-                    }
-                },
-            );
+                tr("settings-sidebar-material"),
+                Some(material.note(liquid)),
+                material,
+                &SidebarMaterial::ALL,
+                |choice| choice.label(liquid),
+            ) {
+                actions.push(UiAction::SettingsChanged);
+            }
+            #[cfg(target_os = "macos")]
+            if liquid && material.is_glass() {
+                ui.add_space(4.0);
+                if widgets::action_button(
+                    ui,
+                    palette,
+                    Icon::ExternalLink,
+                    tr("settings-open-macos-appearance"),
+                    false,
+                )
+                .on_hover_text(tr("settings-liquid-glass-native"))
+                .clicked()
+                {
+                    actions.push(UiAction::OpenSystemAppearance);
+                }
+            }
         }
+        // The backdrop picker owns the selection. Show its current value
+        // here and keep navigation in both directions within reach.
+        let (label, target) = match chrome.settings.new_tab_page {
+            NewTabPage::HeionPage => (
+                chrome.settings.new_tab_background.label(),
+                "newtab-backdrop",
+            ),
+            NewTabPage::Homepage => (tr("settings-homepage"), "settings-new-tabs"),
+        };
+        setting_row(ui, palette, tr("common-new-tab"), None, |ui| {
+            if widgets::action_button(ui, palette, Icon::Mountains, label, false).clicked() {
+                actions.push(UiAction::OpenSetting(target));
+            }
+        });
     });
 
     settings_section(ui, palette, "settings-accent-colour", |ui| {
@@ -414,6 +447,9 @@ pub(in crate::ui) fn base_card(
             se: if dark { round } else { 0 },
         };
         clip.rect_filled(side, radius, shown.bg);
+        // Preview the same window wash as the actual sidebar, clipped to
+        // this half. Its inner edge meets the other theme without a seam.
+        crate::ui::afterglow::chrome(&clip.with_clip_rect(side), &shown, preview, round, 1.0);
         // A surface on the base, and the accent marking a row on it.
         let surface = Rect::from_min_max(side.min + vec2(7.0, 27.0), side.max - vec2(7.0, 6.0));
         clip.rect_filled(surface, CornerRadius::same(round / 2), shown.surface);

@@ -36,15 +36,15 @@ const TASKS: &[Task] = &[
     task!(NewTab, "newtab/open", "settings-new-tabs"; "settings-open-with","settings-heion-page"),
     task!(NewTab, "homepage", "settings-homepage", "home"),
     task!(NewTab, "widgets", "newtab-customize-widgets"),
-    task!(NewTab, "backdrop", "newtab-backdrop", "wallpaper"),
+    task!(NewTab, "backdrop", "newtab-backdrop", "wallpaper"; "newtab-match-window","newtab-wallpaper-horizon"),
     task!(
         NewTab,
         "backdrop/animation",
         "newtab-wallpaper-animate",
         "animate"
     ),
-    task!(Appearance, "theme", "common-theme"; "theme-light","theme-dark","common-liquid-glass"),
-    task!(Appearance, "base", "settings-base"; "settings-base-note"),
+    task!(Appearance, "theme", "common-theme"; "theme-light","theme-dark"),
+    task!(Appearance, "base", "settings-base"; "settings-base-note","base-basic","base-neutral","settings-sidebar-material","theme-frosted","common-liquid-glass","settings-sidebar-material-mica","settings-sidebar-material-acrylic"),
     task!(Appearance, "accent", "settings-accent-colour", "accent"; "theme-system-accent"),
     task!(Appearance, "spaces", "settings-spaces", "space"; "settings-take-the-accent-from-the-active-workspace"),
     task!(Appearance, "motion", "settings-motion", "motion"; "settings-animation-speed"),
@@ -124,6 +124,16 @@ fn index() -> Vec<Entry> {
                 .keywords
                 .iter()
                 .chain(task.related)
+                .filter(|&&key| match key {
+                    "settings-sidebar-material" => {
+                        cfg!(any(target_os = "macos", target_os = "windows"))
+                    },
+                    "theme-frosted" | "common-liquid-glass" => cfg!(target_os = "macos"),
+                    "settings-sidebar-material-mica" | "settings-sidebar-material-acrylic" => {
+                        cfg!(target_os = "windows")
+                    },
+                    _ => true,
+                })
                 .map(|&s| tr(s))
                 .collect::<Vec<_>>()
                 .join(" ");
@@ -230,6 +240,19 @@ mod tests {
             ("passwords", "settings-saved-logins"),
             ("pull-to-refresh", "settings-trackpad"),
             ("Wallpaper", "newtab-backdrop"),
+            ("Horizon", "newtab-backdrop"),
+            ("Match window", "newtab-backdrop"),
+            ("Neutral", "settings-base"),
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            ("Window material", "settings-base"),
+            #[cfg(target_os = "macos")]
+            ("Frosted", "settings-base"),
+            #[cfg(target_os = "macos")]
+            ("Liquid Glass", "settings-base"),
+            #[cfg(target_os = "windows")]
+            ("Mica", "settings-base"),
+            #[cfg(target_os = "windows")]
+            ("Acrylic", "settings-base"),
             ("animate wallpaper", "newtab-wallpaper-animate"),
             ("idle tabs", "tabs-sleep-title"),
             ("change download folder", "settings-download-folder"),

@@ -53,21 +53,18 @@ impl Vibrancy {
     pub fn update_window_backdrop(
         &self,
         visible: bool,
-        new_tab_backdrop: bool,
         see_through: bool,
         palette: crate::theme::Palette,
     ) {
         use crate::theme::SystemBackdrop;
         self.sync_appearance(palette.dark);
-        // One system material samples the desktop on a transparent New Tab.
-        // A visual-effect view under Liquid Glass would blur its input twice.
-        let native_liquid = (new_tab_backdrop || see_through) && visible;
+        // The same backing stays in place when switching tabs. A clear
+        // material must not blur its input a second time.
+        let native_liquid = see_through && visible;
         if self.view.isHidden() != native_liquid {
             self.view.setHidden(native_liquid);
         }
-        let material = if new_tab_backdrop {
-            NSVisualEffectMaterial::Sidebar
-        } else if palette.translucency.backdrop() == SystemBackdrop::Opaque {
+        let material = if palette.translucency.backdrop() == SystemBackdrop::Opaque {
             NSVisualEffectMaterial::WindowBackground
         } else {
             NSVisualEffectMaterial::UnderWindowBackground

@@ -161,20 +161,6 @@ fn lay(
     );
 }
 
-/// In the interactive preview the first click may need to decode the
-/// other landscape. Keep the existing picture until the new one can fade
-/// in. A static theme picker must always show its own appearance.
-pub(crate) fn fjord_preview_dark(ctx: &Context, dark: bool) -> bool {
-    if read(ctx, !dark, true).is_none()
-        && ctx
-            .data(|data| data.get_temp::<Slot>(slot_id(dark, true)))
-            .is_some_and(|slot| slot.get().is_some())
-    {
-        return !dark;
-    }
-    dark
-}
-
 /// The scene as a still picture, for the background picker and wherever a
 /// page is shown in small. One larger than the small picture waits for the
 /// whole one, and has the small one until then.
@@ -406,29 +392,6 @@ mod tests {
         let near = fit(PICTURE, page, 200.0, 1.0).min.y;
         let far = fit(PICTURE, page, 0.0, 1.0).min.y;
         assert!((near - far).abs() < 1.0, "{near} and {far}");
-    }
-
-    #[test]
-    fn preview_switch_waits_for_the_requested_picture() {
-        let ctx = Context::default();
-        let day = Slot::default();
-        let night = Slot::default();
-        ctx.data_mut(|data| {
-            data.insert_temp(slot_id(true, true), day.clone());
-            data.insert_temp(slot_id(false, true), night.clone());
-        });
-        let image = || {
-            ctx.load_texture(
-                "preview",
-                ColorImage::filled([1, 1], Color32::WHITE),
-                TextureOptions::LINEAR,
-            )
-        };
-        night.get_or_init(image);
-        assert!(fjord_preview_dark(&ctx, false));
-        day.get_or_init(image);
-        assert!(!fjord_preview_dark(&ctx, false));
-        assert!(fjord_preview_dark(&ctx, true));
     }
 
     #[test]

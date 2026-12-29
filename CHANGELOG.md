@@ -7,9 +7,15 @@
 - Heion 0.3, codenamed Fjord, updates the desktop interface. The toolbar
   moves above the page when there is room. Space switching and New Tab stay
   in reach while tabs scroll. The local macOS preview uses its own profile.
-- Horizon adds cloud shadows and coastal shelves. Wave threads fine lines
-  through the moving points. Aurora, Tidelight and Afterglow have distinct
-  layers. Light mode keeps the Space accent away from the sky behind the clock.
+- Appearance groups the Basic and Neutral bases with the window material.
+  Crisp profiles move to Neutral. The old glass backdrops become Match
+  window. On Mac, a saved Frosted backdrop keeps the more opaque material.
+  Scenes and photos remain independent of this preference.
+- Light Horizon places the sunrise above a moving cloud layer with shadows
+  and a reflection on the ocean. The preview in Updates switches between
+  sunrise and night. Wave threads fine lines through the moving points.
+  Aurora, Tidelight and Afterglow have distinct layers. Light mode keeps
+  the Space accent away from the sky behind the clock.
 - The Settings selection, border and keyboard focus move together. The
   inner highlight leads slightly and settles immediately with Reduce Motion.
 - Settings groups controls into General, Home & New Tab, Appearance,

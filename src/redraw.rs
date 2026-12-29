@@ -305,13 +305,8 @@ impl RunningApp {
                 palette
             };
             let native_available = self._vibrancy.is_some() && !reduce_transparency;
-            let material = if new_tab {
-                start_page.material()
-            } else {
-                palette.translucency
-            };
             let window_glass = native_available
-                && material == theme::Translucency::LiquidGlass
+                && palette.translucency == theme::Translucency::LiquidGlass
                 && self
                     ._vibrancy
                     .as_ref()
@@ -340,8 +335,13 @@ impl RunningApp {
         };
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         let (native_available, reduce_transparency, window_glass) = (false, false, false);
+        let window_material = self
+            .settings
+            .sidebar_material
+            .material(native_available, window_glass);
+        let page_material = start_page.material(window_material, reduce_transparency);
         let new_tab_native_backdrop =
-            new_tab && native_available && start_page.uses_window_backdrop();
+            new_tab && start_page.uses_window_backdrop() && page_material.is_translucent();
         #[cfg(target_os = "macos")]
         let (window_controls, fullscreen) =
             self._vibrancy.as_ref().map_or((None, false), |backdrop| {
@@ -409,7 +409,7 @@ impl RunningApp {
             let enabled = palette.translucency == theme::Translucency::LiquidGlass
                 || (new_tab
                     && native_available
-                    && start_page.material() == theme::Translucency::LiquidGlass);
+                    && page_material == theme::Translucency::LiquidGlass);
             let enabled = enabled && !shot::draws_glass();
             overlays.prepare(&self.egui_glow.egui_ctx, [size.width, size.height], enabled)
         });
@@ -428,7 +428,7 @@ impl RunningApp {
         let frosting = !native_overlays
             && !new_tab_native_backdrop
             && (palette.translucency.is_translucent()
-                || (new_tab && !reduce_transparency && start_page.material().is_translucent()))
+                || (new_tab && page_material.is_translucent()))
             && matches!(showing, Some((_, TabKind::NewTab | TabKind::Web)));
         let page_changed = self.frosted_for != showing;
         self.frosted_for = showing;
@@ -1494,7 +1494,6 @@ impl RunningApp {
             if let Some(backdrop) = &self._vibrancy {
                 backdrop.update_window_backdrop(
                     window_glass,
-                    new_tab_native_backdrop,
                     self.settings.sidebar_material.is_glass(),
                     palette,
                 );

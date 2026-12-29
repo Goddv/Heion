@@ -87,7 +87,7 @@ impl WindowWash {
     }
 }
 
-pub(super) fn chrome(painter: &egui::Painter, p: &Palette, rect: Rect, radius: u8, presence: f32) {
+pub(crate) fn chrome(painter: &egui::Painter, p: &Palette, rect: Rect, radius: u8, presence: f32) {
     if let Some(wash) = WindowWash::new(p, rect, presence) {
         painter.add(Shape::mesh(wash.mesh(f32::from(radius))));
     }

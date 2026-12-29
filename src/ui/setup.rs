@@ -408,8 +408,17 @@ fn backdrop(
         }
         .paint(root, &painter, window, CornerRadius::ZERO, chrome, palette);
         if choice.uses_window_backdrop() && chrome.native_glass.new_tab_backdrop {
-            let wash = super::day_wash(palette) * there;
-            painter.rect_filled(window, CornerRadius::ZERO, palette.bg.gamma_multiply(wash));
+            let wash = super::window_chrome_tint(
+                palette,
+                chrome.native_glass.window_backdrop,
+                chrome.settings.sidebar_material,
+            );
+            painter.rect_filled(
+                window,
+                CornerRadius::ZERO,
+                palette.bg.gamma_multiply(wash * there),
+            );
+            super::afterglow::chrome(&painter, palette, window, 0, there);
         }
         if choice == NewTabBackground::CustomImage {
             // It could be a picture of anything, and there are words to read.
@@ -1192,7 +1201,6 @@ fn backdrop_tile(
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::RadioButton, true, chosen, choice.label())
     });
-    let wallpaper = chrome.wallpaper;
     staged(ui, order, view.motion, |ui| {
         let (lit, pointed) = lights(ui, &response, chosen, palette);
         let at = at.translate(vec2(0.0, -4.0 * pointed.max(lit)));
@@ -1205,7 +1213,7 @@ fn backdrop_tile(
                 .add(glass::shadow(at, round, shadow, 16.0, glass::Inner::Under));
         }
         view.light.under(ui.painter(), at, round, 0.0);
-        choice.paint(ui, at, radius, palette, wallpaper);
+        choice.paint(ui, at, radius, palette, chrome);
         let edge = theme::mix(palette.text, palette.accent, lit)
             .gamma_multiply(egui::lerp(0.18 + 0.30 * pointed..=1.0, lit));
         ui.painter().rect_stroke(

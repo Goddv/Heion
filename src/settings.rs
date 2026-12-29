@@ -50,7 +50,8 @@ impl SearchEngine {
     }
 }
 
-/// What the pinned sidebar and the frame around the page are made of.
+/// Shared by the frame, sidebar and a New Tab set to match the window.
+/// Keep the original persistence key so existing profiles retain their choice.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SidebarMaterial {
     /// The frosted system material on macOS 26 and later, the window's own
@@ -115,6 +116,15 @@ impl SidebarMaterial {
             },
             (SidebarMaterial::Glass, true) => tr("settings-sidebar-material-acrylic-note"),
             (SidebarMaterial::Solid, false) => tr("settings-sidebar-material-solid-note"),
+        }
+    }
+
+    /// What can actually show through a matching page on this machine.
+    pub fn material(self, native: bool, liquid: bool) -> Translucency {
+        match (native, liquid, self) {
+            (false, _, _) | (true, false, Self::Solid) => Translucency::Solid,
+            (true, true, Self::Glass) => Translucency::LiquidGlass,
+            _ => Translucency::Frosted,
         }
     }
 
@@ -237,9 +247,12 @@ pub enum NewTabBackground {
     Horizon,
     /// Points of light that rise and fall like hills.
     Wave,
-    #[serde(alias = "Plain")]
-    Frosted,
-    LiquidGlass,
+    /// Follow the window, including subsequent changes in Appearance.
+    #[serde(alias = "LiquidGlass")]
+    Window,
+    /// Read once by migrate() to carry the old Mac backdrop choice forward.
+    #[serde(rename = "Frosted", alias = "Plain", skip_serializing)]
+    LegacyFrosted,
     Aurora,
     Tidelight,
     Afterglow,
@@ -261,15 +274,7 @@ impl NewTabBackground {
         Self::Afterglow,
     ];
 
-    /// The ones that keep still. Liquid Glass is the Mac's own window glass;
-    /// elsewhere it would only be Frosted under another name.
-    pub fn still() -> &'static [Self] {
-        if cfg!(target_os = "macos") {
-            &[Self::Grid, Self::Frosted, Self::LiquidGlass]
-        } else {
-            &[Self::Grid, Self::Frosted]
-        }
-    }
+    pub const STILL: [Self; 2] = [Self::Grid, Self::Window];
 
     pub fn animated(self) -> bool {
         matches!(self, Self::Aurora | Self::Tidelight | Self::Afterglow)
@@ -296,7 +301,7 @@ impl NewTabBackground {
     }
 
     pub fn uses_window_backdrop(self) -> bool {
-        matches!(self, Self::Frosted | Self::LiquidGlass)
+        matches!(self, Self::Window | Self::LegacyFrosted)
     }
 
     pub fn label(self) -> &'static str {
@@ -305,8 +310,7 @@ impl NewTabBackground {
             Self::Horizon => tr("newtab-wallpaper-horizon"),
             Self::Wave => tr("newtab-wallpaper-wave"),
             Self::Grid => tr("options-grid"),
-            Self::Frosted => tr("theme-frosted"),
-            Self::LiquidGlass => tr("common-liquid-glass"),
+            Self::Window | Self::LegacyFrosted => tr("newtab-match-window"),
             Self::Aurora => tr("newtab-wallpaper-aurora"),
             Self::Tidelight => tr("newtab-wallpaper-tidelight"),
             Self::Afterglow => tr("newtab-wallpaper-afterglow"),
@@ -316,20 +320,15 @@ impl NewTabBackground {
         }
     }
 
-    pub fn material(self) -> Translucency {
-        match self {
-            #[cfg(target_os = "macos")]
-            Self::Aerial => Translucency::LiquidGlass,
-            Self::Frosted => Translucency::Frosted,
-            Self::Fjord
-            | Self::Horizon
-            | Self::Wave
-            | Self::Grid
-            | Self::LiquidGlass
-            | Self::Aurora
-            | Self::Tidelight
-            | Self::Afterglow
-            | Self::CustomImage => Translucency::LiquidGlass,
+    /// Only a matching page shares the window material. Pictures and scenes
+    /// retain their own legibility treatment independently of the sidebar.
+    pub fn material(self, window: Translucency, reduce_transparency: bool) -> Translucency {
+        if reduce_transparency {
+            Translucency::Solid
+        } else if self.uses_window_backdrop() {
+            window
+        } else {
+            Translucency::LiquidGlass
         }
     }
 }
@@ -383,7 +382,7 @@ pub struct Settings {
     /// Where the chrome lives. Persisted, unlike the session-scoped flag it
     /// replaced: first run asks for it, so it has to outlive first run.
     pub layout: Layout,
-    /// The material behind the pinned sidebar and around the page.
+    /// The window material, also used by Match window on New Tab.
     pub sidebar_material: SidebarMaterial,
     /// Whether the setup has been through once.
     ///
@@ -770,6 +769,15 @@ fn migrate(settings: &mut Settings) {
         settings.appearance = Preset::LiquidGlass.appearance();
     }
 
+    if settings.new_tab_background == NewTabBackground::LegacyFrosted {
+        // Only macOS let the page override the window. Keep the more
+        // opaque choice on conflict. Windows already followed Mica/Acrylic.
+        if cfg!(target_os = "macos") {
+            settings.sidebar_material = SidebarMaterial::Solid;
+        }
+        settings.new_tab_background = NewTabBackground::Window;
+    }
+
     if settings.defaults_revision < 1 {
         // The chrome now takes each Space's colour.
         settings.appearance.workspace_accent = true;
@@ -846,6 +854,70 @@ mod tests {
         assert!(!settings.new_tab_show_widgets);
         // Whoever turns the cards on finds them laid out.
         assert_eq!(settings.new_tab_widgets, crate::newtab_widgets::defaults());
+    }
+
+    #[test]
+    fn old_glass_tiles_follow_the_window_after_migration() {
+        for background in ["Plain", "Frosted", "LiquidGlass", "Window"] {
+            for material in [SidebarMaterial::Glass, SidebarMaterial::Solid] {
+                let mut settings: Settings = serde_json::from_value(serde_json::json!({
+                    "defaults_revision": 2,
+                    "appearance": {"base": "Crisp"},
+                    "sidebar_material": material,
+                    "new_tab_background": background,
+                }))
+                .unwrap();
+                migrate(&mut settings);
+                use_platform_material(&mut settings.appearance);
+                assert_eq!(settings.appearance.base, crate::theme::Base::Neutral);
+                assert_eq!(settings.new_tab_background, NewTabBackground::Window);
+                let frosted =
+                    cfg!(target_os = "macos") && matches!(background, "Plain" | "Frosted");
+                assert_eq!(
+                    settings.sidebar_material,
+                    if frosted {
+                        SidebarMaterial::Solid
+                    } else {
+                        material
+                    }
+                );
+
+                settings.sidebar_material = SidebarMaterial::Glass;
+                let saved = serde_json::to_value(&settings).unwrap();
+                assert_eq!(saved["new_tab_background"], "Window");
+                let mut reopened: Settings = serde_json::from_value(saved).unwrap();
+                migrate(&mut reopened);
+                assert_eq!(reopened.sidebar_material, SidebarMaterial::Glass);
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_matching_backdrop_tracks_the_window() {
+        use Translucency::{Frosted, LiquidGlass, Solid};
+        assert_eq!(
+            NewTabBackground::STILL,
+            [NewTabBackground::Grid, NewTabBackground::Window]
+        );
+        for (native, liquid, opaque, glass) in [
+            (false, false, Solid, Solid),
+            (true, false, Solid, Frosted),
+            (true, true, Frosted, LiquidGlass),
+        ] {
+            assert_eq!(SidebarMaterial::Solid.material(native, liquid), opaque);
+            assert_eq!(SidebarMaterial::Glass.material(native, liquid), glass);
+            for window in [opaque, glass] {
+                assert_eq!(NewTabBackground::Window.material(window, false), window);
+                assert_eq!(NewTabBackground::Window.material(window, true), Solid);
+                for scene in NewTabBackground::MOVING
+                    .into_iter()
+                    .chain([NewTabBackground::Grid, NewTabBackground::CustomImage])
+                {
+                    assert_eq!(scene.material(window, false), LiquidGlass);
+                    assert_eq!(scene.material(window, true), Solid);
+                }
+            }
+        }
     }
 
     #[test]
@@ -1058,10 +1130,15 @@ mod tests {
             assert_eq!(settings.appearance.candy, ACCENT_STRENGTH);
 
             // Chosen again afterwards, the base is the reader's.
-            settings.appearance.base = Base::Crisp;
+            let other = if base == Base::Basic {
+                Base::Neutral
+            } else {
+                Base::Basic
+            };
+            settings.appearance.base = other;
             migrate(&mut settings);
             use_platform_material(&mut settings.appearance);
-            assert_eq!(settings.appearance.base, Base::Crisp);
+            assert_eq!(settings.appearance.base, other);
         }
     }
 

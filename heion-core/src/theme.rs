@@ -1060,7 +1060,7 @@ impl Preset {
                 edge: Edge::Hairline,
                 glow: 0.0,
                 motion: 0.06,
-                base: Base::Crisp,
+                base: Base::Neutral,
                 candy: 0.02,
                 workspace_accent: false,
                 pill_progress: false,
@@ -2211,7 +2211,7 @@ pub fn resolve(
             0.0
         }
     };
-    let ground = appearance.base.colour(dark);
+    let ground = if dark { [27; 3] } else { [235; 3] };
     let mut palette = if dark {
         Palette {
             dark: true,
@@ -3029,8 +3029,7 @@ mod tests {
         }
     }
 
-    /// Neutral and Crisp as they are at the strength every install has, and
-    /// Basic with no accent anywhere but on the selected tab.
+    /// Neutral keeps its tint. Basic reserves the accent for the selected tab.
     #[test]
     fn a_base_decides_how_much_of_the_accent_is_in_the_chrome() {
         let palette = |base, dark| {
@@ -3046,20 +3045,18 @@ mod tests {
                 &appearance,
             )
         };
-        for (base, dark, bg, surface, active) in [
-            (Base::Neutral, false, 0xe0e5e9, 0xd2dbe0, 0xaacbdf),
-            (Base::Neutral, true, 0x222a30, 0x2e3b43, 0x395d74),
-            (Base::Crisp, false, 0xe8eef2, 0xdae3e9, 0xafd0e5),
-            (Base::Crisp, true, 0x1c242a, 0x28353e, 0x365a70),
+        for (dark, bg, surface, active) in [
+            (false, 0xe0e5e9, 0xd2dbe0, 0xaacbdf),
+            (true, 0x222a30, 0x2e3b43, 0x395d74),
         ] {
-            let shown = palette(base, dark);
+            let shown = palette(Base::Neutral, dark);
             for (is, was) in [
                 (shown.bg, bg),
                 (shown.surface, surface),
                 (shown.active, active),
             ] {
                 let [_, r, g, b] = u32::to_be_bytes(was);
-                assert_eq!(is, Color32::from_rgb(r, g, b), "{base:?} dark={dark}");
+                assert_eq!(is, Color32::from_rgb(r, g, b), "Neutral dark={dark}");
             }
         }
         for dark in [false, true] {
@@ -3127,15 +3124,25 @@ mod tests {
     }
 
     #[test]
-    fn an_arrangement_saved_before_bases_keeps_its_contrast() {
-        let mut saved = serde_json::to_value(Preset::LiquidGlass.appearance()).unwrap();
+    fn older_tinted_bases_upgrade_to_neutral_without_changing_other_choices() {
+        let expected = Appearance {
+            gap: 12.0,
+            motion: 0.0,
+            ..Preset::LiquidGlass.appearance()
+        };
+        let mut saved = serde_json::to_value(expected).unwrap();
+        saved["base"] = serde_json::json!("Crisp");
+        let appearance: Appearance = serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!(appearance, expected);
+        assert_eq!(serde_json::to_value(appearance).unwrap()["base"], "Neutral");
+
         saved.as_object_mut().unwrap().remove("base");
         let appearance: Appearance = serde_json::from_value(saved.clone()).unwrap();
-        assert_eq!(appearance.base, Base::Neutral);
+        assert_eq!(appearance, expected);
 
         saved["ground"] = serde_json::json!({"light": [244, 244, 245], "dark": [20, 20, 21]});
         let appearance: Appearance = serde_json::from_value(saved).unwrap();
-        assert_eq!(appearance.base, Base::Crisp);
+        assert_eq!(appearance, expected);
     }
 
     /// The point of the middle step is that you can see what is behind the

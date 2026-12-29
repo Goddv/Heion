@@ -29,6 +29,7 @@ mod tabs_page;
 pub(crate) use spaces::{animate_folder_creation, animate_workspace_switch};
 mod address_pill;
 mod afterglow;
+pub(crate) use afterglow::chrome as paint_window_wash;
 mod art;
 pub(crate) mod backdrops;
 mod downloads_card;
@@ -72,7 +73,7 @@ use text::*;
 pub use command::{CommandBar, CommandMode};
 pub use frame::{CardFrame, Corners, PANEL_REACH, finish_content_frame, window_chrome_tint};
 pub(crate) use frame::{
-    builtin_card, day_wash, new_tab_fills_native_window, paint_builtin_page, paint_card, show_card,
+    builtin_card, new_tab_fills_native_window, paint_builtin_page, paint_card, show_card,
 };
 pub use text::{
     anchored_popup, clamp_into, display_name, ellipsize, host_of, initial, normalize_url,
@@ -789,16 +790,18 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         && !chrome.uses_native_sidebar()
         && chrome.palette.appearance.seam.chrome_floats()
         && matches!(active_kind, Some(TabKind::NewTab));
-    let chrome_tint = if chrome.native_glass.new_tab_backdrop {
-        day_wash(&chrome.palette)
+    let chrome_tint = window_chrome_tint(
+        &chrome.palette,
+        chrome.native_glass.window_backdrop,
+        chrome.settings.sidebar_material,
+    );
+    // The matching backdrop fills the whole window even with the sidebar hidden.
+    let wash = if chrome.native_glass.new_tab_backdrop {
+        1.0
     } else {
-        window_chrome_tint(
-            &chrome.palette,
-            chrome.native_glass.window_backdrop,
-            chrome.settings.sidebar_material,
-        )
+        present
     };
-    paint_chrome_base(root, &chrome.palette, chrome_tint, present);
+    paint_chrome_base(root, &chrome.palette, chrome_tint, wash);
     // The docked and revealed sidebar share widget IDs. Draw only one per frame.
     let sidebar_docked = present > 0.0;
     let toolbar = toolbar::available(root.ctx(), chrome);

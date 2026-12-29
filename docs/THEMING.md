@@ -2,9 +2,9 @@
 
 In [Settings](SETTINGS.md), you can change the colours and motion of the
 browser independently of the tab layout. **Appearance** controls the theme,
-base, accent, Space colours, motion and page frame. **Tabs & Sidebar**
-controls layout and available sidebar materials. **Home & New Tab**
-controls wallpapers and widgets.
+base, window material, accent, Space colours, motion and page frame.
+**Tabs & Sidebar** controls layout. **Home & New Tab** controls wallpapers
+and widgets.
 
 The Fjord scene uses the accent for the aurora and its reflection. In light
 mode, Horizon and Wave keep the background pale and concentrate the accent
@@ -15,7 +15,8 @@ Use shared buttons for actions such as the links in `heion://updates`.
 The primary action follows the active accent. Its outline and focus ring
 should follow the same platform corner radius as the fill.
 
-[`Appearance`] stores the material and serialises into `settings.json`.
+`settings.json` stores the base in [`Appearance`] and keeps the existing
+`sidebar_material` key for the shared window material.
 
 [`Appearance`]: ../heion-core/src/theme.rs
 
@@ -113,8 +114,8 @@ corners are half its height.
 
 `Translucency` is part of the material selected for the platform. On macOS
 the browser follows Reduce Transparency. On supported Windows systems it
-requests [Mica or Acrylic](WINDOWS-MATERIALS.md). With the sidebar docked,
-**Tabs & Sidebar → Sidebar** offers the available system materials.
+requests [Mica or Acrylic](WINDOWS-MATERIALS.md). **Appearance → Base**
+shows the available window materials with the sidebar docked or hidden.
 
 The material controls several parts of the window.
 
@@ -197,8 +198,8 @@ be.
 
 ## The arrangement
 
-`Appearance` is every value the reader can set about how Heion is built, in one
-place. `Appearance::material` turns it into a [`Material`], which is what the
+`Appearance` holds the palette and surface settings.
+`Appearance::material` turns it into a [`Material`], which is what the
 drawing code has always asked. It uses `Material::HEION` as its base rather
 than a blank one: the fields the panel does not offer — how much heavier a
 surface gets at full strength, how far a shadow reaches, row height, control
@@ -251,26 +252,20 @@ not glass any more. `every_preset_can_be_frosted` is the test.
 
 ### Bases
 
-What the window is made of is a `Base` (`heion-core/src/base.rs`), kept in
-`Appearance::base` and chosen on its own: picking an arrangement leaves it
-alone. `resolve` takes the window background from it and steps the surface,
-hover and border rungs away by the amounts the neutral greys always used.
+`Appearance::base` sets whether `theme::resolve` adds an accent tint to
+the window, surfaces, hovers and borders. Both bases start with the same
+light and dark greys.
 
 | Base | Light | Dark | Takes the accent |
 | --- | --- | --- | --- |
 | Basic | `#ebebeb` | `#1b1b1b` | No |
 | Neutral, the default | `#ebebeb` | `#1b1b1b` | Yes |
-| Crisp | `#f4f4f5` | `#141415` | Yes |
 
-The base is the only control over how much accent is in the chrome; there is
-no strength slider. `settings::ACCENT_STRENGTH` is the one strength, the same
-for Neutral and Crisp, and every launch sets `candy` to it. Under Basic the
-chrome's own greys take none, and the accent is left to what it marks: the
-selected tab, switches and focus.
-
-Older settings may hold a strength or a pair of colours instead. A strength of
-nought opens on Basic, and any other becomes the standard one. `base::saved`
-keeps Crisp from the colours it had, and opens every other pair on Neutral.
+Basic keeps the chrome plain. Neutral tints it using
+`settings::ACCENT_STRENGTH`. In either case the accent still marks the
+selected tab, switches and focus. `base::saved` reads Crisp and legacy
+light/dark colour pairs as Neutral. Profiles that predate the base
+selector and had the accent strength at zero open on Basic.
 
 ### Ink and grounds by day
 
@@ -282,8 +277,9 @@ write in on a fill.
 A built-in page's ground in light is most of the way to `bg`, so that its
 white cards stand out, and a backdrop Heion paints has a daytime version in
 colours made from the accent. The Mac's glass takes whatever is behind the
-window, so `frame::day_wash` lays some of `bg` over it in light, or dark ink
-would stand on dark glass over a dark desktop.
+window. In light mode, `frame::window_chrome_tint` lays some of `bg` over
+the glass so dark ink stays legible. Basic uses more plain grey to compensate
+for the absence of Neutral’s gradient.
 
 ### The light under the pointer
 
@@ -299,9 +295,17 @@ something near it is changing.
 
 ### Glass and the backdrop
 
-On the new tab page and in first run the glass follows the backdrop: Frosted
-gets frosted cards and fields, and every other backdrop gets Liquid Glass.
-`Surface::begin_page` decides. Elsewhere the glass follows Settings.
+**Appearance → Base → Window material** controls the sidebar, page frame
+and **Match window** backdrop (`NewTabBackground::Window`). The matching
+page uses the chosen base. Without a system backdrop it stays opaque.
+`newtab::page_palette` resolves this for New Tab, setup and the gallery.
+Other scenes and pictures keep their own treatment. Reduce Transparency
+forces opaque surfaces on macOS.
+
+The old Liquid Glass tile maps to **Match window** and keeps the saved
+window material. The old Frosted and Plain tiles also map to
+**Match window**. On macOS they select the more opaque material once.
+Elsewhere they preserve the window material.
 
 ## Beyond the material
 
@@ -373,8 +377,9 @@ framebuffer. The chrome paints a thin tint over it. That is why the chrome's
 blur is the system's rather than ours, and why it is at full strength however
 opaque the tint is.
 
-New Tab's Frosted backdrop uses AppKit vibrancy, and Liquid Glass selects the
-native glass window backdrop when available. Both honor Reduce Transparency.
+On Macs with Liquid Glass, choose **Frosted** or **Liquid Glass**. Earlier
+Macs offer **Solid** or **Glass**, using vibrancy for Glass. The window
+keeps the same material when switching tabs.
 The Grid backdrop uses the workspace accent for its cursor glow and follows
 Reduce Motion and Animate wallpapers.
 

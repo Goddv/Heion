@@ -147,14 +147,14 @@ pub fn draw(
     }
 }
 
-/// The palette a page over `background` is drawn in: its surfaces are made of
-/// what suits the background, whatever the rest of the browser's are made of.
+/// Resolve the same material for a full page, setup and the picker.
 pub(crate) fn page_palette(chrome: &ChromeContext, background: NewTabBackground) -> Palette {
-    let material = if chrome.native_glass.reduce_transparency {
-        Translucency::Solid
-    } else {
-        background.material()
-    };
+    let native = &chrome.native_glass;
+    let window = chrome
+        .settings
+        .sidebar_material
+        .material(native.vibrancy_available, native.window_backdrop);
+    let material = background.material(window, native.reduce_transparency);
     let mut palette = chrome.palette.with_translucency(material);
     palette.material.animation = chrome.palette.material.animation;
     palette
@@ -256,6 +256,7 @@ impl Stage {
                     ),
                     0.0,
                     page.size(),
+                    !palette.dark,
                 );
             }
         }
@@ -1020,7 +1021,7 @@ pub(crate) fn paint_thumbnail(
             }
         }
     } else {
-        crate::newtab_wallpaper::paint_glass(painter, rect, radius, background, palette);
+        crate::newtab_wallpaper::paint_glass(painter, rect, radius, palette);
     }
 }
 
@@ -1283,7 +1284,9 @@ fn cards(
             Stand::Stagger => 10.0 + 4.0 * ((index * 5) % 4) as f32,
         };
         let entered = stage.moment.enter(0.85 + 0.13 * index.min(8) as f32, 1.1);
-        let stood = stage.stand.offset(place, board.center().x, stage.page);
+        let stood = stage
+            .stand
+            .offset(place, board.center().x, stage.page, stage.look.light);
         let offset = vec2(
             snap(-lean.x * depth * stands),
             snap((stood - lean.y * depth) * stands + 34.0 * (1.0 - entered)),

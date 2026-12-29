@@ -43,7 +43,7 @@ impl Group {
         let drawn = |all: &[NewTabBackground]| all.iter().copied().map(Choice::Drawn).collect();
         match self {
             Self::Animated => drawn(&NewTabBackground::MOVING),
-            Self::Static => drawn(NewTabBackground::still()),
+            Self::Static => drawn(&NewTabBackground::STILL),
             Self::Custom => wallpaper
                 .pictures()
                 .iter()
@@ -102,12 +102,18 @@ impl Choice {
         rect: Rect,
         radius: CornerRadius,
         palette: &Palette,
-        wallpaper: &State,
+        chrome: &ChromeContext,
     ) {
+        let wallpaper = chrome.wallpaper;
         let painter = ui.painter();
         match self {
             Self::Drawn(background) => {
-                newtab::paint_thumbnail(painter, rect, radius, palette, *background, None);
+                let shown = if background.uses_window_backdrop() {
+                    newtab::page_palette(chrome, *background)
+                } else {
+                    *palette
+                };
+                newtab::paint_thumbnail(painter, rect, radius, &shown, *background, None);
             },
             Self::Kept(picture) => {
                 painter.rect_filled(rect, radius, palette.surface_hover);
@@ -169,11 +175,37 @@ pub(crate) fn gallery(
     for group in Group::ALL {
         ui.add_space(if group == Group::Animated { 2.0 } else { 10.0 });
         caption(ui, palette, group.label());
+        let width = if group == Group::Static {
+            width.max(122.0).min((room - GAP) / 2.0)
+        } else {
+            width
+        };
         for row in group.choices(chrome.wallpaper).chunks(columns as usize) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = GAP;
                 for choice in row {
                     tile(ui, chrome, palette, choice, width, actions);
+                }
+            });
+        }
+        if group == Group::Static && chrome.settings.new_tab_background.uses_window_backdrop() {
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(tr("newtab-match-window-note"))
+                        .size(12.0)
+                        .color(palette.text_muted),
+                );
+                if widgets::action_button(
+                    ui,
+                    palette,
+                    Icon::Palette,
+                    tr("common-appearance"),
+                    false,
+                )
+                .clicked()
+                {
+                    actions.push(UiAction::OpenSetting("settings-base"));
                 }
             });
         }
@@ -225,7 +257,7 @@ fn tile(
     let edge = palette.corner(Tier::Row);
     let radius = edge - CornerRadius::same(1);
     let selected = choice.chosen(chrome);
-    choice.paint(ui, at, radius, palette, chrome.wallpaper);
+    choice.paint(ui, at, radius, palette, chrome);
     let pointed = response.hovered() || response.has_focus();
     widgets::outline(ui, at.expand(1.0), f32::from(edge.nw), 0.0);
     if selected || pointed {

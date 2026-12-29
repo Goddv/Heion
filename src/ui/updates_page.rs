@@ -291,24 +291,23 @@ fn fjord_preview(ui: &mut Ui, palette: &Palette) {
     let painter = ui.painter();
     let radius = palette.corner(Tier::Card);
     if ui.is_rect_visible(rect) {
-        let visible = crate::scene::fjord_preview_dark(ui.ctx(), dark);
-        let night =
-            ui.ctx()
-                .animate_bool_with_time(response.id, visible, palette.material.animation);
+        let night = ui
+            .ctx()
+            .animate_bool_with_time(response.id, dark, palette.material.animation);
         for (is_dark, alpha) in [(false, 1.0), (true, night)] {
             if alpha == 0.0 || (!is_dark && night == 1.0) {
                 continue;
             }
-            // The picker already decodes a small version off the UI thread.
+            // Show the same sunrise as New Tab without starting a wallpaper clock.
             let mut look = crate::scene::Look::new(
-                crate::scene::Scene::Fjord,
+                crate::scene::Scene::Horizon,
                 is_dark,
                 palette.accent,
-                0.0,
-                0.0,
+                0.12,
+                rect.height() * 0.62,
             );
             look.there = alpha;
-            crate::scene::picture(painter, rect, radius, look);
+            crate::scene::paint(painter, rect, radius, look, crate::scene::Moment::STILL);
         }
         preview_sidebar(painter, rect, palette, night);
         let center = rect.right_top() + vec2(-25.0, 25.0);
@@ -366,7 +365,7 @@ fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
                 ui.horizontal_wrapped(|ui| {
                     for (icon, label, target, primary) in [
                         (Icon::Mountains, "newtab-backdrop", "newtab-backdrop", true),
-                        (Icon::Palette, "common-appearance", "common-theme", false),
+                        (Icon::Palette, "common-appearance", "settings-base", false),
                     ] {
                         if action_button(ui, palette, icon, tr(label), primary).clicked() {
                             actions.push(UiAction::OpenSetting(target));
@@ -1060,7 +1059,7 @@ mod tests {
                 actions.as_slice(),
                 [
                     super::UiAction::OpenSetting("newtab-backdrop"),
-                    super::UiAction::OpenSetting("common-theme")
+                    super::UiAction::OpenSetting("settings-base")
                 ]
             ));
         }

@@ -262,14 +262,15 @@ place of ⌘ for these shortcuts on Windows and Linux.
       close the menu and open it again after reloading the page.
 - [ ] From **Settings → About & Updates → Release Notes**, open
       `heion://updates`. Check the installed version and the newest
-      expanded release. Toggle the picture between day and night. The
-      app theme should stay put. Switch the app theme with Updates open.
+      expanded release. Toggle Horizon between sunrise over Earth and
+      night with the pointer and keyboard. Check the theme and New Tab
+      backdrop stay unchanged. Switch the app theme with Updates open.
       Check the header, icon, preview, text and release history.
 - [ ] With a non-blue accent, hover and Tab to **Backdrop** and
       **Appearance**. Check the accent on the primary action and one
       continuous outline following the corners in both themes. Activate
       each link by pointer and keyboard. Confirm they reach the backdrop
-      and appearance controls. Resize until the actions stack.
+      and base controls. Resize until the actions stack.
 - [ ] Expand **What’s new in Heion**, change both sample values, simulate
       a failed save and check both return to their original values. Try
       **Privacy & Data** and verify it opens the site data controls.
@@ -314,12 +315,23 @@ place of ⌘ for these shortcuts on Windows and Linux.
       fixture and check whether they also occur in servoshell.
 
 ## Material
-- [ ] With the sidebar docked, open **Tabs & Sidebar → Sidebar** on
-      macOS and Windows 11 22H2 or newer. Check each available material
-      over a light and a dark desktop. Compare Windows with `HEION_MICA=0`
-      on a separate launch. Check that the fallback stays readable and
-      hides the material selector. On Linux check the same controls
-      with the portable renderer.
+- [ ] Open **Appearance → Base** with the sidebar docked and hidden. Try
+      **Window material** in both themes over a light and a dark desktop.
+      Check Frosted and Liquid Glass on macOS 26+, Solid and Glass on
+      earlier Macs, and Mica and Acrylic on Windows 11 22H2+.
+- [ ] Select **Home & New Tab → Backdrop → Static → Match window**.
+      Follow its **Appearance** link by pointer and keyboard. Change the
+      base and window material, switch between an open New Tab and a web
+      page and verify the frame keeps its material. Check the tile, page
+      and sidebar again after restart.
+- [ ] With Reduce Transparency on Mac, on Linux or on Windows with
+      `HEION_MICA=0`, check the material selector is hidden.
+      **Match window** should stay opaque and follow each base.
+- [ ] Load older profiles with Crisp and each of the Plain, Frosted and
+      Liquid Glass backdrops. Expect Neutral and Match window. On Mac,
+      Plain and Frosted choose the more opaque material once. Liquid Glass
+      keeps the saved material. On Windows all three keep it. Change the
+      material, restart and verify the new choice persists.
 - [ ] A hover card (favourites, downloads) over a *web page* is frosted, not a
       flat wash — the page behind it is visibly softened. Over the new tab page
       and over Settings too, and when the card hangs above the page rather
@@ -342,7 +354,7 @@ place of ⌘ for these shortcuts on Windows and Linux.
 - [ ] In a new profile Fjord is the initial backdrop, with no cards on it. A
       profile from an older version keeps its own backdrop and its cards.
 - [ ] Open Customize New Tab from the sliders in the top-right corner and
-      switch among the built-in presets (nine on Mac, eight elsewhere).
+      try the six animated scenes plus **Grid** and **Match window**.
       Reopen New Tab and check that the wallpaper persists. Turn the cards
       on over Fjord and off again.
 - [ ] On Fjord, Horizon and Wave, in both themes, the scene follows the pointer
@@ -350,8 +362,9 @@ place of ⌘ for these shortcuts on Windows and Linux.
       slowly, later ones faster, and switching back to a page shows it at
       once. Cards stand along the rim on Horizon and staggered on Wave.
 - [ ] In light mode, compare Horizon and Wave with a warm and a cool accent.
-      Check that the background stays pale, the moving aurora and waves
-      pick up the accent, and the clock and search field remain legible.
+      Look for sunlight on the ocean and clouds beneath Horizon’s sunrise.
+      Check that the aurora and waves pick up the accent while the sky
+      stays pale and the clock and search field remain legible.
       Switch back to dark mode and check both scenes again.
 - [ ] Change the theme with Fjord showing. Morning spreads up from the water,
       the clock can be read all the way, and nothing blinks.
@@ -373,9 +386,6 @@ place of ⌘ for these shortcuts on Windows and Linux.
       Each keeps the scenes, the animated presets and Grid dots still, and
       the page is there without its opening. With motion on,
       move across Grid in both themes and watch the trail fade.
-- [ ] On macOS 26 or newer, switch between Frosted and Liquid Glass.
-      Move the window over different desktop content and check both
-      materials with Reduce Transparency.
 - [ ] Click the centered search pill. It moves into the command bar and the
       search field accepts typing immediately. Escape returns to the pill.
 - [ ] At normal window height, all seven actions are visible. At minimum
@@ -472,8 +482,9 @@ and navigate between pages.
 - [ ] On Linux with the buttons on the left (`gsettings set
       org.gnome.desktop.wm.preferences button-layout close,minimize,maximize:`):
       docked, the page starts at the gap; hidden, it starts below the row.
-- [ ] Appearance shows the same sections on macOS, Linux and Windows: theme,
-      accent and motion, with Card and Edge to Edge the only page frames.
+- [ ] Check that Appearance includes Theme, Base, Accent colour, Spaces,
+      Motion and Page frame on macOS, Linux and Windows. Page frame offers
+      Card and Edge to edge.
 
 ## When a page will not load
 
@@ -599,8 +610,8 @@ other screens still need failure reporting from the engine. See
       outline. Repeat in the dark theme.
 - [ ] First-run setup goes Welcome, Space, Base, Backdrop, Layout, Search,
       Heads-up, Ready on every platform. A backdrop fades in behind the page
-      as it is picked, and the first new tab carries on from it. Frosted and
-      Liquid Glass show the desktop through the window at once. The engine
+      as it is picked, and the first new tab carries on from it. Try both
+      bases with Match window and check the preview matches New Tab. The engine
       picked in Search is the one the new tab page and Settings show. Each step
       is a title and its controls, with no paragraphs; pointing at a dot on the
       progress line names its step. Return goes on, Escape goes back, and every
@@ -615,10 +626,10 @@ other screens still need failure reporting from the engine. See
       Settings, History and Tab Management, chosen buttons, links and icons can
       be read, and so can the docked sidebar, Frosted and Liquid Glass over a
       dark desktop picture.
-- [ ] Settings → Appearance → Base: Basic, Neutral and Crisp, in light and
-      dark. Change the accent under each. Basic's window and sidebar stay grey
-      and only the selected tab, switches and focus take the colour; Neutral
-      and Crisp take some of it everywhere.
+- [ ] In **Appearance → Base**, try Basic and Neutral in both themes.
+      Change the accent under each. Basic keeps the frame and sidebar plain.
+      Neutral gives them a subtle tint. Check the selected tab, switches
+      and focus ring retain their accent with either base.
 - [ ] Move the pointer past cards, fields, buttons, the sidebar and open menus:
       the nearest edges light up in the accent colour and fade behind it. With
       the pointer still, Heion stops drawing frames.

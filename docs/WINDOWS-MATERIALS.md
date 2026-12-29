@@ -3,9 +3,9 @@
 ## Heion 0.3
 
 On Windows 11 22H2 or later, Heion requests a Desktop Window Manager
-backdrop. With the sidebar docked and a system backdrop available, choose
-the material under **Settings › Tabs & Sidebar › Sidebar**. The options
-depend on the active material. See [the material switch](#the-material-switch).
+backdrop. Choose **Mica** or **Acrylic** under **Settings › Appearance ›
+Base › Window material**. This works with the sidebar docked or hidden.
+See [the material switch](#the-material-switch).
 
 [`windows_backdrop.rs`](../src/windows_backdrop.rs) requests the system
 material and extends the frame over the client area. The surfman patches
@@ -74,8 +74,8 @@ takes for its material, Windows takes too, in its own:
 | Solid, opaque | No system backdrop |
 | Liquid Glass for floating surfaces (the address bar, the floating sidebar, menus) | The window's own Mica or Acrylic, shown through a hole cut in the frame under each surface, with a hairline edge |
 
-With a docked sidebar and a system material, **Settings › Tabs & Sidebar
-› Sidebar** offers two choices.
+With a system backdrop, **Appearance › Base › Window material** offers
+two choices.
 
 | | `SidebarMaterial::Solid` | `SidebarMaterial::Glass` |
 | --- | --- | --- |
@@ -84,12 +84,11 @@ With a docked sidebar and a system material, **Settings › Tabs & Sidebar
 | Windows 11, Liquid Glass | **Mica** | **Acrylic** |
 | Windows 11, frosted | **Solid** | **Mica** |
 
-The saved value is the same enum everywhere, so a profile carried between
-platforms keeps its meaning: the quieter material, or the see-through one.
-On Windows the section shows once the window has a system backdrop. A
-window has one backdrop, so the New Tab background does not choose it: a
-frosted New Tab shows the window's material, and the switch holds on every
-page.
+The `sidebar_material` key stores the same enum across platforms.
+**Home & New Tab › Backdrop › Static › Match window** uses that material
+and the selected base. Windows keeps its saved material when loading
+older New Tab glass choices. With no system backdrop, the selector is
+hidden and the matching page is opaque.
 
 ## Acrylic everywhere else
 
@@ -195,13 +194,9 @@ A new `src/windows_backdrop.rs`, `cfg(target_os = "windows")`, shaped like
   `cfg(target_os = "macos")` blocks that compute these become
   `cfg(any(macos, windows))` where the logic is the same.
 
-**Settings.** No new section. Windows starts from the Liquid Glass preset, as
-the Mac does, meaning "the platform's own material":
-
-- `use_shipped_material` on Windows keeps `Translucency::LiquidGlass`.
-- `Translucency::label` and `Preset::note` say "Mica" on Windows. They already
-  branch on `cfg!(target_os = "macos")`.
-- Settings › Tabs & Sidebar › Sidebar has the switch above (done in Phase 0).
+`settings::use_platform_material` selects the native preset when a system
+backdrop is available. `SidebarMaterial::label` supplies the Windows names
+in **Appearance › Base**. The opaque fallback uses `use_shipped_material`.
 
 **Palette.** The Mac's Liquid Glass fills are tuned against
 `NSVisualEffectView`. Over Mica, Fluent's layering uses low-alpha fills:

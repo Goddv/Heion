@@ -18,7 +18,7 @@ interface language. To find a login or site, use the list in its section.
 | **Profiles** | Switch profiles, import or export bookmarks, restore defaults or erase a profile’s data. |
 | **General** | Set the search engine, interface language, trackpad gestures and download folder. On supported Macs, control article summaries in Quiet Mode. |
 | **Home & New Tab** | Pick a homepage, show dashboard widgets, change the backdrop or pause wallpapers. |
-| **Appearance** | Choose a theme, accent and Space colour. Adjust motion and the page frame. |
+| **Appearance** | Choose a theme, window base, material and Space colour. Adjust the accent, motion and page frame. |
 | **Tabs & Sidebar** | Arrange toolbar controls and sidebar sections, change tab previews and set when idle tabs go to sleep. |
 | **Privacy & Data** | Review sites with stored data, remove cookies and web storage, or clear this profile’s history. |
 | **Passwords** | Find, add, remove, import or export saved logins. |
@@ -45,9 +45,27 @@ against the window. Choose **Card** to bring back the gap and rounded
 corners. To make controls follow the Space you’re using, choose
 **Appearance → Accent colour → Use the active Space’s accent colour**.
 
-In **Home & New Tab**, choose the Heion page to use a built-in backdrop.
+## Match New Tab to the window
+
+In **Appearance → Base**, choose **Basic** for a plain window or **Neutral**
+for a hint of your accent colour. Both keep the accent on controls. Older
+profiles using **Crisp** now use **Neutral**.
+
+On supported systems, **Window material** sits below those choices. Pick
+**Frosted** or **Liquid Glass** on a Mac with Liquid Glass, **Solid** or
+**Glass** on earlier Macs, or **Mica** or **Acrylic** on Windows 11.
+
+In **Home & New Tab**, choose the Heion page, then **Backdrop → Static →
+Match window**. New tabs follow your base and material. Select **Appearance**
+under the tile to change either one. To go back, select the current
+backdrop beside **New Tab**. With Reduce Transparency on Mac or
+without a system backdrop, new tabs use an opaque base.
+
+## Choose a scene or picture
+
+In **Home & New Tab → Backdrop**, select a scene to use it in new tabs.
 Fjord uses your accent for the aurora and its reflection. In light mode,
-Horizon shows sunrise over a bank of clouds and Wave links the moving
+Horizon shows sunrise over Earth’s clouds and oceans. Wave links the moving
 points with fine strands. Your accent colours the aurora and wave.
 Aurora, Tidelight and Afterglow offer softer gradients with drifting
 curtains, reflected light and layered hills.
@@ -77,12 +95,14 @@ unchanged.
 | Find a downloaded file | `heion://downloads` |
 | Review your options for clearing history | `heion://settings/history` |
 | Look up a page you visited | `heion://history` |
+| Change the window base and material | `heion://settings/base` |
 | Change the backdrop | `heion://settings/backdrop` |
 | Adjust when tabs sleep | `heion://settings/tabs/sleep` |
 | Review permission decisions | `heion://settings/permissions` |
 | Check update status | `heion://settings/updates` |
 | Read the bundled changelog | `heion://updates` |
 
-On the Updates page, select the Fjord picture to preview day or night. Your
-theme stays the same. **Backdrop** and **Appearance** open the relevant
-settings. Update options depend on [how you installed Heion](UPDATES.md).
+On the Updates page, select the Horizon picture to switch between sunrise
+and night. Your theme and backdrop stay the same. **Backdrop** and
+**Appearance** open the relevant settings. Update options depend on
+[how you installed Heion](UPDATES.md).

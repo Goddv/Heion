@@ -2,9 +2,10 @@
 
 Open `heion://updates` to see your installed version and bundled release
 notes. In Heion 0.3, **Settings → About & Updates → Release Notes** opens
-the same page. Select the picture to preview day or night, or use the
-links to try the changes in [Settings](SETTINGS.md). The preview and notes
-work offline.
+the same page. Select the Horizon picture to switch between sunrise over
+Earth and the night sky. This leaves your theme and New Tab backdrop
+unchanged. Use the links to try the changes in [Settings](SETTINGS.md).
+The preview and notes work offline.
 
 How you receive updates depends on your platform and installation. Local
 builds without an updater show a link to the published releases. A newer

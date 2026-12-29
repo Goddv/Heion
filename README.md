@@ -87,8 +87,12 @@ Return to switch to a result.
 In **Settings → Home & New Tab**, choose a backdrop, add widgets or switch
 to your homepage. The Fjord landscape changes from day to night with your
 theme. Your accent colours the aurora and its reflection in the water.
-In light mode, Horizon and Wave pair softer backgrounds with moving
-lights and waves in your accent colour.
+In light mode, Horizon shows sunrise over Earth and Wave traces moving
+ridges in your accent colour.
+
+For a quieter New Tab, select **Static → Match window**. In **Appearance
+→ Base**, choose **Basic** for a plain window or **Neutral** for a hint
+of accent colour. On supported systems, choose the window material here too.
 
 On Mac, use an Apple aerial already on your computer or download just the
 movie you choose. The footage keeps its original colours.
