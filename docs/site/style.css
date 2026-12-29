@@ -195,8 +195,10 @@ figcaption { margin-top: 1.2rem; font-size: .95rem; font-weight: 550; }
 html:has(dialog[open]) { overflow: hidden; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .button, .theme, .scenes button, .expand { transition: background .2s, color .2s, opacity .2s, transform .2s; }
-  .button:active, .theme:active { transform: scale(.98); }
+  .button, .theme, .expand { transition: background .2s, color .2s, opacity .2s, transform .2s; }
+  /* Switch the label and its fill together so they stay legible mid-press. */
+  .scenes button, .options button { transition: transform .18s ease-out; }
+  .button:active, .theme:active, .scenes button:active, .options button:active { transform: scale(.98); }
   .window, .hero-copy { animation: settle .58s cubic-bezier(.15,.82,.26,1); }
   @keyframes settle { from { transform: translateY(14px); } }
 }

@@ -106,9 +106,9 @@ class WebsiteTests(unittest.TestCase):
             self.assertNotEqual(before, after)
         for platform in ("macos", "linux", "windows"):
             self.assertIn(f'value="{platform}"', page)
-            for extension in ("webp", "mp4"):
+            for extension in ("webp", "mp4", "webm"):
                 self.assertTrue((site / f"spaces-{platform}.{extension}").is_file())
-        for file in ("settings-030.mp4", "setup-style-030.webp", "fjord-updates.webp"):
+        for file in ("settings-030.mp4", "settings-030.webm", "setup-style-030.webp", "fjord-updates.webp"):
             self.assertTrue((site / file).is_file())
         self.assertNotIn("autoplay", page)
         self.assertEqual(page.count('preload="none"'), 2)

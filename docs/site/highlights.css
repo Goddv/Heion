@@ -135,7 +135,7 @@
   .snapping .divider::before, .snapping .divider svg { transition: left .4s cubic-bezier(.15,.82,.26,1); }
   .topics button::after { transition: transform .24s; }
   .example-copy, .track.active input { animation: settle .36s cubic-bezier(.15,.82,.26,1); }
-  .options button, .track { transition: background-color .18s, color .18s, border-color .18s; }
+  .track { transition: background-color .18s, color .18s, border-color .18s; }
 }
 @media (max-width: 66rem) {
   .highlights-header { gap: .75rem; }

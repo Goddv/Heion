@@ -339,7 +339,9 @@ place of ⌘ for these shortcuts on Windows and Linux.
       with the arrow keys and enlarge both versions. In the Settings demo,
       try “idle tabs”, change the accent, play the tour and test Reduce
       Motion. Open the Mac recording. Play and seek each desktop clip.
-      Switching platforms should stop the previous clip.
+      Switching platforms should stop the previous clip. Check that the
+      site fetches a recording only on play. On Linux without an H.264
+      decoder, verify that both players advance using the WebM files.
 - [ ] In the [website demo](https://goddv.github.io/Heion/#whats-new),
       compare sunrise and night by dragging the divider and using the
       arrow keys. Compare Basic and Neutral on Linux and Windows, then

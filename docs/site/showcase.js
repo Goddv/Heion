@@ -69,12 +69,23 @@
   const preview = document.querySelector(".motion-link");
   const modal = document.getElementById("motion-clip");
   const clip = modal.querySelector("video");
+  // Some Linux builds ship VP9 without an H.264 decoder. Keep the link
+  // and the player on the same format, including after a desktop switch.
+  const extension = !clip.canPlayType('video/mp4; codecs="avc1.640028"') &&
+    clip.canPlayType('video/webm; codecs="vp9"') ? ".webm" : ".mp4";
+  function playRecording(player, link) {
+    // Assign the source only on request. Servo needs preload enabled
+    // when the source changes in the same click that starts playback.
+    player.preload = "auto";
+    player.src = link.href;
+    return player.play();
+  }
+  preview.href = preview.href.replace(/\.mp4$/, extension);
   preview.addEventListener("click", event => {
     if (!modal.showModal || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
-    clip.src = preview.href;
     modal.showModal();
-    clip.play().catch(() => { /* Keep native controls for browsers that limit playback. */ });
+    playRecording(clip, preview).catch(() => { /* Keep native controls for browsers that limit playback. */ });
   });
   modal.addEventListener("close", () => clip.pause());
   modal.addEventListener("click", event => {
@@ -86,23 +97,26 @@
   const video = desktop.querySelector("video");
   const start = desktop.querySelector(".recording button");
   const link = desktop.querySelector("figcaption a");
+  link.href = link.href.replace(/\.mp4$/, extension);
 
   function poster() {
     start.hidden = false;
     video.controls = false;
   }
-  function player() {
-    start.hidden = true;
-    video.controls = true;
-  }
   start.addEventListener("click", async () => {
-    player();
-    video.focus({ preventScroll: true });
+    start.hidden = true;
     try {
-      await video.play();
+      await playRecording(video, link);
     } catch {
       // Switching platforms may cancel a pending play request.
       if (video.error) link.focus();
+    } finally {
+      // Attach controls once playback settles. Switching platforms or
+      // reaching the end restores the poster and its own play button.
+      if (start.hidden) {
+        video.controls = true;
+        if (document.activeElement === document.body) video.focus({ preventScroll: true });
+      }
     }
   });
   for (const button of options.querySelectorAll("button")) {
@@ -110,9 +124,11 @@
       if (button.getAttribute("aria-pressed") === "true") return;
       for (const item of options.querySelectorAll("button")) item.setAttribute("aria-pressed", item === button);
       video.pause();
+      video.removeAttribute("src");
+      video.load();
       const clip = `site/spaces-${button.value}`;
       video.poster = clip + ".webp";
-      video.src = link.href = clip + ".mp4";
+      link.href = clip + extension;
       video.setAttribute("aria-label", `Switch Spaces and find a tab on ${button.textContent} in light and dark mode`);
       desktop.querySelector("kbd").textContent = button.value === "macos" ? "⇧⌘A" : "Ctrl+Shift+A";
       poster();
