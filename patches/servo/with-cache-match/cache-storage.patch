@@ -1,8 +1,8 @@
 diff --git a/components/script/dom/serviceworker/cache.rs b/components/script/dom/serviceworker/cache.rs
-index ea9ae613b0ec7d42be3293d9edf3de8a749b49f6..a641df31072c7fcfc93ed6b4b009e36211ea291e 100644
+index efe718d3b585e9142d75a5121bc2e29f648860f3..8b8c5650a328644177826df4b089aececdd3866e 100644
 --- a/components/script/dom/serviceworker/cache.rs
 +++ b/components/script/dom/serviceworker/cache.rs
-@@ -4,23 +4,30 @@
+@@ -4,22 +4,29 @@
 
  use std::cell::{Cell, RefCell};
  use std::rc::Rc;
@@ -13,7 +13,6 @@ index ea9ae613b0ec7d42be3293d9edf3de8a749b49f6..a641df31072c7fcfc93ed6b4b009e362
 -use http::Method;
 +use http::{HeaderMap, Method};
  use js::context::JSContext;
- use js::jsapi::Heap;
  use js::jsval::JSVal;
  use js::realm::CurrentRealm;
  use js::rust::HandleValue;
@@ -38,10 +37,10 @@ index ea9ae613b0ec7d42be3293d9edf3de8a749b49f6..a641df31072c7fcfc93ed6b4b009e362
  };
 
  use crate::dom::bindings::codegen::Bindings::CacheBinding::CacheMethods;
-@@ -29,19 +36,223 @@ use crate::dom::bindings::codegen::Bindings::ResponseBinding::ResponseMethods;
+@@ -28,18 +35,222 @@ use crate::dom::bindings::codegen::Bindings::ResponseBinding::ResponseMethods;
  use crate::dom::bindings::codegen::GenericBindings::CacheBinding::CacheQueryOptions;
  use crate::dom::bindings::codegen::UnionTypes::RequestOrUSVString;
- use crate::dom::bindings::error::{Error, ErrorToJsval, Fallible};
+ use crate::dom::bindings::error::{Error, Fallible};
 +use crate::dom::bindings::inheritance::Castable;
  use crate::dom::bindings::refcounted::{Trusted, TrustedPromise};
  use crate::dom::bindings::reflector::DomGlobal;
@@ -61,7 +60,6 @@ index ea9ae613b0ec7d42be3293d9edf3de8a749b49f6..a641df31072c7fcfc93ed6b4b009e362
 +    self, FetchResponseListener, NetworkListener, ResourceTimingListener,
 +};
  use crate::realms::enter_auto_realm;
- use crate::runtime::job_queue::MicrotaskRunnable;
 
 +/// Both add() and put() reject partial and wildcard-varying responses.
 +/// <https://w3c.github.io/ServiceWorker/#cache-put>
@@ -262,7 +260,7 @@ index ea9ae613b0ec7d42be3293d9edf3de8a749b49f6..a641df31072c7fcfc93ed6b4b009e362
  #[derive(MallocSizeOf)]
  struct PendingCachePut {
      handle: CacheHandle,
-@@ -56,30 +267,11 @@ impl PendingCachePut {
+@@ -54,30 +265,11 @@ impl PendingCachePut {
          if let Some(bytes) = bytes {
              *self.response.actual_response().body.lock() = ResponseBody::Done(bytes);
          }
@@ -297,7 +295,7 @@ index ea9ae613b0ec7d42be3293d9edf3de8a749b49f6..a641df31072c7fcfc93ed6b4b009e362
      }
  }
 
-@@ -210,8 +402,53 @@ impl Cache {
+@@ -165,8 +357,53 @@ impl Cache {
          )
      }
 
@@ -352,7 +350,7 @@ index ea9ae613b0ec7d42be3293d9edf3de8a749b49f6..a641df31072c7fcfc93ed6b4b009e362
          promise: &RootedPromise,
          match_realm: Option<&GlobalScope>,
      ) -> Fallible<GenericCallback<CacheOperationResponse>> {
-@@ -265,6 +502,19 @@ impl Cache {
+@@ -220,6 +457,19 @@ impl Cache {
              // <https://w3c.github.io/ServiceWorker/#cache-put>
              // Step 19.2.3.1: If errorData is null, resolve cacheJobPromise with undefined.
              CacheOperationResponse::PutResult(Ok(())) => promise.resolve_native(cx, &()),
@@ -372,7 +370,7 @@ index ea9ae613b0ec7d42be3293d9edf3de8a749b49f6..a641df31072c7fcfc93ed6b4b009e362
              // <https://w3c.github.io/ServiceWorker/#cache-delete>
              CacheOperationResponse::DeleteResult(Ok(deleted)) => {
                  // Step 12.3.1.1: If requestResponses is not empty, resolve cacheJobPromise with true.
-@@ -275,7 +525,7 @@ impl Cache {
+@@ -230,7 +480,7 @@ impl Cache {
                  Self::resolve_keys(cx, promise, requests)
              },
              CacheOperationResponse::DeleteResult(Err(error)) |
@@ -381,105 +379,18 @@ index ea9ae613b0ec7d42be3293d9edf3de8a749b49f6..a641df31072c7fcfc93ed6b4b009e362
              CacheOperationResponse::MatchResult {
                  result: Err(CacheMatchError::Storage(error)),
                  ..
-@@ -292,7 +542,7 @@ impl Cache {
+@@ -243,7 +493,6 @@ impl Cache {
+         }
+     }
+
+-    /// <https://w3c.github.io/ServiceWorker/#cache-match>
+     /// <https://w3c.github.io/ServiceWorker/#cache-matchall>
      fn match_all_for_request(
          &self,
-         cx: &mut CurrentRealm,
--        request: RequestOrUSVString,
-+        request: Option<RequestOrUSVString>,
-         options: &CacheQueryOptions,
-         mode: CacheMatchMode,
-     ) -> RootedPromise {
-@@ -306,36 +556,26 @@ impl Cache {
-             CacheMatchMode::All => promise.reject_error(cx, error),
-         };
+@@ -423,6 +672,95 @@ impl CacheMethods<crate::DomTypeHolder> for Cache {
+         self.match_all_for_request(cx, request, options, CacheMatchMode::All)
+     }
 
--        let request = match request {
--            // Step 2.1: If request is a Request object, then:
--            RequestOrUSVString::Request(request) => {
--                // Step 2.1.1: Set r to request’s request.
--                // Step 2.1.2: If r’s method is not `GET` and options.ignoreMethod is false, return
--                // a promise resolved with an empty array.
--                if request.request().method != Method::GET && !options.ignoreMethod {
--                    match mode {
--                        CacheMatchMode::First => CacheMatchMicrotask::queue(cx, &promise, None),
--                        CacheMatchMode::All => {
--                            promise.resolve_native(cx, &Vec::<DomRoot<Response>>::new());
--                        },
--                    }
--                    return promise;
--                }
--                request
--            },
--            // Step 2.2: Else if request is a string, then:
--            input => {
--                // Step 2.2.1: Set r to the associated request of the result of invoking the initial
--                // value of Request as constructor with request as its argument. If this throws an
--                // exception, return a promise rejected with that exception.
--                match Request::constructor(cx, &settings, None, input, &RequestInit::empty(), None)
--                {
--                    Ok(request) => request,
--                    Err(error) => {
--                        reject(cx, error);
--                        return promise;
--                    },
--                }
-+        if let Some(RequestOrUSVString::Request(request)) = &request
-+            && request.request().method != Method::GET
-+            && !options.ignoreMethod
-+        {
-+            match mode {
-+                CacheMatchMode::First => CacheMatchMicrotask::queue(cx, &promise, None),
-+                CacheMatchMode::All => {
-+                    Self::resolve_match_responses(cx, &global, &promise, mode, vec![]);
-+                },
-+            }
-+            return promise;
-+        }
-+        let request = match request
-+            .map(|input| Self::query_request(cx, &settings, input))
-+            .transpose()
-+        {
-+            Ok(request) => request,
-+            Err(error) => {
-+                reject(cx, error);
-+                return promise;
-             },
-         };
-
-@@ -351,12 +591,8 @@ impl Cache {
-             .handle
-             .send(CacheOperation::Match {
-                 mode,
--                request: Box::new(request.for_cache(cx)),
--                options: StorageQueryOptions {
--                    ignore_method: options.ignoreMethod,
--                    ignore_search: options.ignoreSearch,
--                    ignore_vary: options.ignoreVary,
--                },
-+                request,
-+                options: Self::query_options(options),
-                 origin: settings.origin().immutable().clone(),
-                 client: Box::new(settings.request_client(None)),
-                 callback,
-@@ -454,7 +690,106 @@ impl CacheMethods<crate::DomTypeHolder> for Cache {
-         // Step 2.1: Let p be the result of running the algorithm specified in matchAll(request,
-         // options) method with request and options.
-         // Step 3: Return promise.
--        self.match_all_for_request(cx, request, options, CacheMatchMode::First)
-+        self.match_all_for_request(cx, Some(request), options, CacheMatchMode::First)
-+    }
-+
-+    /// <https://w3c.github.io/ServiceWorker/#cache-matchall>
-+    fn MatchAll(
-+        &self,
-+        cx: &mut CurrentRealm,
-+        request: Option<RequestOrUSVString>,
-+        options: &CacheQueryOptions,
-+    ) -> RootedPromise {
-+        self.match_all_for_request(cx, request, options, CacheMatchMode::All)
-+    }
-+
 +    /// <https://w3c.github.io/ServiceWorker/#cache-add>
 +    fn Add(&self, cx: &mut JSContext, request: RequestOrUSVString) -> RootedPromise {
 +        self.AddAll(cx, vec![request])
@@ -567,10 +478,12 @@ index ea9ae613b0ec7d42be3293d9edf3de8a749b49f6..a641df31072c7fcfc93ed6b4b009e362
 +            global.fetch_group_mut().fetch(builder, listener, None);
 +        }
 +        promise
-     }
-
++    }
++
      /// <https://w3c.github.io/ServiceWorker/#cache-put>
-@@ -499,26 +834,11 @@ impl CacheMethods<crate::DomTypeHolder> for Cache {
+     fn Put(
+         &self,
+@@ -465,26 +803,11 @@ impl CacheMethods<crate::DomTypeHolder> for Cache {
              return promise;
          }
          // Step 5: Let innerResponse be response’s response.
@@ -670,10 +583,10 @@ index 71ca69a74c010076b7d069a354bf17c72bc94afa..36685d6fe94d44ff2a3575f75d47d502
      fn Has(&self, cx: &mut JSContext, cache_name: BorrowedDOMString<'_>) -> RootedPromise {
          let global = self.global();
 diff --git a/components/script_bindings/codegen/Bindings.conf b/components/script_bindings/codegen/Bindings.conf
-index 4cc5aa1f060300ab178f28c5d094a0239eea2bed..960709712be5dd44685861bdef00caf355175426 100644
+index 443c1473f0f922603fe3235837d54341429de651..960709712be5dd44685861bdef00caf355175426 100644
 --- a/components/script_bindings/codegen/Bindings.conf
 +++ b/components/script_bindings/codegen/Bindings.conf
-@@ -107,13 +107,13 @@ DOMInterfaces = {
+@@ -107,12 +107,12 @@ DOMInterfaces = {
  },
 
  'CacheStorage': {
@@ -684,12 +597,10 @@ index 4cc5aa1f060300ab178f28c5d094a0239eea2bed..960709712be5dd44685861bdef00caf3
 
  'Cache': {
 -    'cx': ['Put', 'Delete', 'Keys'],
--    'realm': ['Match'],
 +    'cx': ['Add', 'AddAll', 'Put', 'Delete', 'Keys'],
-+    'realm': ['Match', 'MatchAll'],
+     'realm': ['Match', 'MatchAll'],
  },
 
- 'CanvasGradient': {
 @@ -2239,6 +2239,11 @@ Dictionaries = {
      'derives': ['zeroize::Zeroize', 'zeroize::ZeroizeOnDrop'],
  },
@@ -794,15 +705,13 @@ index ddc5747c93439697a0072b8f138627a220c45b0c..2216665ae44585b071d0bce9cf93e9a5
  unsafe_no_jsmanaged_fields!(Box<dyn TaskBox>);
 
 diff --git a/components/script_bindings/webidls/Cache.webidl b/components/script_bindings/webidls/Cache.webidl
-index 2715cf2d2c446e12e3ba1194eefca6d07a622d7a..87b3a804d841b949260b19237932825e8893e348 100644
+index 25018d9749fed9b28b43f23b0c5ac618c543262d..6f7bd4fbfe3c635fe8b3c75b4c56205a7e464c33 100644
 --- a/components/script_bindings/webidls/Cache.webidl
 +++ b/components/script_bindings/webidls/Cache.webidl
-@@ -6,6 +6,10 @@
- [Pref="dom_serviceworker_enabled", SecureContext, Exposed=(Window,Worker)]
+@@ -7,6 +7,8 @@
  interface Cache {
    [NewObject] Promise<(Response or undefined)> match(RequestInfo request, optional CacheQueryOptions options = {});
-+  // Like keys(), return a frozen array from script until FrozenArray is implemented.
-+  [NewObject] Promise<sequence<Response>> matchAll(optional RequestInfo request, optional CacheQueryOptions options = {});
+   [NewObject] Promise<sequence<Response>> matchAll(optional RequestInfo request, optional CacheQueryOptions options = {});
 +  [NewObject] Promise<undefined> add(RequestInfo request);
 +  [NewObject] Promise<undefined> addAll(sequence<RequestInfo> requests);
    [NewObject] Promise<undefined> put(RequestInfo request, Response response);
@@ -827,7 +736,7 @@ index 7402937913d08273737f1df9f0d6307753fdf34d..6846a6433e5c2ef92fb55b10fbee2f2a
 +  DOMString cacheName;
 +};
 diff --git a/components/shared/storage/cache_storage.rs b/components/shared/storage/cache_storage.rs
-index 4dba52ec1c168f68971faa2c28064b1918c16450..9a669b15888e25636817d48f1bb50d5ac4a1aa1d 100644
+index 4c6fbc8f7ab94386faf39906c6633d61f3df512d..9a669b15888e25636817d48f1bb50d5ac4a1aa1d 100644
 --- a/components/shared/storage/cache_storage.rs
 +++ b/components/shared/storage/cache_storage.rs
 @@ -74,6 +74,15 @@ pub struct CachedResponse {
@@ -846,15 +755,6 @@ index 4dba52ec1c168f68971faa2c28064b1918c16450..9a669b15888e25636817d48f1bb50d5a
  #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
  pub enum CacheMatchMode {
      /// <https://w3c.github.io/ServiceWorker/#cache-match>
-@@ -87,7 +96,7 @@ pub enum CacheOperation {
-     /// <https://w3c.github.io/ServiceWorker/#cache-match>
-     Match {
-         mode: CacheMatchMode,
--        request: Box<RequestBuilder>,
-+        request: Option<Box<RequestBuilder>>,
-         options: CacheQueryOptions,
-         origin: ImmutableOrigin,
-         client: Box<RequestClient>,
 @@ -101,9 +110,7 @@ pub enum CacheOperation {
      },
      /// <https://w3c.github.io/ServiceWorker/#cache-put>
@@ -892,7 +792,7 @@ index 4dba52ec1c168f68971faa2c28064b1918c16450..9a669b15888e25636817d48f1bb50d5a
      HasCache {
          cache_name: CacheName,
 diff --git a/components/storage/cache_storage.rs b/components/storage/cache_storage.rs
-index 5c608b27f7b04745a74027599b7b70b92f49c4c5..f7bd4ec951a16c3c371f7b3bbd2965ccf29c53c2 100644
+index f1803adb9cf89664d0f09d9898c696eea570fca6..1a22b66214b851440feb4592330e526f4b3736f8 100644
 --- a/components/storage/cache_storage.rs
 +++ b/components/storage/cache_storage.rs
 @@ -20,8 +20,8 @@ use net_traits::response::{Response, ResponseType};
@@ -943,24 +843,6 @@ index 5c608b27f7b04745a74027599b7b70b92f49c4c5..f7bd4ec951a16c3c371f7b3bbd2965cc
          return false;
      }
 
-@@ -146,7 +156,7 @@ impl RequestResponseList {
-     fn match_all(
-         &self,
-         mode: CacheMatchMode,
--        request: &RequestBuilder,
-+        request: Option<&RequestBuilder>,
-         options: &CacheQueryOptions,
-         origin: ImmutableOrigin,
-         client: &RequestClient,
-@@ -155,7 +165,7 @@ impl RequestResponseList {
-         // Step 5.1: Let responses be an empty list.
-         let mut responses = Vec::new();
-         // Step 5.3.1: Let requestResponses be the result of running Query Cache with r and options.
--        for (_, cached) in self.query_cache(Some(request), options) {
-+        for (_, cached) in self.query_cache(request, options) {
-             if matches!(mode, CacheMatchMode::All) || responses.is_empty() {
-                 // Step 5.3.2.1: Add a copy of requestResponse’s response to responses.
-                 responses.push(cached.clone());
 @@ -211,18 +221,60 @@ impl RequestResponseList {
      }
 
@@ -1033,15 +915,6 @@ index 5c608b27f7b04745a74027599b7b70b92f49c4c5..f7bd4ec951a16c3c371f7b3bbd2965cc
          Ok(())
      }
 
-@@ -239,7 +291,7 @@ impl RequestResponseList {
-             } => {
-                 // <https://w3c.github.io/ServiceWorker/#cache-matchall>
-                 // Step 5: Run these substeps in parallel:
--                let result = self.match_all(mode, &request, &options, origin, &client);
-+                let result = self.match_all(mode, request.as_deref(), &options, origin, &client);
-                 (
-                     callback,
-                     CacheOperationResponse::MatchResult { mode, result },
 @@ -255,22 +307,10 @@ impl RequestResponseList {
                  let requests = self.keys(request.as_deref(), &options);
                  (callback, CacheOperationResponse::KeysResult(Ok(requests)))

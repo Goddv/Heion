@@ -155,7 +155,7 @@ patched_tree="$(
     # Engine changes live on the fork; a patch here is one not yet moved there.
     for patch in "$PWD"/patches/servo/*.patch; do
         [ -e "$patch" ] || continue
-        # Servo #50723 introduced realm-aware Cache.match and policy checks.
+        # Servo #50723 and #50738 provide realm-aware Cache.match and matchAll.
         # Extend that implementation on newer trees, retaining the standalone
         # implementation for older fork pins that lack it.
         if [ "${patch##*/}" = cache-storage.patch ] &&

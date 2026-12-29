@@ -96,7 +96,14 @@ impl Registry {
                     format!("{base}-{n}")
                 }
             })
-            .find(|id| id != DEFAULT && id != LEGACY_PHOTOS && self.get(id).is_none())
+            // Keep new profile folders portable across devices. Existing ids
+            // still refer to the same data and credentials.
+            .find(|id| {
+                id != DEFAULT
+                    && id != LEGACY_PHOTOS
+                    && !crate::downloads::windows_device_name(id)
+                    && self.get(id).is_none()
+            })
             .expect("an unused id");
         self.profiles.push(Profile {
             id: id.clone(),
@@ -499,6 +506,18 @@ mod tests {
                 .all(|profile| valid_id(&profile.id))
         );
         assert_eq!(registry.get(&work).unwrap().name, "Work stuff");
+    }
+
+    #[test]
+    fn a_profile_can_be_named_after_a_windows_device() {
+        let mut registry = Registry::default();
+        for name in ["Con", "PRN", "Aux", "NUL", "COM1", "lpt9"] {
+            let id = registry.add(name);
+            assert_eq!(id, format!("{}-2", name.to_lowercase()));
+            assert_eq!(registry.get(&id).unwrap().label(), name);
+        }
+        assert_eq!(registry.add("Nul"), "nul-3");
+        assert_eq!(registry.add("Console"), "console");
     }
 
     #[test]

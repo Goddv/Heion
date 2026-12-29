@@ -14,20 +14,22 @@ fn main() {
     println!("cargo:rerun-if-env-changed=HEION_SERVO_CHECKOUT");
     // The release key the Linux updater checks feeds against.
     println!("cargo:rerun-if-env-changed=HEION_UPDATE_PUBLIC_KEY");
-    if let Some(checkout) = env::var_os("HEION_SERVO_CHECKOUT") {
-        let servo = PathBuf::from(checkout).join("components/servo");
-        let delegate = servo.join("webview_delegate.rs");
-        println!("cargo:rerun-if-changed={}", delegate.display());
-        if fs::read_to_string(delegate)
-            .is_ok_and(|source| source.contains("Tooltip(TooltipControl)"))
-        {
-            println!("cargo:rustc-cfg=servo_tooltip");
-        }
-        let webview = servo.join("webview.rs");
-        println!("cargo:rerun-if-changed={}", webview.display());
-        if fs::read_to_string(webview).is_ok_and(|source| source.contains("pub fn set_volume(")) {
-            println!("cargo:rustc-cfg=servo_tab_volume");
-        }
+
+    // Windows packaging and plain Cargo builds use the sibling checkout
+    // from .cargo/config.toml. Worktree builds can override it explicitly.
+    let checkout = env::var_os("HEION_SERVO_CHECKOUT")
+        .filter(|path| !path.is_empty())
+        .unwrap_or_else(|| "../servo".into());
+    let servo = PathBuf::from(checkout).join("components/servo");
+    let delegate = servo.join("webview_delegate.rs");
+    println!("cargo:rerun-if-changed={}", delegate.display());
+    if fs::read_to_string(delegate).is_ok_and(|source| source.contains("Tooltip(TooltipControl)")) {
+        println!("cargo:rustc-cfg=servo_tooltip");
+    }
+    let webview = servo.join("webview.rs");
+    println!("cargo:rerun-if-changed={}", webview.display());
+    if fs::read_to_string(webview).is_ok_and(|source| source.contains("pub fn set_volume(")) {
+        println!("cargo:rustc-cfg=servo_tab_volume");
     }
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
@@ -54,7 +56,10 @@ fn main() {
     }
 
     println!("cargo:rerun-if-changed=Cargo.lock");
-    let lock = fs::read_to_string("Cargo.lock").expect("read Cargo.lock");
+    // Local Windows checkouts may use Git's automatic CRLF conversion.
+    let lock = fs::read_to_string("Cargo.lock")
+        .expect("read Cargo.lock")
+        .replace("\r\n", "\n");
     for (name, variable) in [
         ("servo", "HEION_SERVO_VERSION"),
         ("egui", "HEION_EGUI_VERSION"),

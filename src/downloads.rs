@@ -630,20 +630,23 @@ fn sanitize(name: &str) -> String {
     if cleaned.is_empty() {
         return "download".to_owned();
     }
-    // Reserved device names on Windows, with or without an extension: opening
-    // `dir/NUL` opens the null device rather than creating a file.
-    let stem = cleaned.split('.').next().unwrap_or("");
+    if windows_device_name(cleaned) {
+        return format!("_{cleaned}");
+    }
+    cleaned.to_owned()
+}
+
+/// Windows reserves these names for files and directories, even with an
+/// extension. Opening `dir/NUL` opens the null device.
+pub(crate) fn windows_device_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("");
     const DEVICES: [&str; 22] = [
         "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
         "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     ];
-    if DEVICES
+    DEVICES
         .iter()
         .any(|device| stem.eq_ignore_ascii_case(device))
-    {
-        return format!("_{cleaned}");
-    }
-    cleaned.to_owned()
 }
 
 pub fn downloads_dir() -> PathBuf {

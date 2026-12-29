@@ -25,10 +25,11 @@ for theme in Light Dark; do
     file="$(cd "$out" && pwd -P)/heion-linux-$(printf %s "$theme" | tr '[:upper:]' '[:lower:]').png"
     export XDG_CONFIG_HOME="$WORK/$theme/config" XDG_CACHE_HOME="$WORK/$theme/cache"
     mkdir -p "$XDG_CONFIG_HOME/Heion" "$XDG_CACHE_HOME"
-    # A settings file without `seen_setup` is an existing profile, so the
-    # first-run tour stays away and the new tab page is what shows.
-    printf '{"theme":"%s"}\n' "$theme" > "$XDG_CONFIG_HOME/Heion/settings.json"
-    export HEION_SHOT="$file"
+    # A fresh session opens the homepage, normally servo.org. Keep this
+    # offline and show the same uncluttered New Tab as a new installation.
+    printf '{"theme":"%s","homepage":"heion://newtab","seen_setup":true,"new_tab_show_widgets":false}\n' \
+        "$theme" > "$XDG_CONFIG_HOME/Heion/settings.json"
+    export HEION_SCREENSHOT_PATH="$file"
     # Variables here are expanded by the shell running under Xvfb.
     # shellcheck disable=SC2016
     timeout --kill-after=5s 90s xvfb-run -a -s '-screen 0 1440x900x24 +extension GLX' bash -euc '
@@ -40,7 +41,7 @@ for theme in Light Dark; do
                 # Long enough for the new tab page to load and settle.
                 sleep 12
                 kill -0 "$app_pid"
-                import -window "$window" "$HEION_SHOT"
+                import -window "$window" "$HEION_SCREENSHOT_PATH"
                 exit 0
             fi
             kill -0 "$app_pid" 2>/dev/null || { echo "Heion exited before showing a window" >&2; exit 1; }
