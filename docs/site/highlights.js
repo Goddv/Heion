@@ -93,7 +93,9 @@
     const level = input.valueAsNumber;
     if (level) track.level = level;
     row.classList.toggle("active", !input.hidden);
-    row.classList.toggle("muted", !level);
+    // Attributes, because Heion doesn't apply display rules to parts of an SVG.
+    button.querySelector(".waves").setAttribute("display", level ? "inline" : "none");
+    button.querySelector(".silent").setAttribute("display", level ? "none" : "inline");
     const action = input.hidden ? "Adjust volume for" : level ? "Mute" : "Unmute";
     button.title = `${action} ${name} · ${level}%`;
     button.setAttribute("aria-label", button.title);

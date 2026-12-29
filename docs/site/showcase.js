@@ -134,7 +134,12 @@
       poster();
     });
   }
-  video.addEventListener("ended", poster);
+  video.addEventListener("ended", () => {
+    // Without its controls the video can't keep the keyboard focus.
+    const focused = document.activeElement === video;
+    poster();
+    if (focused) start.focus({ preventScroll: true });
+  });
   if ("IntersectionObserver" in window) {
     new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) video.pause();

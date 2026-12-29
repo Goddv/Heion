@@ -21,7 +21,7 @@
       ${items.map(value => `<option ${value === selected ? "selected" : ""}>${value}</option>`).join("")}
     </select></label>`;
   const toggle = (title, on = false) =>
-    `<label class="sm-row">${title}<input type="checkbox" class="sm-switch" ${on ? "checked" : ""}></label>`;
+    `<label class="sm-row">${title}<span class="sm-switch"><input type="checkbox" ${on ? "checked" : ""}><span></span></span></label>`;
   const sample = (title, value, action) =>
     `<div class="sm-row"><span>${title}<small>${value}</small></span>
        <button type="button" class="sm-forget" data-action="${action}">${action}</button></div>`;

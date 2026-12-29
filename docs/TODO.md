@@ -91,6 +91,11 @@ regression fixture and run the affected
   container. Compare a direct visit, a reload and an in-page link. The
   website tour loads its comparison images eagerly in the meantime.
 
+- [ ] **Inline SVG and form controls.** Check stylesheet rules for
+  `display`, `visibility`, `opacity` and `transform` on individual SVG
+  paths. A speaker icon should show either sound waves or a mute mark.
+  Test `appearance: none` on checkboxes and `accent-color` on sliders.
+  The web tour uses SVG attributes and draws its own switch tracks.
 - [ ] **Web compatibility.** Reduce failures to small fixtures and fix the
   shared DOM, CSS, JavaScript or embedder behaviour. Check YouTube search
   results, GitHub repository lists and file pages (long commit titles,
