@@ -103,6 +103,8 @@ pub fn draw(
             let style = hero::Style {
                 ink: if stage.land {
                     hero::sky_ink(stage.look.day)
+                } else if !palette.dark && background.scene().is_some() {
+                    hero::sky_ink(1.0)
                 } else {
                     hero::bare_ink(&palette, has_wallpaper)
                 },
@@ -110,12 +112,13 @@ pub fn draw(
                 glow: (background.scene().is_some() && !stage.land && palette.dark)
                     .then_some(stage.look.tint[0]),
                 weight: match () {
+                    () if stage.wave && !palette.dark => 440.0,
                     () if stage.wave => 700.0,
                     () if has_wallpaper => 300.0,
                     () if stage.land && palette.dark => 200.0,
                     () if stage.land => 240.0,
                     () if palette.dark => 100.0,
-                    () => 170.0,
+                    () => 220.0,
                 },
                 left: stage.wave,
                 plain: stage.land,
@@ -287,8 +290,7 @@ impl Stage {
     }
 }
 
-/// How much of the scenes' light takes the accent's colour below its top, at
-/// night. By day all of it does.
+/// How far the Space colour reaches down through the light at night.
 const FOLLOW: f32 = 0.12;
 /// The header's height.
 const HEADER: f32 = 40.0;
@@ -1057,6 +1059,18 @@ fn search(
     let ui = &mut ui.new_child(UiBuilder::new().id_salt("newtab_field").max_rect(bounds));
     if !surface.is_native() {
         ui.multiply_opacity(entered);
+    }
+    if !palette.dark
+        && palette.translucency != Translucency::Solid
+        && matches!(
+            chrome.settings.new_tab_background,
+            NewTabBackground::Horizon | NewTabBackground::Wave
+        )
+    {
+        // Keep the moving points visible behind the field without letting
+        // individual dots compete with the text.
+        ui.painter()
+            .rect_filled(bounds, round, Color32::from_white_alpha(102));
     }
     light.fill(ui.painter(), bounds, round);
     let engine = chrome.settings.search_engine;

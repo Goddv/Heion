@@ -110,7 +110,7 @@ WIDGET_TEST=0
 case " $(printf '%s' "$FEATURES" | tr ',' ' ') " in
     *" local-fjord "*)
         WIDGET_TEST=1
-        APP_DISPLAY_NAME="Heion Fjord"
+        APP_DISPLAY_NAME="Heion Preview"
         APP_BUNDLE_ID=app.heion.fjord
         [ -z "$UPDATER_FRAMEWORK" ] || die "the Fjord preview uses a separate app and profile"
         ;;

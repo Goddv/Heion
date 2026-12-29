@@ -6,9 +6,9 @@ Build a macOS app and disk image for the current architecture.
 ./scripts/bundle-macos.sh --dmg --features engine-downloads,media-source
 ```
 
-The 0.3.0 source uses Fjord by default. The command above builds the
-standard Heion app for local testing without automatic updates. To keep
-testing separate from the normal profile, use this macOS preview instead.
+The command above builds Heion 0.3 for local testing without automatic
+updates. To test with an isolated profile, opt in to the legacy macOS
+preview build.
 
 ```bash
 ./scripts/bundle-macos.sh --features engine-downloads,media-source,local-fjord
@@ -580,11 +580,12 @@ GitHub Actions deploys the landing page in `docs/index.html` to GitHub Pages.
 [The staging script](../scripts/stage-website.py) checks that the installers
 linked from the page are present on the latest stable release and updates
 the version and links. Keep the download links on the published release
-while previewing Fjord. The preview label is removed when the stable
-version reaches 0.3.0. If the release is older than the minimum tag in
+while previewing Heion 0.3. Staging removes the preview label when the
+stable version reaches 0.3.0. If the release is older than the minimum tag in
 `docs/index.html`, staging waits for a new release.
-Preview from the checkout with
-`python3 -m http.server --directory docs`.
+Run `python3 scripts/test_stage_website.py` to check the preview and
+stable download links without publishing. To preview the site locally,
+run `python3 -m http.server --directory docs`.
 
 ### What CI checks before any of that
 

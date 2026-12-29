@@ -19,10 +19,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/site/fjord-night.webp">
-  <img src="docs/site/fjord-day.webp" width="900" alt="Heion Fjord with the Spaces sidebar and the search field above the water on New Tab">
+  <img src="docs/site/fjord-day.webp" width="900" alt="Heion with the Spaces sidebar and the Fjord landscape on New Tab">
 </picture>
 
-<sub>Heion 0.3 · Fjord on macOS</sub>
+<sub>Heion 0.3 on macOS with the Fjord backdrop</sub>
 
 </div>
 
@@ -31,10 +31,10 @@ for macOS, Linux and Windows that keeps your tabs in **Spaces**, stays out of
 the way while you read, and is built on [Servo][servo], an independent web
 engine written in Rust.
 
-**Fjord is the default interface in the 0.3.0 source.** Select a Space in the
-sidebar, find a tab from the address bar or change the volume of a single
-tab. The [Settings guide](docs/SETTINGS.md) shows where familiar controls
-have moved. The [latest published release](https://github.com/Goddv/Heion/releases/latest)
+**Heion 0.3 is codenamed Fjord.** Select a Space in the sidebar, find a
+tab from the address bar or change the volume of a single tab. The
+[Settings guide](docs/SETTINGS.md) shows where familiar controls have
+moved. The [latest published release](https://github.com/Goddv/Heion/releases/latest)
 may be earlier than this checkout.
 
 > [!NOTE]
@@ -58,7 +58,7 @@ Download the right file from the
 For copies installed before 0.2.0, download a current release once.
 See [Installation and updates](docs/UPDATES.md).
 
-## Explore Fjord
+## Explore Heion 0.3
 
 ### Find a tab without leaving the keyboard
 
@@ -84,11 +84,14 @@ Return to switch to a result.
 
 ### Make the window yours
 
-Fjord changes from day to night with your theme. The aurora and its reflection
-follow your accent. Choose **Home & New Tab** in Settings to switch to your
-homepage, choose a picture or show dashboard widgets. On Mac, use an Apple
-aerial already on your computer or download just the movie you choose.
-The footage keeps its original colours.
+In **Settings → Home & New Tab**, choose a backdrop, add widgets or switch
+to your homepage. The Fjord landscape changes from day to night with your
+theme. Your accent colours the aurora and its reflection in the water.
+In light mode, Horizon and Wave pair softer backgrounds with moving
+lights and waves in your accent colour.
+
+On Mac, use an Apple aerial already on your computer or download just the
+movie you choose. The footage keeps its original colours.
 
 ### Find a setting by task
 
@@ -96,7 +99,7 @@ Press **⌘,** or **Ctrl+,** to open Settings. Try searching for `idle tabs`,
 `download folder` or `camera`. In a small window a labelled menu takes the
 place of the category list.
 
-<img src="docs/site/fjord-settings.webp" width="820" alt="Fjord Settings with a profile, Find in Settings and task categories">
+<img src="docs/site/fjord-settings.webp" width="820" alt="Heion Settings with a profile, Find in Settings and task categories">
 
 **Passwords** holds your saved logins. **Websites** lists permissions and
 links opened by sites. **Privacy & Data** lets you clear browsing history or
@@ -132,7 +135,7 @@ prepares Servo and builds Heion. See [Heion on Linux](docs/LINUX_NATIVE.md).
 
 | For | Read |
 | --- | --- |
-| Everyone | [Fjord Settings](docs/SETTINGS.md) · [What's new](RELEASE_NOTES.md) · [Installation and updates](docs/UPDATES.md) · [What works today](docs/PARITY.md) · [Roadmap](docs/TODO.md) |
+| Everyone | [Settings guide](docs/SETTINGS.md) · [What's new](RELEASE_NOTES.md) · [Installation and updates](docs/UPDATES.md) · [What works today](docs/PARITY.md) · [Roadmap](docs/TODO.md) |
 | Contributors | [Contributing](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Testing checklist](docs/TESTING.md) · [Translating](docs/TRANSLATING.md) · [Theming](docs/THEMING.md) |
 | Engine and platforms | [Servo and the fork](docs/SERVO.md) · [Linux](docs/LINUX_NATIVE.md) · [Windows materials](docs/WINDOWS-MATERIALS.md) |
 | Maintainers | [Packaging](docs/PACKAGING.md) · [Releasing](docs/RELEASING.md) · [Linux stores](docs/STORES.md) · [Full changelog](CHANGELOG.md) |

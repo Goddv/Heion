@@ -364,7 +364,14 @@ fn glyph(
     let galley = if style.shade.is_some() || style.weight >= 400.0 {
         galley
     } else {
-        let sunk = if style.plain { 0.25 } else { 0.55 };
+        // Keep the foot of dark digits legible against a bright sky.
+        let sunk = if style.plain {
+            0.25
+        } else if style.ink.intensity() < 0.5 {
+            0.35
+        } else {
+            0.55
+        };
         lit_from_above(galley, size, style.ink, sunk)
     };
     painter.galley(at, galley, style.ink);

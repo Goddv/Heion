@@ -632,7 +632,7 @@ menu-window = ウインドウ
 menu-minimize = しまう
 menu-zoom-window = 拡大/縮小
 menu-bring-all-to-front = すべてを手前に移動
-updates-fjord-summary = Heion 0.3 では設定を目的別に整理しました。画像を選ぶと昼と夜が切り替わります。「背景」や「外観」から新しい設定画面をお試しください。
+updates-fjord-summary = 設定を目的別に整理しました。ライトモードでは、「地平線」と「波」にスペースの色がほんのり映えます。画像を選ぶと昼と夜が切り替わります。
 
 ## 設定とウインドウ
 

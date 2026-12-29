@@ -7,6 +7,9 @@ uniform float intro;
 uniform vec3 touch;
 uniform vec3 shock;
 uniform ivec2 grid;
+uniform int spacing;
+uniform float light;
+out float sheen;
 out float lift;
 out float depth;
 out float glow;
@@ -18,9 +21,13 @@ float hash(float n) {
 }
 
 void main() {
-    float id = float(gl_VertexID);
-    float u = float(gl_VertexID % grid.x) / float(grid.x - 1);
-    float v = float(gl_VertexID / grid.x) / float(grid.y - 1);
+    // Selected rows also carry a continuous strand. Both passes sample
+    // the same positions, even in a ripple or under the pointer.
+    int row = spacing > 0 ? gl_InstanceID * spacing : gl_VertexID / grid.x;
+    int column = gl_VertexID % grid.x;
+    float id = float(row * grid.x + column);
+    float u = float(column) / float(grid.x - 1);
+    float v = float(row) / float(grid.y - 1);
     float x = (u - 0.5) * 36.0 + 2.0;
     float z = (v - 0.5) * 28.0 - 4.0;
     float right = smoothstep(0.05, 0.92, u);
@@ -31,6 +38,12 @@ void main() {
     y += sin((x + z) * 0.52 - t * 1.6) * 0.28;
     y = y * tall * 0.45 + pow(max(0.0, sin(x * 0.22 - t * 0.7 + 0.8)), 2.2) * 1.6 * right - 1.4;
 
+    // Smaller waves refract the light as they travel across the main swell.
+    float fold = x * 1.16 + z * 0.64 - t * 1.42 + sin(z * 0.47 + t);
+    if (light > 0.5) {
+        y += tall * (sin(fold) * 0.052 + sin(fold * 1.87 + t + z * 0.71) * 0.019);
+    }
+    sheen = pow(max(0.0, cos(fold - 0.5 * t)), 6.0);
     float seed = hash(id + 1.0);
     float turn = seed * 6.28318;
     float tilt = hash(id + 71.0) * 2.0 - 1.0;
@@ -56,5 +69,9 @@ void main() {
     lift = clamp((y + 3.2) / 6.8, 0.0, 1.0);
     glow = clamp(near * 1.3 + flash, 0.0, 1.5);
     float dot_ = mix(17.0, 2.9, pow(depth, 0.72));
+    if (light > 0.5) {
+        // Leave air between the larger foreground points.
+        dot_ *= (0.54 + 0.25 * depth + 0.18 * sheen) * (row % 5 == 0 ? 1.22 : 1.0);
+    }
     gl_PointSize = max(1.0, dot_ * grow * scale * (0.72 + seed * 0.5) * (1.0 + glow * 0.35));
 }

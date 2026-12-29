@@ -65,9 +65,8 @@ impl Look {
     /// `scene` in Heion's own colours, with `accent` taking over the top of
     /// the light, and the rest of it as far as `follow` says.
     ///
-    /// By day there is no light to add up, only colour on a pale sky, and two
-    /// colours that have nothing to do with each other are mud there. So all
-    /// of it is the accent, and what lies next to it round the wheel.
+    /// On a light background, limit the saturation of the aurora and
+    /// particles once here for both the animated scenes and their previews.
     pub fn new(scene: Scene, dark: bool, accent: Color32, follow: f32, rim: f32) -> Self {
         const TEAL: Color32 = Color32::from_rgb(0x35, 0xd0, 0xba);
         const SKY: Color32 = Color32::from_rgb(0x5a, 0xa5, 0xd2);
@@ -78,8 +77,23 @@ impl Look {
                 theme::mix(SKY, accent, 0.35 + 0.4 * follow),
                 accent,
             ]
-        } else {
+        } else if scene == Scene::Fjord {
             [turned(accent, -0.095), turned(accent, -0.04), accent]
+        } else {
+            // Cool shadows at the foot of the wave, more colour at its crest.
+            [
+                theme::mix(
+                    Color32::from_rgb(115, 145, 178),
+                    turned(accent, -0.035),
+                    0.32,
+                ),
+                theme::mix(Color32::from_rgb(137, 170, 197), accent, 0.48),
+                theme::mix(
+                    Color32::from_rgb(148, 166, 204),
+                    turned(accent, 0.045),
+                    0.55,
+                ),
+            ]
         };
         Self {
             scene,
@@ -373,7 +387,7 @@ pub(crate) fn paint(
     // makes up its mind.
     let ground = match look.scene {
         Scene::Fjord => fjord::ground(look.light),
-        _ if look.light => theme::mix(Color32::from_rgb(240, 245, 250), look.tint[2], 0.18),
+        _ if look.light => Color32::from_rgb(240, 245, 250),
         _ => Color32::from_rgb(5, 8, 15),
     };
     painter.rect_filled(rect, corners, ground.gamma_multiply(look.there));
@@ -488,19 +502,21 @@ fn still(look: Look, size: Vec2, [width, height]: [usize; 2]) -> egui::ColorImag
                     (pixel % width) as f32 / width as f32 * size.x,
                     (pixel / width) as f32 / height as f32 * size.y,
                 );
-                let planet =
-                    look.scene == Scene::Horizon && (at - centre).length() < Look::radius(size);
-                let (own, share) = if planet {
-                    ([150.0, 178.0, 202.0], 0.42)
+                if look.scene == Scene::Horizon {
+                    daylight(at - centre, size, look.rim)
                 } else {
-                    ([238.0, 243.0, 250.0], 0.22)
-                };
-                std::array::from_fn(|index| own[index] + (tint[2][index] - own[index]) * share)
+                    [244.0, 247.0, 251.0]
+                }
             };
             // Light adds up in the dark, and on a pale page it is a wash.
             let most = light[0].max(light[1]).max(light[2]).max(1.0);
             let least = light[0].min(light[1]).min(light[2]);
-            let amount = (most / 200.0).min(0.94);
+            let mut amount = (most / 240.0).min(0.70);
+            if look.light && look.scene == Scene::Horizon {
+                // Fade the curtains before the top of the sky like the shader.
+                let y = (pixel / width) as f32 / height as f32;
+                amount *= (y * 4.0).min(1.0);
+            }
             let [r, g, b] = std::array::from_fn(|index| {
                 if look.light {
                     let wash = light[index] / most * (205.0 + 50.0 * least / most);
@@ -528,6 +544,35 @@ fn wander(at: f32) -> f32 {
     let part = at - at.floor();
     let eased = part * part * (3.0 - 2.0 * part);
     egui::lerp(point(at.floor())..=point(at.floor() + 1.0), eased)
+}
+
+/// Keep the same off-centre sunrise, cloud banks and blue ocean in a
+/// picker thumbnail and on systems without a hardware renderer.
+fn daylight(relative: Vec2, size: Vec2, rim: f32) -> [f32; 3] {
+    let radius = Look::radius(size);
+    let above = relative.length() - radius;
+    let east = relative.x / size.x * 2.0 - 0.43;
+    let dawn = (-9.0 * east * east).exp();
+    if above > 0.0 {
+        let altitude = (above / rim.max(1.0)).clamp(0.0, 1.0);
+        let warmth = dawn * (-above / 72.0).exp();
+        return [
+            246.0 - 46.0 * altitude + 9.0 * warmth,
+            249.0 - 34.0 * altitude - 19.0 * warmth,
+            253.0 - 9.0 * altitude - 45.0 * warmth,
+        ];
+    }
+    let along = relative.x.atan2(-relative.y) * radius / 95.0;
+    let depth = (-above * (2.0 * radius + above)).max(0.0).sqrt() / 95.0;
+    let bank = wander(along + 0.6 * depth) * wander(depth * 1.4 - along * 0.35);
+    let cloud = (bank + 0.24 * wander(6.0 * along + depth * 3.0)).clamp(0.0, 1.0);
+    let haze = (above / 44.0).exp();
+    let ocean = [45.0, 100.0, 149.0];
+    let mist = [183.0 + 35.0 * dawn, 210.0 + 9.0 * dawn, 235.0];
+    std::array::from_fn(|i| {
+        let surface = egui::lerp(ocean[i]..=237.0, cloud);
+        egui::lerp(surface..=mist[i], haze)
+    })
 }
 
 fn still_horizon(
@@ -859,7 +904,7 @@ impl Programs {
                 CORNERS,
                 HAZE,
                 &[
-                    "size", "time", "intro", "low", "mid", "high", "planet", "pointer",
+                    "size", "time", "intro", "low", "mid", "high", "planet", "pointer", "light",
                 ],
             )?;
             let wave = Program::new(
@@ -869,7 +914,7 @@ impl Programs {
                 POINT,
                 &[
                     "view", "scale", "corner", "light", "low", "mid", "high", "camera", "grow",
-                    "time", "intro", "touch", "shock", "grid", "there",
+                    "time", "intro", "touch", "shock", "grid", "there", "spacing",
                 ],
             )?;
             let array = gl.create_vertex_array().ok()?;
@@ -941,6 +986,7 @@ impl Programs {
             let haze = &self.haze;
             haze.set(gl, "size", &[page.x, page.y]);
             haze.set(gl, "time", &[moment.time]);
+            haze.set(gl, "light", &[f32::from(u8::from(look.light))]);
             haze.set(gl, "intro", &[moment.opening]);
             haze.tint(gl, look.tint);
             haze.set(
@@ -1030,6 +1076,19 @@ impl Programs {
                 if sized {
                     gl.enable(glow::PROGRAM_POINT_SIZE);
                 }
+                // Draw every fifth strand in a single pass once its dots
+                // have settled. The rest of the sheet remains open.
+                if look.light && moment.opening > 1.45 {
+                    const SPACING: i32 = 5;
+                    gl.uniform_1_i32(wave.at("spacing"), SPACING);
+                    gl.draw_arrays_instanced(
+                        glow::LINE_STRIP,
+                        0,
+                        GRID.0,
+                        1 + (GRID.1 - 1) / SPACING,
+                    );
+                }
+                gl.uniform_1_i32(wave.at("spacing"), 0);
                 gl.draw_arrays(glow::POINTS, 0, GRID.0 * GRID.1);
                 if sized {
                     gl.disable(glow::PROGRAM_POINT_SIZE);
@@ -1173,6 +1232,34 @@ impl Camera {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn daylight_scenes_keep_a_pale_sky_and_colour_the_foreground() {
+        for scene in [Scene::Horizon, Scene::Wave] {
+            let picture = |accent| {
+                let look = Look::new(scene, false, accent, 0.12, 160.0);
+                still(look, vec2(400.0, 240.0), [200, 120])
+            };
+            let green = picture(Color32::from_rgb(0, 181, 144));
+            let violet = picture(Color32::from_rgb(163, 87, 224));
+            for image in [&green, &violet] {
+                for pixel in &image.pixels()[..200 * 12] {
+                    let [r, g, b, _] = pixel.to_array();
+                    let darkest = r.min(g).min(b);
+                    assert!(darkest > 175 && r.max(g).max(b) - darkest < 55, "{pixel:?}");
+                }
+            }
+            // The lighter base must still leave the Space colour visible.
+            assert!(
+                green
+                    .pixels()
+                    .iter()
+                    .zip(violet.pixels())
+                    .skip(200 * 60)
+                    .any(|(a, b)| a.g().abs_diff(b.g()) > 20)
+            );
+        }
+    }
 
     #[test]
     fn the_pointer_and_the_camera_agree() {

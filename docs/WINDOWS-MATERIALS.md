@@ -1,6 +1,6 @@
 # Native Fluent materials on Windows
 
-## Fjord 0.3
+## Heion 0.3
 
 On Windows 11 22H2 or later, Heion requests a Desktop Window Manager
 backdrop. With the sidebar docked and a system backdrop available, choose

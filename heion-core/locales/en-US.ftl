@@ -1107,4 +1107,4 @@ settings-updates-installed = Installed
 settings-updates-latest = Latest
 settings-updates-preferences = Checking and installing
 settings-open-updates = Updates…
-updates-fjord-summary = Heion 0.3 groups settings by task. Open Backdrop or Appearance to explore the new layout. Select the picture to switch between day and night.
+updates-fjord-summary = Settings are grouped by task. Try Horizon or Wave in light mode for a softer sky that picks up your Space colour. Select the picture to switch between day and night.

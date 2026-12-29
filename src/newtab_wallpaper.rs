@@ -160,15 +160,7 @@ fn gradient_texture(
     {
         return texture.clone();
     }
-    const SIDE: usize = 32;
-    let pixels = (0..SIDE * SIDE)
-        .map(|index| {
-            let unit = |value: usize| (value as f32 + 0.5) / SIDE as f32;
-            let (x, y) = (unit(index % SIDE), unit(index / SIDE));
-            shade(background, stops, x, y, phase)
-        })
-        .collect();
-    let image = egui::ColorImage::new([SIDE, SIDE], pixels);
+    let image = picture(background, stops, palette.dark, phase);
     let texture = if let Some((_, mut texture)) = cached {
         texture.set(image, egui::TextureOptions::LINEAR);
         texture
@@ -179,9 +171,8 @@ fn gradient_texture(
     texture
 }
 
-/// The ground, the haze and the ribbon of a gradient. At night they are its
-/// own; by day it is painted pale, with some of the accent in the ground and
-/// the ribbon. More would turn to mud where it crosses the haze.
+/// The gradient keeps its own ground. In daylight the accent follows
+/// the moving ribbon, leaving a quiet background behind the clock.
 fn stops(background: NewTabBackground, palette: &Palette) -> [Color32; 3] {
     let rgb = Color32::from_rgb;
     if palette.dark {
@@ -197,34 +188,193 @@ fn stops(background: NewTabBackground, palette: &Palette) -> [Color32; 3] {
         NewTabBackground::Tidelight => [rgb(220, 233, 247), rgb(92, 168, 236), rgb(108, 214, 230)],
         _ => [rgb(251, 232, 228), rgb(242, 134, 152), rgb(255, 182, 112)],
     };
+    // Keep the low sun warm even when the Space is green or blue.
+    let tint = if background == NewTabBackground::Afterglow {
+        0.12
+    } else {
+        0.25
+    };
     [
-        theme::mix(ground, accent, 0.16),
-        haze,
-        theme::mix(ribbon, accent, 0.30),
+        theme::mix(ground, Color32::WHITE, 0.52),
+        theme::mix(haze, ground, 0.36),
+        theme::mix(ribbon, accent, tint),
     ]
 }
 
-fn shade(
+fn picture(
     background: NewTabBackground,
-    [ground, haze, ribbon]: [Color32; 3],
-    x: f32,
-    y: f32,
-    t: f32,
-) -> Color32 {
-    let curve = match background {
-        NewTabBackground::Aurora => y - 0.45 - (x * 5.0 + t).sin() * 0.20,
-        NewTabBackground::Tidelight => y + (x * 6.3 - t).sin() * 0.14 - 0.64,
-        _ => ((x - 0.71).powi(2) * 0.8 + (y + 0.48).powi(2)).sqrt() - 0.98 - t.sin() * 0.08,
-    };
-    let around = (-curve.powi(2) * 17.0).exp();
-    let along = (-(curve - 0.09).powi(2) * 72.0).exp();
-    let colour = theme::mix(ground, haze, around * (0.45 + 0.40 * x));
-    theme::mix(colour, ribbon, along * (0.36 + 0.28 * (x * 4.0 - t).cos()))
+    stops: [Color32; 3],
+    dark: bool,
+    phase: f32,
+) -> egui::ColorImage {
+    match background {
+        NewTabBackground::Aurora => gradient(stops, dark, |x| aurora(x, phase)),
+        NewTabBackground::Tidelight => gradient(stops, dark, |x| tidelight(x, phase)),
+        _ => gradient(stops, dark, |x| afterglow(x, phase)),
+    }
+}
+
+/// Trace the folds once per column. Each point gives the amount of haze,
+/// Space-coloured ribbon and reflected light, painted in that order.
+fn gradient<F: Fn(f32) -> [f32; 3]>(
+    stops: [Color32; 3],
+    dark: bool,
+    column: impl Fn(f32) -> F,
+) -> egui::ColorImage {
+    const WIDTH: usize = 160;
+    const HEIGHT: usize = 112;
+    let [ground, haze, ribbon] = stops.map(|c| [c.r(), c.g(), c.b()].map(f32::from));
+    let mut pixels = vec![Color32::TRANSPARENT; WIDTH * HEIGHT];
+    for col in 0..WIDTH {
+        let sample = column((col as f32 + 0.5) / WIDTH as f32);
+        for row in 0..HEIGHT {
+            let [mist, dye, shine] = sample((row as f32 + 0.5) / HEIGHT as f32);
+            let shine = shine.min(1.0) * if dark { 0.32 } else { 1.0 };
+            // Round once, with stationary sub-byte dither so a slow fade
+            // doesn't break into contour lines or shimmer when paused.
+            let index = row * WIDTH + col;
+            let noise = (index as u32).wrapping_mul(0x9e37_79b9) >> 24;
+            let [r, g, b] = std::array::from_fn(|i| {
+                let sky = ground[i] + (haze[i] - ground[i]) * mist;
+                let colour = sky + (ribbon[i] - sky) * dye;
+                (colour + (255.0 - colour) * shine + noise as f32 / 256.0) as u8
+            });
+            pixels[index] = Color32::from_rgb(r, g, b);
+        }
+    }
+    egui::ColorImage::new([WIDTH, HEIGHT], pixels)
+}
+
+fn glow(distance: f32, radius: f32) -> f32 {
+    (-(distance / radius).powi(2)).exp()
+}
+
+fn rise(distance: f32, softness: f32) -> f32 {
+    let t = (0.5 + distance / softness).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// A curtain doubles back on the right. The fine rays travel along the
+/// hem faster than the curtain moves and trail away into the upper sky.
+fn aurora(x: f32, t: f32) -> impl Fn(f32) -> [f32; 3] {
+    let drift = (t * 0.64).sin();
+    let hem = 0.57
+        + 0.18 * (5.2 * x - 0.8 + 0.39 * drift).sin()
+        + 0.054 * (11.0 * x + 0.7 * t.cos()).sin()
+        + 0.016 * (23.0 * x - 0.5 * drift).sin();
+    let fold = 0.84 - 0.48 * x + 0.065 * (9.0 * x + 0.8 * drift).sin();
+    let rays = 0.67
+        + 0.14 * (39.0 * x - t).sin()
+        + 0.09 * (109.0 * x - 1.7 * t).cos()
+        + 0.06 * (226.0 * x + 0.8 * t).sin();
+    let turn = glow(x - 0.82, 0.25);
+    move |y| {
+        let d = y - hem;
+        let veil = glow(d + 0.07, 0.20) * rise(-d, 0.16);
+        let silk = glow(y - fold, 0.12) * (0.8 - 0.6 * x);
+        [
+            veil * rays * (0.74 + 0.26 * turn),
+            0.45 * silk + (0.19 + 0.22 * turn) * glow(d - 0.03, 0.08),
+            0.64 * rays * glow(d, 0.013) + 0.45 * glow(y - fold - 0.065, 0.018),
+        ]
+    }
+}
+
+/// Long swells cross a shorter one coming in from the left. Only parts
+/// of the crests face the light, so their reflections break up as they roll.
+fn tidelight(x: f32, t: f32) -> impl Fn(f32) -> [f32; 3] {
+    let far = 0.57 + 0.032 * (6.0 * x + 0.6 * t).sin();
+    let swell = 0.70 + 0.087 * (5.1 * x - t).sin() + 0.035 * (9.0 * x + 0.7 * t).cos();
+    let near = 0.88 - 0.11 * (3.8 * x + 0.8 * t).cos() - 0.11 * x;
+    let glint = 0.50 + 0.30 * (17.0 * x - t).sin() + 0.19 * (36.0 * x + 1.3 * t).cos();
+    let light = glow(x - 0.29, 0.20);
+    let ripple = 0.01 * (52.0 * x + 0.71 * t).sin();
+    let first = light * (0.24 + 0.18 * (71.0 * x + t).sin());
+    let second = light * (0.21 + 0.15 * (57.0 * x - t).cos());
+    move |y| {
+        let wave = y - swell;
+        let shore = y - near;
+        [
+            0.38 * rise(y - far, 0.34) + 0.38 * glow(wave - 0.07, 0.14),
+            0.12 * glow(y + 0.30 * x, 0.29)
+                + 0.23 * glow(y - far, 0.07)
+                + 0.49 * glow(shore - 0.06, 0.13),
+            first * glow(y - far + 0.022 - ripple, 0.011)
+                + second * glow(y - far - 0.02 + ripple, 0.013)
+                + 0.59 * glow(wave, 0.016) * glint
+                + 0.40 * glow(shore, 0.024)
+                + 0.30 * glow(wave - 0.044, 0.012) * (1.0 - glint),
+        ]
+    }
+}
+
+/// Light spills through the gap between two ridges. Long wisps passing
+/// over the gap move independently of the hills below.
+fn afterglow(x: f32, t: f32) -> impl Fn(f32) -> [f32; 3] {
+    let pass = 0.68 + 0.025 * (0.42 * t).sin();
+    let sun = glow(x - pass, 0.27);
+    let foothill =
+        0.80 - 0.36 * (x - 0.73).abs() + 0.029 * (13.0 * x).sin() + 0.010 * (41.0 * x).cos();
+    let ridge =
+        0.93 - 0.78 * (x - 0.57).powi(2) + 0.023 * (16.0 * x).cos() + 0.012 * (30.0 * x).sin();
+    let wisp = 0.40 + 0.17 * x + 0.045 * (6.0 * x - 0.54 * t).sin();
+    move |y| {
+        let horizon = glow(y - 0.63, 0.23);
+        let mist = rise(y - foothill, 0.037);
+        [
+            0.34 * horizon + 0.21 * mist + 0.41 * rise(y - ridge, 0.035),
+            0.73 * sun * horizon * (1.0 - 0.86 * mist) + 0.15 * glow(y - wisp, 0.037),
+            sun * sun * (0.77 * glow(y - 0.66, 0.062) + 0.51 * glow(y - wisp + 0.04, 0.017))
+                + 0.28 * glow(y - foothill - 0.027, 0.070) * (1.0 - sun),
+        ]
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn light_gradients_only_take_the_space_colour_in_the_ribbon() {
+        let mut palette = theme::resolve(
+            theme::ThemeMode::Light,
+            false,
+            theme::AccentColor::Blue,
+            &theme::Appearance::default(),
+        );
+        for background in [
+            NewTabBackground::Aurora,
+            NewTabBackground::Tidelight,
+            NewTabBackground::Afterglow,
+        ] {
+            palette.accent = Color32::from_rgb(0, 181, 144);
+            let green = stops(background, &palette);
+            palette.accent = Color32::from_rgb(163, 87, 224);
+            let violet = stops(background, &palette);
+            assert_eq!(green[..2], violet[..2]);
+            assert_ne!(green[2], violet[2]);
+
+            let still = picture(background, green, false, 0.5);
+            let recoloured = picture(background, violet, false, 0.5);
+            let later = picture(background, green, false, 2.0);
+            assert_ne!(still.pixels(), later.pixels());
+            assert!(
+                still
+                    .pixels()
+                    .iter()
+                    .zip(recoloured.pixels())
+                    .any(|(a, b)| a.r().abs_diff(b.r()) > 8)
+            );
+            for image in [&still, &recoloured, &later] {
+                for pixel in image.pixels().iter().take(image.pixels().len() / 10) {
+                    assert!(
+                        pixel.r().min(pixel.g()).min(pixel.b()) > 185,
+                        "{background:?} {pixel:?}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_wide_picture_keeps_the_side_that_was_asked_for() {

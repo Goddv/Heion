@@ -1107,4 +1107,4 @@ settings-updates-installed = Instalada
 settings-updates-latest = Mais recente
 settings-updates-preferences = Verificação e instalação
 settings-open-updates = Atualizações…
-updates-fjord-summary = O Heion 0.3 agrupa as configurações por tarefa. Abra Plano de fundo ou Aparência para explorar as mudanças. Selecione a imagem para alternar entre dia e noite.
+updates-fjord-summary = As configurações estão agrupadas por tarefa. No modo claro, Horizonte e Onda usam a cor do seu Espaço em tons mais suaves. Selecione a imagem para alternar entre dia e noite.

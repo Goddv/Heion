@@ -7,6 +7,10 @@ clear site data or terminate the app.
 [TODO.md](TODO.md) tracks automated coverage and pending features.
 
 ## Chrome
+- [ ] In Settings, alternate between General and About & Updates, then
+      reverse direction mid-slide. The selected row and outline stay together.
+      Arrow keys move the selection. Tab moves focus independently. Repeat
+      with Reduce Motion enabled and check that each change is immediate.
 - [ ] Check the sidebar with and without the toolbar above the page.
       Navigation aligns with the window buttons even in a profile that
       previously disabled alignment. Narrow the sidebar and verify that
@@ -66,7 +70,7 @@ clear site data or terminate the app.
       verify the selected controls and Fjord aurora follow it while Apple
       aerials keep their original colours.
 
-## Fjord Settings
+## Settings in Heion 0.3
 
 Use the [Settings guide](SETTINGS.md) and a disposable profile. Use Ctrl in
 place of ⌘ for these shortcuts on Windows and Linux.
@@ -345,6 +349,10 @@ place of ⌘ for these shortcuts on Windows and Linux.
       and a click on it sends out a ripple. The first page of a session opens
       slowly, later ones faster, and switching back to a page shows it at
       once. Cards stand along the rim on Horizon and staggered on Wave.
+- [ ] In light mode, compare Horizon and Wave with a warm and a cool accent.
+      Check that the background stays pale, the moving aurora and waves
+      pick up the accent, and the clock and search field remain legible.
+      Switch back to dark mode and check both scenes again.
 - [ ] Change the theme with Fjord showing. Morning spreads up from the water,
       the clock can be read all the way, and nothing blinks.
 - [ ] Shorten and narrow the window: the clock shrinks before the search pill

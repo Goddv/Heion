@@ -6,9 +6,9 @@ Release builds can resolve newer revisions and record the exact sources in
 `servo-revisions.txt`. See [SERVO.md](SERVO.md) for build features and downstream
 patches and [TODO.md](TODO.md) for priorities and acceptance checks.
 
-[Fjord Settings](SETTINGS.md) describes the nine categories in 0.3. You can
-search by task, open a result and go back to the same search. Each Settings
-tab owns its navigation history. The search index contains interface labels
+The [Settings guide](SETTINGS.md) covers the nine categories in Heion 0.3.
+You can search by task, open a result and go back to the same search. Each
+Settings tab owns its navigation history. The search index contains interface labels
 and translated keywords. It excludes the contents of profiles, history and
 saved logins.
 

@@ -961,7 +961,7 @@ menu-window = Fenêtre
 menu-minimize = Placer dans le Dock
 menu-zoom-window = Zoom
 menu-bring-all-to-front = Tout ramener au premier plan
-updates-fjord-summary = Heion 0.3 regroupe les réglages par tâche. Ouvrez Arrière-plan ou Apparence pour les découvrir. Sélectionnez l’image pour passer du jour à la nuit.
+updates-fjord-summary = Les réglages sont regroupés par tâche. En mode clair, Horizon et Vague reprennent la couleur de votre espace par petites touches. Sélectionnez l’image pour passer du jour à la nuit.
 
 ## Outils de développement
 

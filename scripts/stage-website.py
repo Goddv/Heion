@@ -43,13 +43,13 @@ def main() -> None:
     page = replace_once(page, f'content="{minimum_tag}"', f'content="{latest_tag}"')
     page = replace_once(page, f"{base}/tag/{minimum_tag}", f"{base}/tag/{latest_tag}")
     page = replace_once(page, f"Get Heion {minimum_version}</h2>", f"Get Heion {latest_version}</h2>")
-    # The source page previews Fjord while downloads still point at 0.2.
+    # The tour previews Heion 0.3 while downloads still point at 0.2.
     # Lift the preview label only when the stable installers catch up.
     if version_order(latest_version) >= version_order("0.3.0"):
-        page = replace_once(page, "Heion 0.3 · Fjord preview", "Heion 0.3 · Fjord")
+        page = replace_once(page, "Heion 0.3 preview · Codename Fjord", "Heion 0.3 · Codename Fjord")
         page = replace_once(
             page,
-            "Fjord arrives in Heion 0.3. These installers use the current 0.2 interface.",
+            "The tour previews Heion 0.3. These installers use the current 0.2 interface.",
             "Free and open source. Choose the installer for your desktop.",
         )
 

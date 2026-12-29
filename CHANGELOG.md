@@ -4,9 +4,14 @@
 
 ## 0.3.0 — 29 December 2026
 
-- Fjord is now Heion’s default interface. The toolbar moves above the
-  page when there is room. Space switching and New Tab stay in reach
-  while tabs scroll. The optional local macOS preview uses its own profile.
+- Heion 0.3, codenamed Fjord, updates the desktop interface. The toolbar
+  moves above the page when there is room. Space switching and New Tab stay
+  in reach while tabs scroll. The local macOS preview uses its own profile.
+- Horizon adds cloud shadows and coastal shelves. Wave threads fine lines
+  through the moving points. Aurora, Tidelight and Afterglow have distinct
+  layers. Light mode keeps the Space accent away from the sky behind the clock.
+- The Settings selection, border and keyboard focus move together. The
+  inner highlight leads slightly and settles immediately with Reduce Motion.
 - Settings groups controls into General, Home & New Tab, Appearance,
   Tabs & Sidebar, Privacy & Data, Passwords, Websites and About & Updates.
   Profiles has its own entry. History and Downloads keep their own pages.

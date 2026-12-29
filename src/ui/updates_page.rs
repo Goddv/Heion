@@ -346,13 +346,13 @@ fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
                         ui.image((icon.id(), vec2(36.0, 36.0)));
                     }
                     ui.label(super::settings_page::weighted(
-                        "Heion Fjord",
+                        heion_core::APP_NAME,
                         24.0,
                         650.0,
                         palette.text,
                     ));
                     ui.label(
-                        RichText::new(crate::updates::installed_version())
+                        RichText::new(format!("v{} · Fjord", crate::updates::installed_version()))
                             .size(13.0)
                             .color(palette.text_muted),
                     );

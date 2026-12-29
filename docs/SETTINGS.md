@@ -1,4 +1,4 @@
-# Settings in Heion Fjord
+# Settings in Heion 0.3
 
 Open Settings with **⌘,** on Mac or **Ctrl+,** on Linux and Windows.
 You can also enter `heion://settings` in the address bar. In a narrow or
@@ -45,10 +45,16 @@ against the window. Choose **Card** to bring back the gap and rounded
 corners. To make controls follow the Space you’re using, choose
 **Appearance → Accent colour → Use the active Space’s accent colour**.
 
-In **Home & New Tab**, choose the Heion page to use the Fjord backdrop. The
-aurora follows your accent. On Mac, you can also choose an Apple aerial
-already on disk or download an individual movie. Aerials keep their original
-colours. Turn off **Animate wallpapers** to hold the scene still.
+In **Home & New Tab**, choose the Heion page to use a built-in backdrop.
+Fjord uses your accent for the aurora and its reflection. In light mode,
+Horizon shows sunrise over a bank of clouds and Wave links the moving
+points with fine strands. Your accent colours the aurora and wave.
+Aurora, Tidelight and Afterglow offer softer gradients with drifting
+curtains, reflected light and layered hills.
+
+On Mac, choose an Apple aerial already on disk or download an individual
+movie. Aerials keep their original colours. Turn off **Animate wallpapers**
+to hold the scene still.
 
 ## Keep profiles and Spaces separate
 

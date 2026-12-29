@@ -7,7 +7,7 @@ against Safari and Firefox, and [TESTING.md](TESTING.md) is the smoke
 checklist.
 
 Heion 0.2.9.3 is the published baseline for macOS (Apple Silicon and Intel),
-Linux and Windows. Heion 0.3.0 uses Fjord by default.
+Linux and Windows. The next release is Heion 0.3.0, codenamed Fjord.
 For each item, record the Heion build, the OS and architecture, and the
 Servo revisions from `servo-revisions.txt`.
 Verify in packaged Heion. For a web compatibility issue, reproduce it in

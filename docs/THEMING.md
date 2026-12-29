@@ -1,15 +1,18 @@
 # The theme engine
 
-[Fjord Settings](SETTINGS.md) separates the colours and motion of the
-browser from the way tabs are arranged. **Appearance** controls the theme,
+In [Settings](SETTINGS.md), you can change the colours and motion of the
+browser independently of the tab layout. **Appearance** controls the theme,
 base, accent, Space colours, motion and page frame. **Tabs & Sidebar**
 controls layout and available sidebar materials. **Home & New Tab**
 controls wallpapers and widgets.
 
-The Fjord scene uses the accent for the aurora and its reflection.
-Apple aerials keep the colours of the original movie. Use the shared
-button controls for actions such as the links in `heion://updates`. The
-primary action follows the active accent. Its outline and focus ring
+The Fjord scene uses the accent for the aurora and its reflection. In light
+mode, Horizon and Wave keep the background pale and concentrate the accent
+in the moving aurora and waves. Apple aerials keep the colours of the
+original movie.
+
+Use shared buttons for actions such as the links in `heion://updates`.
+The primary action follows the active accent. Its outline and focus ring
 should follow the same platform corner radius as the fill.
 
 [`Appearance`] stores the material and serialises into `settings.json`.

@@ -15,7 +15,7 @@
     split: "Browse two pages side by side, then return to one.",
     quiet: "Quiet Mode puts the article in a reading view.",
   } : {
-    newtab: "Switch the page between day and night to see both sides of Fjord.",
+    newtab: "Switch themes to see the Fjord landscape by day or night.",
     command: "Type “settings” to search the web, switch tabs or open Settings.",
     settings: "Find a setting by name or choose a category below your profile.",
   };
@@ -35,7 +35,7 @@
     }
     const name = scene === "newtab" ? (dark ? "night" : "day") : scene;
     const descriptions = {
-      newtab: `Fjord by ${name} on the New Tab page beside Heion’s sidebar.`,
+      newtab: `The Fjord landscape by ${name} on New Tab beside Heion’s sidebar.`,
       command: "The command bar shows web search, a matching Settings tab and the Open Settings action.",
       settings: "Appearance in dark mode, with a profile and eight Settings categories in the sidebar.",
     };

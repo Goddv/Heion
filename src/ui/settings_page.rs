@@ -129,8 +129,9 @@ pub(crate) fn draw_settings_page(
     };
     let section = nav.page.section;
     let searching = !nav.page.query.trim().is_empty();
-    let (rise, opacity) = arrival(&ctx, &palette, (section, searching));
-    body.add_space(rise);
+    let (rise, opacity) = arrival(&area, &palette, (section, searching));
+    // The title travels a shorter distance than the cards below it.
+    body.add_space(rise * 0.65);
     body.multiply_opacity(opacity);
     if !searching
         && nav.can_return_to_results()
@@ -154,9 +155,12 @@ pub(crate) fn draw_settings_page(
         actions,
     );
 
+    body.add_space(rise * 0.55);
     let seen_id = area.scope_id().with(("settings_cards_seen", section));
+    let mut measuring_links = false;
     if !searching {
         let seen: Seen = ctx.data(|data| data.get_temp(seen_id)).unwrap_or_default();
+        measuring_links = seen.cards.is_empty() && body.available_height() >= LINKS_HEIGHT;
         if let Some(card) = jump_chips(&mut body, &palette, seen_id, &seen) {
             nav.pending = Some(card);
         }
@@ -187,6 +191,10 @@ pub(crate) fn draw_settings_page(
     if !searching {
         let top = shown.inner_rect.top() - offset;
         let cards = take::<Vec<(&'static str, f32)>>(&ctx, cards_id()).unwrap_or_default();
+        if measuring_links && cards.len() >= LINKS_MIN {
+            // Reserve the first row of links before showing the new section.
+            ctx.request_discard("measure Settings section links");
+        }
         let seen = Seen {
             cards: cards.into_iter().map(|(key, at)| (key, at - top)).collect(),
             offset,
@@ -218,8 +226,9 @@ fn ctx_time(ctx: &egui::Context) -> f64 {
 /// A new section, or a new search, rises a few points into place and fades
 /// in, rather than replacing the page in a single frame. Returns how far
 /// below its place it is and how much of it is there.
-fn arrival(ctx: &egui::Context, palette: &Palette, shown: (SettingsSection, bool)) -> (f32, f32) {
-    let id = Id::unique("settings_page_switch");
+fn arrival(area: &Ui, palette: &Palette, shown: (SettingsSection, bool)) -> (f32, f32) {
+    let ctx = area.ctx();
+    let id = area.scope_id().with("settings_page_switch");
     let now = ctx_time(ctx);
     let (last, started) = ctx
         .data(|data| data.get_temp::<((SettingsSection, bool), f64)>(id))
@@ -280,12 +289,15 @@ impl Seen {
     }
 }
 
+const LINKS_MIN: usize = 4;
+const LINKS_HEIGHT: f32 = 290.0;
+
 /// The cards of a long section by name, each a way straight to it. Returns
 /// the one pressed.
 fn jump_chips(ui: &mut Ui, palette: &Palette, seen_id: Id, seen: &Seen) -> Option<&'static str> {
     // A small window has more use for the room, and a short section is seen
     // whole.
-    if seen.cards.len() < 4 || ui.available_height() < 290.0 {
+    if seen.cards.len() < LINKS_MIN || ui.available_height() < LINKS_HEIGHT {
         return None;
     }
     // The last cards may not reach the top. The one that was asked for stays

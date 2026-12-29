@@ -177,8 +177,12 @@ fn beam(ui: &Ui, rect: Rect, p: &Palette, t: f32, offset: f32) {
 }
 
 pub(super) fn selection(ui: &Ui, rect: Rect, p: &Palette, t: f32) {
+    sliding_selection(ui, rect, p, t, 0.0);
+}
+
+pub(super) fn sliding_selection(ui: &Ui, rect: Rect, p: &Palette, t: f32, lead: f32) {
     plate(ui, rect, p, t);
-    beam(ui, rect, p, t, 0.0);
+    beam(ui, rect, p, t, lead);
 }
 
 /// Exactly one light follows the active tab. Its path lives in scroll

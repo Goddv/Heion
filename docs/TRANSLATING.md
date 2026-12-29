@@ -80,7 +80,7 @@ fallback.
    to generate a signed appcast and a delta for that build. Review the draft
    and publish it when ready. Public clients retrieve the published feed.
 4. From the previous app, open `heion://updates` and choose **Check for
-   Updates**. In Fjord the same option is in **Settings → About & Updates**.
+   Updates**. In Heion 0.3, it’s also in **Settings → About & Updates**.
    Check the target version and incremental download size on the Updates
    page. Install the update, then verify the new label in the same app
    without `HEION_LOCALES_DIR`. Confirm that your existing profile is intact.

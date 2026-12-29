@@ -1,7 +1,7 @@
 # Updates
 
 Open `heion://updates` to see your installed version and bundled release
-notes. In Fjord 0.3, **Settings → About & Updates → Release Notes** opens
+notes. In Heion 0.3, **Settings → About & Updates → Release Notes** opens
 the same page. Select the picture to preview day or night, or use the
 links to try the changes in [Settings](SETTINGS.md). The preview and notes
 work offline.
@@ -157,8 +157,8 @@ earlier Zervo builds. For example, `0.1.0.1` uses Cargo
 version `0.1.0+1`, tag `heion-v0.1.0.1`, and Sparkle build `1.1.1`. The next
 fix release `0.1.1` uses Sparkle build `1.1.100`.
 
-Fjord is a feature release. Its source version and target tag are `0.3.0`
-and `heion-v0.3.0`.
+Heion 0.3, codenamed Fjord, is a feature release. Its source version is
+`0.3.0` and its target tag is `heion-v0.3.0`.
 Its macOS build `1.3.0` advances from `1.2.903` in `0.2.9.3`. Verify
 bundle identity, updater key, architecture, feed and signing mode before
 using a previous build as a delta source. The separate `local-fjord`

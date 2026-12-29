@@ -2,6 +2,7 @@
 // drawn small and stretched over the sky.
 uniform vec2 size;
 uniform float time;
+uniform float light;
 uniform float intro;
 uniform vec3 planet;
 uniform vec3 pointer;
@@ -44,9 +45,26 @@ void main() {
             sum *= 1.0 + 0.85 * pointer.z * exp(-dot(near, near));
         }
     }
-    float deep_ = max(-d, 0.0);
-    float cover = clouds(vec2(along / 95.0 + time * 0.012, 26.0 * log(1.0 + deep_ / 40.0) / 9.0));
-    cover = smoothstep(0.34, 0.78, cover);
+    float cover;
+    if (light < 0.5) {
+        float deep_ = max(-d, 0.0);
+        cover = clouds(vec2(along / 95.0 + time * 0.012, 26.0 * log(1.0 + deep_ / 40.0) / 9.0));
+        cover = smoothstep(0.34, 0.78, cover);
+    } else if (d > 0.0) {
+        // Wind shears a few long strands of cirrus high above the aurora.
+        vec2 wind = vec2(p.x / 390.0 + time * 0.009, (p.y + 0.13 * p.x) / 49.0);
+        wind.y += noise(wind * vec2(1.6, 0.31)) * 1.15;
+        cover = smoothstep(0.46, 0.72, clouds(wind)) * smoothstep(0.32, 0.88, d / ref_);
+    } else {
+        // Project a weather system onto the sphere. The cloud banks narrow
+        // towards the limb, with a second layer moving across their tops.
+        float depth = sqrt(max(0.0, -d * (2.0 * planet.z + d)));
+        vec2 map = vec2(along + time * 0.85, depth * 1.35) / 128.0;
+        vec2 wind = vec2(noise(map * 0.68), noise(map * 0.63 + 13.2));
+        float front = clouds(map + wind * 1.15);
+        float wisps = clouds(map * 4.7 + vec2(time * 0.018, front * 3.0) + wind * 5.0);
+        cover = smoothstep(0.38, 0.67, front * 0.67 + wisps * 0.45);
+    }
     float grain = (hash(gl_FragCoord.xy) - 0.5) / 255.0;
     colour = vec4(sqrt(clamp(sum, 0.0, 1.0)) + grain, cover);
 }

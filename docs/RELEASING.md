@@ -1,9 +1,9 @@
 # Releasing Heion
 
 Heion is developed on macOS and released for macOS, Linux and Windows
-together, from one tag. Fjord is the standard interface for 0.3.0 on all
-three platforms. Some features depend on the operating system or hardware,
-including Apple aerials, Image Playground and Liquid Glass.
+together, from one tag. The codename for Heion 0.3 is Fjord. Use Heion as
+the app name on all three platforms. Some features depend on the operating
+system or hardware, including Apple aerials, Image Playground and Liquid Glass.
 
 ## One codebase
 

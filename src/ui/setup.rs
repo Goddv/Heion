@@ -44,7 +44,7 @@ use super::{ChromeContext, UiAction};
 mod preview;
 mod progress;
 
-const BRAND: &str = "Heion Fjord";
+const BRAND: &str = heion_core::APP_NAME;
 
 /// The welcome screen, the questions, and the final screen.
 const STEPS: u8 = 8;
@@ -372,20 +372,15 @@ fn backdrop(
         (rim, zoom)
     };
     let part = |name, to, pace| scene::glide(root, name, to, pace, motion);
-    let mut look = Look::new(
-        chosen.scene().unwrap_or(Scene::Horizon),
-        palette.dark,
-        colour,
-        part("follow", 0.72, 3.0),
-        part("rim", rim, 3.2),
-    );
-    look.zoom = part("zoom", zoom, 3.2);
-    look.sun = part(
+    let follow = part("follow", 0.72, 3.0);
+    let rim = part("rim", rim, 3.2);
+    let zoom = part("zoom", zoom, 3.2);
+    let sun = part(
         "sun",
         f32::from(u8::from(Step::at(now) == Step::Ready)),
         2.0,
     );
-    look.day = part("day", look.day, 6.0);
+    let day = part("day", Look::day(palette.dark), 6.0);
 
     let grid =
         chosen == NewTabBackground::Grid || (there < 1.0 && before == NewTabBackground::Grid);
@@ -394,9 +389,18 @@ fn backdrop(
         newtab::Background {
             choice,
             look: Look {
-                scene: choice.scene().unwrap_or(look.scene),
+                zoom,
+                sun,
+                day,
                 there,
-                ..look
+                // Both layers share the camera, but keep their own colours during a fade.
+                ..Look::new(
+                    choice.scene().unwrap_or(Scene::Horizon),
+                    palette.dark,
+                    colour,
+                    follow,
+                    rim,
+                )
             },
             moment,
             glow: &glow,

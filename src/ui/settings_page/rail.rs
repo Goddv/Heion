@@ -60,6 +60,61 @@ fn layout(space: Rect) -> ([Rect; SettingsSection::ALL.len()], bool) {
     (rows, foot)
 }
 
+/// The glass, border and keyboard focus travel on one path. Only the small
+/// light inside the glass leads it, by at most three points.
+#[derive(Clone, Copy)]
+struct Slide {
+    from: Rect,
+    to: Rect,
+    start: f64,
+    lead: f32,
+}
+
+impl Slide {
+    fn at(self, t: f32) -> (Rect, f32) {
+        let eased = t * t * (3.0 - 2.0 * t);
+        let rect = Rect::from_min_max(
+            self.from.min.lerp(self.to.min, eased),
+            self.from.max.lerp(self.to.max, eased),
+        );
+        let distance = self.to.center().y - self.from.center().y;
+        let lead =
+            self.lead * (1.0 - eased) + (distance * 0.065).clamp(-3.0, 3.0) * (4.0 * t * (1.0 - t));
+        (rect, lead.clamp(-3.0, 3.0))
+    }
+}
+
+fn slide(ctx: &egui::Context, id: Id, to: Rect, duration: f32) -> (Rect, f32) {
+    let now = ctx_time(ctx);
+    let still = Slide {
+        from: to,
+        to,
+        start: now,
+        lead: 0.0,
+    };
+    let mut slide = ctx.data(|d| d.get_temp::<Slide>(id)).unwrap_or(still);
+    let t = if duration > 0.0 {
+        ((now - slide.start) / f64::from(duration)).clamp(0.0, 1.0) as f32
+    } else {
+        slide = still;
+        1.0
+    };
+    let (rect, lead) = slide.at(t);
+    if slide.to != to {
+        // A second click can reverse the slide before it has settled.
+        slide = Slide {
+            from: rect,
+            lead,
+            ..still
+        };
+    }
+    if rect != to || lead != 0.0 {
+        ctx.request_repaint();
+    }
+    ctx.data_mut(|d| d.insert_temp(id, slide));
+    (rect, lead)
+}
+
 /// The rail, in `rect`: search, who is using Heion, the sections and the
 /// version. True when a section was chosen.
 pub(super) fn draw(
@@ -82,37 +137,42 @@ pub(super) fn draw(
         tr("settings-find"),
     );
     ui.add_space(10.0);
-    let mut chosen = None;
     let (rows, foot) = layout(rect.with_min_y(ui.cursor().top()));
-    let now = nav.page.section;
+    // Resolve focus and selection before painting any of the rows. Arrow
+    // keys must work the same way in both directions.
+    let responses = SettingsSection::ALL.map(|section| {
+        let id = ui.scope_id().with(("section", section));
+        ui.interact(rows[section as usize], id, Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand)
+    });
+    let mut chosen = navigate(&ui, &responses);
+    let now = chosen.unwrap_or(nav.page.section);
+    let found = found.filter(|_| chosen.is_none());
     let shown = found.is_none().then_some(now);
-    // One plate moves to the section that is chosen, under all of them.
-    let at = SettingsSection::ALL
-        .iter()
-        .position(|&section| section == now)
-        .unwrap_or_default();
     let duration = palette.material.animation;
     let id = ui.scope_id().with("plate");
-    let shift =
-        |edge: &str, y: f32| motion::slide(ui.ctx(), id.with(edge), y - rect.top(), duration * 1.5);
-    let row = rows[at];
-    let plate = row
-        .with_min_y(row.top() + shift("top", row.top()))
-        .with_max_y(row.bottom() + shift("bottom", row.bottom()));
+    let origin = rect.min.to_vec2();
+    let (plate, lead) = slide(
+        ui.ctx(),
+        id,
+        rows[now as usize].translate(-origin),
+        duration * 1.5,
+    );
+    let plate = plate.translate(origin);
     let there = glass::ease_out(ui.ctx().animate_bool_with_time(
         id.with("there"),
         shown.is_some(),
         duration,
     ));
-    afterglow::selection(&ui, plate, palette, there);
-    for ((index, section), row) in SettingsSection::ALL.into_iter().enumerate().zip(rows) {
+    afterglow::sliding_selection(&ui, plate, palette, there, lead);
+    for (index, response) in responses.iter().enumerate() {
+        let section = SettingsSection::ALL[index];
         let look = Look {
             selected: shown == Some(section),
             found: found.map(|found| found[index]),
+            plate,
         };
-        if let Some(go) = item(&ui, palette, section, row, look, chrome.profiles) {
-            chosen = Some(go);
-        }
+        item(&ui, palette, section, response, look, chrome.profiles);
     }
     if foot {
         let foot = rect.with_min_y(rect.bottom() - 60.0);
@@ -194,28 +254,52 @@ fn choose_section(nav: &mut SettingsNavigation, chosen: Option<SettingsSection>)
     chosen.is_some()
 }
 
+/// A pointer press keeps arrow navigation available without painting a
+/// second, fixed focus ring. A previous row can report lost focus for two
+/// frames, so only the current owner can clear the pointer marker.
+fn navigate(ui: &Ui, responses: &[egui::Response]) -> Option<SettingsSection> {
+    let pressed = ui.scope_id().with("rail_pointer");
+    let mut chosen = None;
+    for (index, response) in responses.iter().enumerate() {
+        if response.clicked_by(egui::PointerButton::Primary) {
+            response.request_focus();
+            ui.ctx().data_mut(|d| d.insert_temp(pressed, response.id));
+        } else if response.lost_focus() {
+            ui.ctx().data_mut(|d| {
+                if d.get_temp::<Id>(pressed) == Some(response.id) {
+                    d.remove::<Id>(pressed);
+                }
+            });
+        }
+        if response.clicked() {
+            chosen = Some(SettingsSection::ALL[index]);
+        } else if let Some(along) = arrows(ui, response.id) {
+            let next = (index + along) % responses.len();
+            responses[next].request_focus();
+            ui.ctx().data_mut(|d| d.remove::<Id>(pressed));
+            chosen = Some(SettingsSection::ALL[next]);
+        }
+    }
+    chosen
+}
+
 /// How one section is drawn.
 struct Look {
     selected: bool,
-    /// The number of results in this section during a search.
     found: Option<usize>,
+    plate: Rect,
 }
 
-/// One section: its icon, its name and what a search found in it. Returns
-/// the section to go to: this one when it is pressed, or its neighbour when
-/// an arrow key is.
 fn item(
     ui: &Ui,
     palette: &Palette,
     section: SettingsSection,
-    row: Rect,
+    response: &egui::Response,
     look: Look,
     profiles: &crate::profiles::Shown,
-) -> Option<SettingsSection> {
-    let id = ui.scope_id().with(("section", section));
-    let response = ui
-        .interact(row, id, Sense::click())
-        .on_hover_cursor(CursorIcon::PointingHand);
+) {
+    let id = response.id;
+    let row = response.rect;
     let label = section.label();
     let profile = (section == SettingsSection::Profiles)
         .then(|| profiles.registry.get(&profiles.active))
@@ -231,11 +315,16 @@ fn item(
     let ease = |name: &str, on: bool| {
         glass::ease_out(ui.ctx().animate_bool_with_time(id.with(name), on, motion))
     };
-    let chosen = ease("selected", look.selected);
+    let mut chosen = ease("selected", look.selected);
+    if look.selected {
+        // Bring up the accent on the icon as the glass reaches it.
+        let distance = (row.center().y - look.plate.center().y).abs();
+        chosen *= glass::ease_out((1.0 - distance / row.height()).max(0.0));
+    }
     let hover = ease("hovered", response.hovered() && !look.selected);
     let faint = 1.0 - 0.55 * ease("empty", look.found == Some(0));
     let painter = ui.painter();
-    if hover > 0.0 {
+    if hover > 0.0 && !look.selected {
         painter.rect_filled(
             row,
             palette.corner(Tier::Row),
@@ -296,7 +385,7 @@ fn item(
         if chosen > 0.0 {
             crate::widgets::paint_accent(painter, pane, radius, palette, 0.0, chosen);
         }
-        let (offset, scale, angle) = acting(ui, id, section, &response, look.selected, motion);
+        let (offset, scale, angle) = acting(ui, id, section, response, look.selected, motion);
         icons::draw_icon_turned(
             painter,
             pane.center() + offset,
@@ -309,27 +398,12 @@ fn item(
 
         crate::overlay_glass::row_label(ui, words, label, FontId::proportional(13.5), ink);
     }
-    // A pressed section has the keyboard, for the arrow keys to go on from.
-    // The ring is for whoever came to it by a key.
-    let pressed = Id::unique("heion_rail_pressed");
-    if response.clicked_by(egui::PointerButton::Primary) {
-        response.request_focus();
-        ui.ctx().data_mut(|data| data.insert_temp(pressed, id));
-    } else if response.lost_focus() {
-        ui.ctx().data_mut(|data| data.remove::<Id>(pressed));
+    let pressed = ui.scope_id().with("rail_pointer");
+    if response.has_focus() && ui.ctx().data(|d| d.get_temp::<Id>(pressed)) != Some(id) {
+        // Tab can focus an unselected item. Its ring stays on the item until activation.
+        let focus = if look.selected { look.plate } else { row };
+        icons::paint_focus(ui, palette, focus, Tier::Row);
     }
-    if response.has_focus() && ui.ctx().data(|data| data.get_temp::<Id>(pressed)) != Some(id) {
-        icons::paint_focus(ui, palette, row, Tier::Row);
-    }
-    if response.clicked() {
-        return Some(section);
-    }
-    let along = arrows(ui, id)?;
-    let all = SettingsSection::ALL;
-    let here = all.iter().position(|&each| each == section)?;
-    let next = all[(here + along) % all.len()];
-    ui.memory_mut(|memory| memory.request_focus(ui.scope_id().with(("section", next))));
-    Some(next)
 }
 
 /// How far an arrow key goes from the section with the keyboard, counted
@@ -611,6 +685,126 @@ mod tests {
             had_footer = footer;
         }
         assert!(had_footer);
+    }
+
+    #[test]
+    fn pointer_focus_stays_with_the_clicked_row_until_keyboard_navigation() {
+        use SettingsSection::{About, General, NewTab};
+        use egui::{Event, Modifiers, PointerButton, RawInput};
+
+        let ctx = egui::Context::default();
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(320.0, 560.0));
+        let (rows, _) = layout(Rect::from_min_size(pos2(20.0, 30.0), vec2(WIDTH, 480.0)));
+        let frame = |events| {
+            let input = RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let mut state = (None, None, None);
+            let mut output = ctx.run_ui(input, |ui| {
+                let responses = SettingsSection::ALL.map(|section| {
+                    let id = ui.scope_id().with(("section", section));
+                    ui.interact(rows[section as usize], id, Sense::click())
+                });
+                let chosen = navigate(ui, &responses);
+                let pointer = ctx.data(|d| d.get_temp::<Id>(ui.scope_id().with("rail_pointer")));
+                let section_for = |id| {
+                    responses
+                        .iter()
+                        .position(|r| Some(r.id) == id)
+                        .map(|index| SettingsSection::ALL[index])
+                };
+                state = (
+                    chosen,
+                    section_for(ui.memory(egui::Memory::focused)),
+                    section_for(pointer),
+                );
+            });
+            output.textures_delta.clear();
+            state
+        };
+
+        // Hit testing uses the previous pass. Exercise both orders of the old and
+        // new rows, including the two passes where egui still reports lost focus.
+        frame(vec![]);
+        for section in [General, About, General] {
+            let pos = rows[section as usize].center();
+            let button = |pressed| Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            assert_eq!(frame(vec![Event::PointerMoved(pos), button(true)]).0, None);
+            let here = Some(section);
+            assert_eq!(frame(vec![button(false)]), (here, here, here));
+            for _ in 0..2 {
+                assert_eq!(frame(vec![]), (None, here, here));
+            }
+        }
+
+        // Arrow keys select once and expose the keyboard ring. Tab moves only
+        // the ring, leaving activation to Enter.
+        for (key, chosen, focused) in [
+            (Key::ArrowDown, Some(NewTab), NewTab),
+            (Key::ArrowUp, Some(General), General),
+            (Key::Tab, None, NewTab),
+            (Key::Enter, Some(NewTab), NewTab),
+        ] {
+            let event = |pressed| Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            };
+            assert_eq!(frame(vec![event(true)]), (chosen, Some(focused), None));
+            assert_eq!(frame(vec![event(false)]), (None, Some(focused), None));
+        }
+    }
+
+    #[test]
+    fn interrupted_slide_keeps_the_plate_and_light_together_until_motion_is_disabled() {
+        let ctx = egui::Context::default();
+        let id = Id::unique("test_rail_slide");
+        let (rows, _) = layout(Rect::from_min_size(egui::Pos2::ZERO, vec2(WIDTH, 480.0)));
+        let top = rows[SettingsSection::Profiles as usize];
+        let bottom = rows[SettingsSection::About as usize];
+        let frame = |time, target, duration| {
+            let input = egui::RawInput {
+                time: Some(time),
+                ..Default::default()
+            };
+            let mut sample = (Rect::NOTHING, 0.0);
+            let mut output = ctx.run_ui(input, |ui| {
+                sample = slide(ui.ctx(), id, target, duration);
+            });
+            output.textures_delta.clear();
+            sample
+        };
+
+        assert_eq!(frame(0.0, top, 0.25), (top, 0.0));
+        assert_eq!(frame(0.25, bottom, 0.25), (top, 0.0));
+        let (middle, lead) = frame(0.375, bottom, 0.25);
+        assert!(top.bottom() < middle.top() && middle.bottom() < bottom.top());
+        assert!(bottom.height() < middle.height() && middle.height() < top.height());
+        assert!(lead > 0.0 && lead <= 3.0);
+
+        // A reversal at this same instant must preserve both the moving edges
+        // and the small offset of the light, even with unequal row heights.
+        assert_eq!(frame(0.375, top, 0.25), (middle, lead));
+        let (returning, lead) = frame(0.5, top, 0.25);
+        assert!(top.top() < returning.top() && returning.top() < middle.top());
+        assert!((-3.0..0.0).contains(&lead));
+        assert_eq!(frame(0.625, top, 0.25), (top, 0.0));
+
+        // Reduce Motion during a slide, retarget, then re-enable animation.
+        frame(0.75, bottom, 0.25);
+        assert_ne!(frame(0.8125, bottom, 0.25).1, 0.0);
+        assert_eq!(frame(0.875, bottom, 0.0), (bottom, 0.0));
+        assert_eq!(frame(0.9375, top, 0.0), (top, 0.0));
+        assert_eq!(frame(1.0, top, 0.25), (top, 0.0));
     }
 
     #[test]

@@ -157,7 +157,7 @@ fn lay(
     painter.rect_filled(
         rect,
         corners,
-        look.tint[2].gamma_multiply(0.08 * look.there),
+        look.tint[2].gamma_multiply((if look.light { 0.015 } else { 0.08 }) * look.there),
     );
 }
 
