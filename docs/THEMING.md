@@ -231,7 +231,7 @@ Linux and Windows without a system backdrop use the portable material.
 | Preset | What it is |
 | --- | --- |
 | **Heion** | The one that is finished: the chrome laid on the page, favicons down the spine, every motion on, and the accent taken from the space you are in. **The colours are still the ones that shipped** — `candy` is the only field the palette reads for them and it has not moved — and there is a test pinning them for all ten accents in both themes. |
-| `Candy` | The accent as a light source, no seam, everything glowing. The default. |
+| `Candy` | The accent as a light source, with glow and no seam. |
 | `Flat` | Solid, a small radius, no sheen — a flat desktop toolkit. |
 | `Liquid Glass` | Native AppKit glass for dialogs, menus and floating chrome on macOS 26 and later, with restrained borders, a card seam and a frosted fallback. |
 | `Material` | A generous radius, a longer shadow, no sheen, and glow standing in for the ripple's resting state. |
@@ -241,12 +241,10 @@ deliberately does not touch the theme or the accent: both have a section of
 their own on the same page, `Auto` is a choice somebody made about their whole
 machine, and a material has no business overruling either.
 
-**Every arrangement offers the three translucency modes**, including the
-two with Solid as the default. An arrangement whose card fill is 1.0 would otherwise offer a
-control that changes nothing, so the moment Frosted is chosen the fill is held
-at `THICKEST_TINT` — the same ceiling `tint_over` already refuses to go past,
-for the same reason: beyond it the blur has stopped showing through and it is
-not glass any more. `every_preset_can_be_frosted` is the test.
+**The renderer supports three translucency modes** for each arrangement.
+For Frosted, `THICKEST_TINT` limits the fill so that the blur remains
+visible even when the preset starts opaque. The
+`every_preset_can_be_frosted` test checks this limit.
 
 [`Material`]: ../heion-core/src/theme.rs
 
@@ -300,12 +298,27 @@ and **Match window** backdrop (`NewTabBackground::Window`). The matching
 page uses the chosen base. Without a system backdrop it stays opaque.
 `newtab::page_palette` resolves this for New Tab, setup and the gallery.
 Other scenes and pictures keep their own treatment. Reduce Transparency
-forces opaque surfaces on macOS.
+forces opaque surfaces on macOS. Settings and its search index hide the
+material choices when the system has no usable window backdrop. On Windows,
+[the DWM request](WINDOWS-MATERIALS.md) determines availability.
 
 The old Liquid Glass tile maps to **Match window** and keeps the saved
 window material. The old Frosted and Plain tiles also map to
 **Match window**. On macOS they select the more opaque material once.
 Elsewhere they preserve the window material.
+
+### Motion in the 0.3 preview
+
+**Appearance → Motion → Animation speed** sets the timing for transitions.
+In the Settings sidebar the selection, outline and keyboard focus travel
+together. The inner highlight moves slightly ahead. With motion off the
+selection moves immediately. System preferences can pause animations
+without changing the saved speed.
+
+**Animate wallpapers** controls backdrop motion separately. On a software
+renderer, Fjord, Horizon and Wave use still pictures. Their scene clock
+stops requesting frames after entry and pointer feedback settle. The
+procedural gradients have their own clock. See [New Tab](ARCHITECTURE.md#the-new-tab-page).
 
 ## Beyond the material
 
@@ -328,11 +341,10 @@ row moves below them. This applies to every preset.
 
 ### The seam
 
-Four steps rather than a toggle, because the distance between "a card on a
-tray" and "one continuous surface" is not one decision. The page has to stop
-painting a background of its own before closing the gap means anything, and the
-gap has to close before the chrome can be laid *on* the page rather than beside
-it.
+**Appearance → Page frame** offers **Card** and **Edge to edge**.
+Both upper corners meet the toolbar squarely in Edge to edge. The frame
+outline and shadow follow the same corners. The renderer also retains
+`Frosted` and `OneSurface` internally.
 
 `theme::{content_margin, content_radius, content_corners, page_ground}` are
 where it lands, and they replaced two compile-time constants that were a

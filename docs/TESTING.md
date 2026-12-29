@@ -6,6 +6,13 @@ the Servo revisions from the release. Use a disposable profile for tests that
 clear site data or terminate the app.
 [TODO.md](TODO.md) tracks automated coverage and pending features.
 
+For Heion 0.3.0 (Fjord), keep New Tab, Settings, Updates and a regular web
+page open in separate tabs of one window. Switch between them as settings
+change. Restart for persistence, migration, update and startup checks.
+Record the display server and renderer from **About & Updates** where
+available. See [platform validation](PARITY.md#platform-validation) for
+which paths still need physical hardware.
+
 ## Chrome
 - [ ] In Settings, alternate between General and About & Updates, then
       reverse direction mid-slide. The selected row and outline stay together.
@@ -260,22 +267,6 @@ place of ⌘ for these shortcuts on Windows and Linux.
       the menu next to the logo on Home and on a regular watch page. Check
       that Home, Shorts and Subscriptions have icons and labels. Expand More,
       close the menu and open it again after reloading the page.
-- [ ] From **Settings → About & Updates → Release Notes**, open
-      `heion://updates`. Check the installed version and the newest
-      expanded release. Toggle Horizon between sunrise over Earth and
-      night with the pointer and keyboard. Check the theme and New Tab
-      backdrop stay unchanged. Switch the app theme with Updates open.
-      Check the header, icon, preview, text and release history.
-- [ ] With a non-blue accent, hover and Tab to **Backdrop** and
-      **Appearance**. Check the accent on the primary action and one
-      continuous outline following the corners in both themes. Activate
-      each link by pointer and keyboard. Confirm they reach the backdrop
-      and base controls. Resize until the actions stack.
-- [ ] Expand **What’s new in Heion**, change both sample values, simulate
-      a failed save and check both return to their original values. Try
-      **Privacy & Data** and verify it opens the site data controls.
-      Expand **YouTube icons and navigation**. Use both links with a
-      pointer and with Tab and Enter. Each link opens a new tab.
 - [ ] Open [Copied inline SVGs](../tests/rendering/svg-viewbox-copies.html).
       Expect PASS and five identical green circles. Removing and replacing
       the viewBox should update the intrinsic size.
@@ -314,7 +305,47 @@ place of ⌘ for these shortcuts on Windows and Linux.
       from Safari or Firefox. Reduce reproducible layout failures to a local
       fixture and check whether they also occur in servoshell.
 
+## Updates and release preview
+
+- [ ] From **Settings → About & Updates → Release Notes**, open
+      `heion://updates`. Check the installed version and the newest
+      expanded release. Toggle Horizon between sunrise over Earth and
+      night with the pointer and keyboard. Check the theme and New Tab
+      backdrop stay unchanged. Switch the app theme with Updates open.
+      Check the header, icon, preview, text and release history. Repeat
+      offline with the packaged app away from the source checkout.
+- [ ] With a non-blue accent, hover and Tab to **Backdrop** and
+      **Appearance**. Check the accent on the primary action and one
+      continuous outline following the corners in both themes. Activate
+      each link by pointer and keyboard. Confirm they reach the backdrop
+      and base controls. Resize until the actions stack.
+- [ ] Reach each numbered demo by pointer and keyboard. Switch the sample
+      window between Basic and Neutral, then confirm the live window
+      keeps its own base. Adjust Rain and Chimes separately and mute one.
+      The demo stays silent. Check that a playing tab keeps its original
+      volume and the link to tab overview opens the right page.
+- [ ] Expand **More demos**, change both sample values, simulate
+      a failed save and check both return to their original values. Try
+      **Privacy & Data** and verify it opens the site data controls.
+      Expand **Video playback**. Toggle the play and pause icons offline.
+      Once online, use both links with a pointer and with Tab and Enter.
+      Each link opens a new tab.
+- [ ] Hover over the scrollbar next to the release cards. Drag it to the
+      bottom and return to the top. Check that the card outlines, corners
+      and focus rings remain visible at normal and narrow widths. Repeat
+      in Settings, History, Downloads and Tab Management.
+- [ ] In the [website demo](https://goddv.github.io/Heion/#whats-new),
+      compare sunrise and night by dragging the divider and using the
+      arrow keys. Compare Basic and Neutral on Linux and Windows, then
+      adjust the two tab volumes separately. Sound should begin only
+      after **Play samples**. Stop playback. Check the desktop download
+      links still point to the latest published release.
+
 ## Material
+
+Run on macOS, Linux under X11 and Wayland, and Windows. Record whether
+the renderer is accelerated. Check light and dark mode separately.
+
 - [ ] Open **Appearance → Base** with the sidebar docked and hidden. Try
       **Window material** in both themes over a light and a dark desktop.
       Check Frosted and Liquid Glass on macOS 26+, Solid and Glass on
@@ -329,7 +360,8 @@ place of ⌘ for these shortcuts on Windows and Linux.
       **Match window** should stay opaque and follow each base. Search for
       **Window material**, **Acrylic** and **Frosted**. Hidden options
       should return no results. **Basic** and **Neutral** remain searchable.
-- [ ] With software rendering, let Fjord, Horizon and Wave finish opening.
+- [ ] With a recognised software renderer such as Mesa llvmpipe, let
+      Fjord, Horizon and Wave finish opening.
       Each shows a still image and stops continuous redraws. Switch tabs,
       change the accent and toggle light and dark to check it repaints.
       On hardware, check motion with animation on and off for each scene.
@@ -359,11 +391,14 @@ place of ⌘ for these shortcuts on Windows and Linux.
 
 - [ ] In a new profile Fjord is the initial backdrop, with no cards on it. A
       profile from an older version keeps its own backdrop and its cards.
-- [ ] Open Customize New Tab from the sliders in the top-right corner and
-      try the six animated scenes plus **Grid** and **Match window**.
-      Reopen New Tab and check that the wallpaper persists. Turn the cards
-      on over Fjord and off again.
-- [ ] On Fjord, Horizon and Wave, in both themes, the scene follows the pointer
+- [ ] Open the sliders at the top right of New Tab. In both themes try
+      **Fjord**, **Horizon**, **Wave**, **Aurora**, **Tidelight**,
+      **Afterglow**, **Grid** and **Match window**. Check the selected
+      tile and preview in Settings against the open New Tab. Open
+      another tab to confirm the same backdrop. Turn the cards on over
+      Fjord and off again.
+- [ ] On an accelerated renderer with motion enabled, check Fjord,
+      Horizon and Wave in both themes. The scene follows the pointer
       and a click on it sends out a ripple. The first page of a session opens
       slowly, later ones faster, and switching back to a page shows it at
       once. Cards stand along the rim on Horizon and staggered on Wave.
@@ -378,6 +413,11 @@ place of ⌘ for these shortcuts on Windows and Linux.
       moves, and the cards go to two columns, then scroll.
 - [ ] Import a local image. Remove the source file and verify the saved wallpaper
       still loads on restart. Invalid images leave the last wallpaper intact.
+- [ ] Quit with the picture selected. In a disposable profile, move both
+      `backdrops/<id>.jpg` and `backdrops/<id>-small.jpg` aside, keeping
+      `backdrops.json`. Reopen Heion and verify New Tab, the preview and
+      selected tile all show **Grid**. Quit without changing the selection,
+      put the files back and reopen. The photo should return.
 - [ ] On Mac, open the aerials in New Tab. Preview a local movie, cancel a
       download, then finish a download. Check for moving detail with the
       pointer still, after switching tabs and after restart. Changing the
@@ -392,6 +432,12 @@ place of ⌘ for these shortcuts on Windows and Linux.
       Each keeps the scenes, the animated presets and Grid dots still, and
       the page is there without its opening. With motion on,
       move across Grid in both themes and watch the trail fade.
+- [ ] With **Animate wallpapers** on, set **Appearance → Motion →
+      Animation speed** to **Off**. Check that the wallpaper preference
+      stays on and the pause explanation appears. Restore **Standard**.
+      Compare two frames of each animated wallpaper several seconds
+      apart while the pointer is still. Exclude the clock and controls
+      from the comparison. Record still fallbacks separately.
 - [ ] Click the centered search pill. It moves into the command bar and the
       search field accepts typing immediately. Escape returns to the pill.
 - [ ] At normal window height, all seven actions are visible. At minimum
@@ -828,18 +874,23 @@ holds permission. Any local file with a few buttons on it does.
       and the architecture tested.
 
 ## Packaging
-- [ ] macOS: the `.dmg` mounts, the app launches after
-      `xattr -dr com.apple.quarantine`, and video still plays (the bundled
-      GStreamer travelled with it).
+- [ ] On macOS, mount the disk image, copy Heion to Applications and
+      open it from there. Record any Gatekeeper prompt. Play a video
+      using the bundled GStreamer libraries.
+- [ ] Run the [upgrade checks](UPDATES.md#smoke-test-a-release) from the
+      previous release. Distinguish a verified package or feed from an
+      update installed and relaunched by the running browser.
 - [ ] When validating a Linux preview, install the `.deb` or `.rpm`, start
       Heion and navigate to the local fixture.
 - [ ] In a disposable Debian or RPM installation, update a running Heion
       0.3 or later through Install Update. Choose Restart to Update. Check
       that the old process exits, one new window opens with the same
       profile and About shows the new version.
-- [ ] When validating a Windows preview, run the `.exe` from the unzipped
-      folder, confirm it opens without a console window, and navigate to the
-      local fixture.
+- [ ] On Windows, test the one-step MSIX installer and classic setup in
+      separate clean installations. Start each from its Start menu entry,
+      check the version in Settings and navigate to the local fixture.
+      Open the portable zip's `Heion.exe` and check that it starts without
+      a console window and can open the same page.
 - [ ] On Windows, click quickly ten times in the top few points of a new tab
       on Horizon and of a web page, then drag the window from there, from an
       empty part of the sidebar, and by an edge. It moves and resizes every

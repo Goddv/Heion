@@ -12,8 +12,10 @@
   <link rel="canonical" href="https://goddv.github.io/Heion/">
   <link rel="icon" href="site/heion.png" type="image/png">
   <link rel="stylesheet" href="site/style.css">
+  <link rel="stylesheet" href="site/highlights.css">
   <title>Heion · A calmer place to browse</title>
   <script src="site/tour.js" defer></script>
+  <script src="site/highlights.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#content">Skip to content</a>
@@ -23,6 +25,7 @@
     </a>
     <nav aria-label="Main navigation">
       <a href="#tour">Tour</a>
+      <a href="#whats-new">What’s new</a>
       <a href="#features">Features</a>
       <a href="#download">Download</a>
     </nav>
@@ -46,7 +49,7 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
             Download Heion
           </a>
-          <a class="release" href="https://github.com/Goddv/Heion/releases/tag/heion-v0.2.9.3">Release notes <span aria-hidden="true">↗</span></a>
+          <a class="release" href="#whats-new">What’s new in 0.3 <span aria-hidden="true">↓</span></a>
         </div>
         <p class="platforms">Available for macOS, Windows and Linux</p>
       </div>
@@ -82,6 +85,108 @@
       </div>
     </section>
 
+    <section class="highlights shell" id="whats-new" aria-labelledby="highlights-title">
+      <span class="deep-link" id="appearance" aria-hidden="true"></span>
+      <span class="deep-link" id="tab-volume" aria-hidden="true"></span>
+      <div class="highlights-header">
+        <h2 id="highlights-title">What’s new in Heion 0.3</h2>
+        <div class="topics" role="tablist" aria-label="Release highlights" hidden>
+          <button role="tab" id="sky-tab" data-link="whats-new" aria-controls="sky-demo" aria-selected="true"><span aria-hidden="true">01</span> Horizon</button>
+          <button role="tab" id="base-tab" data-link="appearance" aria-controls="base-demo" aria-selected="false" tabindex="-1"><span aria-hidden="true">02</span> Appearance</button>
+          <button role="tab" id="audio-tab" data-link="tab-volume" aria-controls="audio-demo" aria-selected="false" tabindex="-1"><span aria-hidden="true">03</span> Tab audio</button>
+        </div>
+      </div>
+
+      <div class="example" role="tabpanel" id="sky-demo" aria-labelledby="sky-tab">
+        <div class="showcase comparison">
+          <img width="1600" height="1067" src="site/fjord-horizon-day.webp" loading="lazy"
+            alt="Horizon on macOS, with sunlight glinting off the ocean and clouds below.">
+          <img width="1600" height="1067" src="site/fjord-horizon-night.webp" loading="lazy" class="night-view"
+            alt="The same view at night, with stars and a green aurora following the curve of Earth.">
+          <span class="divider" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="m9 7-5 5 5 5m6-10 5 5-5 5"/></svg>
+          </span>
+          <input type="range" min="0" max="100" value="45" aria-label="Compare Horizon at sunrise and night" aria-describedby="sky-hint">
+        </div>
+        <div class="example-copy">
+          <p class="eyebrow">New Tab · macOS</p>
+          <h3>From aurora to sunrise</h3>
+          <p>In light mode, sunlight glints off the ocean. Switch to dark and the aurora takes on your Space colour.</p>
+          <div class="options" role="group" aria-label="Horizon view">
+            <button type="button" value="0" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 16h20M6 20h12M6 16a6 6 0 0 1 12 0M12 3v3M4 7l2 2m14-2-2 2"/></svg> Sunrise
+            </button>
+            <button type="button" value="45" aria-pressed="true">Compare</button>
+            <button type="button" value="100" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 13a9 9 0 0 1-10-10 9.1 9.1 0 1 0 10 10Z"/></svg> Night
+            </button>
+          </div>
+          <p class="hint" id="sky-hint">Drag the divider or use the arrow keys.</p>
+        </div>
+      </div>
+
+      <div class="example" role="tabpanel" id="base-demo" aria-labelledby="base-tab" hidden>
+        <div class="showcase base-view">
+          <a class="zoom" href="site/linux-neutral-light.webp" aria-label="Enlarge the window comparison">
+            <img width="1200" height="840" src="site/linux-neutral-light.webp" loading="lazy" alt="Neutral on Linux with a soft tint across the sidebar and New Tab.">
+            <svg class="expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>
+          </a>
+        </div>
+        <div class="example-copy">
+          <p class="eyebrow">Appearance · Match window</p>
+          <h3>A plain or tinted window</h3>
+          <p>Basic keeps the window plain. Neutral adds a hint of your accent. Choose Match window to carry that look into New Tab.</p>
+          <div class="options" role="group" aria-label="Window base">
+            <button type="button" value="basic" aria-pressed="false"><span class="swatch"></span> Basic</button>
+            <button type="button" value="neutral" aria-pressed="true"><span class="swatch"></span> Neutral</button>
+          </div>
+          <label class="desktop-choice">View on
+            <select aria-label="Desktop for window comparison">
+              <option value="linux">Linux</option>
+              <option value="windows">Windows 11</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="example" role="tabpanel" id="audio-demo" aria-labelledby="audio-tab" hidden>
+        <div class="showcase soundscape">
+          <div class="audio-sidebar">
+            <div class="space"><span class="beacon"></span> Studio <span>2 tabs</span></div>
+            <div class="track" data-track="Rain">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15a5 5 0 0 1 1-10 7 7 0 0 1 13 3 4 4 0 0 1 0 8M9 13l-2 4m7-4-4 8m7-4-2 4"/></svg>
+              <span>Rain</span>
+              <input type="range" aria-label="Rain volume" step="5" value="60">
+              <button type="button" aria-label="Adjust Rain volume">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h4l5-4v14l-5-4H2Z"/><path class="waves" d="M15 9q3 3 0 6M18 5q7 7 0 14"/><path class="silent" d="M16 9l6 6m0-6-6 6"/></svg>
+              </button>
+            </div>
+            <div class="track" data-track="Chimes">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 17V6L21 3v12M8 10l13-3"/><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="16" rx="3" ry="2.5"/></svg>
+              <span>Chimes</span>
+              <input type="range" aria-label="Chimes volume" step="5" value="40" hidden>
+              <button type="button" aria-label="Adjust Chimes volume">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h4l5-4v14l-5-4H2Z"/><path class="waves" d="M15 9q3 3 0 6M18 5q7 7 0 14"/><path class="silent" d="M16 9l6 6m0-6-6 6"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="example-copy">
+          <p class="eyebrow">Tabs · Volume</p>
+          <h3>Two tabs, two volumes</h3>
+          <p>Choose a speaker to adjust that tab. Press it again to mute. Switch between Rain and Chimes and each keeps its own level.</p>
+          <button type="button" class="button primary play">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8Z"/></svg>
+            <span>Play samples</span>
+          </button>
+          <p class="hint" role="status">Sound is off until you press play.</p>
+        </div>
+      </div>
+      <noscript>
+        <p>Compare the <a href="site/linux-basic-light.webp">Basic</a> and <a href="site/linux-neutral-light.webp">Neutral</a> window styles. You can also adjust the volume of each playing tab in Heion.</p>
+      </noscript>
+    </section>
+
     <section class="features shell" id="features" aria-labelledby="features-title">
       <div class="section-title">
         <p class="eyebrow">Inside Heion</p>
@@ -106,7 +211,7 @@
         <article>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 9h4l5-4v14l-5-4H2ZM15 9q3 3 0 6M18 5q7 7 0 14"/></svg>
           <h3>Adjust one tab at a time</h3>
-          <p>Click the speaker on a playing tab to adjust its volume. Heion remembers the level when you switch tabs.</p>
+          <p>Choose the speaker on a playing tab to adjust its volume. Heion remembers each level as you switch tabs. <a class="try-audio" href="#tab-volume">Try it with Rain and Chimes.</a></p>
         </article>
         <article>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18H5Zm4 5h6m-6 4h6m-6 4h3"/></svg>
@@ -116,7 +221,7 @@
         <article>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 19 7-12 5 9 3-5 5 8ZM7 11h4"/><circle cx="16" cy="5" r="2"/></svg>
           <h3>Make New Tab yours</h3>
-          <p>See sunrise over Earth in Horizon or light up the Fjord aurora with your accent. For a quieter backdrop, choose Match window to use the same style as your sidebar.</p>
+          <p>See sunrise over Earth in Horizon or light up the Fjord aurora with your accent. For a quieter backdrop, <a href="#appearance">match New Tab to your sidebar</a>.</p>
         </article>
       </div>
       <a class="archive-link" href="site/desktop-tour.html">Explore Heion 0.2 on macOS, Linux and Windows <span aria-hidden="true">→</span></a>
@@ -164,6 +269,7 @@
           </article>
         </div>
         <div class="download-links">
+          <a href="https://github.com/Goddv/Heion/releases/tag/heion-v0.2.9.3">Release notes <span aria-hidden="true">↗</span></a>
           <a href="https://github.com/Goddv/Heion/releases">More formats and releases ↗</a>
           <a href="https://github.com/Goddv/Heion/blob/main/docs/UPDATES.md">Installation and updates ↗</a>
         </div>

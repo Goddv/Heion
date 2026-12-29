@@ -18,7 +18,7 @@ interface language. To find a login or site, use the list in its section.
 | **Profiles** | Switch profiles, import or export bookmarks, restore defaults or erase a profile’s data. |
 | **General** | Set the search engine, interface language, trackpad gestures and download folder. On supported Macs, control article summaries in Quiet Mode. |
 | **Home & New Tab** | Pick a homepage, show dashboard widgets, change the backdrop or pause wallpapers. |
-| **Appearance** | Choose a theme, window base, material and Space colour. Adjust the accent, motion and page frame. |
+| **Appearance** | Choose a theme, window base, Space colour and, where supported, a window material. Adjust the accent, motion and page frame. |
 | **Tabs & Sidebar** | Arrange toolbar controls and sidebar sections, change tab previews and set when idle tabs go to sleep. |
 | **Privacy & Data** | Review sites with stored data, remove cookies and web storage, or clear this profile’s history. |
 | **Passwords** | Find, add, remove, import or export saved logins. |
@@ -34,8 +34,9 @@ password file contains readable passwords. Keep it private and delete it
 after use.
 
 **Privacy & Data** has separate controls for visits and website storage.
-**Clear History** asks you to confirm the profile. Cookies and saved logins
-stay. To sign out of a single site, look under **Sites with stored data**.
+**Clear History** asks for confirmation and also resets site zoom levels.
+Cookies and saved logins stay. To sign out of a single site, look under
+**Sites with stored data**.
 Removing its cookies and web storage can also remove preferences. Clearing
 browsing data leaves IndexedDB databases and cached files in place.
 
@@ -53,7 +54,10 @@ profiles using **Crisp** now use **Neutral**.
 
 On supported systems, **Window material** sits below those choices. Pick
 **Frosted** or **Liquid Glass** on a Mac with Liquid Glass, **Solid** or
-**Glass** on earlier Macs, or **Mica** or **Acrylic** on Windows 11.
+**Glass** on earlier Macs, or **Mica** or **Acrylic** on Windows 11
+22H2 or later when Windows accepts a backdrop. Linux and systems without
+a native backdrop show only the base choices. Settings search follows
+the same rule.
 
 In **Home & New Tab**, choose the Heion page, then **Backdrop → Static →
 Match window**. New tabs follow your base and material. Select **Appearance**
@@ -71,9 +75,13 @@ Aurora, Tidelight and Afterglow offer softer gradients with drifting
 curtains, reflected light and layered hills. On software renderers,
 Fjord, Horizon and Wave use still pictures to save power.
 
+If a saved photo is unavailable, New Tab and the backdrop picker show
+**Grid**. The saved choice returns when Heion can load the picture again.
+
 On Mac, choose an Apple aerial already on disk or download an individual
 movie. Aerials keep their original colours. Turn off **Animate wallpapers**
-to hold the scene still.
+to hold the scene still. The desktop’s reduced motion setting also pauses
+animation. Your preferred animation speed stays saved.
 
 ## Keep profiles and Spaces separate
 

@@ -1,33 +1,47 @@
 # Updates
 
 Open `heion://updates` to see your installed version and bundled release
-notes. In Heion 0.3, **Settings → About & Updates → Release Notes** opens
-the same page. Select the Horizon picture to switch between sunrise over
-Earth and the night sky. This leaves your theme and New Tab backdrop
-unchanged. Use the links to try the changes in [Settings](SETTINGS.md).
-The preview and notes work offline.
+notes. In **Heion 0.3.0**, codenamed **Fjord**, **Settings → About & Updates
+→ Release Notes** opens the same page. The preview and notes work offline.
+
+1. **Horizon** — Switch between sunrise over Earth and the night sky.
+   The preview leaves your theme and New Tab unchanged. Select
+   **Backdrop** to choose a scene for your own tabs.
+2. **Match window** — Compare the plain Basic window with Neutral, which
+   adds a hint of your accent. Open **Appearance** to set your preferred
+   base. [Match window](SETTINGS.md#match-new-tab-to-the-window) carries
+   that look into New Tab.
+3. **Tab volume** — Adjust Rain and Chimes separately and try muting one.
+   This is a silent preview. Your open tabs keep their volume. Open
+   **Tab Management** to find a playing tab.
+
+The [interactive web demo](https://goddv.github.io/Heion/#whats-new)
+also works before you install Heion. Choose **Play samples** there to
+hear the difference between the two volume levels.
 
 How you receive updates depends on your platform and installation. Local
 builds without an updater show a link to the published releases. A newer
 version in the source tree may still be awaiting publication.
 
+[![In Updates, Rain is muted while Chimes keeps its own volume.](preview/Heion-0.3-volume.webp)](https://goddv.github.io/Heion/#tab-volume)
+
 ## macOS updates
 
-On a build with Sparkle enabled, choose **Check for Updates**. When an
-update is available, the Updates page shows its size and release notes.
-Updater-enabled builds check daily by default. In About & Updates you can choose hourly,
-six-hourly, daily, or weekly checks and independently enable installation on
-quit. Update notices appear inside Heion. To receive macOS alerts, enable
+On a build with Sparkle enabled, open **Settings → About & Updates** and
+choose **Check for Updates**. When an update is available, the Updates
+page shows its size and release notes. The default is a daily check.
+You can choose hourly, six-hourly or weekly checks and independently
+enable installation on quit. Update notices appear inside Heion.
+To receive macOS alerts, enable
 **Show macOS update notifications** and allow them when prompted. **Remind Me
 Tomorrow** schedules a reminder for the available release.
 
 ## Linux updates
 
-A copy installed from Flathub or the Snap Store is kept up to date by its
-store, and Heion never checks its own feed there. A snap counts as the
-store's when its revision is a plain number, and a Flatpak when its manifest
-leaves `HEION_UPDATES` unset; the `.flatpak` on GitHub sets it to `github`.
-See [STORES.md](STORES.md).
+The GitHub packages use the update paths below. Builds distributed through
+a software store leave updates to that store. Heion recognises a store snap
+by its numeric revision. The GitHub Flatpak sets `HEION_UPDATES` to `github`.
+A store build leaves it unset. See [store availability](STORES.md).
 
 Linux releases publish `heion-linux-feed.json` beside their packages. It lists
 the version, its plain release notes, and the name, size and SHA-256 of every Linux
@@ -36,14 +50,13 @@ with the same release key and Sparkle signing tool as the macOS feeds. Release
 builds carry the public key. A feed that does not verify is ignored, and a
 package must match the size and digest in the signed feed before it is used.
 
-Settings › About & Updates and `heion://updates` work as they do on macOS: check now,
-check automatically every hour, six hours, day or week, desktop notifications,
-and **Remind Me Tomorrow**. What happens to an update depends on how Heion was
-installed:
+In **Settings → About & Updates**, choose **Check for Updates**, schedule
+hourly, six-hourly, daily or weekly checks, or enable desktop notifications.
+When an update is available, `heion://updates` offers **Remind Me Tomorrow**.
 
 | Install | Update |
 | --- | --- |
-| AppImage | Downloads the new AppImage beside the running one and swaps it in. **Restart to Update** starts it. With **Install updates automatically** on, this happens on its own. |
+| AppImage | Heion replaces the image in its current folder. **Restart to Update** opens the new version. **Install updates automatically** can replace it in the background. The new version starts the next time you open it. |
 | `.deb` | **Install Update** downloads the package and installs it with `pkexec apt-get install`, which asks for the administrator password. |
 | `.rpm` | The same, through `pkexec dnf install`. |
 | Flatpak bundle, snap, tarball | Says a new version exists and links to the download, because these cannot replace themselves. |
@@ -59,15 +72,15 @@ not check for updates.
 
 ## Windows updates
 
-Windows releases publish `heion-windows-feed.json` and its `.sig`, made and
-signed exactly as the Linux feed is (`scripts/make-update-feed.sh windows`),
-listing the MSIX, the NSIS installer and the zip. Settings › About & Updates and
-`heion://updates` work as they do on Linux. What happens to an update depends
-on how Heion was installed:
+The x64 Windows release includes two installers. **`-install.exe`** installs
+the MSIX package. **`-setup.exe`** installs the classic desktop version.
+Heion checks for the corresponding package in the signed
+`heion-windows-feed.json` feed. The one-step installer is only needed for
+initial setup. Update preferences work as they do on Linux.
 
 | Install | Update |
 | --- | --- |
-| MSIX | Downloads the new package and hands it to Windows with `Add-AppxPackage -DeferRegistrationWhenPackagesAreInUse`, which registers it as soon as Heion quits. **Restart to Update** quits and starts it from the Start menu entry. With **Install updates automatically** on, this happens on its own. The new package must be signed with the same certificate. |
+| MSIX | Windows registers the new package after you quit Heion. **Restart to Update** quits and opens the Start menu entry. **Install updates automatically** lets Heion stage the new package in the background. The new package must be signed with the same certificate. |
 | NSIS installer | Downloads the new setup. **Restart to Update** quits, runs it silently over the existing install, and it starts Heion again. |
 | Zip | Says a new version exists and links to the download. |
 
@@ -77,8 +90,8 @@ updates.
 
 ## What an update changes
 
-Heion publishes a separate signed feed for Apple Silicon and Intel. Sparkle
-builds a binary delta from each supported prior app bundle. An update downloads
+On macOS, Heion publishes a separate signed feed for Apple Silicon and Intel.
+Sparkle builds a binary delta from each supported prior app bundle. An update downloads
 that delta and reconstructs the new bundle in staging. The signed delta
 includes the expected SHA-256 of the staged executable. For ad-hoc builds,
 Heion also verifies the sealed bundle, nested code, app identifier, target
@@ -163,12 +176,20 @@ earlier Zervo builds. For example, `0.1.0.1` uses Cargo
 version `0.1.0+1`, tag `heion-v0.1.0.1`, and Sparkle build `1.1.1`. The next
 fix release `0.1.1` uses Sparkle build `1.1.100`.
 
-Heion 0.3, codenamed Fjord, is a feature release. Its source version is
-`0.3.0` and its target tag is `heion-v0.3.0`.
-Its macOS build `1.3.0` advances from `1.2.903` in `0.2.9.3`. Verify
-bundle identity, updater key, architecture, feed and signing mode before
-using a previous build as a delta source. The separate `local-fjord`
-profile and app identity are for local testing only.
+Heion 0.3 is a feature release. Check these values when testing an upgrade
+from the previous hotfix.
+
+| Identifier | Previous | Fjord |
+| --- | --- | --- |
+| Public version and update feeds | `0.2.9.3` | `0.3.0` |
+| Git tag | `heion-v0.2.9.3` | `heion-v0.3.0` |
+| Cargo version | `0.2.9+3` | `0.3.0` |
+| macOS bundle build | `1.2.903` | `1.3.0` |
+| Windows MSIX version | `0.2.9.3` | `0.3.0.0` |
+
+Verify bundle identity, updater key, architecture, feed and signing mode
+before using a previous build as a delta source. The separate
+`local-fjord` profile and app identity are for local testing only.
 
 Feature and Servo releases are tested from the supported prior builds before
 they reach the stable feed. Fix releases exercise the affected flows and the
@@ -195,11 +216,21 @@ changes users will see and any action they need to take.
 
 ## Smoke test a release
 
-Install a copy of the previous updater-enabled Heion in a disposable location. Check that
-the Updates page reports the target release and patch size. Check manually and
-also try the background install-on-quit path. After quitting, confirm the app
-at the original path has the new bundle version and starts with the same
-profile.
+Use disposable installations and a copy of a profile with saved Spaces,
+tabs and a picture. Keep the stable feed unchanged during draft review.
+Verifying draft files checks what the release contains. Record a live
+update separately, including the starting package, offered version and
+size, installation method, version after restart and restored profile.
+
+- **macOS** — Check manually and try the background install-on-quit path.
+  Confirm the new bundle is at the original path after quitting.
+- **Linux** — Verify the feed lists all six formats for both architectures.
+  Exercise AppImage replacement and the administrator prompt for the Debian
+  and RPM packages. Confirm the GitHub Flatpak, snap and tarball point to
+  the correct download.
+- **Windows** — Check that the signed feed lists the MSIX, classic setup
+  and zip. Test registration on quit, classic setup on restart and the
+  manual download offered by the portable copy.
 
 In a test feed with separate keys, modify the XML, corrupt a delta, and make the
 delta URL unavailable in turn. Each check should preserve the old signed app.

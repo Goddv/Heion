@@ -1,7 +1,8 @@
 # Linux stores
 
-Heion's Linux packages are built by the Linux workflow and attached to each
-GitHub release. This page covers getting them into the stores where people
+The 0.3.0 preview (codename Fjord) is still under test. Use a published
+release for store submissions. The Linux workflow builds packages for
+x86_64 and aarch64. This page covers getting them into the stores where people
 look for apps: the Snap Store, AppImageHub and Flathub. Each needs steps only
 the project owner can take, listed below. Keep attaching the `.snap` and
 `.flatpak` files to releases until the store listings are live.
@@ -16,11 +17,12 @@ attached to releases keep saying when a new version is out. See
 [UPDATES.md](UPDATES.md).
 
 The snap's listing text comes from the AppStream metadata, so one file
-describes Heion in every store. Store screenshots should show Heion on Linux:
-each Linux run uploads a `heion-linux-screenshots` artifact with the new tab
-page in light and dark, taken by `scripts/linux-screenshots.sh`. Add the ones
-you like to `assets/screenshots/` and to the metadata's `<screenshots>`, and
-upload them in the Snap Store's listing page.
+describes Heion in every store. The Linux x86_64 AppImage job captures New Tab in light and dark using
+[`linux-screenshots.sh`](../scripts/linux-screenshots.sh). Review the
+`heion-linux-screenshots` artifact for the release commit before updating
+`assets/screenshots/`, the AppStream `<screenshots>` and the Snap listing.
+Those captures use Xvfb with software GL. Fjord, Horizon and Wave appear
+as still pictures.
 
 ## Snap Store
 
@@ -43,8 +45,9 @@ snaps to the stable channel when the release is published on GitHub.
      --acls=package_access,package_push,package_release -
    ```
 
-3. Publish the next release on GitHub, or run the Snap Store workflow by hand
-   with an existing tag. The first upload may wait for a manual review.
+3. After the GitHub release is public, check the Snap Store workflow.
+   A manual run also accepts a published tag and a channel. The first
+   upload may wait for a manual review.
 4. `password-manager-service` and `removable-media` are not connected
    automatically. People can connect them with `snap connect`, or you can ask
    for automatic connection in the Snapcraft forum's store-requests category.
@@ -53,9 +56,8 @@ snaps to the stable channel when the release is published on GitHub.
 
 AppImageHub lists AppImages from a link to their GitHub releases. Its tests
 start the newest AppImage on the oldest supported Ubuntu LTS, which is why the
-Linux binary and the AppImage are built in Ubuntu 22.04 containers. Releases up
-to 0.2.6.5 were built on 24.04 and would fail those tests, so submit after the
-next release.
+Linux binary and the AppImage are built in Ubuntu 22.04 containers.
+Check the latest public AppImage on a clean desktop before submitting.
 
 1. Fork [AppImage/appimage.github.io](https://github.com/AppImage/appimage.github.io).
 2. Add a file named `data/Heion` with this one line, and nothing else in the
@@ -68,14 +70,11 @@ next release.
 3. Open the pull request. A bot starts the AppImage and comments with a
    screenshot or an error; a maintainer then reviews it.
 
-Their checklist, as Heion meets it:
-
-- A type 2 AppImage on a public URL, with update information: yes.
-- Runs on Ubuntu 22.04 without extra packages: built there.
-- Starts with no network and shows a window within 30 seconds: the new tab page.
-- English and light by default: it follows the system's language and look.
-- A desktop file and AppStream metadata that validate: checked in the Linux
-  workflow.
+For each architecture, check the public type 2 AppImage, its update
+information and the matching `.zsync` file. Launch offline and time the
+first window. Verify light and dark appearance, the system language and
+the [host display libraries](PACKAGING.md#the-appimage). The workflow
+also validates the desktop file and AppStream metadata.
 
 ## Flathub
 
@@ -99,8 +98,9 @@ What Flathub's rules ask of the build:
 
 - An app with public source is built entirely from source, offline, on
   Flathub's builders. No prebuilt Heion binary can go in the submission.
-- Servo, its Stylo and surfman, and every crate in `Cargo.lock` are sources
-  of the manifest, at the revisions in `patches/servo/fork-revision`.
+- Include both Servo revisions, the applicable patches, Stylo, surfman and
+  the locked crates. Read the selected build’s `servo-revisions.txt` and
+  `Heion-Cargo.lock` as described in [Servo](SERVO.md#build-from-a-recorded-revision).
 - A stable, non-nightly release.
 - No other Flatpak of Heion published outside Flathub by its author, so the
   `.flatpak` on GitHub releases should stop once Flathub has it.

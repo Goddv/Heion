@@ -1,5 +1,9 @@
 # Packaging and distribution
 
+**Heion 0.3.0 (Fjord) is a preview.** Public downloads remain on 0.2.9.3
+while the draft is tested. For the preview, build from the selected
+commit or use the matching workflow artifacts.
+
 Build a macOS app and disk image for the current architecture.
 
 ```bash
@@ -7,7 +11,7 @@ Build a macOS app and disk image for the current architecture.
 ```
 
 The command above builds Heion 0.3 for local testing without automatic
-updates. To test with an isolated profile, opt in to the legacy macOS
+updates. To test with an isolated profile, opt in to the separate macOS
 preview build.
 
 ```bash
@@ -230,6 +234,7 @@ Use `media` for progressive audio and video without MSE.
 ./scripts/package-linux.sh --tarball    # anywhere
 ./scripts/package-linux.sh --appimage   # with the host graphics libraries
 ./scripts/package-linux.sh --flatpak    # with flatpak-builder and the Flathub remote
+./scripts/package-linux.sh --snap       # with snapcraft and root
 ./scripts/package-linux.sh --pkgbuild   # PKGBUILDs for the AUR
 ./scripts/package-linux.sh --all        # every format this machine can produce
 ```
@@ -286,9 +291,11 @@ which is the only thing a maintainer script is genuinely needed for.
 GStreamer is an ordinary system package on Linux, so `--features media` needs no
 bundling — unlike macOS, where the framework has to be copied into the app.
 
-Nothing here is signed, which on Linux is not the obstacle it is on macOS: both
-`dpkg -i` and `dnf install` will install an unsigned local package, with at most
-a warning.
+Local `.deb` and `.rpm` packages are unsigned. The tagged build signs
+[the Linux update feed](UPDATES.md#linux-updates), which records package
+sizes and SHA-256 digests. In 0.3, **Restart to Update** uses the install
+path recorded at launch. Test an upgrade while Heion is open so that apt
+or dnf replaces the running executable before the restart.
 
 ### The AppImage
 
@@ -377,14 +384,18 @@ known distribution and then installs nothing — so the `makedepends` array in
 pwsh scripts/package-windows.ps1 -Features engine-downloads,media -Msix -Installer
 ```
 
-Produces a directory, a `.zip` of it, and with `-Msix` an MSIX package, which
+This local example uses system GStreamer. The [Windows workflow](../.github/workflows/windows.yml)
+builds with `media-source` and supplies `-GStreamerRoot` and `-MseLibrary`
+for the patched streaming runtime.
+
+The script produces a directory, a `.zip` of it, and with `-Msix` an MSIX package, which
 is the main Windows package. `-Installer` adds the NSIS setup executable, kept
 as a fallback until the MSIX has proved itself.
 
 ### MSIX
 
 `scripts/windows/AppxManifest.xml` is filled in with the version (four parts:
-`0.2.6+1` is `0.2.6.1`), the architecture and the publisher, and packed with
+the 0.3.0 preview uses `0.3.0.0`), the architecture and the publisher, and packed with
 the staged folder and the logos in `assets/windows/msix/`
 (`scripts/make-icons.py` renders them). It declares `http`, `https`, `.html`
 and `.htm`, which puts Heion in Settings → Default apps, and a `heion` command.
@@ -425,8 +436,8 @@ Updates after that are MSIX packages signed with the same certificate and
 install on their own. By hand, from an administrator PowerShell, it is:
 
 ```powershell
-Import-Certificate -FilePath Heion-0.2.6.1-windows-x64.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
-Add-AppxPackage Heion-0.2.6.1-windows-x64.msix
+Import-Certificate -FilePath .\Heion-0.3.0-windows-x64.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+Add-AppxPackage .\Heion-0.3.0-windows-x64.msix
 ```
 
 CI installs through the `-install.exe`, silently, then starts Heion from `shell:AppsFolder`
@@ -501,23 +512,11 @@ United States and Canada and identity validation takes days.
 
 ### ARM64
 
-Not built, and that is a decision rather than an omission.
-
-`aarch64-pc-windows-msvc` is Rust tier 1, `mozjs` already publishes a prebuilt
-SpiderMonkey for it, and `mozangle` guards its SSE2 flags by architecture. What
-blocks it is a header collision: MSVC's `<arm_fp16.h>` typedefs `float16_t`, and
-the vendored `glsl-optimizer` inside `glslopt` declares a struct of the same
-name. Both the fix ([glslopt-rs#11][glslopt]) and the Servo PR that carries it
-([servo#42312][servoarm]) are open and unmerged, and there is no official
-GStreamer build for Windows on ARM at all.
-
-Meanwhile Windows 11 on ARM emulates x64 user-mode code through Prism, and does
-not emulate the GPU path — Direct3D and ANGLE call into native arm64 system
-libraries. So the x64 build runs on those machines; it is slower at CPU-bound
-work and correct at everything else.
-
-The job is wired and switched off. `workflow_dispatch` with `try-arm64` turns it
-on, and it will either work or say exactly why not.
+The Windows workflow builds x64 only. The preview ran in Windows 11
+under Parallels. On ARM machines Windows can run the x64 build through
+emulation. A native ARM64 package still needs a compatible engine and
+GStreamer runtime. For the `float16_t` header conflict, see
+[glslopt-rs#11][glslopt] and [servo#42312][servoarm].
 
 [glslopt]: https://github.com/jamienicol/glslopt-rs/pull/11
 [servoarm]: https://github.com/servo/servo/pull/42312
@@ -534,7 +533,16 @@ does not run on a push to `main` alone.
 Pushing a `heion-v*` tag prepares a draft. A manual tagged run can also
 publish when **publish** is selected. Leave it off while reviewing the
 draft. Inspect all three platform jobs and the signed update assets.
-The final job can finish with missing Linux or Windows packages.
+A draft can contain partial Linux or Windows results. The workflow’s
+explicit publication step requires all desktop packages and update feeds.
+Check the signed provenance separately because the attestation step can
+fail without failing the workflow.
+
+The release resolves [one Servo revision pair](SERVO.md#build-from-a-recorded-revision)
+for every platform. Standalone macOS builds omit the Sparkle key. A
+standalone Linux run with an empty release tag keeps its artifacts in
+Actions and omits the AppImage update metadata. Entering a release tag in
+that workflow attaches packages to the named release.
 
 ### When clang moves under you
 
@@ -604,12 +612,15 @@ otherwise surface three hours into a release build.
 
 ## What is missing
 
-- **File uploads** shell out to `zenity`. The packages recommend it; the proper
-  fix is the XDG desktop portal over D-Bus.
+- **Linux file pickers.** Check uploads inside each sandbox and on desktops
+  without a working file chooser portal. Heion tries the [desktop
+  portal](LINUX_NATIVE.md#what-comes-from-the-desktop) before falling back
+  to `zenity` or `kdialog`.
 - **Desktop materials vary.** Linux uses the portable renderer. On
   [supported Windows systems](WINDOWS-MATERIALS.md) the browser can request
   Mica or Acrylic. Test the opaque fallback on earlier Windows versions.
 - **Wayland versus X11.** The Linux launch check uses Xvfb and software GL.
-  It verifies a local page stays visible for ten seconds. Native Wayland
-  still needs a separate check.
-- **Nothing is signed**, on any platform.
+  The [0.3 preview checks](PARITY.md#platform-validation) also exercised
+  Wayland with software rendering. Test both on physical GPUs.
+- **Platform trust.** Check Gatekeeper on a notarized Mac build and
+  Windows installation on a machine without the development certificate.

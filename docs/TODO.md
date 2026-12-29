@@ -15,17 +15,27 @@ servoshell with the same user agent and viewport, then add a small
 regression fixture and run the affected
 [Servo Web Platform Tests](https://book.servo.org/contributing/testing.html#web-platform-tests-testswpt).
 
-## 1. Release 0.3.0: Linux stores
+## 1. Heion 0.3.0 preview and Linux stores
+
+- [ ] **Verify the draft.** Match the annotated tag to the workflow commit,
+  check the source archive, resolved Servo pair and patched tree, and verify
+  the checksums, provenance and signed feeds. Exercise upgrades from 0.2.9.3
+  on each platform. Keep 0.3.0 in draft during these checks.
+- [ ] **Graphics on physical hardware.** Repeat the [virtual desktop
+  checks](PARITY.md#platform-validation) on Linux with accelerated OpenGL
+  and on Windows with both integrated and discrete graphics. Test reduced
+  motion, changes to transparency and the opaque fallback.
+- [ ] **Linux package replacement.** Test **Restart to Update** after real
+  apt and dnf upgrades, and after replacing an AppImage. The local process
+  test covered replacing the executable while it was running.
 
 - [ ] **Snap Store.** Register the `heion` name, add the store credentials
-  to the repository secrets, and run `snap-store.yml` from a release. Move
-  to `core26` once GitHub has a 26.04 runner for destructive-mode builds.
+  to the repository secrets, and run `snap-store.yml` from a published
+  release. Check the `core26` build and runtime before migrating from `core24`.
 - [ ] **Flathub.** The owner writes and submits the manifest: Flathub does
   not accept AI-written submissions. `scripts/flatpak/` is the local build.
 - [ ] **AppImageHub.** Open the pull request from the `add-heion` branch of
   the `appimage.github.io` fork.
-- [ ] **Release 0.3.0** on all platforms with the latest Servo merged into
-  the fork. Verify each package and update feed before publishing.
 
 ## 2. Logins and passwords
 

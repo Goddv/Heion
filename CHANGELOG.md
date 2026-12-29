@@ -4,6 +4,45 @@
 
 ## 0.3.0 — 29 December 2026
 
+### Try Heion 0.3 · Fjord
+
+[![Heion 0.3 in light mode with the sun rising over Earth in Horizon](https://raw.githubusercontent.com/Goddv/Heion/heion-v0.3.0/docs/preview/Heion-0.3.webp)](https://goddv.github.io/Heion/#whats-new)
+
+[01 · Day and night](https://goddv.github.io/Heion/#whats-new) · [02 · Basic and Neutral](https://goddv.github.io/Heion/#appearance) · [03 · Tab volume](https://goddv.github.io/Heion/#tab-volume)
+
+<details>
+<summary>See Horizon at night</summary>
+
+[![Horizon at night in Heion with the aurora above Earth](https://raw.githubusercontent.com/Goddv/Heion/heion-v0.3.0/docs/site/fjord-horizon-night.webp)](https://goddv.github.io/Heion/#whats-new)
+
+</details>
+
+<details>
+<summary>Compare Basic and Neutral on Windows 11</summary>
+
+| Basic · Plain | Neutral · Tinted |
+| --- | --- |
+| [![Plain window on Windows 11](https://raw.githubusercontent.com/Goddv/Heion/heion-v0.3.0/docs/site/windows-basic-light.webp)](https://goddv.github.io/Heion/#appearance) | [![Neutral window on Windows 11](https://raw.githubusercontent.com/Goddv/Heion/heion-v0.3.0/docs/site/windows-neutral-light.webp)](https://goddv.github.io/Heion/#appearance) |
+
+[Switch between Linux and Windows, light and dark](https://goddv.github.io/Heion/#appearance)
+
+</details>
+
+<details>
+<summary>Try two tabs at different volumes</summary>
+
+[![Heion Updates with Rain muted and the Chimes slider at 77 percent](https://raw.githubusercontent.com/Goddv/Heion/heion-v0.3.0/docs/preview/Heion-0.3-volume.webp)](https://goddv.github.io/Heion/#tab-volume)
+
+[Play Rain and Chimes on the web](https://goddv.github.io/Heion/#tab-volume)
+or try the silent controls in Updates.
+
+</details>
+
+### Changes
+
+- Try all three features offline in `heion://updates`. Switch Horizon
+  from day to night, compare window bases and adjust two silent sample
+  tabs. The demos leave profile settings and live tab audio untouched.
 - Heion 0.3, codenamed Fjord, updates the desktop interface. The toolbar
   moves above the page when there is room. Space switching and New Tab stay
   in reach while tabs scroll. The local macOS preview uses its own profile.

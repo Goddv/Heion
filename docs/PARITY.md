@@ -1,10 +1,10 @@
 # Browser parity
 
-This inventory describes the Heion source and the Servo fork revision recorded
-in [`patches/servo/fork-revision`](../patches/servo/fork-revision).
-Release builds can resolve newer revisions and record the exact sources in
-`servo-revisions.txt`. See [SERVO.md](SERVO.md) for build features and downstream
-patches and [TODO.md](TODO.md) for priorities and acceptance checks.
+This inventory describes the **Heion 0.3.0 preview** (codename Fjord).
+The published baseline is 0.2.9.3. A tagged build resolves Servo upstream
+and the Heion fork together and records both commits and the patched tree
+in `servo-revisions.txt`. See [SERVO.md](SERVO.md) for engine changes and
+[TODO.md](TODO.md) for open checks.
 
 The [Settings guide](SETTINGS.md) covers the nine categories in Heion 0.3.
 You can search by task, open a result and go back to the same search. Each
@@ -181,8 +181,18 @@ the site and username.
 
 ## Platform validation
 
-Each release is built for macOS (Apple Silicon and Intel), Linux (x86_64 and
-aarch64) and Windows (x64) from the same commit. Windows on ARM64 is not built yet; [Packaging](PACKAGING.md#arm64) says why. See
-[Packaging](PACKAGING.md) and [Testing](TESTING.md#packaging).
+The desktop targets are macOS on Apple Silicon and Intel, Linux on
+x86_64 and aarch64, and Windows x64. The following preview checks used
+virtual machines or software rendering on 29 December 2026.
+
+| Environment | Observed in the preview | Still to check |
+| --- | --- | --- |
+| Windows 11 in Parallels, x64 Heion | DWM accepted Mica and Acrylic. Switching material changed the sidebar in light and dark mode. All six animated backdrops moved. Pausing the wallpaper stopped its motion. | Physical GPU drivers, battery saver, system transparency changes and older Windows versions. |
+| Ubuntu 24.04 arm64, X11 and Wayland, Mesa llvmpipe | Basic and Neutral rendered separately. Missing photos used Grid in New Tab and Settings. A selected photo retained its original colours. The three GPU scenes used still images. | Accelerated Fjord, Horizon and Wave on physical GPUs and different compositors. |
+| Ubuntu 24.04 x86_64, X11, Mesa llvmpipe | Aurora, Tidelight and Afterglow moved. Turning off wallpaper animation stopped Aurora. A selected photo kept its colours in both themes. | Hardware acceleration and a native Wayland session on x86_64. |
+
+These checks cover appearance. The [package checks](TESTING.md#packaging)
+and [release checklist](RELEASING.md) also cover installation and updates.
+The Windows build tested here runs as x64. See [Windows on ARM64](PACKAGING.md#arm64).
 
 [geolocation]: https://github.com/servo/servo/blob/26c7868903247e686fa38d3f4aa970c7078f732c/components/servo/geolocation_delegate.rs

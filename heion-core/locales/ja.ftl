@@ -634,7 +634,12 @@ menu-window = ウインドウ
 menu-minimize = しまう
 menu-zoom-window = 拡大/縮小
 menu-bring-all-to-front = すべてを手前に移動
-updates-fjord-summary = 「地平線」で地球の日の出を眺めましょう。画像を選ぶと昼と夜が切り替わります。「外観」で無彩色か色付きのベースを選び、新しいタブで「ウインドウと同じ」を試してみましょう。
+updates-fjord-summary = 画像を選んで、地球の夜明けと夜空のオーロラを切り替えてみましょう。
+updates-base-summary = ウインドウを選んでベーシックとニュートラルを比較できます。「ウインドウと同じ」で新しいタブにも同じ外観が適用されます。
+updates-sound-summary = スライダーやスピーカーで音量を調整できます。このデモは無音で、開いているタブの音量には影響しません。
+updates-rain = 雨
+updates-chimes = チャイム
+updates-more-demos = その他のデモ
 
 ## 設定とウインドウ
 

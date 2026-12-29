@@ -963,7 +963,12 @@ menu-window = Fenêtre
 menu-minimize = Placer dans le Dock
 menu-zoom-window = Zoom
 menu-bring-all-to-front = Tout ramener au premier plan
-updates-fjord-summary = Admirez le lever du soleil sur Terre avec Horizon. Sélectionnez l’image pour passer du jour à la nuit. Dans Apparence, choisissez une base unie ou teintée, puis essayez « Comme la fenêtre » dans un nouvel onglet.
+updates-fjord-summary = Sélectionnez l’image pour passer du lever du soleil sur Terre aux aurores polaires de la nuit.
+updates-base-summary = Sélectionnez la fenêtre pour comparer Simple et Neutre. « Comme la fenêtre » reprend ce style dans un nouvel onglet.
+updates-sound-summary = Réglez un curseur ou coupez le son. Cet essai silencieux ne modifie pas vos onglets.
+updates-rain = Pluie
+updates-chimes = Carillon
+updates-more-demos = Autres démos
 
 ## Outils de développement
 

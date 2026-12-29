@@ -95,7 +95,7 @@ fn sound_at(level: f32, before: f32) -> TabSound {
     }
 }
 
-fn shown_level(sound: TabSound) -> f32 {
+pub(super) fn shown_level(sound: TabSound) -> f32 {
     if sound.muted { 0.0 } else { sound.level }
 }
 
@@ -157,15 +157,7 @@ impl Speaker {
         let mut sound = source.sound;
         let slider = was_open.then(|| {
             let slider = ui.interact(track, id.with("slider"), Sense::click_and_drag());
-            slide(ui, &slider, groove, &mut sound);
-            slider.widget_info(|| {
-                egui::WidgetInfo::slider(
-                    true,
-                    f64::from(shown_level(sound) * 100.0).round(),
-                    format!("{} · {}", tr("sidebar-tab-volume"), source.title),
-                )
-            });
-            slider.clone().on_hover_cursor(CursorIcon::ResizeHorizontal);
+            adjust(ui, &slider, groove, &mut sound, source.title);
             slider
         });
 
@@ -326,6 +318,25 @@ fn paint_speaker(
 }
 
 /// Move the slider with the pointer, the arrow keys, or a screen reader.
+/// Shared by the tab speaker and the silent examples on the Updates page.
+pub(super) fn adjust(
+    ui: &Ui,
+    slider: &egui::Response,
+    groove: Rect,
+    sound: &mut TabSound,
+    title: &str,
+) {
+    slide(ui, slider, groove, sound);
+    slider.widget_info(|| {
+        egui::WidgetInfo::slider(
+            true,
+            f64::from(shown_level(*sound) * 100.0).round(),
+            format!("{} · {}", tr("sidebar-tab-volume"), title),
+        )
+    });
+    slider.clone().on_hover_cursor(CursorIcon::ResizeHorizontal);
+}
+
 fn slide(ui: &Ui, slider: &egui::Response, groove: Rect, sound: &mut TabSound) {
     let ctx = ui.ctx();
     let start = slider.id.with("start");

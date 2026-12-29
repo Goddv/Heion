@@ -97,25 +97,29 @@
   }
 
   document.querySelector(".scenes").hidden = false;
-  tabs.forEach((tab, index) => {
-    tab.addEventListener("click", () => show(tab));
-    tab.addEventListener("keydown", (event) => {
+  tabs.forEach(tab => tab.addEventListener("click", () => show(tab)));
+  for (const list of document.querySelectorAll("[role=tablist]")) {
+    const choices = [...list.querySelectorAll("[role=tab]")];
+    list.addEventListener("keydown", event => {
+      const index = choices.indexOf(event.target);
+      if (index < 0) return;
       const next = {
-        ArrowRight: (index + 1) % tabs.length,
-        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        ArrowRight: (index + 1) % choices.length,
+        ArrowLeft: (index + choices.length - 1) % choices.length,
         Home: 0,
-        End: tabs.length - 1,
+        End: choices.length - 1,
       }[event.key];
       if (next === undefined) return;
       event.preventDefault();
-      show(tabs[next]);
-      tabs[next].focus();
+      choices[next].focus();
+      choices[next].click();
     });
-  });
+  }
 
   function applyTheme(useDark) {
     dark = useDark;
     document.documentElement.dataset.theme = dark ? "dark" : "light";
+    document.dispatchEvent(new Event("heion-theme"));
     const action = dark ? "Switch to light mode" : "Switch to dark mode";
     theme.title = action;
     theme.setAttribute("aria-label", action);
@@ -130,7 +134,7 @@
     reduced.addEventListener("change", paint);
   }
 
-  for (const link of links) {
+  for (const link of document.querySelectorAll(".zoom")) {
     link.addEventListener("click", (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || !dialog.showModal) return;
       event.preventDefault();

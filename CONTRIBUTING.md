@@ -95,6 +95,10 @@ has a short checklist.
   `RELEASE_NOTES.md`. Update the interactive page at `heion://updates`,
   following the [example](docs/changelog-example.html). Test it in both
   themes with a pointer and keyboard, including offline after installation.
+  Keep the [website tour](docs/index.html#whats-new), README and GitHub
+  release preview in sync. Use captures from a test profile and link to
+  the matching demo. Run `python3 scripts/test_stage_website.py` to check
+  the links, assets and download targets.
 
 ## Engine bugs
 

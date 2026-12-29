@@ -39,6 +39,10 @@ people, saved logins and other personal data out of examples.
 
 Try a translated search and open a result with Enter. Check the destination
 and **Back to results** against the [Settings guide](SETTINGS.md).
+Check **Basic**, **Neutral** and **Match window** in both themes. The
+window material labels depend on the platform. Linux and systems without
+a native backdrop omit them from Settings and search. Keep **Heion** as
+the application name. **Fjord** names the 0.3 release and a backdrop.
 
 ## Where to start
 
@@ -68,7 +72,7 @@ If you already contribute code, `cargo test -p heion-core --locked l10n`
 checks catalogue syntax, duplicate IDs, placeholders, formatting, and English
 fallback.
 
-## Use a translation to test an incremental update
+## Test a translation in a macOS incremental update
 
 1. Preview your catalogue from disk. Pick a recognizable label and check it
    in Settings. Quit and relaunch normally to clear the preview override.
@@ -76,9 +80,9 @@ fallback.
    The build embeds all the catalogues in the executable. A locale-only
    change therefore works as a binary delta to the app bundle.
 3. For a public test, use an unmodified copy of the previous updater-enabled
-   release for your architecture. Follow the [release pipeline](UPDATES.md)
-   to generate a signed appcast and a delta for that build. Review the draft
-   and publish it when ready. Public clients retrieve the published feed.
+   release for your architecture. Wait until the build with your translation
+   is published. A draft feed is unavailable to public clients. For the
+   0.3 preview, use the private test setup below.
 4. From the previous app, open `heion://updates` and choose **Check for
    Updates**. In Heion 0.3, it’s also in **Settings → About & Updates**.
    Check the target version and incremental download size on the Updates

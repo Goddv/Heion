@@ -13,9 +13,21 @@ Heion keeps the redirection bitmap. ANGLE may omit DirectComposition when
 given an external D3D11 device. Windows can still show Mica and Acrylic
 through the regular alpha surface. If DWM rejects the frame extension or
 material, the window stays opaque and Settings and search omit the
-material choices. Use `HEION_MICA=0`
-to compare with the opaque fallback. [The smoke checklist](TESTING.md#material)
-covers both paths.
+material choices. Set `HEION_MICA=0` before launch to compare the opaque
+fallback. [The smoke checklist](TESTING.md#material) covers both paths.
+
+### Preview results
+
+In the 29 December 2026 Windows 11 Parallels test, switching between Mica
+and Acrylic changed the sidebar in light and dark mode. DWM reported
+`DWMSBT_MAINWINDOW` (2) and `DWMSBT_TRANSIENTWINDOW` (3) respectively.
+**Match window** used the selected base. The Updates preview switched
+between sunrise and night. See [platform validation](PARITY.md#platform-validation)
+for the scope of these tests.
+
+The [animation preference](../src/windows_backdrop.rs) comes from
+`SPI_GETCLIENTAREAANIMATION`, independently of the DWM material. Disabling
+Windows animation effects preserves Heion’s saved animation speed.
 
 ## Original design and test plan
 
@@ -85,8 +97,7 @@ two choices.
 | --- | --- | --- |
 | macOS 26 and later | **Frosted**: the system's frosted material, with more of Heion's colour on it | **Liquid Glass** |
 | macOS 15 | **Solid**: opaque | **Glass**: the frosted material |
-| Windows 11, Liquid Glass | **Mica** | **Acrylic** |
-| Windows 11, frosted | **Solid** | **Mica** |
+| Windows 11 with an accepted DWM backdrop | **Mica** | **Acrylic** |
 
 The `sidebar_material` key stores the same enum across platforms.
 **Home & New Tab › Backdrop › Static › Match window** uses that material
@@ -96,7 +107,7 @@ hidden and the matching page is opaque.
 
 ## Acrylic everywhere else
 
-Whatever the switch says, everything translucent that floats is Acrylic:
+The original proposal considered Acrylic for every floating surface.
 
 - **Over the chrome** (a menu from the sidebar, a card over it): the window's
   own backdrop is under it. With Acrylic chosen it is Acrylic already. With
@@ -125,14 +136,9 @@ Whatever the switch says, everything translucent that floats is Acrylic:
 Prove that the window can show the desktop through its pixels before building
 anything around it.
 
-**Status: Mica shows through the sidebar in the Windows 11 VM, with the page
-opaque.** `HEION_MICA=1` turns it on: `src/windows_backdrop.rs` sets the
-surfman variable, extends the frame, and gives the window Mica or Acrylic from
-the switch (`windows_backdrop::apply`, changed live). The chrome then takes
-the window-backdrop path: a 4% trace of its colour over Acrylic, 12% over
-Mica, as over Liquid Glass and Frosted on the Mac. Not yet checked: the switch
-changing the backdrop live, Acrylic, and resizing and maximising without
-flicker or black.
+The prototype enabled Mica with `HEION_MICA=1`. Heion 0.3 requests a
+backdrop by default on supported builds. The [preview results](#preview-results)
+cover live switching. Resize and maximise still need separate checks.
 
 The first try also created the window without a redirection bitmap
 (`with_no_redirection_bitmap`), as composition-only apps do. Then nothing
@@ -141,7 +147,7 @@ was the bare backdrop. Leaving each part out in turn showed that flag was the
 one; with the bitmap kept, the composition visual draws over it and the
 backdrop shows through the chrome.
 
-Try it with `vm-build.ps1 -Mica -Run`, and compare with a run without `-Mica`.
+The prototype involved three changes.
 
 1. Patch surfman's `create_window_surface` on Windows to pass
    `EGL_DIRECT_COMPOSITION_ANGLE (0x33A5) = EGL_TRUE`. The mozangle in this
@@ -283,7 +289,7 @@ palette test like the Mac's.
 - **Window border:** `DWMWA_BORDER_COLOR` follows the accent when the system
   setting asks for it.
 
-## Testing (to add to TESTING.md as each phase lands)
+## Remaining checks
 
 - [ ] Windows 11: Mica shows through the sidebar and the window's rounded
       corners; the page stays opaque; text in the sidebar has no fringes.
@@ -293,8 +299,8 @@ palette test like the Mac's.
 - [ ] Settings › Personalisation › Colours › Transparency effects off: the
       chrome turns solid without a restart.
 - [ ] Battery Saver: solid backdrop, still legible.
-- [ ] Windows 10, or a VM without GPU acceleration: Heion looks as it does
-      today.
+- [ ] On Windows 10 and a VM without GPU acceleration, check the opaque
+      fallback, the material picker and readability on both bases.
 - [ ] Phase 3: Acrylic follows the sidebar while it slides and the pill while
       it moves, with matching corners.
 

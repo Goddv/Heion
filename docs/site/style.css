@@ -1,5 +1,6 @@
 :root {
   color-scheme: light dark;
+  --landscape: url("day.webp");
   --canvas: light-dark(#f5f8fc, #0d1624);
   --ink: light-dark(#12223a, #f3f8ff);
   --muted: light-dark(#455970, #b5c5d8);
@@ -149,16 +150,15 @@ kbd { font: inherit; font-size: .85em; font-weight: 550; padding: .02rem .28rem;
 .archive-link:hover { text-decoration: underline; }
 
 .downloads {
-  --landscape: url("day.webp");
   padding-block: var(--pad) calc(var(--pad) + 2rem); text-align: center;
   background:
     linear-gradient(var(--canvas), color-mix(in srgb, var(--canvas) 82%, transparent) 55%, color-mix(in srgb, var(--canvas) 84%, transparent) 82%, var(--canvas)),
     var(--landscape) center 80% / cover;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme=light]) .downloads { --landscape: url("night.webp"); }
+  :root:not([data-theme=light]) { --landscape: url("night.webp"); }
 }
-[data-theme=dark] .downloads { --landscape: url("night.webp"); }
+:root[data-theme=dark] { --landscape: url("night.webp"); }
 .download-grid {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem;
   text-align: left; margin-top: 2.6rem;

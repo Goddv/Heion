@@ -310,6 +310,16 @@ mod tests {
     }
 
     #[test]
+    fn embedded_catalogues_match_the_checkout() {
+        // The build directory is shared between worktrees. A complete but stale
+        // catalogue can still pass the language-to-language schema check.
+        for &(locale, embedded) in SOURCES {
+            let file = std::fs::read_to_string(format!("locales/{locale}.ftl")).unwrap();
+            assert!(file == embedded, "stale bundled translations for {locale}");
+        }
+    }
+
+    #[test]
     fn catalogues_keep_english_ids_and_variables() {
         let source = SOURCES
             .iter()

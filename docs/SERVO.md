@@ -15,7 +15,7 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The 0.3.0 local build pairs [upstream 10f7f5d2441](https://github.com/servo/servo/commit/10f7f5d2441)
+The 0.3.0 preview tested on macOS pairs [upstream 10f7f5d2441](https://github.com/servo/servo/commit/10f7f5d2441)
 with [fork f4c5daab8a6](https://github.com/Goddv/servo/commit/f4c5daab8a6).
 The cache patch extends upstream’s `Cache.match()` and `matchAll()`. Check
 `servo-revisions.txt` for the pair selected by the release build.
@@ -41,8 +41,8 @@ either.
 
 ## Changes carried on the fork
 
-Three local patches are under review for the next update. They apply after
-the upstream merge. [Cache Storage](../patches/servo/cache-storage.patch)
+The 0.3 preview applies three local patches after merging upstream.
+[Cache Storage](../patches/servo/cache-storage.patch)
 implements lookups and atomic batch fetches on the existing in-memory
 store. It does not persist responses across restarts. [Media metadata](../patches/servo/media-duration.patch)
 queries a seekable pipeline once when its first duration is unknown.
@@ -144,7 +144,9 @@ reads the page's declared duration when the first player snapshot omits it.
   deferred error reporting for pending modules. On newer builds,
   [upstream’s asynchronous handler](https://github.com/servo/servo/commit/7b127267076)
   covers both pending and settled evaluations. Only one handler reports
-  each rejection.
+  each rejection. In the packaged macOS preview, a local module using
+  top-level `await` resolved to 42. The rejection case produced one error
+  with the module URL and line number and no unhandled rejection.
 - [Web Locks](https://github.com/Goddv/servo/commit/fe984769b83) implements
   `navigator.locks` for windows and workers. A thread in the storage component
   holds every origin's lock manager. Documents release their locks when they
@@ -359,9 +361,10 @@ Servo checkout (for example `../Heion-servo-surfman`) and applies
 - [DirectComposition on Windows](../patches/surfman/0001-angle-direct-composition.patch):
   with `SURFMAN_ANGLE_DIRECT_COMPOSITION` set, ANGLE presents the window
   through DirectComposition with a premultiplied-alpha swap chain, which is
-  what lets Mica show through (`docs/WINDOWS-MATERIALS.md`). Without it, or
-  when ANGLE refuses, the surface is the ordinary opaque one. Offer upstream
-  once it is proven.
+  one way to show [Windows materials](WINDOWS-MATERIALS.md). ANGLE may
+  omit the extension when using surfman’s D3D11 device. Heion keeps the
+  redirection bitmap so the regular alpha surface can also show the DWM
+  backdrop. A rejected backdrop request leaves the window opaque.
 
 Heion includes Servo's default web feature group and enables its experimental
 web preferences for layout, storage, workers, and other implemented APIs.
@@ -392,11 +395,21 @@ take over when the selector is supported.
 
 ## Build from a recorded revision
 
-GitHub resolves the two Servo revisions once per run. Both architectures build
-the same patched tree and use the same resolved Cargo lockfile. Each release
-includes `servo-revisions.txt` and `Heion-Cargo.lock`. To rebuild the release
-from its source tarball, copy that lockfile to `Cargo.lock` and use the two
-commit IDs from `servo-revisions.txt`.
+The [release workflow](../.github/workflows/release.yml) resolves both
+Servo commits once and passes the pair to macOS, Linux and Windows.
+macOS and Linux each prepare a lockfile and patched tree for their two
+architectures. Windows resolves its own lockfile against the same pair.
+The draft includes the macOS preparation job’s `servo-revisions.txt` and
+`Heion-Cargo.lock`. Compare the platform logs and lockfiles before using
+those files to reproduce a build.
+
+Standalone Linux and Windows workflows accept `servo-upstream` and
+`servo-fork` together. With either missing they resolve both main branches
+again. A standalone macOS run resolves the pair itself. Two runs of the
+same Heion commit can therefore build different engines.
+
+To rebuild from a source tarball, copy `Heion-Cargo.lock` to `Cargo.lock`
+and use the two commits in `servo-revisions.txt`.
 
 ```sh
 HEION_SERVO_UPSTREAM='<upstream commit>' HEION_SERVO_FORK='<fork commit>' HEION_LOCKED=1 \

@@ -95,7 +95,7 @@ pub(crate) fn chrome(painter: &egui::Painter, p: &Palette, rect: Rect, radius: u
 
 /// Use the same curve as the stroke, including where the platform clamps
 /// a short row to a capsule. A linear colour field needs no interior vertices.
-fn wash(rect: Rect, radius: f32, from: Color32, to: Color32) -> Shape {
+pub(super) fn wash(rect: Rect, radius: f32, from: Color32, to: Color32) -> Shape {
     let mut mesh = Mesh::default();
     for (i, (at, _)) in glass::outline(rect, radius, 6).into_iter().enumerate() {
         let t = (at.x - rect.left()) / rect.width().max(1.0);

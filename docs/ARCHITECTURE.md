@@ -34,10 +34,9 @@ routing, [`redraw.rs`](../src/redraw.rs) composes and presents a frame, and
 [`actions.rs`](../src/actions.rs) applies the `UiAction`s the chrome returns.
 The chrome itself is [`src/ui/`](../src/ui/), one file per part (sidebar, tab
 row, address pill, cards, pages) and the Settings controls under
-[`src/ui/settings_page/`](../src/ui/settings_page/). It starts no threads,
-reads no clock and touches no files beyond one profile photo: what it needs
-from the system arrives in `ChromeContext`, and what it wants done leaves as a
-`UiAction`.
+[`src/ui/settings_page/`](../src/ui/settings_page/). `ChromeContext`
+supplies browser state and desktop capabilities. The controls update that
+state and return `UiAction`s for work such as navigation and persistence.
 
 Each frame, in `RunningApp::redraw`:
 
@@ -72,7 +71,7 @@ Two consequences worth knowing:
   context to that rect and blitting it there.
 - **Nothing clears the window framebuffer** — not surfman, not Servo. Heion
   clears it to transparent each frame, which is what lets the chrome be
-  translucent over the macOS vibrancy layer.
+  translucent over AppKit vibrancy or a supported Windows backdrop.
 
 ## Tabs
 
@@ -98,16 +97,22 @@ keywords. A result and a direct address such as `heion://settings/backdrop`
 use the same destination. The index never has to read the profile’s saved
 logins or site list. [Settings](SETTINGS.md) describes the controls.
 
-The four trouble pages (`unsupported`, `offline`, `certificate`, `notfound`)
-are the ones a load that did not work lands on. Each carries what is known
-about the failure in its own query string — `heion://unsupported?host=…&
-detail=…` — rather than in a field beside the tab, for two reasons: the address
-bar shows it, so it has to be something you can type back in; and it means the
-page reads its own address rather than a side channel, which is how the engine
-will hand the detail over on the day it can report one. Today it cannot:
-`WebViewDelegate` has no load-failure callback and no
-certificate hook, so nothing in the tree constructs these addresses
-automatically and `trouble::address` is marked as having no caller yet.
+The Heion fork reports top-level load failures through
+[`notify_load_failed`](../src/app.rs). Heion maps the network and certificate
+errors to [built-in error pages](../src/trouble.rs), keeping the failed URL
+for retry and the web view for Back. A crash drops the old view and opens
+`heion://crashed`. Retrying creates a fresh view. Certificate failures have
+no override.
+
+### Release previews
+
+The [Updates tour](../src/ui/updates_page/tour.rs) reuses the Horizon
+renderer, window palette and tab volume controls. Each example keeps its
+state in the page UI. Only explicit navigation buttons send browser actions.
+The website [runs its own examples](site/highlights.js) with captures of
+the corresponding builds. Its Rain and Chimes samples start on request.
+The [changelog](../CHANGELOG.md) links directly to the three demos. The
+updater reads [plain text](../RELEASE_NOTES.md) and needs no web content.
 
 ## Between two pages
 
@@ -172,12 +177,12 @@ The moment is the design. Shapes within a layer are drawn in the order they were
 added, so taking the copy at that point is what keeps a surface from frosting
 against its own previous reflection.
 
-Two pieces of this are macOS-only and worth knowing before porting: the window's
-backdrop is an `NSVisualEffectView` behind a transparent framebuffer, and the
-content card's corners are *erased* from the framebuffer rather than
-painted over, so the chrome can be drawn back over the hole at its own tint and
-match the chrome beside it exactly. Both are described in
-[THEMING.md](THEMING.md); neither is needed where the chrome is opaque.
+The window backdrop comes from AppKit on macOS and DWM on supported
+Windows systems. [The redraw pass](../src/redraw.rs) checks availability
+before resolving the material shared by the sidebar and **Match window**.
+Linux uses an opaque window base. The blur sampled from page content is
+independent of this choice. See [Theming](THEMING.md#glass-and-the-backdrop)
+and [Windows materials](WINDOWS-MATERIALS.md).
 
 ## The new tab page
 
@@ -198,13 +203,21 @@ and only the one that shows stays in memory. `newtab_hero.rs` lays out and
 draws the clock, date and greeting. First-run setup (`ui/setup.rs`) paints the
 chosen backdrop through the same code and shares the scene's clock, so the
 first new tab page carries on where setup ends. A scene restores the draw
-framebuffer it was given: overlay glass redirects drawing into its own.
+framebuffer it was given because overlay glass redirects drawing into its own.
+
+On a recognised software renderer or after shader creation fails, the
+paint callback requests a frame for the still image. Horizon and Wave
+share one renderer state. Fjord tracks its own. The scene clock stops
+requesting idle frames for a still image while the opening animation
+and pointer feedback can finish.
 
 `newtab_wallpaper.rs` draws the procedural gradients and prepares custom images
 on a worker before uploading a texture. `pictures.rs` keeps the reader's own
 pictures: each is resized, stored inside the profile, and has a name, dim, blur
 and focus that can be edited later. `ui/backdrops.rs` is the gallery they are
-chosen from, in groups: animated, static, and yours. The Apple Silicon bundle loads the Swift Image Playground
+chosen from. If a custom picture cannot load, New Tab, setup and the
+gallery use Grid without overwriting the saved picture. The Apple Silicon
+bundle loads the Swift Image Playground
 bridge only when the framework is available.
 
 On macOS, `aerial` reads local wallpaper manifests and previews. Only an

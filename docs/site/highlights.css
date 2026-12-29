@@ -1,0 +1,165 @@
+.highlights {
+  position: relative;
+  border-top: 1px solid var(--line);
+  padding-block: var(--pad);
+}
+.deep-link { position: absolute; inset: 0 auto auto 0; }
+.highlights-header {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 1.5rem; margin-bottom: clamp(1.7rem, 3.2vw, 3rem);
+}
+.topics { display: flex; gap: clamp(1.2rem, 2.4vw, 2.5rem); }
+.topics button {
+  position: relative; display: flex; align-items: center; gap: .55rem;
+  font-size: .98rem; font-weight: 580; min-height: 46px; color: var(--muted);
+}
+.topics span { color: var(--accent); font-size: .78em; font-variant-numeric: tabular-nums; }
+.topics button:hover, .topics [aria-selected=true] { color: var(--ink); }
+.topics button::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 2px;
+  background: var(--accent); border-radius: 2px; transform: scaleX(0);
+}
+.topics [aria-selected=true]::after { transform: scaleX(1); }
+.example {
+  display: grid; align-items: center; grid-template-columns: minmax(0, 1.45fr) minmax(21rem, 1fr);
+  gap: clamp(2.2rem, 5vw, 6rem);
+}
+.showcase {
+  position: relative; aspect-ratio: 3 / 2; isolation: isolate;
+  border-radius: clamp(.55rem, 1.3vw, 1.2rem);
+  box-shadow: 0 1.4rem 3.5rem -1rem var(--shadow);
+}
+.example-copy { max-width: 43ch; }
+.example-copy h3 { font-size: clamp(1.75rem, 2.6vw, 2.5rem); line-height: 1.08; letter-spacing: -.045em; }
+.example-copy h3 + p { margin: 1rem 0 1.5rem; line-height: 1.6; font-size: clamp(1rem, 1.3vw, 1.12rem); }
+.example-copy .hint, .desktop-choice { margin-top: .9rem; font-size: .89rem; color: var(--muted); }
+.options {
+  display: inline-flex; gap: .2rem; padding: .23rem; background: var(--field);
+  border: 1px solid var(--line); border-radius: calc(var(--control) + .25rem);
+}
+.options button {
+  display: flex; align-items: center; justify-content: center; gap: .45rem;
+  padding: .45rem clamp(.58rem, 1vw, 1rem); min-height: 42px; border-radius: var(--control);
+  font-size: .91rem; font-weight: 560; color: var(--muted);
+}
+.options button:hover { color: var(--ink); background: var(--field); }
+.options [aria-pressed=true], .options [aria-pressed=true]:hover {
+  color: var(--accent-ink); background: var(--accent); box-shadow: inset 0 1px 0 #ffffff53;
+}
+
+/* The range covers the whole image. Its thumb remains reachable at either edge. */
+.comparison { --split: 45%; overflow: hidden; }
+.comparison img { position: absolute; inset: 0; height: 100%; }
+.night-view { clip-path: inset(0 calc(100% - var(--split)) 0 0); }
+.comparison input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
+  opacity: 0; cursor: ew-resize; touch-action: pan-y; direction: ltr;
+}
+.comparison input::-webkit-slider-thumb { width: 1px; }
+.comparison input::-moz-range-thumb { width: 1px; }
+.comparison:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 4px; }
+.divider { position: absolute; inset: 0; pointer-events: none; }
+.divider::before {
+  content: ""; position: absolute; left: var(--split); inset-block: 0; transform: translateX(-50%);
+  width: 2px; background: white; box-shadow: 0 0 .4rem #01183255;
+}
+.divider svg {
+  position: absolute; top: 24%; left: clamp(1.9rem, var(--split), 100% - 1.9rem);
+  transform: translate(-50%, -50%);
+  width: 2.8rem; height: 2.8rem; padding: .55rem; border-radius: 50%;
+  color: #143649; background: #f7fffe; border: 1px solid white;
+  box-shadow: 0 3px 1.2rem #03173550; stroke-width: 2;
+}
+.highlights:not(.ready) :is(.divider, .comparison input, .options, .hint),
+.highlights:not(.ready) ~ .features .try-audio { display: none; }
+
+.base-view { display: grid; place-items: center; box-shadow: none; }
+.base-view .zoom { box-shadow: 0 1.4rem 3.5rem -1rem var(--shadow); overflow: hidden; }
+.base-view img { aspect-ratio: auto; }
+.base-view .linux { width: 95.238%; } /* Fit the 10:7 capture in the 3:2 stage. */
+.base-view .expand { opacity: 1; }
+.desktop-choice { display: flex; align-items: center; gap: .55rem; }
+.desktop-choice select {
+  font: inherit; color: var(--ink); background: var(--field);
+  min-height: 42px; padding: .35rem .7rem; border: 1px solid var(--line); border-radius: var(--control);
+}
+.desktop-choice select:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.swatch {
+  display: block; width: 1rem; height: 1rem; border-radius: 50%;
+  border: 1px solid #6c77866e; background: linear-gradient(90deg, #f8f8f8 50%, #303233 50%);
+}
+[value=neutral] .swatch { background: linear-gradient(90deg, #caf6ee 50%, #215450 50%); }
+#base-demo:has([value=windows]:checked) [value=neutral] .swatch { background: linear-gradient(90deg, #d6ebff 50%, #213759 50%); }
+
+/* Recreate only the part of the sidebar that controls tab sound. */
+.soundscape {
+  display: grid; place-items: center; padding: 1rem;
+  background: var(--landscape) center / cover;
+}
+.audio-sidebar {
+  width: min(100%, 22rem); min-width: 0; padding: .7rem;
+  background: var(--surface); backdrop-filter: blur(20px);
+  border: 1px solid var(--line); border-radius: 1.35rem;
+  box-shadow: 0 1rem 3rem #061c3844, inset 0 1px 1px #ffffff38;
+}
+.space, .track { display: flex; gap: .75rem; align-items: center; padding-left: .72rem; }
+.space { min-height: 42px; font-size: 1.04rem; font-weight: 600; }
+.space span:last-child { margin-left: auto; padding-right: .72rem; color: var(--muted); font-size: .8rem; font-weight: 500; }
+.track {
+  margin-top: .3rem; padding-right: .2rem; min-height: 50px;
+  font-size: .97rem; border: 1px solid transparent; border-radius: var(--control);
+}
+.track.active {
+  background: linear-gradient(115deg, var(--wash), var(--field));
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.track button {
+  display: grid; place-items: center; flex: none; margin-left: auto;
+  width: 44px; height: 44px; border-radius: var(--control); color: var(--ink);
+}
+.track button:hover { color: var(--accent); background: var(--field); }
+.track svg { width: 1.25rem; height: 1.25rem; }
+.track input { margin: 0 0 0 auto; width: 38%; min-width: 0; height: 40px; accent-color: var(--accent); }
+.track input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.track.active button { margin-left: 0; }
+.track .silent, .track.muted .waves { display: none; }
+.track.muted .silent { display: block; }
+.play svg { fill: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .snapping .night-view { transition: clip-path .4s cubic-bezier(.15,.82,.26,1); }
+  .snapping .divider::before, .snapping .divider svg { transition: left .4s cubic-bezier(.15,.82,.26,1); }
+  .topics button::after { transition: transform .24s; }
+  .example-copy, .track.active input { animation: settle .36s cubic-bezier(.15,.82,.26,1); }
+  .options button, .track { transition: background-color .18s, color .18s, border-color .18s; }
+}
+@media (max-width: 66rem) {
+  .highlights-header { gap: .75rem; }
+  .topics { gap: 1.15rem; }
+  .topics button { font-size: .91rem; }
+}
+@media (max-width: 55rem) {
+  .highlights-header { flex-direction: column; }
+  .example { grid-template-columns: minmax(0, 1fr); gap: 1.85rem; }
+  .showcase { width: min(100%, 39rem); margin-inline: auto; }
+  .example-copy { max-width: 48ch; text-align: center; margin-inline: auto; }
+  .example-copy .eyebrow { margin-bottom: .65rem; }
+  .example-copy h3 + p { margin: .7rem 0 1rem; }
+  .example-copy .play { margin-inline: auto; }
+  .desktop-choice { justify-content: center; }
+}
+@media (max-width: 40rem) {
+  .site-header nav { gap: .5rem; font-size: .89rem; }
+  .highlights-header { text-align: center; }
+  .topics { width: 100%; gap: .5rem; justify-content: space-between; }
+  .topics button { gap: .25rem; }
+  .example-copy h3 { font-size: 1.6rem; }
+  .soundscape { padding: .6rem; }
+  .audio-sidebar { padding: .35rem; }
+  .track { gap: .48rem; padding-left: .5rem; }
+}
+@media (max-width: 23rem) {
+  .site-header nav, .topics button { font-size: .81rem; }
+  .options button { font-size: .84rem; }
+  .options svg, .topics span { display: none; }
+  .track { font-size: .89rem; }
+}

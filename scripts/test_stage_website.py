@@ -65,6 +65,22 @@ class WebsiteTests(unittest.TestCase):
         )
         return page
 
+    def test_release_tour_links_and_comparison_assets(self):
+        page = self.stage("0.2.9.3")
+        notes = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        for topic in ("whats-new", "appearance", "tab-volume"):
+            self.assertIn(f"https://goddv.github.io/Heion/#{topic}", notes)
+            self.assertEqual(page.count(f'id="{topic}"'), 1)
+            self.assertIn(f'data-link="{topic}"', page)
+        for file in ("highlights.js", "highlights.css"):
+            self.assertIn(f'"site/{file}"', page)
+            self.assertTrue((self.output / "site" / file).is_file())
+        for desktop in ("linux", "windows"):
+            for base in ("basic", "neutral"):
+                for mode in ("light", "dark"):
+                    image = self.output / "site" / f"{desktop}-{base}-{mode}.webp"
+                    self.assertTrue(image.is_file(), image)
+
     def test_preview_keeps_public_installers(self):
         page = self.stage("0.2.9.3")
         self.assertIn("Heion 0.3 preview · Codename Fjord", page)

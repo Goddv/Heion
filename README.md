@@ -4,7 +4,7 @@
 
 # Heion
 
-**A calm, workspace-oriented browser built on the [Servo][servo] engine.**
+**A browser built on [Servo][servo], with a Space for each project.**
 
 [![Latest release](https://img.shields.io/github/v/release/Goddv/Heion?label=release)](https://github.com/Goddv/Heion/releases/latest)
 [![Check](https://github.com/Goddv/Heion/actions/workflows/check.yml/badge.svg)](https://github.com/Goddv/Heion/actions/workflows/check.yml)
@@ -13,29 +13,36 @@
 
 [Website](https://goddv.github.io/Heion/) ·
 [Download](https://github.com/Goddv/Heion/releases/latest) ·
-[What's new](RELEASE_NOTES.md) ·
+[Release notes](RELEASE_NOTES.md) ·
 [Roadmap](docs/TODO.md) ·
 [Discussions](https://github.com/Goddv/Heion/discussions)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/site/fjord-night.webp">
-  <img src="docs/site/fjord-day.webp" width="900" alt="Heion with the Spaces sidebar and the Fjord landscape on New Tab">
-</picture>
+<a href="https://goddv.github.io/Heion/#whats-new">
+  <img src="docs/preview/Heion-0.3.webp" width="960" alt="Explore Heion 0.3 in the interactive demo. The Studio Space is open beside a new tab showing sunrise over Earth in Horizon.">
+</a>
 
-<sub>Heion 0.3 on macOS with the Fjord backdrop</sub>
+**Heion 0.3.0 preview · Fjord** &nbsp; [Try the interactive demo →](https://goddv.github.io/Heion/#whats-new)
+
+[Spaces & tab search](#find-a-tab-without-leaving-the-keyboard) ·
+[Backdrops & window style](#make-the-window-yours) ·
+[Settings by task](#find-a-setting-by-task) ·
+[Updating Heion](docs/UPDATES.md)
 
 </div>
 
-Heion (平穏, *heion*) means a steady, untroubled calm. It is a desktop browser
-for macOS, Linux and Windows that keeps your tabs in **Spaces**, stays out of
-the way while you read, and is built on [Servo][servo], an independent web
-engine written in Rust.
+Heion (平穏, *heion*) means a steady, untroubled calm. It runs on macOS,
+Linux and Windows using [Servo][servo], an independent web engine written
+in Rust. Switch projects from the sidebar, find a tab from the address bar
+or adjust the volume of just one tab.
 
-**Heion 0.3 is codenamed Fjord.** Select a Space in the sidebar, find a
-tab from the address bar or change the volume of a single tab. The
-[Settings guide](docs/SETTINGS.md) shows where familiar controls have
-moved. The [latest published release](https://github.com/Goddv/Heion/releases/latest)
-may be earlier than this checkout.
+The picture shows **Horizon** on macOS in light mode. **Fjord** is the
+codename for Heion 0.3. Open `heion://updates` in 0.3 to switch between
+sunrise and night, compare window styles and try the tab volume controls
+offline. The previews leave your settings and playing tabs alone.
+
+[01 · Compare day and night](https://goddv.github.io/Heion/#whats-new) ·
+[02 · See Basic and Neutral](https://goddv.github.io/Heion/#appearance) ·
+[03 · Mix Rain and Chimes](https://goddv.github.io/Heion/#tab-volume)
 
 > [!NOTE]
 > Some sites display incorrectly or cannot play video. Extensions and sync
@@ -43,19 +50,19 @@ may be earlier than this checkout.
 
 ## Install
 
-Download the right file from the
-[latest release](https://github.com/Goddv/Heion/releases/latest).
+Choose a file from the [latest published release](https://github.com/Goddv/Heion/releases/latest).
+The version there may be earlier than this checkout.
 
 | System | Download | Notes |
 | --- | --- | --- |
 | **macOS 15 or later** | `Heion-…-arm64.dmg` (Apple Silicon) or `Heion-…-x86_64.dmg` (Intel) | Drag Heion into Applications. Check **Settings → About & Updates** in 0.3, or open `heion://updates`. |
 | **Ubuntu, Debian** | `heion_…_amd64.deb` or `heion_…_arm64.deb` | Updates install from inside Heion. |
 | **Fedora** | `heion-….x86_64.rpm` or `heion-….aarch64.rpm` | Updates install from inside Heion. |
-| **Any Linux** | `Heion-….AppImage` (Ubuntu 22.04 or newer), `.flatpak`, `.snap` or a tarball | An AppImage replaces itself. Other GitHub packages link to the new download. |
+| **Other Linux installations** | `Heion-….AppImage` (Ubuntu 22.04 or newer), `.flatpak`, `.snap` or a tarball | An AppImage replaces itself. The Flatpak, snap and tarball from GitHub link to the new download. |
 | **Arch Linux** | Not on the AUR yet | `./scripts/package-linux.sh --pkgbuild` makes PKGBUILDs for `heion-bin` and `heion` to build with `makepkg`. |
-| **Windows 10 (1809) or later** | `Heion-…-windows-x64-install.exe` (recommended), or the classic `-setup.exe` | The install.exe trusts Heion's certificate once, then installs the MSIX, which updates itself. The builds are not code-signed by a public authority yet, so Windows warns on first run. |
+| **Windows 10 (1809) or later, x64** | `Heion-…-windows-x64-install.exe` (recommended), or the classic `-setup.exe` | The first option installs Heion’s certificate and the MSIX package. Windows may warn on first run because Heion uses a self-signed certificate. |
 
-For copies installed before 0.2.0, download a current release once.
+On Macs running a version earlier than 0.2.0, download a current release once.
 See [Installation and updates](docs/UPDATES.md).
 
 ## Explore Heion 0.3
@@ -88,11 +95,14 @@ In **Settings → Home & New Tab**, choose a backdrop, add widgets or switch
 to your homepage. The Fjord landscape changes from day to night with your
 theme. Your accent colours the aurora and its reflection in the water.
 In light mode, Horizon shows sunrise over Earth and Wave traces moving
-ridges in your accent colour.
+ridges in your accent colour. On software renderers these three scenes
+use still pictures. Try Aurora, Tidelight or Afterglow for gentle motion.
 
 For a quieter New Tab, select **Static → Match window**. In **Appearance
 → Base**, choose **Basic** for a plain window or **Neutral** for a hint
-of accent colour. On supported systems, choose the window material here too.
+of accent colour. On supported Macs and Windows 11 PCs, you can also
+pick the [window material](docs/SETTINGS.md#match-new-tab-to-the-window).
+Linux uses an opaque window with the same two bases.
 
 On Mac, use an Apple aerial already on your computer or download just the
 movie you choose. The footage keeps its original colours.
@@ -147,7 +157,7 @@ prepares Servo and builds Heion. See [Heion on Linux](docs/LINUX_NATIVE.md).
 ## Get involved
 
 - **Found a bug?** [Open an issue](https://github.com/Goddv/Heion/issues/new/choose).
-  If a page draws wrongly, it may be the engine; the issue form helps you tell.
+  The issue form helps you narrow down rendering problems.
 - **Have a question or an idea?** Start a
   [discussion](https://github.com/Goddv/Heion/discussions).
 - **Want to help?** Read [CONTRIBUTING.md](CONTRIBUTING.md). Heion is looking

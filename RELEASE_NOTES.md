@@ -15,8 +15,10 @@
   settles.
 - If a photo is missing, Settings now shows the same Grid as New Tab.
   Your photo returns as soon as it loads.
-- Select the picture in Updates to see Horizon at sunrise or at night.
-  Look for sunlight on the ocean in Horizon and fine threads of light
+- In Updates, switch Horizon from day to night, compare Basic and Neutral
+  and try the volume sliders on two silent sample tabs. Your settings and
+  the sound in your own tabs stay as they were.
+- Look for sunlight on the ocean in Horizon and fine threads of light
   in Wave. In light mode, your Space colour stands out against a softer
   sky. Aurora, Tidelight and Afterglow have new layers of light and motion.
 - Use the arrow keys to switch sections in Settings. The highlight and

@@ -1,10 +1,22 @@
 # Heion on Linux
 
-Heion on Linux is the same browser as on the Mac: the same egui interface,
-the same in-process Servo built from the Heion fork (`docs/SERVO.md`), the
-same profile on disk. What differs is what the desktop provides, and on Linux
-Heion asks the desktop for it rather than imitating it. The code for that is
-`src/freedesktop.rs` and `src/window_buttons.rs`.
+Linux uses the same egui interface and in-process [Servo engine](SERVO.md)
+as macOS and Windows. The desktop integration lives in
+[`freedesktop.rs`](../src/freedesktop.rs) and
+[`window_buttons.rs`](../src/window_buttons.rs).
+
+## Appearance in the 0.3 preview
+
+In **Settings → Appearance → Base**, **Basic** keeps the window plain and
+**Neutral** adds a hint of the accent. Choose **Match window** in
+[Home & New Tab](SETTINGS.md#match-new-tab-to-the-window) to use that base
+on new tabs. Linux draws an opaque window and omits the native material
+selector. Controls can still blur content inside the window.
+
+On software renderers such as Mesa llvmpipe, Fjord, Horizon and Wave
+settle on still pictures. Aurora, Tidelight and Afterglow can still move.
+The [preview checks](PARITY.md#platform-validation) covered X11 and Wayland
+on Ubuntu 24.04 with software rendering.
 
 ## Wayland
 
@@ -50,6 +62,7 @@ Plasma's on KDE, and the same code works inside Flatpak.
 | --- | --- |
 | Light or dark | `org.freedesktop.appearance color-scheme`, followed live |
 | Accent colour | `org.freedesktop.appearance accent-color`, as **Desktop accent** |
+| Reduced motion | The portal’s `reduced-motion` preference, falling back to GNOME’s `enable-animations` or Plasma’s `AnimationDurationFactor` |
 | Interface font | GNOME's `font-name` or Plasma's `font`, resolved by fontconfig |
 | Window buttons | `org.gnome.desktop.wm.preferences button-layout` |
 | Open and choose files | the FileChooser portal; zenity or kdialog without one |
@@ -64,21 +77,20 @@ crossfade the chrome to the new colours.
 
 ## Building
 
-On Fedora or Ubuntu one line installs what is needed, prepares Servo and
-builds `target/release/heion`:
+From a Heion checkout on Fedora, Debian or Ubuntu, run the following to
+install dependencies, prepare Servo and build the browser with streaming
+media and engine downloads.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Goddv/Heion/heion/linux/scripts/build-linux.sh | bash
+HEION_FEATURES=engine-downloads,media-source ./scripts/build-linux.sh
 ```
 
-From a checkout, `./scripts/build-linux.sh` does the same, and
-`HEION_RUN=1 ./scripts/build-linux.sh` starts Heion when it finishes.
-`scripts/package-linux.sh` and the AppImage and Flatpak scripts package it.
+Add `HEION_RUN=1` to start the browser after the build.
+See [Packaging](PACKAGING.md#linux) for distribution formats and
+[Linux updates](UPDATES.md#linux-updates) for the update path each uses.
 
 ## Not on Linux
 
-The Mac's Liquid Glass and window vibrancy are AppKit's; on Linux the chrome
-uses Heion's own frosted material instead. Image Playground, the Sparkle
-updater and the macOS appearance shortcuts are macOS only. A compositor that
-draws no shadow for undecorated windows, GNOME's among them, shows Heion's
-window without one.
+Image Playground and Apple aerials are macOS features. Linux uses its own
+signed update feed. A compositor that draws no shadow for undecorated
+windows, including GNOME’s, shows Heion’s window without one.
