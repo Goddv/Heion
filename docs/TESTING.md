@@ -833,6 +833,10 @@ holds permission. Any local file with a few buttons on it does.
       GStreamer travelled with it).
 - [ ] When validating a Linux preview, install the `.deb` or `.rpm`, start
       Heion and navigate to the local fixture.
+- [ ] In a disposable Debian or RPM installation, update a running Heion
+      0.3 or later through Install Update. Choose Restart to Update. Check
+      that the old process exits, one new window opens with the same
+      profile and About shows the new version.
 - [ ] When validating a Windows preview, run the `.exe` from the unzipped
       folder, confirm it opens without a console window, and navigate to the
       local fixture.

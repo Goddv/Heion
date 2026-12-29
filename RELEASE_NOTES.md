@@ -47,6 +47,9 @@
   one download fails, Heion keeps the previous set.
 - On Linux, Debian, RPM and Arch packages include the dependencies
   needed to open Heion on a minimal X11 desktop.
+- Starting with this version, Restart to Update reopens Heion after a
+  Debian or RPM package update. If an older version closes while updating
+  to 0.3, open Heion again from your applications menu.
 
 ## 0.2.9.3 — 28 December 2026
 

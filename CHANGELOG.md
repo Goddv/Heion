@@ -73,6 +73,9 @@
 - Debian, RPM and Arch packages declare the X11 libraries loaded by winit.
   The AppImage CI runner installs the same libraries. Launch checks wait
   for the local test page and tolerate legacy X11 window title encoding.
+- On Linux, Restart to Update uses the path saved at launch. After apt or
+  dnf replaces the running executable, Heion can reopen the new package
+  even when the kernel marks the previous file as deleted.
 - The build resolves the HTTP loader and module evaluation changes together.
   It keeps Servo’s asynchronous error reporting for JavaScript modules,
   including modules that use top-level `await`.

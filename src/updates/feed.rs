@@ -69,8 +69,8 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 #[derive(Clone, Debug, PartialEq)]
 enum Install {
     AppImage(PathBuf),
-    Deb,
-    Rpm,
+    Deb(PathBuf),
+    Rpm(PathBuf),
     Flatpak,
     Snap,
     Tarball,
@@ -101,9 +101,9 @@ impl Install {
                 .is_ok_and(|status| status.success())
         };
         if owned("dpkg-query", "-S") {
-            Self::Deb
+            Self::Deb(executable)
         } else if owned("rpm", "-qf") {
-            Self::Rpm
+            Self::Rpm(executable)
         } else {
             Self::Tarball
         }
@@ -126,8 +126,8 @@ impl Install {
     fn format(&self) -> &'static str {
         match self {
             Self::AppImage(_) => "appimage",
-            Self::Deb => "deb",
-            Self::Rpm => "rpm",
+            Self::Deb(_) => "deb",
+            Self::Rpm(_) => "rpm",
             Self::Flatpak => "flatpak",
             Self::Snap => "snap",
             Self::Tarball => "tarball",
@@ -135,7 +135,17 @@ impl Install {
     }
 
     fn installs_itself(&self) -> bool {
-        matches!(self, Self::AppImage(_) | Self::Deb | Self::Rpm)
+        self.relaunch_path().is_some()
+    }
+
+    /// Keep the path detected at startup. After apt or dnf replaces the
+    /// running binary, /proc/self/exe can point at a backup or end in
+    /// " (deleted)". For AppImage, start the image outside its temporary mount.
+    fn relaunch_path(&self) -> Option<&Path> {
+        match self {
+            Self::AppImage(path) | Self::Deb(path) | Self::Rpm(path) => Some(path),
+            Self::Flatpak | Self::Snap | Self::Tarball => None,
+        }
     }
 
     /// Whether an update can go in without asking anyone anything, and so
@@ -440,15 +450,11 @@ impl Updater {
         let _ = self.requests.send(Request::Configure(preference));
     }
 
-    /// What to start once Heion has quit to update, and its arguments: the
-    /// AppImage file itself rather than the binary inside its mount, which
-    /// goes away when Heion quits.
     #[cfg(target_os = "linux")]
     pub fn relaunch_target(&self) -> Option<(PathBuf, Vec<OsString>)> {
-        match &self.install {
-            Install::AppImage(path) => Some((path.clone(), Vec::new())),
-            _ => std::env::current_exe().ok().map(|path| (path, Vec::new())),
-        }
+        self.install
+            .relaunch_path()
+            .map(|path| (path.to_owned(), Vec::new()))
     }
 
     /// On Windows: the NSIS setup that was downloaded, silently, told to
@@ -736,8 +742,8 @@ impl Worker {
                     Failure::Error(format!("could not replace {}: {error}", current.display()))
                 })
             },
-            Install::Deb => system_install(&["apt-get", "install", "-y"], package),
-            Install::Rpm => system_install(&["dnf", "install", "-y"], package),
+            Install::Deb(_) => system_install(&["apt-get", "install", "-y"], package),
+            Install::Rpm(_) => system_install(&["dnf", "install", "-y"], package),
             _ => Err(Failure::Manual("this install cannot update itself".into())),
         }
     }
@@ -884,6 +890,23 @@ fn newer(candidate: &str, installed: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{Preferences, newer};
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn restart_uses_the_install_path_saved_before_replacement() {
+        use super::{Install, Path};
+
+        let binary = Path::new("/usr/lib/heion/heion");
+        let image = Path::new("/home/test/Applications/Heion Browser.AppImage");
+        for install in [Install::Deb(binary.into()), Install::Rpm(binary.into())] {
+            assert_eq!(install.relaunch_path(), Some(binary));
+            assert!(!install.installs_quietly());
+        }
+        assert_eq!(Install::AppImage(image.into()).relaunch_path(), Some(image));
+        for install in [Install::Flatpak, Install::Snap, Install::Tarball] {
+            assert!(install.relaunch_path().is_none());
+        }
+    }
 
     #[test]
     fn reminder_survives_restart_and_repeats_a_notice_once() {

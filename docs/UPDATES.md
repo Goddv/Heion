@@ -48,6 +48,11 @@ installed:
 | `.rpm` | The same, through `pkexec dnf install`. |
 | Flatpak bundle, snap, tarball | Says a new version exists and links to the download, because these cannot replace themselves. |
 
+Starting with 0.3, **Restart to Update** reopens the installed program at
+the path Heion saved on launch, even after apt or dnf has replaced the
+running file. When upgrading from an earlier version, you may need to
+open Heion again from the applications menu.
+
 Preferences are kept in `~/.config/heion/updates.json`, shared by every
 profile. Builds without the release key, such as forks and local builds, do
 not check for updates.
