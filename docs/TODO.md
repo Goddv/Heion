@@ -44,6 +44,13 @@ regression fixture and run the affected
 
 ## 3. Daily browsing
 
+- [ ] **Keyboard focus and contrast.** In dark mode, check the selected
+  Search, Open tabs and Actions labels against the tinted command bar.
+  Keep the focus ring on filled buttons visible against both the button
+  and its card. Test Backdrop and Tab Management in Updates. Trace the
+  unmarked Tab stop between a tab’s close button and the page on macOS.
+  Repeat with a light theme and custom Space colours.
+
 - [ ] **Site data controls.** Include IndexedDB and Cache Storage in the
   browser’s site list and clearing actions. Coordinate open connections,
   stop active transactions and test clearing one origin, all origins and
