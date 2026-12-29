@@ -178,7 +178,7 @@ pub(super) fn window_sketch(
     layout: Layout,
     acting: f32,
 ) {
-    let background = chrome.settings.new_tab_background;
+    let background = chrome.background();
     let photo = chrome.wallpaper.photo();
     super::setup::layout_sketch(
         painter,

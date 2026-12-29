@@ -13,6 +13,8 @@
 - Settings only shows glass options your window can use. If your graphics
   driver needs a still picture, Heion stops redrawing the scene once it
   settles.
+- If a photo is missing, Settings now shows the same Grid as New Tab.
+  Your photo returns as soon as it loads.
 - Select the picture in Updates to see Horizon at sunrise or at night.
   Look for sunlight on the ocean in Horizon and fine threads of light
   in Wave. In light mode, your Space colour stands out against a softer

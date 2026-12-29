@@ -64,10 +64,7 @@ pub(super) fn browser(ui: &mut Ui, chrome: &ChromeContext, view: &View, height: 
 
     let corners = CornerRadius::same(radius.saturating_sub(inset as u8));
     let photo = chrome.wallpaper.photo();
-    let background = match chrome.settings.new_tab_background {
-        NewTabBackground::CustomImage if photo.is_none() => NewTabBackground::Grid,
-        chosen => chosen,
-    };
+    let background = chrome.background();
     let mut page_palette = view.palette;
     // The CPU scene thumbnail is cached by accent. Regenerate it once per
     // choice, without rebuilding it at every step of the chrome's fade.

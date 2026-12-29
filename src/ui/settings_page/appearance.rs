@@ -73,10 +73,7 @@ pub(super) fn settings_appearance(
         // The backdrop picker owns the selection. Show its current value
         // here and keep navigation in both directions within reach.
         let (label, target) = match chrome.settings.new_tab_page {
-            NewTabPage::HeionPage => (
-                chrome.settings.new_tab_background.label(),
-                "newtab-backdrop",
-            ),
+            NewTabPage::HeionPage => (chrome.background().label(), "newtab-backdrop"),
             NewTabPage::Homepage => (tr("settings-homepage"), "settings-new-tabs"),
         };
         setting_row(ui, palette, tr("common-new-tab"), None, |ui| {

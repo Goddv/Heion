@@ -13,7 +13,7 @@ use egui::{Context, TextureHandle};
 use image::{DynamicImage, ImageDecoder as _, ImageReader, RgbaImage, imageops};
 use serde::{Deserialize, Serialize};
 
-use crate::{WakerEvent, l10n::text as tr};
+use crate::{WakerEvent, l10n::text as tr, settings::NewTabBackground};
 
 const MAX_BYTES: usize = 32 * 1024 * 1024;
 const MAX_TEXTURE_SIZE: u32 = 3072;
@@ -232,8 +232,17 @@ impl State {
         self.library.pictures.iter().find(|each| each.id == id)
     }
 
-    /// The picture to draw behind a new tab, once there is something of it.
-    pub fn photo(&self) -> Option<Photo> {
+    /// Keep the saved choice intact while its file or thumbnail is missing.
+    pub fn background(&self, choice: NewTabBackground) -> NewTabBackground {
+        match choice {
+            NewTabBackground::CustomImage if self.shown_texture().is_none() => {
+                NewTabBackground::Grid
+            },
+            _ => choice,
+        }
+    }
+
+    fn shown_texture(&self) -> Option<(&Picture, &TextureHandle)> {
         let picture = self.shown()?;
         let soft = self
             .soft
@@ -246,12 +255,14 @@ impl State {
             .filter(|(id, _)| *id == picture.id)
             .map(|(_, texture)| texture);
         // Until the picture has been read, its thumbnail stands in for it.
-        let texture = soft
-            .or(full)
-            .or_else(|| self.thumbnails.get(&picture.id))?
-            .clone();
+        let texture = soft.or(full).or_else(|| self.thumbnails.get(&picture.id))?;
+        Some((picture, texture))
+    }
+
+    pub fn photo(&self) -> Option<Photo> {
+        let (picture, texture) = self.shown_texture()?;
         Some(Photo {
-            texture,
+            texture: texture.clone(),
             dim: picture.dim,
             focus: picture.focus,
         })
@@ -627,6 +638,22 @@ mod tests {
         assert!(read_kept(&folder, 3, false).unwrap().full.is_none());
         assert!(read_kept(&folder, 4, false).is_err());
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn missing_photos_use_grid_until_the_selected_picture_is_ready() {
+        use NewTabBackground::{CustomImage, Grid, Window};
+
+        let ctx = Context::default();
+        assert_eq!(State::default().background(CustomImage), Grid);
+        let mut pictures = state(&[1, 2]);
+        pictures.loaded(&ctx, Ok(loaded(2)));
+        assert_eq!(pictures.background(CustomImage), Grid);
+        pictures.loaded(&ctx, Ok(loaded(1)));
+        assert_eq!(pictures.background(CustomImage), CustomImage);
+        pictures.full = None;
+        assert_eq!(pictures.background(CustomImage), CustomImage);
+        assert_eq!(pictures.background(Window), Window);
     }
 
     #[test]

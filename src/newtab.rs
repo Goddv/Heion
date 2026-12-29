@@ -52,13 +52,7 @@ pub fn draw(
     content: Rect,
     actions: &mut Vec<UiAction>,
 ) {
-    let background = if chrome.settings.new_tab_background == NewTabBackground::CustomImage
-        && chrome.wallpaper.photo().is_none()
-    {
-        NewTabBackground::Grid
-    } else {
-        chrome.settings.new_tab_background
-    };
+    let background = chrome.background();
     let palette = page_palette(chrome, background);
     let has_wallpaper = background.pictured(palette.dark);
 

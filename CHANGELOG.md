@@ -15,6 +15,8 @@
   display them. Windows checks both DirectComposition and DWM. Still
   scene fallbacks stop requesting animation frames after the intro.
   Horizon and Wave use portable highlight calculations on OpenGL ES.
+- Missing photos fall back to Grid in New Tab, setup and Settings,
+  including the selected tile. The saved photo returns once it loads.
 - Light Horizon places the sunrise above a moving cloud layer with shadows
   and a reflection on the ocean. The preview in Updates switches between
   sunrise and night. Wave threads fine lines through the moving points.

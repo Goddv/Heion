@@ -434,6 +434,11 @@ pub struct ChromeContext<'a> {
 }
 
 impl ChromeContext<'_> {
+    /// The backdrop New Tab, setup and Settings can actually display.
+    pub(crate) fn background(&self) -> crate::settings::NewTabBackground {
+        self.wallpaper.background(self.settings.new_tab_background)
+    }
+
     pub(crate) fn tab_icon(
         &self,
         ctx: &egui::Context,

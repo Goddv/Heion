@@ -340,7 +340,7 @@ fn backdrop(
     let window = root.ctx().content_rect();
     let now = target(root.ctx());
     let painter = root.painter().clone();
-    let chosen = chrome.settings.new_tab_background;
+    let chosen = chrome.background();
     let (before, there) = changing(root.ctx(), chosen, motion);
     let moving = chosen.scene().or(before.scene().filter(|_| there < 1.0));
     // The clock is the new tab page's, so that page finds the sky as setup
@@ -486,7 +486,7 @@ pub(crate) fn draw(root: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<
     }
     let now = target(&ctx);
     let (_, arrived) = arrival(&ctx, now);
-    let background = chrome.settings.new_tab_background;
+    let background = chrome.background();
     let mut palette = palette_over(chrome, background);
     let colour = tint(&ctx, chosen_colour(chrome), motion);
     let short = window.height() < 640.0;
@@ -764,8 +764,7 @@ fn welcome(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>,
     let style = hero::Style {
         ink: palette.text,
         shade: chrome
-            .settings
-            .new_tab_background
+            .background()
             .pictured(false)
             .then_some(Color32::from_black_alpha(160)),
         glow: palette.dark.then_some(view.colour),
@@ -1278,7 +1277,7 @@ fn layout(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAction>, 
         vec2(width, card.y * count + GAP * (count - 1.0))
     };
     let (board, _) = ui.allocate_exact_size(total, Sense::hover());
-    let background = chrome.settings.new_tab_background;
+    let background = chrome.background();
     let photo = chrome.wallpaper.photo();
     for (order, option) in Layout::ALL.into_iter().enumerate() {
         let step = if across {
@@ -1707,7 +1706,7 @@ fn summary(ui: &mut Ui, chrome: &ChromeContext, view: &View) {
     chips.push((Icon::Stack.into(), tr(base.name()), Step::Base));
     chips.push((
         Icon::Mountains.into(),
-        chrome.settings.new_tab_background.label(),
+        chrome.background().label(),
         Step::Backdrop,
     ));
     chips.push((

@@ -101,7 +101,7 @@ fn preview(ui: &mut Ui, chrome: &ChromeContext, palette: &Palette) {
     let mut painter = ui.painter().with_clip_rect(at);
     painter.multiply_opacity(0.4 + 0.6 * used);
     let radius = palette.corner(Tier::Card);
-    let background = chrome.settings.new_tab_background;
+    let background = chrome.background();
     let photo = chrome.wallpaper.photo();
     let shown = crate::newtab::page_palette(chrome, background);
     crate::newtab::paint_thumbnail(&painter, at, radius, &shown, background, photo.as_ref());

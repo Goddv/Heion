@@ -73,7 +73,7 @@ impl Choice {
     }
 
     pub fn chosen(&self, chrome: &ChromeContext) -> bool {
-        let now = chrome.settings.new_tab_background;
+        let now = chrome.background();
         match self {
             Self::Drawn(background) => now == *background,
             Self::Kept(picture) => {
