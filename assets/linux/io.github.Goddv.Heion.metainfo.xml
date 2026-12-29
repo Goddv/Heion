@@ -84,16 +84,24 @@
 
   <screenshots>
     <screenshot type="default">
-      <caption>The sidebar open, with workspaces and tabs in a column on the left</caption>
+      <caption>Spaces and tabs in the sidebar, beside the new tab page</caption>
       <image type="source">https://raw.githubusercontent.com/Goddv/Heion/main/assets/screenshots/heion-page-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>The same window with the sidebar collapsed to a slim bar</caption>
+      <caption>The sidebar hidden, so the page fills the window</caption>
       <image type="source">https://raw.githubusercontent.com/Goddv/Heion/main/assets/screenshots/heion-bar-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Two pages side by side in Split View</caption>
+      <image type="source">https://raw.githubusercontent.com/Goddv/Heion/main/assets/screenshots/heion-split-light.png</image>
     </screenshot>
     <screenshot>
       <caption>The dark theme</caption>
       <image type="source">https://raw.githubusercontent.com/Goddv/Heion/main/assets/screenshots/heion-page-dark.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Settings for the theme, window style and Space colours</caption>
+      <image type="source">https://raw.githubusercontent.com/Goddv/Heion/main/assets/screenshots/heion-settings-dark.png</image>
     </screenshot>
   </screenshots>
 
