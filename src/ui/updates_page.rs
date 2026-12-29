@@ -388,11 +388,13 @@ fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
                 if feature_button(
                     ui,
                     palette,
-                    tr("command-switch-tab"),
+                    tr("newtab-backdrop"),
                     sky,
                     palette.ink_on(sky).0,
                 ) {
-                    actions.push(UiAction::OpenCommand(super::CommandMode::TabSearch));
+                    actions.push(UiAction::OpenSettingsSection(
+                        crate::state::SettingsSection::NewTab,
+                    ));
                 }
                 if feature_button(
                     ui,
@@ -999,7 +1001,7 @@ mod tests {
     }
 
     #[test]
-    fn fjord_preview_switches_locally_and_opens_tab_search_and_appearance() {
+    fn fjord_preview_switches_locally_and_opens_new_tab_settings_and_appearance() {
         use crate::theme::{self, ThemeMode};
         use egui::Key::{Enter, Tab};
 
@@ -1052,7 +1054,7 @@ mod tests {
             assert!(matches!(
                 actions.as_slice(),
                 [
-                    super::UiAction::OpenCommand(crate::ui::CommandMode::TabSearch),
+                    super::UiAction::OpenSettingsSection(crate::state::SettingsSection::NewTab),
                     super::UiAction::OpenSettingsSection(crate::state::SettingsSection::Appearance)
                 ]
             ));

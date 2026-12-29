@@ -3554,6 +3554,7 @@ dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
  "block2 0.6.2",
+ "cc",
  "cgl",
  "dirs",
  "egui",

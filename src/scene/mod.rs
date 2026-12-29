@@ -726,7 +726,7 @@ struct Program {
 
 const CORNERS: &str = include_str!("full.vert");
 const SKY: &str = include_str!("sky.frag");
-const HAZE: &str = include_str!("haze.frag");
+const HAZE: &str = concat!(include_str!("aurora.glsl"), include_str!("haze.frag"));
 const POINTS: &str = include_str!("wave.vert");
 const POINT: &str = include_str!("wave.frag");
 

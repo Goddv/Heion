@@ -5,12 +5,17 @@
 - In Fjord, use the Space name to switch projects and the address bar
   to search the web, find a tab or run an action. New Tab stays at the
   bottom of the sidebar while you scroll.
-- Fjord’s glass follows your accent, including when you switch Spaces.
-  The floating sidebar has clean rounded corners, and the page lines up
-  with the sidebar in edge-to-edge mode.
+- Preview your choices during setup. Your Space colour lights the aurora
+  over the fjord and its reflection in the water.
+- On Mac, choose an aerial wallpaper in New Tab. Use one already on
+  your Mac or download just the one you want. The video keeps its
+  original colours. Turn off Animate wallpapers
+  to keep the picture still.
+- The floating sidebar has clean rounded corners. In edge-to-edge mode
+  the page meets the toolbar along a straight line on both sides.
 - Find a playing tab, filter your history by site or search for a file
   in Downloads. Select the picture in Updates to see Fjord by day and
-  by night. The preview keeps your regular profile separate.
+  by night.
 - Preview a new appearance or layout in Settings. Use Find to jump
   to the search field and Escape to clear it. When you filter tabs,
   Close Duplicates keeps the first visible copy in each Space.

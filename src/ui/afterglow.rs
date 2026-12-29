@@ -14,13 +14,12 @@ pub(super) fn daylight(p: &Palette) -> f32 {
 
 fn tones(p: &Palette) -> [Color32; 3] {
     let light = daylight(p);
-    // Keep the middle quiet behind text. Daylight needs less colour to
-    // preserve contrast. The palette already resolves system and Space accents.
-    let strength = 1.0 - 0.4 * light;
+    let rgb = |n: u32| Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8);
+    let shade = |night, day| theme::mix(rgb(night), rgb(day), light);
     [
-        theme::mix(p.surface, p.accent, 0.14 * strength),
-        theme::mix(p.bg, p.accent, 0.035 * strength),
-        theme::mix(p.bg, p.accent, 0.24 * strength),
+        theme::mix(shade(0x22284b, 0xe2e7fb), p.accent, 0.055),
+        theme::mix(shade(0x0d1220, 0xf3f6fc), p.bg, 0.20),
+        theme::mix(shade(0x1b3248, 0xd4eafa), p.accent, 0.10),
     ]
 }
 
@@ -136,7 +135,7 @@ fn plate(ui: &Ui, rect: Rect, p: &Palette, t: f32) {
     let edge = theme::mix(p.accent_ink(), p.text, 0.30);
     if p.translucency == theme::Translucency::LiquidGlass {
         let a = theme::mix(p.accent, edge, 0.33);
-        let b = theme::mix(p.accent, p.surface, 0.4);
+        let b = theme::mix(p.accent, Color32::from_rgb(143, 145, 246), 0.7);
         let alpha = if p.dark { 0.23 } else { 0.17 };
         painter.add(wash(
             rect,
@@ -351,26 +350,6 @@ mod tests {
                 assert_eq!(mesh.vertices[1].pos.x, rect.right() - r);
                 assert_eq!(mesh.vertices.last().unwrap().pos.x, rect.right() - r);
                 assert!(mesh.vertices.iter().any(|v| v.pos.x == rect.right()));
-            }
-        }
-    }
-
-    #[test]
-    fn all_glass_stops_follow_the_live_accent_in_both_themes() {
-        for dark in [false, true] {
-            let resolve = |accent| {
-                theme::resolve(
-                    theme::ThemeMode::Auto,
-                    dark,
-                    accent,
-                    &theme::Appearance::default(),
-                )
-            };
-            let red = resolve(theme::AccentColor::Custom(230, 40, 40));
-            let blue = resolve(theme::AccentColor::Custom(40, 40, 230));
-            for (warm, cool) in tones(&red).into_iter().zip(tones(&blue)) {
-                assert!(warm.r() > warm.b() && cool.b() > cool.r());
-                assert_eq!(warm.a(), cool.a());
             }
         }
     }

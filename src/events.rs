@@ -326,6 +326,13 @@ impl RunningApp {
                 PointerOwner::Chrome
             };
         }
+        #[cfg(target_os = "macos")]
+        if let WindowEvent::Occluded(hidden) = &event {
+            crate::aerial::set_occluded(&self.egui_glow.egui_ctx, *hidden);
+            if !hidden {
+                state.window.request_redraw();
+            }
+        }
         if let WindowEvent::Focused(focused) = &event {
             if !focused {
                 self.pointer_owner = PointerOwner::Free;
@@ -1282,9 +1289,19 @@ impl ApplicationHandler<WakerEvent> for App {
         let repaint_at = RepaintAt::default();
         {
             let slot = repaint_at.clone();
+            let ui_thread = std::thread::current().id();
+            let proxy = waker.0.clone();
             egui_glow
                 .egui_ctx
-                .set_request_repaint_callback(move |info| slot.request(info.delay));
+                .set_request_repaint_callback(move |info| {
+                    // In-pass requests are collected at present. A worker can
+                    // finish after that point, while winit is already asleep.
+                    if info.delay.is_zero() && std::thread::current().id() != ui_thread {
+                        let _ = proxy.send_event(WakerEvent::UiReady);
+                    } else {
+                        slot.request(info.delay);
+                    }
+                });
         }
 
         let settings = settings::load();
@@ -1867,6 +1884,7 @@ impl ApplicationHandler<WakerEvent> for App {
                     app.state.window.request_redraw();
                 }
             },
+            WakerEvent::UiReady => app.state.window.request_redraw(),
             WakerEvent::AnimationFrame => {
                 app.animation_pending = false;
                 // The system moves the window between frames, so one that

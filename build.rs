@@ -34,6 +34,25 @@ fn main() {
         windows_resources();
     }
 
+    #[cfg(target_os = "macos")]
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-changed=src/aerial/player.m");
+        cc::Build::new()
+            .file("src/aerial/player.m")
+            .flag("-fobjc-arc")
+            .compile("heion_aerial");
+        for framework in [
+            "AVFoundation",
+            "CoreMedia",
+            "CoreVideo",
+            "CoreImage",
+            "CoreGraphics",
+            "Foundation",
+        ] {
+            println!("cargo:rustc-link-lib=framework={framework}");
+        }
+    }
+
     println!("cargo:rerun-if-changed=Cargo.lock");
     let lock = fs::read_to_string("Cargo.lock").expect("read Cargo.lock");
     for (name, variable) in [

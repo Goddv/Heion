@@ -178,6 +178,8 @@ pub(crate) fn gallery(
             });
         }
     }
+    #[cfg(target_os = "macos")]
+    crate::aerial::picker::draw(ui, chrome, actions, palette);
     if let Some(draft) = chrome.wallpaper.draft().cloned() {
         ui.add_space(4.0);
         editor(ui, chrome.wallpaper, palette, draft, actions);

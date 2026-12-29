@@ -7,7 +7,6 @@ uniform vec4 corner;
 uniform float time;
 uniform float intro;
 uniform float there;
-uniform vec3 mid;
 uniform vec3 pointer;
 uniform vec3 ripple;
 uniform float sun;
@@ -21,23 +20,29 @@ uniform sampler2D morning;
 out vec4 colour;
 
 // Where the water meets the land, and the light on it, as shares of the picture.
-const float SHORE = 0.8044;
-const vec2 LIGHT = vec2(0.475, 0.80);
-// The moon, and how wide it is. No star is in front of it.
-const vec3 MOON = vec3(0.9067, 0.132, 0.0155);
+const float SHORE = 0.879;
+const vec2 LIGHT = vec2(0.48, 0.778);
 
-float hash(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
-}
-
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+// Mirror the same two folds in the water. As the surface tilts, a different
+// part of the sky comes into view. Keep the centre clear for the clock.
+vec3 northernLights(vec2 uv, float deep, float wave, float daylight) {
+    bool reflection = deep > 0.0;
+    if (reflection) {
+        uv.y = 0.54 - deep * 0.37 + wave * 0.18;
+        uv.x += wave * 0.045;
+    }
+    if (uv.y > 0.63) return vec3(0.0);
+    float t = time * 0.20;
+    float a = (uv.x - 0.5) * 2.65;
+    float h = (0.50 - abs(a) * 0.105 + 0.065 * sin(a * 4.0 + t) - uv.y) / 0.54;
+    vec3 veil = curtain(a, h, 1.7, t, 1.0, 1.0)
+              + curtain(a * 1.25 + 0.6, h * 1.18, 4.9, t * 0.8, 1.0, 0.9) * 0.62;
+    float glow = exp(-5.0 * (h - 0.18) * (h - 0.18));
+    float strength = reflection ? 0.36 * smoothstep(0.0, 0.14, deep)
+                                : 1.0 - 0.62 * exp(-a * a * 5.0);
+    vec3 light = sqrt(veil) * 0.44 + high * glow * 0.12;
+    return light * strength * mix(1.0, 0.42, daylight)
+        * (1.0 - smoothstep(0.48, 0.63, uv.y));
 }
 
 float ease(float t) {
@@ -134,26 +139,28 @@ void main() {
         col += (col - soft * 0.25) * crisp;
     }
 
+    vec3 aurora = northernLights(uv, deep, swell + chop * 0.5 + push, share);
+    col += aurora * (1.0 - col);
+
     // The light breaks up where it lies on the water.
     float bright = dot(col, vec3(0.3, 0.5, 0.2));
     glint *= smoothstep(0.45, 0.95, bright) * wet * sqrt(max(deep, 0.0));
-    col += glint * mix(vec3(0.80, 0.74, 0.86), vec3(0.42, 0.38, 0.28), share);
+    col += glint * mix(mix(high, vec3(1.0), 0.56), vec3(0.42, 0.38, 0.28), share);
 
     // Mist drifts along the far shore.
-    float low = (uv.y - 0.772) / (uv.y > 0.772 ? 0.022 : 0.040);
-    if (abs(low) < 2.6) {
+    float bank = (uv.y - 0.837) / (uv.y > 0.837 ? 0.022 : 0.040);
+    if (abs(bank) < 2.6) {
         float wide = plate.z / plate.w;
         float drift = noise(vec2(uv.x * wide * 3.2 - time * 0.020, uv.y * 17.0)) * 0.62
             + noise(vec2(uv.x * wide * 8.5 - time * 0.043, uv.y * 41.0 + 4.0)) * 0.38;
-        float mist = exp(-low * low) * smoothstep(0.30, 0.80, drift);
-        col = mix(col, mix(vec3(0.89, 0.72, 0.90), vec3(1.0, 0.95, 0.90), share), mist * 0.42);
+        float mist = exp(-bank * bank) * smoothstep(0.30, 0.80, drift);
+        col = mix(col, mix(mix(mid, vec3(0.84), 0.48), vec3(1.0, 0.95, 0.90), share), mist * 0.28);
     }
 
     // Stars, where the sky is dark enough for them.
     if (share < 1.0 && uv.y < 0.5) {
         float sky = field(p + lean * 5.0, 76.0, 0.34, 1.0) + field(p + lean * 3.0, 47.0, 0.26, 21.0) * 0.50;
         col += sky * vec3(0.86, 0.92, 1.0) * (1.0 - smoothstep(0.16, 0.50, uv.y)) * (1.0 - share)
-            * smoothstep(MOON.z, MOON.z * 1.25, length((uv - MOON.xy) * vec2(1.0, plate.w / plate.z)))
             * stars * ease((intro - 1.0) / 2.0);
     }
 
@@ -170,7 +177,7 @@ void main() {
     }
 
     // The first light is on the far shore, and the rest comes up out of it.
-    vec3 ground = mix(vec3(0.012, 0.055, 0.220), vec3(0.667, 0.824, 0.988), step(0.5, day));
+    vec3 ground = mix(vec3(0.043, 0.098, 0.169), vec3(0.478, 0.655, 0.847), step(0.5, day));
     float front = ease(intro / 2.6) * 2.1;
     col = mix(col, ground, smoothstep(front - 0.8, front, away));
 

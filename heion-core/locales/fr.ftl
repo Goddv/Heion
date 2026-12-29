@@ -47,6 +47,18 @@ common-new-tab-action = Nouvel onglet
 
 ## Configuration initiale
 
+setup-hint-welcome = Choisissez une couleur, un paysage et une place pour vos onglets.
+setup-hint-space = Regroupez vos onglets. La couleur de l’espace teinte les aurores au-dessus du fjord.
+setup-hint-base = Ajustez la couleur et le contraste autour de la page.
+setup-hint-backdrop = Essayez ici les paysages de vos nouveaux onglets.
+setup-hint-layout = Gardez la barre latérale visible ou faites-la apparaître depuis le bord.
+setup-hint-search = Ce moteur servira aux recherches dans la barre d’adresse et les nouveaux onglets.
+setup-hint-limits = Quelques points à connaître avant de commencer.
+aerial-title = Fonds d’écran aériens de macOS
+aerial-empty = Aucun fond d’écran aérien trouvé sur ce Mac.
+aerial-download = Télécharger et utiliser { $name }
+aerial-previous = Fonds d’écran précédents
+aerial-next = Fonds d’écran suivants
 setup-name-your-first-space = Nommez votre premier espace
 setup-choose-a-layout = Choisissez une disposition
 setup-before-you-start = Avant de commencer
@@ -910,7 +922,7 @@ menu-window = Fenêtre
 menu-minimize = Placer dans le Dock
 menu-zoom-window = Zoom
 menu-bring-all-to-front = Tout ramener au premier plan
-updates-fjord-summary = Le verre de Fjord reprend votre couleur d’accentuation. Les coins de la barre latérale flottante sont arrondis et la page s’aligne sur la barre en mode bord à bord. Sélectionnez l’image pour passer du jour à la nuit.
+updates-fjord-summary = La couleur de votre espace teinte les aurores au-dessus du fjord. Sur Mac, téléchargez aussi des fonds animés depuis un nouvel onglet. Sélectionnez l’image pour passer du jour à la nuit.
 
 ## Outils de développement
 

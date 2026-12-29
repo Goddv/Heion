@@ -2,12 +2,20 @@
 
 ## Unreleased
 
-- Fjord is an experimental interface with its own macOS app, profile
-  and keychain namespace. Its toolbar moves above the page when there
+- Fjord is now the main Heion interface. The local macOS preview still
+  uses its own profile. The toolbar moves above the page when there
   is room. Space switching and New Tab stay in reach while tabs scroll.
-- Fjord glass follows the current accent, including Space colours. The
-  floating sidebar clips its tint to its rounded edge. Page highlights
-  and shadows use the same corners as the frame, including flush seams.
+- First run previews the current Space, window style and search engine.
+  Keyboard and pointer users can revisit completed steps from the progress
+  rail. Fjord shares Horizon’s animated aurora and reflects it on the water.
+- On macOS, New Tab, Settings and setup can play local Apple aerials or
+  download a selected movie to the profile cache. Video-only playback
+  wakes a sleeping event loop when a frame is ready and pauses out of view.
+  The original footage is rendered in sRGB without a colour overlay.
+  Reduced motion keeps a single frame.
+- The floating sidebar clips its glass to its rounded edge. Both upper
+  corners sit flush under the toolbar in edge-to-edge mode. Page highlights
+  and shadows use the same corners as the frame.
   Hover light stays inside rounded Settings cards.
 - Filter History by date or site, search Downloads by file or site, and
   find a playing or sleeping tab by Space or folder. Page and tab

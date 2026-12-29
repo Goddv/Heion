@@ -47,6 +47,18 @@ common-new-tab-action = Nova aba
 
 ## First-run setup
 
+setup-hint-welcome = Escolha uma cor, uma paisagem e um lugar para suas abas.
+setup-hint-space = Agrupe suas abas. A cor do Espaço dá o tom à aurora sobre o fiorde.
+setup-hint-base = Ajuste a cor e o contraste ao redor da página.
+setup-hint-backdrop = Experimente aqui os cenários para novas abas.
+setup-hint-layout = Mantenha a barra lateral visível ou abra-a pela borda.
+setup-hint-search = Use este buscador na barra de endereços e nas novas abas.
+setup-hint-limits = Algumas coisas que você precisa saber antes de começar.
+aerial-title = Papéis de parede aéreos do macOS
+aerial-empty = Nenhum papel de parede aéreo encontrado neste Mac.
+aerial-download = Baixar e usar { $name }
+aerial-previous = Papéis de parede anteriores
+aerial-next = Próximos papéis de parede
 setup-name-your-first-space = Nomeie seu primeiro Espaço
 setup-choose-a-layout = Escolha um layout
 setup-before-you-start = Antes de começar
@@ -1056,4 +1068,4 @@ settings-updates-installed = Instalada
 settings-updates-latest = Mais recente
 settings-updates-preferences = Verificação e instalação
 settings-open-updates = Atualizações…
-updates-fjord-summary = O vidro do Fjord acompanha a cor de destaque. A barra lateral flutuante tem cantos arredondados e a página se alinha à barra no modo de ponta a ponta. Selecione a imagem para alternar entre dia e noite.
+updates-fjord-summary = A cor do Espaço que você escolhe na configuração se reflete na aurora sobre o fiorde. No Mac, também é possível baixar fundos animados em uma nova aba. Selecione a imagem para alternar entre dia e noite.

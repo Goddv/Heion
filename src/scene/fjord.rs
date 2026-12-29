@@ -22,7 +22,7 @@ use super::{Look, Moment, OPENING, Place, Program, SETTLED};
 
 const DUSK: &[u8] = include_bytes!("../../assets/afterglow/night.webp");
 const MORNING: &[u8] = include_bytes!("../../assets/afterglow/day.webp");
-const LAND: &str = include_str!("fjord.frag");
+const LAND: &str = concat!(include_str!("aurora.glsl"), include_str!("fjord.frag"));
 
 /// How wide a picture is made for the background picker.
 const SMALL: u32 = 480;
@@ -31,9 +31,9 @@ const SMALL: u32 = 480;
 /// out of the same colours.
 pub(super) fn ground(light: bool) -> Color32 {
     if light {
-        Color32::from_rgb(170, 210, 252)
+        Color32::from_rgb(122, 167, 216)
     } else {
-        Color32::from_rgb(3, 14, 56)
+        Color32::from_rgb(11, 25, 43)
     }
 }
 
@@ -111,13 +111,13 @@ fn calm_the_top(picture: &mut RgbImage) {
 /// Where a picture of `picture` size goes on a page of `page` size.
 ///
 /// It covers a wide page with a little to spare, for the land to lean into.
-/// Covering a narrower one would cut off the slopes and the moon, so there it
+/// Covering a narrower one would cut off the slopes, so there it
 /// is smaller and stands at the foot, under more of the sky at its top. The
 /// far peaks keep below `rim`, where the words end: a page with little room
 /// has the picture further down.
 fn fit(picture: Vec2, page: Vec2, rim: f32, zoom: f32) -> Rect {
     /// How far down the picture the far peaks are.
-    const PEAKS: f32 = 0.60;
+    const PEAKS: f32 = 0.73;
     /// Over how many points it goes from standing still to being pushed.
     const SOFT: f32 = 24.0;
     /// How much of its width is always in view, down to where it would be
@@ -127,10 +127,9 @@ fn fit(picture: Vec2, page: Vec2, rim: f32, zoom: f32) -> Rect {
     let Vec2 { x: across, y: down } = page / picture;
     let scale = across.max(down.min((across / WIDE).max(down * HIGH)));
     let size = picture * scale * 1.014 * (1.0 + 0.10 * (zoom - 1.0));
-    // What does not fit is left out more on the left, where there is no moon,
-    // and at the top.
+    // Anchor the shoreline near the bottom, even on a wide window.
     let spare = page - size;
-    let from = vec2(spare.x * 0.57, spare.y.max(spare.y * 0.60));
+    let from = vec2(spare.x * 0.5, spare.y.max(spare.y * 0.94));
     let over = rim - (from.y + PEAKS * size.y);
     let down = 0.5 * (over + (over * over + SOFT * SOFT).sqrt());
     Rect::from_min_size((from + vec2(0.0, down)).to_pos2(), size)
@@ -154,6 +153,11 @@ fn lay(
     painter.add(
         RectShape::filled(rect, corners, Color32::WHITE.gamma_multiply(look.there))
             .with_texture(texture.id(), uv),
+    );
+    painter.rect_filled(
+        rect,
+        corners,
+        look.tint[2].gamma_multiply(0.08 * look.there),
     );
 }
 
@@ -249,8 +253,8 @@ impl Land {
                 super::CORNERS,
                 LAND,
                 &[
-                    "view", "scale", "corner", "time", "intro", "there", "mid", "pointer",
-                    "ripple", "sun", "stars", "day", "plate", "dusk", "morning",
+                    "view", "scale", "corner", "time", "intro", "there", "low", "mid", "high",
+                    "pointer", "ripple", "sun", "stars", "day", "plate", "dusk", "morning",
                 ],
             )?;
             Some(Self {
@@ -377,13 +381,14 @@ mod tests {
     }
 
     #[test]
-    fn a_page_that_is_not_narrow_has_the_whole_moon() {
-        /// Its right edge, as `MOON` in the shader has it.
-        const MOON: f32 = 0.922;
-        for across in [800.0, 900.0, 1000.0, 1100.0, 1300.0] {
-            let page = vec2(across, 800.0);
-            let at = fit(PICTURE, page, 300.0, 1.0);
-            assert!(at.min.x + MOON * at.width() < page.x, "{page:?} has {at:?}");
+    fn the_shoreline_and_its_reflection_stay_in_view() {
+        for page in [vec2(520.0, 860.0), vec2(1200.0, 800.0), vec2(1920.0, 880.0)] {
+            let at = fit(PICTURE, page, page.y * 0.64, 1.05);
+            let shore = at.min.y + 0.879 * at.height();
+            assert!(
+                shore < page.y * 0.94 && shore > page.y * 0.70,
+                "{page:?} {shore}"
+            );
         }
     }
 
@@ -393,7 +398,7 @@ mod tests {
             for share in [0.2, 0.5, 0.8] {
                 let rim = page.y * share;
                 let at = fit(PICTURE, page, rim, 1.0);
-                assert!(at.min.y + 0.60 * at.height() >= rim, "{page:?} {share}");
+                assert!(at.min.y + 0.73 * at.height() >= rim, "{page:?} {share}");
             }
         }
         // With room to spare the picture is where it would be without words.

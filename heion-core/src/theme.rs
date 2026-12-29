@@ -2010,13 +2010,17 @@ pub fn content_margin(palette: &Palette) -> f32 {
 
 /// Which of the card's corners are round.
 ///
-/// Once the gap closes the card is flush against the sidebar on its left and
-/// against the window everywhere else, so the two corners touching the sidebar
-/// square off and only the window's own stay round. That is also two fewer
-/// corners to erase out of the framebuffer every frame, which is the rare
-/// change that costs less than what it replaces.
+/// A docked edge-to-edge page meets the toolbar along its entire top
+/// and the sidebar on its left. Only its lower right follows the window.
+/// The window itself clips the upper right if the toolbar is hidden.
 pub fn content_corners(palette: &Palette) -> CornerRadius {
     let radius = content_radius(palette) as u8;
+    if !palette.fills_window && palette.appearance.seam == Seam::EdgeToEdge {
+        return CornerRadius {
+            se: radius,
+            ..CornerRadius::ZERO
+        };
+    }
     #[cfg(not(target_os = "macos"))]
     if palette.below_row {
         return corners_below_row(palette, radius);
@@ -2956,9 +2960,26 @@ mod tests {
         println!("closest to the line: {} at {:.2}", worst.1, worst.0);
     }
 
-    /// Below the window's top row only the page's lower corners can be the
-    /// window's. The upper ones round like a card's, the one beside a flush
-    /// sidebar among them.
+    #[test]
+    fn both_top_edges_are_flat_on_a_docked_edge_to_edge_page() {
+        let appearance = Appearance {
+            seam: Seam::EdgeToEdge,
+            ..Appearance::default()
+        };
+        let page = resolve(ThemeMode::Dark, true, AccentColor::Sky, &appearance);
+        let radius = window_radius() as u8;
+        assert_eq!(
+            content_corner_radii(&page),
+            [0.0, 0.0, f32::from(radius), 0.0]
+        );
+        assert_eq!(
+            content_corners(&page.filling_window(true)),
+            CornerRadius::same(radius)
+        );
+    }
+
+    /// The row is flush with docked edge-to-edge content. A full page
+    /// below the system controls retains its own upper corners.
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_page_below_the_top_row_rounds_its_own_upper_corners() {
@@ -2968,7 +2989,7 @@ mod tests {
         let card = flush.radius(Tier::Panel);
         let window = window_radius() as u8;
         let corners = content_corners(&flush.below_row(true));
-        assert_eq!((corners.nw, corners.ne), (card, card));
+        assert_eq!((corners.nw, corners.ne), (0, 0));
         assert_eq!((corners.sw, corners.se), (0, window));
         let corners = content_corners(&flush.filling_window(true).below_row(true));
         assert_eq!((corners.nw, corners.ne), (card, card));

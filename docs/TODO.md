@@ -6,8 +6,8 @@ and describe it there. [PARITY.md](PARITY.md) records the current gaps
 against Safari and Firefox, and [TESTING.md](TESTING.md) is the smoke
 checklist.
 
-Heion 0.2.9.2 is the published baseline for macOS (Apple Silicon and Intel),
-Linux and Windows. Heion 0.2.9.3 is the local hotfix candidate.
+Heion 0.2.9.3 is the published baseline for macOS (Apple Silicon and Intel),
+Linux and Windows. Fjord is the interface for the next major release.
 For each item, record the Heion build, the OS and architecture, and the
 Servo revisions from `servo-revisions.txt`.
 Verify in packaged Heion. For a web compatibility issue, reproduce it in

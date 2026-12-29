@@ -244,6 +244,8 @@ pub enum NewTabBackground {
     Tidelight,
     Afterglow,
     CustomImage,
+    #[cfg(target_os = "macos")]
+    Aerial,
     #[serde(other)]
     Grid,
 }
@@ -276,6 +278,10 @@ impl NewTabBackground {
     /// Whether it is a picture, which words on it have to be kept apart from.
     /// The ones Heion paints are pale by day, and take dark ink like any page.
     pub fn pictured(self, dark: bool) -> bool {
+        #[cfg(target_os = "macos")]
+        if self == Self::Aerial {
+            return true;
+        }
         self == Self::CustomImage || (dark && self.animated())
     }
 
@@ -304,12 +310,16 @@ impl NewTabBackground {
             Self::Aurora => tr("newtab-wallpaper-aurora"),
             Self::Tidelight => tr("newtab-wallpaper-tidelight"),
             Self::Afterglow => tr("newtab-wallpaper-afterglow"),
+            #[cfg(target_os = "macos")]
+            Self::Aerial => tr("aerial-title"),
             Self::CustomImage => tr("newtab-wallpaper-photo"),
         }
     }
 
     pub fn material(self) -> Translucency {
         match self {
+            #[cfg(target_os = "macos")]
+            Self::Aerial => Translucency::LiquidGlass,
             Self::Frosted => Translucency::Frosted,
             Self::Fjord
             | Self::Horizon
@@ -335,6 +345,9 @@ pub struct Settings {
     pub search_engine: SearchEngine,
     pub new_tab_page: NewTabPage,
     pub new_tab_background: NewTabBackground,
+    #[cfg(target_os = "macos")]
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub aerial_id: String,
     pub new_tab_animate_background: bool,
     pub new_tab_show_widgets: bool,
     #[serde(rename = "new_tab_grid_widgets")]
@@ -572,6 +585,8 @@ impl Default for Settings {
             search_engine: SearchEngine::DuckDuckGo,
             new_tab_page: NewTabPage::HeionPage,
             new_tab_background: NewTabBackground::Fjord,
+            #[cfg(target_os = "macos")]
+            aerial_id: String::new(),
             new_tab_animate_background: true,
             new_tab_show_widgets: true,
             new_tab_widgets: crate::newtab_widgets::defaults(),

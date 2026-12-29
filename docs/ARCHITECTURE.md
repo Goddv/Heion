@@ -183,8 +183,9 @@ paints the pointer glow in the background layer before the glass surfaces
 sample it. Its trail requests frames until it fades.
 
 `scene` draws the Fjord, Horizon and Wave backdrops on the GPU in an egui
-paint callback, and keeps their clock and camera. Fjord moves the water and
-the light of two bundled pictures, night and day. They are read on a thread
+paint callback, and keeps their clock and camera. Fjord and Horizon share the
+aurora shader. Fjord reflects the light in the water over two bundled
+pictures, night and day. They are read on a thread
 and only the one that shows stays in memory. `newtab_hero.rs` lays out and
 draws the clock, date and greeting. First-run setup (`ui/setup.rs`) paints the
 chosen backdrop through the same code and shares the scene's clock, so the
@@ -197,6 +198,14 @@ pictures: each is resized, stored inside the profile, and has a name, dim, blur
 and focus that can be edited later. `ui/backdrops.rs` is the gallery they are
 chosen from, in groups: animated, static, and yours. The Apple Silicon bundle loads the Swift Image Playground
 bridge only when the framework is available.
+
+On macOS, `aerial` reads local wallpaper manifests and previews. Only an
+explicit download saves a movie in the profile cache. An AVFoundation
+worker reads video frames on demand and updates one sRGB texture, without
+audio or an accent overlay. Worker repaint requests wake the event loop
+even when the pointer is still. Once the page stops asking for frames the
+worker releases its decoder and retains the last image and position.
+
 Clicking the search capsule sends its bounds with `UiAction::OpenCommandFrom`.
 `ui/command.rs` uses those bounds to animate the search field into place and
 keeps the results scrollable when the window is short.

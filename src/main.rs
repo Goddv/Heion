@@ -32,6 +32,8 @@ mod discrete_gpu {
     pub static mut AmdPowerXpressRequestHighPerformance: i32 = 1;
 }
 
+#[cfg(target_os = "macos")]
+mod aerial;
 mod app;
 mod backdrop;
 mod blur;
@@ -555,6 +557,8 @@ enum WakerEvent {
         text: Result<Option<String>, &'static str>,
         done: bool,
     },
+    /// An async texture or other egui resource became ready between passes.
+    UiReady,
     /// The window's display is ready for the next animation frame.
     AnimationFrame,
     /// AppKit's application appearance changed.

@@ -300,6 +300,14 @@ clear site data or terminate the app.
       moves, and the cards go to two columns, then scroll.
 - [ ] Import a local image. Remove the source file and verify the saved wallpaper
       still loads on restart. Invalid images leave the last wallpaper intact.
+- [ ] On Mac, open the aerials in New Tab. Preview a local movie, cancel a
+      download, then finish a download. Check for moving detail with the
+      pointer still, after switching tabs and after restart. Changing the
+      Space accent preserves the movie’s colours. Disable Animate wallpapers
+      and compare the same area several seconds apart.
+- [ ] In edge-to-edge layout, check that both corners below the toolbar
+      are square over Settings and a white website. Reveal the floating
+      sidebar over each and check for colour outside its rounded edge.
 - [ ] On a Mac with Image Playground available, generate a wallpaper and apply
       it. Cancel a second generation and verify the first wallpaper stays.
 - [ ] Turn off Animate wallpapers and enable system Reduce Motion separately.

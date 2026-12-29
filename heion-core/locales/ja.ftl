@@ -61,6 +61,18 @@ setup-pick-a-backdrop = 背景を選ぶ
 setup-step-search = 検索
 setup-choose-a-search-engine = 検索エンジンを選ぶ
 setup-search-example = オーロラはどうやってできる
+setup-hint-welcome = 色と風景、タブの置き場所を選びましょう。
+setup-hint-space = タブをまとめるスペースの色がフィヨルドのオーロラに映ります。
+setup-hint-base = ページの周りの色合いとコントラストを選びます。
+setup-hint-backdrop = 新しいタブの背景をここで試せます。
+setup-hint-layout = サイドバーを常に表示するか、画面の端から呼び出すかを選びます。
+setup-hint-search = アドレスバーと新しいタブでの検索に使います。
+setup-hint-limits = 使い始める前に知っておきたいことがあります。
+aerial-title = macOS の空撮壁紙
+aerial-empty = この Mac に空撮壁紙が見つかりませんでした。
+aerial-download = 「{ $name }」をダウンロードして使用
+aerial-previous = 前の壁紙
+aerial-next = 次の壁紙
 setup-name-your-first-space = 最初のワークスペースに名前を付ける
 setup-before-you-start = ご利用の前に
 setup-streaming-compatibility = 保護された動画はまだ再生できません
@@ -579,7 +591,7 @@ menu-window = ウインドウ
 menu-minimize = しまう
 menu-zoom-window = 拡大/縮小
 menu-bring-all-to-front = すべてを手前に移動
-updates-fjord-summary = Fjord のガラスにアクセントカラーが反映されます。フローティングサイドバーの角が滑らかになり、端まで表示するモードではページがサイドバーにぴったり合います。画像を選ぶと昼と夜が切り替わります。
+updates-fjord-summary = 設定で選んだスペースの色が、フィヨルドの上のオーロラに映ります。Mac では新しいタブから動く壁紙もダウンロードできます。画像を選ぶと昼と夜が切り替わります。
 
 ## 設定とウインドウ
 

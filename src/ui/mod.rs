@@ -687,6 +687,15 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         .data_mut(|data| data.remove::<Rect>(address_pill_id()));
     crate::rim::Light::follow(root, &chrome.palette, chrome.palette.accent);
 
+    #[cfg(target_os = "macos")]
+    {
+        crate::aerial::picker::tick(root.ctx(), chrome, &mut actions);
+        let selected = (chrome.settings.new_tab_background
+            == crate::settings::NewTabBackground::Aerial)
+            .then_some(chrome.settings.aerial_id.as_str());
+        crate::aerial::selected(root.ctx(), selected);
+    }
+
     // First run takes the whole frame, chrome and page both. There is nothing
     // behind it worth clicking on by accident, and a half-configured browser
     // showing through a setup screen would be answering questions it has not
