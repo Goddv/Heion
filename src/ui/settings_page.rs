@@ -80,7 +80,12 @@ pub(crate) fn draw_settings_page(
     );
     area.set_clip_rect(builtin_clip(page).intersect(root.clip_rect()));
     let before = nav.page.query.clone();
-    let results = search::find(&ctx, &before, chrome.updates.enabled());
+    let results = search::find(
+        &ctx,
+        &before,
+        chrome.updates.enabled(),
+        &chrome.native_glass,
+    );
     let found = (!before.trim().is_empty())
         .then(|| SettingsSection::ALL.map(|s| results.iter().filter(|t| t.section == s).count()));
     let wide = page.width() >= 700.0 && page.height() >= rail::LEAST;
@@ -123,7 +128,12 @@ pub(crate) fn draw_settings_page(
             nav.query_changed();
         }
         ctx.request_repaint();
-        search::find(&ctx, &nav.page.query, chrome.updates.enabled())
+        search::find(
+            &ctx,
+            &nav.page.query,
+            chrome.updates.enabled(),
+            &chrome.native_glass,
+        )
     } else {
         results
     };
@@ -833,7 +843,7 @@ mod tests {
                     &mut nav.page.query,
                     tr("settings-find"),
                 );
-                let results = search::find(&ctx, &nav.page.query, true);
+                let results = search::find(&ctx, &nav.page.query, true, &NativeGlass::default());
                 search_results(ui, &palette, &mut nav, &results, &mut actions);
             });
             out.textures_delta.clear();

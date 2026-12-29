@@ -1222,9 +1222,6 @@ impl ApplicationHandler<WakerEvent> for App {
         let translucent_window = vibrancy.is_some();
         #[cfg(target_os = "macos")]
         let glass_overlays = overlay_glass::GlassOverlays::install(&window);
-        // Mica behind the window, from Windows 11 22H2 unless HEION_MICA=0.
-        #[cfg(target_os = "windows")]
-        let translucent_window = windows_backdrop::install(&window);
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         let translucent_window = false;
 
@@ -1255,6 +1252,10 @@ impl ApplicationHandler<WakerEvent> for App {
         // With a context current, the driver will finally say who it is. The
         // about page reads this; nothing else should need it.
         gpu::record(&window_rendering_context.glow_gl_api());
+        // The ANGLE window surface now exists. Only use DWM materials if
+        // surfman actually obtained a DirectComposition swap chain.
+        #[cfg(target_os = "windows")]
+        let translucent_window = windows_backdrop::install(&window);
         // Insurance: surfman samples the window's opacity when it builds its
         // layer, so make sure that layer really is compositing with alpha.
         #[cfg(target_os = "macos")]

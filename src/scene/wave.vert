@@ -60,7 +60,8 @@ void main() {
     pos.y += near * 0.72;
     float flash = 0.0;
     if (shock.z >= 0.0 && shock.z < 2.2) {
-        float ring = exp(-pow((length(pos.xz - shock.xy) - shock.z * 12.0) * 0.85, 2.0)) * (1.0 - shock.z / 2.2);
+        float offset = (length(pos.xz - shock.xy) - shock.z * 12.0) * 0.85;
+        float ring = exp(-offset * offset) * (1.0 - shock.z / 2.2);
         pos.y += ring * 1.1;
         flash = ring * 1.4;
     }

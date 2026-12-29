@@ -13,7 +13,7 @@ index 05bf506..dc81cd0 100644
  const SURFACE_GL_TEXTURE_TARGET: u32 = gl::TEXTURE_2D;
  
  thread_local! {
-@@ -841,13 +845,41 @@ impl Device {
+@@ -841,13 +845,49 @@ impl Device {
  
          unsafe {
              EGL_FUNCTIONS.with(|egl| {
@@ -47,6 +47,14 @@ index 05bf506..dc81cd0 100644
 +                            "ANGLE could not present through DirectComposition (EGL error {:#x}); \
 +                             using an opaque window surface",
 +                            egl.GetError()
++                        );
++                    } else {
++                        // Let the owner of this HWND distinguish the alpha swap chain
++                        // from the opaque fallback. It consumes the marker at startup.
++                        winapi::um::winuser::SetPropA(
++                            native_widget.egl_native_window as _,
++                            c"Surfman.DirectComposition".as_ptr(),
++                            native_widget.egl_native_window as _,
 +                        );
 +                    }
 +                }

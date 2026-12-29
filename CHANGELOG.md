@@ -11,6 +11,10 @@
   Crisp profiles move to Neutral. The old glass backdrops become Match
   window. On Mac, a saved Frosted backdrop keeps the more opaque material.
   Scenes and photos remain independent of this preference.
+- Settings and search only offer native materials when the window can
+  display them. Windows checks both DirectComposition and DWM. Still
+  scene fallbacks stop requesting animation frames after the intro.
+  Horizon and Wave use portable highlight calculations on OpenGL ES.
 - Light Horizon places the sunrise above a moving cloud layer with shadows
   and a reflection on the ocean. The preview in Updates switches between
   sunrise and night. Wave threads fine lines through the moving points.

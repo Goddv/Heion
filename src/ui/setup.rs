@@ -342,12 +342,12 @@ fn backdrop(
     let painter = root.painter().clone();
     let chosen = chrome.settings.new_tab_background;
     let (before, there) = changing(root.ctx(), chosen, motion);
-    let moving = chosen.scene().is_some() || (there < 1.0 && before.scene().is_some());
+    let moving = chosen.scene().or(before.scene().filter(|_| there < 1.0));
     // The clock is the new tab page's, so that page finds the sky as setup
     // left it.
     const SETUP: u64 = u64::MAX;
-    let moment = if moving {
-        scene::advance(root, newtab::scene_id(), window, SETUP, motion)
+    let moment = if let Some(scene) = moving {
+        scene::advance(root, newtab::scene_id(), window, SETUP, scene, motion)
     } else {
         scene::arrive(root, newtab::scene_id(), SETUP, motion)
     };

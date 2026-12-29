@@ -431,6 +431,7 @@ newtab-backdrops-animated = Анімовані
 newtab-backdrops-static = Статичні
 newtab-match-window = Як у вікна
 newtab-match-window-note = Використовує основу й матеріал із розділу «Вигляд».
+newtab-match-window-base-note = Використовує основу вікна з розділу «Вигляд».
 newtab-backdrops-custom = Ваші
 newtab-backdrops-add = Додати зображення
 newtab-backdrops-edit = Змінити «{ $name }»

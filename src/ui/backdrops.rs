@@ -192,9 +192,13 @@ pub(crate) fn gallery(
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    RichText::new(tr("newtab-match-window-note"))
-                        .size(12.0)
-                        .color(palette.text_muted),
+                    RichText::new(tr(if chrome.native_glass.vibrancy_available {
+                        "newtab-match-window-note"
+                    } else {
+                        "newtab-match-window-base-note"
+                    }))
+                    .size(12.0)
+                    .color(palette.text_muted),
                 );
                 if widgets::action_button(
                     ui,

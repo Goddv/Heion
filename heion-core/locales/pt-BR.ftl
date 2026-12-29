@@ -946,6 +946,7 @@ newtab-backdrops-animated = Animado
 newtab-backdrops-static = Estático
 newtab-match-window = Igual à janela
 newtab-match-window-note = Usa a base e o material que você escolher em Aparência.
+newtab-match-window-base-note = Usa a base da janela que você escolher em Aparência.
 newtab-backdrops-custom = Seu
 newtab-backdrops-add = Adicionar imagem
 newtab-backdrops-edit = Editar “{ $name }”

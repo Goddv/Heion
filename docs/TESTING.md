@@ -326,7 +326,13 @@ place of ⌘ for these shortcuts on Windows and Linux.
       and sidebar again after restart.
 - [ ] With Reduce Transparency on Mac, on Linux or on Windows with
       `HEION_MICA=0`, check the material selector is hidden.
-      **Match window** should stay opaque and follow each base.
+      **Match window** should stay opaque and follow each base. Search for
+      **Window material**, **Acrylic** and **Frosted**. Hidden options
+      should return no results. **Basic** and **Neutral** remain searchable.
+- [ ] With software rendering, let Fjord, Horizon and Wave finish opening.
+      Each shows a still image and stops continuous redraws. Switch tabs,
+      change the accent and toggle light and dark to check it repaints.
+      On hardware, check motion with animation on and off for each scene.
 - [ ] Load older profiles with Crisp and each of the Plain, Frosted and
       Liquid Glass backdrops. Expect Neutral and Match window. On Mac,
       Plain and Frosted choose the more opaque material once. Liquid Glass

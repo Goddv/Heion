@@ -68,7 +68,8 @@ Fjord uses your accent for the aurora and its reflection. In light mode,
 Horizon shows sunrise over Earth’s clouds and oceans. Wave links the moving
 points with fine strands. Your accent colours the aurora and wave.
 Aurora, Tidelight and Afterglow offer softer gradients with drifting
-curtains, reflected light and layered hills.
+curtains, reflected light and layered hills. On software renderers,
+Fjord, Horizon and Wave use still pictures to save power.
 
 On Mac, choose an Apple aerial already on disk or download an individual
 movie. Aerials keep their original colours. Turn off **Animate wallpapers**

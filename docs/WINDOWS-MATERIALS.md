@@ -9,7 +9,10 @@ See [the material switch](#the-material-switch).
 
 [`windows_backdrop.rs`](../src/windows_backdrop.rs) requests the system
 material and extends the frame over the client area. The surfman patches
-enable ANGLE presentation through DirectComposition. Use `HEION_MICA=0`
+enable ANGLE presentation through DirectComposition. Heion checks that
+ANGLE created the requested surface and that DWM accepted the material.
+If either step fails, the window stays opaque and Settings and search
+omit the material choices. Use `HEION_MICA=0`
 to compare with the opaque fallback. [The smoke checklist](TESTING.md#material)
 covers both paths.
 

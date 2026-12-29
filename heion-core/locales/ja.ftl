@@ -386,6 +386,7 @@ newtab-backdrops-animated = アニメーション
 newtab-backdrops-static = 静止
 newtab-match-window = ウインドウと同じ
 newtab-match-window-note = 「外観」で選んだベースと素材を使います。
+newtab-match-window-base-note = 「外観」で選んだウインドウのベースを使います。
 newtab-backdrops-custom = あなたの画像
 newtab-backdrops-add = 画像を追加
 newtab-backdrops-edit = 「{ $name }」を編集

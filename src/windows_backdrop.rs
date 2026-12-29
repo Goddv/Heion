@@ -102,10 +102,10 @@ pub fn apply(
     window: &Window,
     translucency: crate::theme::Translucency,
     material: crate::settings::SidebarMaterial,
-) {
+) -> bool {
     use crate::theme::Translucency;
     use std::sync::atomic::{AtomicU8, Ordering};
-    use winit::platform::windows::{BackdropType, WindowExtWindows};
+    use winit::platform::windows::BackdropType;
 
     static APPLIED: AtomicU8 = AtomicU8::new(u8::MAX);
     let wanted = match translucency {
@@ -115,10 +115,31 @@ pub fn apply(
         Translucency::LiquidGlass => BackdropType::MainWindow,
     };
     hide_system_caption_buttons(window);
-    if APPLIED.swap(wanted as u8, Ordering::Relaxed) == wanted as u8 {
-        return;
+    if APPLIED.load(Ordering::Relaxed) == wanted as u8 {
+        return true;
     }
-    window.set_system_backdrop(wanted);
+    let Some(hwnd) = hwnd(window) else {
+        return false;
+    };
+    // winit's setter discards the HRESULT. If the compositor rejects the
+    // requested material, keep the page readable with an opaque window.
+    const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
+    let value = wanted as i32;
+    // SAFETY: hwnd belongs to this window and the attribute takes one i32.
+    let result = unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_SYSTEMBACKDROP_TYPE,
+            &value,
+            std::mem::size_of_val(&value) as u32,
+        )
+    };
+    if result < 0 {
+        log::warn!("DWM rejected {wanted:?}: HRESULT {result:#x}");
+        return false;
+    }
+    APPLIED.store(wanted as u8, Ordering::Relaxed);
+    true
 }
 
 const GWL_STYLE: i32 = -16;
@@ -131,6 +152,7 @@ const SWP_FRAMECHANGED: u32 = 0x0020;
 
 #[link(name = "user32")]
 unsafe extern "system" {
+    fn RemovePropA(window: isize, name: *const std::ffi::c_char) -> isize;
     fn SystemParametersInfoW(
         action: u32,
         param: u32,
@@ -212,6 +234,7 @@ struct Margins {
 
 #[link(name = "dwmapi")]
 unsafe extern "system" {
+    fn DwmSetWindowAttribute(window: isize, attribute: u32, data: *const i32, size: u32) -> i32;
     fn DwmExtendFrameIntoClientArea(window: isize, margins: *const Margins) -> i32;
 }
 
@@ -224,6 +247,12 @@ pub fn install(window: &Window) -> bool {
     let Some(hwnd) = hwnd(window) else {
         return false;
     };
+    // The marker is set only when ANGLE accepted DirectComposition.
+    // SAFETY: the live HWND and terminated name match the surfman patch.
+    if unsafe { RemovePropA(hwnd, c"Surfman.DirectComposition".as_ptr()) } != hwnd {
+        log::warn!("No DirectComposition surface, using opaque window chrome");
+        return false;
+    }
     // -1 on every side: "sheet of glass", the whole client area.
     let margins = Margins {
         left: -1,

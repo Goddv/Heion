@@ -219,7 +219,7 @@ impl Stage {
             .active_tab
             .map_or(0, crate::state::TabId::get);
         let moment = match scene {
-            Some(_) => scene::advance(ui, scene_id(), page, key, motion),
+            Some(scene) => scene::advance(ui, scene_id(), page, key, scene, motion),
             // The page still comes together over a background that is still.
             None => scene::arrive(ui, scene_id(), key, motion),
         };

@@ -1,6 +1,6 @@
-//! Search only setting labels and translations. There are deliberately no
-//! references to the profile, login list, history or other runtime values.
-use super::{SettingsSection, UiAction, tr};
+//! Search only the labels and translations available on this system.
+//! Never index a profile's history, logins or other personal data.
+use super::{NativeGlass, SettingsSection, UiAction, tr};
 use SettingsSection::*;
 
 #[derive(Clone, Copy)]
@@ -44,7 +44,7 @@ const TASKS: &[Task] = &[
         "animate"
     ),
     task!(Appearance, "theme", "common-theme"; "theme-light","theme-dark"),
-    task!(Appearance, "base", "settings-base"; "settings-base-note","base-basic","base-neutral","settings-sidebar-material","theme-frosted","common-liquid-glass","settings-sidebar-material-mica","settings-sidebar-material-acrylic"),
+    task!(Appearance, "base", "settings-base"; "settings-base-note","base-basic","base-neutral"),
     task!(Appearance, "accent", "settings-accent-colour", "accent"; "theme-system-accent"),
     task!(Appearance, "spaces", "settings-spaces", "space"; "settings-take-the-accent-from-the-active-workspace"),
     task!(Appearance, "motion", "settings-motion", "motion"; "settings-animation-speed"),
@@ -116,31 +116,42 @@ struct Entry {
     section: String,
 }
 
-fn index() -> Vec<Entry> {
+// Read the same two choices the Appearance card offers, including older Macs.
+fn material_labels(glass: &NativeGlass) -> Option<[&'static str; 2]> {
+    if !glass.vibrancy_available || glass.reduce_transparency {
+        return None;
+    }
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        Some(
+            crate::settings::SidebarMaterial::ALL.map(|choice| choice.label(glass.window_backdrop)),
+        )
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        None
+    }
+}
+
+fn index(materials: Option<[&str; 2]>) -> Vec<Entry> {
     TASKS
         .iter()
         .map(|&task| {
-            let terms = task
+            let mut terms = task
                 .keywords
                 .iter()
                 .chain(task.related)
-                .filter(|&&key| match key {
-                    "settings-sidebar-material" => {
-                        cfg!(any(target_os = "macos", target_os = "windows"))
-                    },
-                    "theme-frosted" | "common-liquid-glass" => cfg!(target_os = "macos"),
-                    "settings-sidebar-material-mica" | "settings-sidebar-material-acrylic" => {
-                        cfg!(target_os = "windows")
-                    },
-                    _ => true,
-                })
                 .map(|&s| tr(s))
-                .collect::<Vec<_>>()
-                .join(" ");
+                .collect::<Vec<_>>();
+            if task.key == "settings-base"
+                && let Some([first, second]) = materials
+            {
+                terms.extend([tr("settings-sidebar-material"), first, second]);
+            }
             Entry {
                 task,
                 title: normalise(task.label()),
-                aliases: normalise(&terms),
+                aliases: normalise(&terms.join(" ")),
                 section: normalise(task.section.label()),
             }
         })
@@ -201,7 +212,12 @@ fn rank(query: &str, entries: &[Entry], updates: bool, summaries: bool) -> Vec<T
     ranked.into_iter().map(|(_, task)| task).collect()
 }
 
-pub(super) fn find(ctx: &egui::Context, query: &str, updates: bool) -> Vec<Task> {
+pub(super) fn find(
+    ctx: &egui::Context,
+    query: &str,
+    updates: bool,
+    glass: &NativeGlass,
+) -> Vec<Task> {
     if query.trim().is_empty() {
         return Vec::new();
     }
@@ -209,9 +225,11 @@ pub(super) fn find(ctx: &egui::Context, query: &str, updates: bool) -> Vec<Task>
     let summaries = crate::macos_sheet::summary_available();
     #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
     let summaries = false;
-    let id = egui::Id::unique("settings_index").with(crate::l10n::language());
+    // Reduce Transparency can change the available controls during a search.
+    let materials = material_labels(glass);
+    let id = egui::Id::unique("settings_index").with((crate::l10n::language(), materials));
     let entries = ctx.data_mut(|d| {
-        d.get_temp_mut_or_insert_with(id, || std::sync::Arc::new(index()))
+        d.get_temp_mut_or_insert_with(id, || std::sync::Arc::new(index(materials)))
             .clone()
     });
     rank(query, &entries, updates, summaries)
@@ -234,7 +252,7 @@ mod tests {
 
     #[test]
     fn matches_tasks_without_records_or_unavailable_features() {
-        let entries = index();
+        let entries = index(None);
         for (q, key) in [
             ("clear history", "chrome-clear-all-history"),
             ("passwords", "settings-saved-logins"),
@@ -243,16 +261,6 @@ mod tests {
             ("Horizon", "newtab-backdrop"),
             ("Match window", "newtab-backdrop"),
             ("Neutral", "settings-base"),
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
-            ("Window material", "settings-base"),
-            #[cfg(target_os = "macos")]
-            ("Frosted", "settings-base"),
-            #[cfg(target_os = "macos")]
-            ("Liquid Glass", "settings-base"),
-            #[cfg(target_os = "windows")]
-            ("Mica", "settings-base"),
-            #[cfg(target_os = "windows")]
-            ("Acrylic", "settings-base"),
             ("animate wallpaper", "newtab-wallpaper-animate"),
             ("idle tabs", "tabs-sleep-title"),
             ("change download folder", "settings-download-folder"),
@@ -272,5 +280,47 @@ mod tests {
                     .any(|t| t.key == key)
             );
         }
+    }
+
+    #[test]
+    fn search_follows_the_visible_material_choices_when_capabilities_change() {
+        let ctx = egui::Context::default();
+        let matches = |glass: &NativeGlass, query| {
+            find(&ctx, query, false, glass)
+                .iter()
+                .any(|task| task.key == "settings-base")
+        };
+        let mut glass = NativeGlass::default();
+        assert!(matches(&glass, "Neutral"));
+        for term in [
+            "Window material",
+            "Frosted",
+            "Liquid Glass",
+            "Mica",
+            "Acrylic",
+        ] {
+            assert!(!matches(&glass, term), "{term}");
+        }
+        glass.vibrancy_available = true;
+        glass.window_backdrop = true;
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        assert!(!matches(&glass, "Window material"));
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        {
+            #[cfg(target_os = "macos")]
+            let (first, second, older) = ("Frosted", "Liquid Glass", "Glass");
+            #[cfg(target_os = "windows")]
+            let (first, second, older) = ("Mica", "Acrylic", "Mica");
+            assert!(matches(&glass, "Window material"));
+            assert!(matches(&glass, first));
+            assert!(matches(&glass, second));
+            glass.window_backdrop = false;
+            assert!(matches(&glass, "Solid"));
+            assert!(matches(&glass, older));
+            assert!(!matches(&glass, second));
+        }
+        glass.reduce_transparency = true;
+        assert!(!matches(&glass, "Window material"));
+        assert!(matches(&glass, "Basic"));
     }
 }

@@ -237,7 +237,7 @@ pub(crate) const OPENING: f32 = 3.2;
 
 /// Move the scene kept under `id` on to this frame. `key` names the page it is
 /// behind.
-pub(crate) fn advance(ui: &Ui, id: Id, area: Rect, key: u64, motion: bool) -> Moment {
+pub(crate) fn advance(ui: &Ui, id: Id, area: Rect, key: u64, scene: Scene, motion: bool) -> Moment {
     let (now, focused, hover, moved) = ui.input(|input| {
         (
             input.time,
@@ -253,10 +253,16 @@ pub(crate) fn advance(ui: &Ui, id: Id, area: Rect, key: u64, motion: bool) -> Mo
     let pace = clock.pace;
     let moment = &mut clock.moment;
     let shown = if motion {
+        // A software renderer or failed shader gives us a still picture.
+        // The dashboard can still enter and follow the pointer over it.
+        let moving = !renderer(ui.ctx())
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_broken(scene);
         moment.intro = (moment.intro + step * pace).min(SETTLED);
         moment.opening = (moment.opening + step).min(SETTLED);
         let opening = moment.intro.min(moment.opening) < OPENING;
-        if focused || opening {
+        if moving && (focused || opening) {
             moment.time += step;
         }
         let follow = 1.0 - (-step * 7.0).exp();
@@ -275,7 +281,7 @@ pub(crate) fn advance(ui: &Ui, id: Id, area: Rect, key: u64, motion: bool) -> Mo
         if let Some((_, age)) = &mut moment.ripple {
             *age += step;
         }
-        moment.ripple = moment.ripple.filter(|(_, age)| *age < 2.4);
+        moment.ripple = moment.ripple.filter(|(_, age)| moving && *age < 2.4);
         let trailing = hover.is_some_and(|at| (at - area.min - moment.pointer).length() > 0.5);
         let quick = opening
             || moved && hover.is_some()
@@ -286,10 +292,17 @@ pub(crate) fn advance(ui: &Ui, id: Id, area: Rect, key: u64, motion: bool) -> Mo
         // scene drifts by itself, which is too slow to tell.
         if quick {
             ui.ctx().request_repaint();
-        } else if focused {
+        } else if focused && moving {
             ui.ctx().request_repaint_after(Duration::from_millis(33));
         }
-        *moment
+        if moving {
+            *moment
+        } else {
+            Moment {
+                time: Moment::STILL.time,
+                ..*moment
+            }
+        }
     } else {
         moment.intro = SETTLED;
         moment.opening = SETTLED;
@@ -367,6 +380,14 @@ pub(crate) fn ripple(ui: &Ui, id: Id, at: Vec2) {
     ui.ctx().request_repaint();
 }
 
+fn renderer(ctx: &egui::Context) -> Arc<Mutex<Renderer>> {
+    let id = Id::unique("heion_scene_renderer");
+    ctx.data_mut(|data| {
+        data.get_temp_mut_or_default::<Arc<Mutex<Renderer>>>(id)
+            .clone()
+    })
+}
+
 /// Paint `look` over `rect`.
 pub(crate) fn paint(
     painter: &Painter,
@@ -378,11 +399,7 @@ pub(crate) fn paint(
     if !rect.is_positive() {
         return;
     }
-    let id = Id::unique("heion_scene_renderer");
-    let renderer = painter.ctx().data_mut(|data| {
-        data.get_temp_mut_or_default::<Arc<Mutex<Renderer>>>(id)
-            .clone()
-    });
+    let renderer = renderer(painter.ctx());
     // Under the callback, so a page is never see-through while the driver
     // makes up its mind.
     let ground = match look.scene {
@@ -430,6 +447,8 @@ pub(crate) fn paint(
             // current, on the thread that owns it.
             let done = unsafe { renderer.draw(painter, at, look, moment, plates.as_ref()) };
             if !done {
+                // A failed first draw needs one more frame for the still,
+                // even when motion is disabled and the clock is idle.
                 context.request_repaint();
             }
         })),
@@ -1340,9 +1359,11 @@ mod tests {
                 screen_rect: Some(area),
                 ..Default::default()
             };
-            ctx.run_ui(input, |ui| moment = advance(ui, id, area, key, motion))
-                .textures_delta
-                .clear();
+            ctx.run_ui(input, |ui| {
+                moment = advance(ui, id, area, key, Scene::Horizon, motion);
+            })
+            .textures_delta
+            .clear();
             moment.intro
         };
         frame(1, true);
@@ -1353,6 +1374,75 @@ mod tests {
         assert!(second > first, "{second} is no faster than {first}");
         assert!(frame(1, true) >= SETTLED);
         assert!(frame(3, false) >= SETTLED);
+    }
+
+    #[test]
+    fn the_first_frame_after_shader_failure_draws_the_still() {
+        let ctx = egui::Context::default();
+        let area = Rect::from_min_size(Pos2::ZERO, vec2(256.0, 160.0));
+        let look = Look::new(Scene::Horizon, false, Color32::GREEN, 0.12, 96.0);
+        assert!(renderer(&ctx).lock().unwrap().state.get(|| None).is_none());
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            paint(ui.painter(), area, CornerRadius::ZERO, look, Moment::STILL);
+        });
+        output.textures_delta.clear();
+        assert!(output.shapes.iter().any(|clip| {
+            matches!(&clip.shape, egui::Shape::Rect(rect) if rect.rect == area && rect.brush.is_some())
+        }));
+    }
+
+    #[test]
+    fn a_still_fallback_rests_between_interactions() {
+        let ctx = egui::Context::default();
+        let id = Id::unique("fallback_clock");
+        let area = Rect::from_min_size(Pos2::ZERO, vec2(256.0, 160.0));
+        let mut time = 0.0;
+        let mut frame = |scene, motion, events| {
+            time += 0.05;
+            let input = egui::RawInput {
+                time: Some(time),
+                screen_rect: Some(area),
+                events,
+                ..Default::default()
+            };
+            let mut shown = Moment::STILL;
+            let mut output = ctx.run_ui(input, |ui| {
+                shown = advance(ui, id, area, 1, scene, motion);
+            });
+            output.textures_delta.clear();
+            (
+                shown,
+                output.viewport_output[&egui::ViewportId::ROOT].repaint_delay,
+            )
+        };
+        // Horizon and Wave share programs, while Fjord can still animate.
+        let renderer = renderer(&ctx);
+        assert!(renderer.lock().unwrap().state.get(|| None).is_none());
+        let (opening, delay) = frame(Scene::Horizon, true, vec![]);
+        assert!(opening.intro < OPENING);
+        assert_eq!(delay, Duration::ZERO);
+        for _ in 0..75 {
+            frame(Scene::Horizon, true, vec![]);
+        }
+        for scene in [Scene::Horizon, Scene::Wave] {
+            let (still, delay) = frame(scene, true, vec![]);
+            assert_eq!(still.time, Moment::STILL.time);
+            assert_eq!(delay, Duration::MAX);
+        }
+        assert_eq!(
+            frame(Scene::Fjord, true, vec![]).1,
+            Duration::from_millis(33)
+        );
+        assert_eq!(frame(Scene::Fjord, false, vec![]).1, Duration::MAX);
+        renderer.lock().unwrap().fjord = State::Broken;
+        let pointer = egui::Event::PointerMoved(pos2(40.0, 50.0));
+        let (hover, delay) = frame(Scene::Fjord, true, vec![pointer]);
+        assert!(hover.lean(area.size()).length() > 0.0);
+        assert_eq!(delay, Duration::ZERO);
+        for _ in 0..25 {
+            frame(Scene::Fjord, true, vec![]);
+        }
+        assert_eq!(frame(Scene::Fjord, true, vec![]).1, Duration::MAX);
     }
 
     #[test]

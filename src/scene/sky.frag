@@ -32,6 +32,11 @@ float noise(vec2 p) {
                mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
+// Both sides of a ring are lit. GLSL pow is undefined for negative bases.
+float bell(float x) {
+    return exp(-x * x);
+}
+
 float ease(float t) {
     t = 1.0 - clamp(t, 0.0, 1.0);
     return 1.0 - t * t * t * t;
@@ -104,8 +109,8 @@ vec3 horizon(vec2 p, vec2 size, vec2 uv) {
     if (ripple.z >= 0.0 && ripple.z < 1.7) {
         float life = 1.0 - ripple.z / 1.7;
         life *= life;
-        ring = exp(-pow((abs(p.x - ripple.x) - ripple.z * 640.0) / 42.0, 2.0)) * life;
-        wave = exp(-pow((length(p - ripple.xy) - ripple.z * 640.0) / 26.0, 2.0)) * life;
+        ring = bell((abs(p.x - ripple.x) - ripple.z * 640.0) / 42.0) * life;
+        wave = bell((length(p - ripple.xy) - ripple.z * 640.0) / 26.0) * life;
     }
 
     vec3 col;
@@ -252,7 +257,7 @@ vec3 deep(vec2 p, vec2 size) {
     vec3 col;
     if (light < 0.5) {
         col = vec3(0.016, 0.024, 0.047);
-        col += (low * 0.115 * exp(-r * r / 0.030) + high * 0.125 * exp(-pow((r - 0.34) / 0.19, 2.0))) * on;
+        col += (low * 0.115 * exp(-r * r / 0.030) + high * 0.125 * bell((r - 0.34) / 0.19)) * on;
         vec2 drift = pointer.z * (pointer.xy - size * 0.5) / size;
         col += (field(p + drift * 10.0, 41.0, 0.4, 1.0) * 0.5 + field(p + drift * 5.0, 23.0, 0.3, 17.0) * 0.28)
             * stars * on * vec3(0.84, 0.92, 1.0);

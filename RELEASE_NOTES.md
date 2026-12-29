@@ -10,6 +10,9 @@
 - In Appearance, choose Basic for a plain window or Neutral for a hint of
   your accent colour. Select Match window in the New Tab backdrop picker
   to use the same style and glass there. Crisp now opens as Neutral.
+- Settings only shows glass options your window can use. If your graphics
+  driver needs a still picture, Heion stops redrawing the scene once it
+  settles.
 - Select the picture in Updates to see Horizon at sunrise or at night.
   Look for sunlight on the ocean in Horizon and fine threads of light
   in Wave. In light mode, your Space colour stands out against a softer
