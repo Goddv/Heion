@@ -1,7 +1,6 @@
 # Linux stores
 
-The 0.3.0 preview (codename Fjord) is still under test. Use a published
-release for store submissions. The Linux workflow builds packages for
+Use a published release for store submissions. The Linux workflow builds packages for
 x86_64 and aarch64. This page covers getting them into the stores where people
 look for apps: the Snap Store, AppImageHub and Flathub. Each needs steps only
 the project owner can take, listed below. Keep attaching the `.snap` and

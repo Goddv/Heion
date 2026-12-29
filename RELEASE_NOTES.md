@@ -32,8 +32,7 @@
   to review permissions. In Privacy & Data, Heion asks before clearing
   your history and explains that this also resets site zoom.
 - Preview your choices during setup. Your Space colour lights the aurora
-  over the fjord and its reflection in the water. In Updates, select
-  the landscape to switch between day and night.
+  over the fjord and its reflection in the water.
 - On Mac, use an aerial wallpaper already on your computer or download
   one from New Tab. The video keeps its original colours. Turn off
   Animate wallpapers to keep the picture still.

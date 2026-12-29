@@ -81,8 +81,8 @@ fallback.
    change therefore works as a binary delta to the app bundle.
 3. For a public test, use an unmodified copy of the previous updater-enabled
    release for your architecture. Wait until the build with your translation
-   is published. A draft feed is unavailable to public clients. For the
-   0.3 preview, use the private test setup below.
+   is published. A draft feed is unavailable to public clients. Before
+   publication, use the private test setup below.
 4. From the previous app, open `heion://updates` and choose **Check for
    Updates**. In Heion 0.3, it’s also in **Settings → About & Updates**.
    Check the target version and incremental download size on the Updates

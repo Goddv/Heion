@@ -6,8 +6,9 @@ and describe it there. [PARITY.md](PARITY.md) records the current gaps
 against Safari and Firefox, and [TESTING.md](TESTING.md) is the smoke
 checklist.
 
-Heion 0.2.9.3 is the published baseline for macOS (Apple Silicon and Intel),
-Linux and Windows. The next release is Heion 0.3.0, codenamed Fjord.
+This roadmap covers Heion 0.3.0 (Fjord) on macOS, Linux and Windows.
+Use the [release checklist](RELEASING.md#review-the-draft) for package
+and update checks before publication.
 For each item, record the Heion build, the OS and architecture, and the
 Servo revisions from `servo-revisions.txt`.
 Verify in packaged Heion. For a web compatibility issue, reproduce it in
@@ -15,12 +16,8 @@ servoshell with the same user agent and viewport, then add a small
 regression fixture and run the affected
 [Servo Web Platform Tests](https://book.servo.org/contributing/testing.html#web-platform-tests-testswpt).
 
-## 1. Heion 0.3.0 preview and Linux stores
+## 1. Desktop validation and Linux stores
 
-- [ ] **Verify the draft.** Match the annotated tag to the workflow commit,
-  check the source archive, resolved Servo pair and patched tree, and verify
-  the checksums, provenance and signed feeds. Exercise upgrades from 0.2.9.3
-  on each platform. Keep 0.3.0 in draft during these checks.
 - [ ] **Graphics on physical hardware.** Repeat the [virtual desktop
   checks](PARITY.md#platform-validation) on Linux with accelerated OpenGL
   and on Windows with both integrated and discrete graphics. Test reduced
@@ -63,6 +60,12 @@ regression fixture and run the affected
   0.2.9.2. The old reader can omit those properties. Preserve them on disk
   without assigning keys before earlier transactions finish. Retest
   overlapping saves, canceled upgrades and forced shutdown.
+
+- [ ] **Web Audio speaker indicator.** Play the [Rain and Chimes
+  samples](https://goddv.github.io/Heion/#tab-volume) in a tab. Web Audio
+  alone does not light the speaker. Track audible output, let the user
+  adjust it and hide the indicator when playback stops. Check silence,
+  mute and resume alongside a second playing tab.
 
 - [ ] **Sustained playback and seeking.** Check the backward seek fix on
   Linux and Windows and repeat longer YouTube sessions on macOS. Play past the first

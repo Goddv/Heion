@@ -307,7 +307,7 @@ window material. The old Frosted and Plain tiles also map to
 **Match window**. On macOS they select the more opaque material once.
 Elsewhere they preserve the window material.
 
-### Motion in the 0.3 preview
+### Motion in Heion 0.3
 
 **Appearance → Motion → Animation speed** sets the timing for transitions.
 In the Settings sidebar the selection, outline and keyboard focus travel

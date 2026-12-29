@@ -5,7 +5,7 @@ as macOS and Windows. The desktop integration lives in
 [`freedesktop.rs`](../src/freedesktop.rs) and
 [`window_buttons.rs`](../src/window_buttons.rs).
 
-## Appearance in the 0.3 preview
+## Appearance in Heion 0.3
 
 In **Settings → Appearance → Base**, **Basic** keeps the window plain and
 **Neutral** adds a hint of the accent. Choose **Match window** in
@@ -15,7 +15,7 @@ selector. Controls can still blur content inside the window.
 
 On software renderers such as Mesa llvmpipe, Fjord, Horizon and Wave
 settle on still pictures. Aurora, Tidelight and Afterglow can still move.
-The [preview checks](PARITY.md#platform-validation) covered X11 and Wayland
+The [platform checks](PARITY.md#platform-validation) covered X11 and Wayland
 on Ubuntu 24.04 with software rendering.
 
 ## Wayland
@@ -89,8 +89,11 @@ Add `HEION_RUN=1` to start the browser after the build.
 See [Packaging](PACKAGING.md#linux) for distribution formats and
 [Linux updates](UPDATES.md#linux-updates) for the update path each uses.
 
-## Not on Linux
+## Window edges
+
+On Wayland, Heion [draws the shadow](../src/window_shadow.rs) around its
+rounded window. The shadow accepts no pointer input. On X11 the window
+is square and the window manager controls its shadow.
 
 Image Playground and Apple aerials are macOS features. Linux uses its own
-signed update feed. A compositor that draws no shadow for undecorated
-windows, including GNOME’s, shows Heion’s window without one.
+signed update feed.

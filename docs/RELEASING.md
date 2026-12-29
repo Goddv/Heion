@@ -5,9 +5,9 @@ together, from one tag. The codename for Heion 0.3 is Fjord. Use Heion as
 the app name on all three platforms. Some features depend on the operating
 system or hardware, including Apple aerials, Image Playground and Liquid Glass.
 
-For **Heion 0.3.0**, compare each package with **0.2.9.3** using the
-[version and upgrade checks](UPDATES.md#release-versions). Leave the
-release in draft while testing. The [interactive preview](https://goddv.github.io/Heion/#whats-new)
+Compare each package with the previous stable release using the
+[version and upgrade checks](UPDATES.md#release-versions).
+The [interactive preview](https://goddv.github.io/Heion/#whats-new)
 can show the new interface while the download buttons still point to the
 latest published version.
 

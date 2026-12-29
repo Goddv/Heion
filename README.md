@@ -21,7 +21,7 @@
   <img src="docs/preview/Heion-0.3.webp" width="960" alt="Explore Heion 0.3 in the interactive demo. The Studio Space is open beside a new tab showing sunrise over Earth in Horizon.">
 </a>
 
-**Heion 0.3.0 preview · Fjord** &nbsp; [Try the interactive demo →](https://goddv.github.io/Heion/#whats-new)
+**Heion 0.3 · Fjord** &nbsp; [Try the interactive demo →](https://goddv.github.io/Heion/#whats-new)
 
 [Spaces & tab search](#find-a-tab-without-leaving-the-keyboard) ·
 [Backdrops & window style](#make-the-window-yours) ·

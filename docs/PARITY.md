@@ -1,7 +1,7 @@
 # Browser parity
 
-This inventory describes the **Heion 0.3.0 preview** (codename Fjord).
-The published baseline is 0.2.9.3. A tagged build resolves Servo upstream
+This inventory describes the **Heion 0.3.0** (codename Fjord).
+A tagged build resolves Servo upstream
 and the Heion fork together and records both commits and the patched tree
 in `servo-revisions.txt`. See [SERVO.md](SERVO.md) for engine changes and
 [TODO.md](TODO.md) for open checks.
@@ -72,7 +72,8 @@ Tabs & Sidebar → Sidebar** to turn previews off.
 With per-tab volume support, select the speaker on an audible tab to open
 the slider. Select the speaker again to mute or unmute the tab. The level
 survives reloads and sleep. A silent video can keep a tab awake without
-showing a speaker.
+showing a speaker. A tab playing sound exclusively through Web Audio
+has no speaker indicator yet.
 
 The site panel (the lock in the address bar) chooses what a site is told this
 browser is: Automatic (Firefox, or Servo with the global switch off), Firefox,
@@ -182,10 +183,10 @@ the site and username.
 ## Platform validation
 
 The desktop targets are macOS on Apple Silicon and Intel, Linux on
-x86_64 and aarch64, and Windows x64. The following preview checks used
+x86_64 and aarch64, and Windows x64. The following tests used
 virtual machines or software rendering on 29 December 2026.
 
-| Environment | Observed in the preview | Still to check |
+| Environment | Observed in Heion 0.3 | Still to check |
 | --- | --- | --- |
 | Windows 11 in Parallels, x64 Heion | DWM accepted Mica and Acrylic. Switching material changed the sidebar in light and dark mode. All six animated backdrops moved. Pausing the wallpaper stopped its motion. | Physical GPU drivers, battery saver, system transparency changes and older Windows versions. |
 | Ubuntu 24.04 arm64, X11 and Wayland, Mesa llvmpipe | Basic and Neutral rendered separately. Missing photos used Grid in New Tab and Settings. A selected photo retained its original colours. The three GPU scenes used still images. | Accelerated Fjord, Horizon and Wave on physical GPUs and different compositors. |

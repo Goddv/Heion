@@ -1,9 +1,5 @@
 # Packaging and distribution
 
-**Heion 0.3.0 (Fjord) is a preview.** Public downloads remain on 0.2.9.3
-while the draft is tested. For the preview, build from the selected
-commit or use the matching workflow artifacts.
-
 Build a macOS app and disk image for the current architecture.
 
 ```bash
@@ -395,7 +391,7 @@ as a fallback until the MSIX has proved itself.
 ### MSIX
 
 `scripts/windows/AppxManifest.xml` is filled in with the version (four parts:
-the 0.3.0 preview uses `0.3.0.0`), the architecture and the publisher, and packed with
+Heion 0.3.0 uses `0.3.0.0`), the architecture and the publisher, and packed with
 the staged folder and the logos in `assets/windows/msix/`
 (`scripts/make-icons.py` renders them). It declares `http`, `https`, `.html`
 and `.htm`, which puts Heion in Settings → Default apps, and a `heion` command.
@@ -512,7 +508,7 @@ United States and Canada and identity validation takes days.
 
 ### ARM64
 
-The Windows workflow builds x64 only. The preview ran in Windows 11
+The Windows workflow builds x64 only. The x64 test build ran in Windows 11
 under Parallels. On ARM machines Windows can run the x64 build through
 emulation. A native ARM64 package still needs a compatible engine and
 GStreamer runtime. For the `float16_t` header conflict, see
@@ -620,7 +616,7 @@ otherwise surface three hours into a release build.
   [supported Windows systems](WINDOWS-MATERIALS.md) the browser can request
   Mica or Acrylic. Test the opaque fallback on earlier Windows versions.
 - **Wayland versus X11.** The Linux launch check uses Xvfb and software GL.
-  The [0.3 preview checks](PARITY.md#platform-validation) also exercised
+  The [Heion 0.3 checks](PARITY.md#platform-validation) also exercised
   Wayland with software rendering. Test both on physical GPUs.
 - **Platform trust.** Check Gatekeeper on a notarized Mac build and
   Windows installation on a machine without the development certificate.

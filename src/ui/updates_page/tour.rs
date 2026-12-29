@@ -231,9 +231,7 @@ fn base_preview(ui: &mut Ui, palette: &Palette) {
     if response.has_focus() || response.hovered() {
         icons::paint_focus(ui, palette, rect, Tier::Card);
     }
-    response
-        .on_hover_cursor(CursorIcon::PointingHand)
-        .on_hover_text(label);
+    response.on_hover_cursor(CursorIcon::PointingHand);
 }
 
 fn sound_preview(ui: &mut Ui, palette: &Palette) {
@@ -359,7 +357,7 @@ impl Demo {
 
     fn details(self, ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
             if let Some(icon) = application_icon(ui, palette.dark) {
                 ui.image((icon.id(), vec2(28., 28.)));
             }
@@ -444,7 +442,9 @@ pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAct
                 if roomy {
                     ui.add_space(10.);
                 }
-                demo.details(ui, palette, actions);
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    demo.details(ui, palette, actions);
+                });
             },
         );
         ui.add_space(14.);

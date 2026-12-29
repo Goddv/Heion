@@ -16,7 +16,7 @@ material, the window stays opaque and Settings and search omit the
 material choices. Set `HEION_MICA=0` before launch to compare the opaque
 fallback. [The smoke checklist](TESTING.md#material) covers both paths.
 
-### Preview results
+### Test results
 
 In the 29 December 2026 Windows 11 Parallels test, switching between Mica
 and Acrylic changed the sidebar in light and dark mode. DWM reported
@@ -137,7 +137,7 @@ Prove that the window can show the desktop through its pixels before building
 anything around it.
 
 The prototype enabled Mica with `HEION_MICA=1`. Heion 0.3 requests a
-backdrop by default on supported builds. The [preview results](#preview-results)
+backdrop by default on supported builds. The [test results](#test-results)
 cover live switching. Resize and maximise still need separate checks.
 
 The first try also created the window without a redirection bitmap

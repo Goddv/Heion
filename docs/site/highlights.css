@@ -81,7 +81,12 @@
 .desktop-choice { display: flex; align-items: center; gap: .55rem; }
 .desktop-choice select {
   font: inherit; color: var(--ink); background: var(--field);
-  min-height: 42px; padding: .35rem .7rem; border: 1px solid var(--line); border-radius: var(--control);
+  min-height: 42px; padding: .35rem 2rem .35rem .7rem; border: 1px solid var(--line); border-radius: var(--control);
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 1rem center, right .7rem center;
+  background-size: .3rem .3rem;
+  background-repeat: no-repeat;
 }
 .desktop-choice select:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 .swatch {
@@ -163,3 +168,5 @@
   .options svg, .topics span { display: none; }
   .track { font-size: .89rem; }
 }
+
+@media (forced-colors: active) { .desktop-choice select { appearance: auto; background-image: none; } }
