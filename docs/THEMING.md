@@ -1,17 +1,18 @@
 # The theme engine
 
-The goal is that somebody can make Heion look like Windows, like GTK or Qt,
-like Android's Material, or like Apple's Liquid Glass, without touching any
-drawing code. The engine is organised around that goal rather than around the
-one theme that happens to be in it.
+[Fjord Settings](SETTINGS.md) separates the colours and motion of the
+browser from the way tabs are arranged. **Appearance** controls the theme,
+base, accent, Space colours, motion and page frame. **Tabs & Sidebar**
+controls layout and available sidebar materials. **Home & New Tab**
+controls wallpapers and widgets.
 
-This document used to open by saying a theme was a Rust constant compiled into
-the binary, with no file format and nothing to load one at runtime. That is no
-longer true, and the way it stopped being true is worth stating, because it was
-not by writing a loader.
+The Fjord scene uses the accent for the aurora and its reflection.
+Apple aerials keep the colours of the original movie. Use the shared
+button controls for actions such as the links in `heion://updates`. The
+primary action follows the active accent. Its outline and focus ring
+should follow the same platform corner radius as the fill.
 
-[`Appearance`] stores the material and serialises into `settings.json`, and
-the Appearance page sets its fields one at a time.
+[`Appearance`] stores the material and serialises into `settings.json`.
 
 [`Appearance`]: ../heion-core/src/theme.rs
 
@@ -107,18 +108,19 @@ corners are half its height.
 
 ## Translucency
 
-On Linux and Windows, the `Translucency` setting offers **Solid**, **Frosted**,
-and a portable **Liquid Glass** preset. macOS uses Liquid Glass automatically
-and follows the system’s Reduce Transparency setting.
-It controls the window backdrop, chrome and overlay materials:
+`Translucency` is part of the material selected for the platform. On macOS
+the browser follows Reduce Transparency. On supported Windows systems it
+requests [Mica or Acrylic](WINDOWS-MATERIALS.md). With the sidebar docked,
+**Tabs & Sidebar → Sidebar** offers the available system materials.
+
+The material controls several parts of the window.
 
 - what the *window* asks the platform for (`SystemBackdrop::Opaque` or
   `Frosted`),
 - the tint over the window's own chrome,
 - the tint on everything the material draws over that chrome,
 - the use of AppKit glass for dialogs, menus, popovers, and floating controls
-  with `LiquidGlass` on macOS 26 and later. Earlier macOS versions and other
-  operating systems use Heion’s frosted material.
+  with `LiquidGlass` on macOS 26 and later.
 
 A material can opt out (`translucency: false`) and then the setting does
 nothing, which is what a flat desktop toolkit wants.
@@ -218,9 +220,9 @@ would only be a way to get them wrong:
 Five named arrangements remain in code, defined by `Preset::appearance`. No
 platform offers them as a choice any more: first-run setup has no Look step and
 the Appearance page has no preset row. They are the starting points that
-defaults and settings migrations are built from (macOS starts from Liquid
-Glass, Linux and Windows from Flat), and `appearance.preset` still records
-which one an arrangement descends from.
+defaults and settings migrations are built from. The platform selects
+the native material on macOS and on Windows with a system backdrop.
+Linux and Windows without a system backdrop use the portable material.
 
 | Preset | What it is |
 | --- | --- |
@@ -346,8 +348,8 @@ same place, so nothing jumps when the kind of page changes.
   the inks are still fixed.
 - **Some numbers are still literals.** `LIGHT_INK`/`DARK_INK`, the tint targets
   and the flip margin belong to the material and are constants in `theme.rs`.
-- **Platform backdrops are macOS only.** `SystemBackdrop::Frosted` maps to
-  `NSVisualEffectView`. Linux and Windows use the portable surface renderer.
+- **Linux uses the portable renderer.** Window backdrops depend on
+  AppKit on macOS or the system compositor on Windows 11.
 
 ## macOS-specific pieces
 
@@ -402,7 +404,7 @@ content card.
 | --- | --- |
 | [`heion-core/src/theme.rs`](../heion-core/src/theme.rs) | `Appearance`, `Preset`, `Palette`, `Material`, `Surface`, `Tier`, `Edge`, `Seam`, `Spine`, `Translucency`, `Backdrop` |
 | [`heion-core/src/glass.rs`](../heion-core/src/glass.rs) | `glass::shapes` — every surface is drawn here, the bevel included |
-| [`src/ui/settings_page/appearance.rs`](../src/ui/settings_page/appearance.rs) | The Appearance page: theme, ground, accent and motion, the same on every platform |
+| [`src/ui/settings_page/appearance.rs`](../src/ui/settings_page/appearance.rs) | Appearance controls for theme, base, accent, Space colours, motion and page frame |
 | [`src/backdrop.rs`](../src/backdrop.rs) | The framebuffer copy, and the per-corner erase |
 | [`src/ui/`](../src/ui/) | The chrome; `ui/frame.rs` holds the card's frame and corner masks |
 

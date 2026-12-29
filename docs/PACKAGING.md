@@ -6,14 +6,23 @@ Build a macOS app and disk image for the current architecture.
 ./scripts/bundle-macos.sh --dmg --features engine-downloads,media-source
 ```
 
-GitHub Actions builds Apple Silicon and Intel disk images on every push to
-`main`. A tagged release adds the source archive, `SHA256SUMS`, and signed
-appcasts and deltas for updater-enabled builds. Linux packages are built by
-[`linux.yml`](../.github/workflows/linux.yml). Windows packages are built by
-[`windows.yml`](../.github/workflows/windows.yml): an x86_64 MSIX, zip and NSIS
-installer, each launched on the runner before it is released. A tagged
-release builds them beside Linux and, like Linux, never waits on them to ship
-macOS.
+The 0.3.0 source uses Fjord by default. The command above builds the
+standard Heion app for local testing without automatic updates. To keep
+testing separate from the normal profile, use this macOS preview instead.
+
+```bash
+./scripts/bundle-macos.sh --features engine-downloads,media-source,local-fjord
+```
+
+The preview has a separate name, bundle identifier (`app.heion.fjord`) and
+profile. It cannot be bundled with Sparkle. Use the standard app identity
+(`app.heion.browser`) to verify an upgrade.
+
+The [Release workflow](../.github/workflows/release.yml) builds Apple
+Silicon and Intel disk images. A version tag also starts the
+[Linux](../.github/workflows/linux.yml) and [Windows](../.github/workflows/windows.yml)
+workflows and prepares a draft with the source archive, checksums and
+available update feeds.
 
 ## macOS
 
@@ -517,13 +526,15 @@ on, and it will either work or say exactly why not.
 
 ## The release pipeline
 
-Pushes to `main` build macOS preview artifacts without creating a release.
-Download them from [Actions → Release](https://github.com/Goddv/Heion/actions/workflows/release.yml).
-To build a specific ref, run the workflow manually with the tag field blank.
+For macOS preview artifacts, run
+[Actions → Release](https://github.com/Goddv/Heion/actions/workflows/release.yml)
+manually on the chosen ref with the tag field blank. The Release workflow
+does not run on a push to `main` alone.
 
-A matching `v*` tag builds the two disk images and the source archive, then
-attaches them and their checksums to the release. A manual tagged run leaves
-a draft unless publication is selected.
+Pushing a `heion-v*` tag prepares a draft. A manual tagged run can also
+publish when **publish** is selected. Leave it off while reviewing the
+draft. Inspect all three platform jobs and the signed update assets.
+The final job can finish with missing Linux or Windows packages.
 
 ### When clang moves under you
 
@@ -553,42 +564,25 @@ for the same reason, because `clang-libs` there ships only a versioned
 `libclang.so.NN` and the unversioned symlink bindgen prefers lives in
 `clang-devel`.
 
-Draft first, attach everything to the draft, publish last. The three platform
-workflows used to attach their own artefacts to the tag as they finished, which
-is a create-or-update race between jobs, cannot produce a `SHA256SUMS` covering
-more than one platform, and breaks outright the day immutable releases are
-switched on for the repository. If any platform fails, the draft stays a draft
-and nothing half-finished is ever visible.
-
-The long build jobs hold no write token and check out with
-`persist-credentials: false`, so the release token is never in reach of a build
-script from any of the thousand-odd crates in the dependency graph.
-
-`workflow_dispatch` on `release.yml` takes an existing tag. Select a workflow ref
-at the tagged commit. Set `publish` to publish after the installers and signed
-update assets pass verification. Without it the result stays a draft.
-
 ### Cutting a release
 
 1. Refresh the [Servo pin and patches](SERVO.md#build-from-a-recorded-revision)
-   against the current upstream main branch.
-2. Follow the [release version rules](UPDATES.md#release-versions) to bump the
-   application and core versions, refresh `Cargo.lock`, and add a
-   `CHANGELOG.md` entry. Update the AppStream entry for releases that include
-   Linux packages.
-3. Commit and push the matching `heion-v<version>` tag.
-4. Watch. A cold build is hours; a warm one considerably less.
-5. Check the draft, then let it publish — or publish it yourself if you ran the
-   workflow by hand.
+   against the current upstream and fork main branches.
+2. Follow the [release version rules](UPDATES.md#release-versions). Update
+   the manifests, lockfile, AppStream metadata, changelog, plain release
+   notes and interactive Updates page.
+3. Follow the [release checklist](RELEASING.md) to test the packages,
+   push the matching `heion-v<version>` tag, verify the draft and publish.
 
 ### Project website
 
 GitHub Actions deploys the landing page in `docs/index.html` to GitHub Pages.
-The workflow reads the latest stable GitHub release, verifies that both
-macOS installers are uploaded, and renders the version and download links.
-Publishing a release refreshes the site automatically. Update the fallback
-version and links in `docs/index.html` when new site content needs a newer
-release. The workflow waits until that release or a newer one is public.
+[The staging script](../scripts/stage-website.py) checks that the installers
+linked from the page are present on the latest stable release and updates
+the version and links. Keep the download links on the published release
+while previewing Fjord. The preview label is removed when the stable
+version reaches 0.3.0. If the release is older than the minimum tag in
+`docs/index.html`, staging waits for a new release.
 Preview from the checkout with
 `python3 -m http.server --directory docs`.
 
@@ -611,9 +605,9 @@ otherwise surface three hours into a release build.
 
 - **File uploads** shell out to `zenity`. The packages recommend it; the proper
   fix is the XDG desktop portal over D-Bus.
-- **No vibrancy on Linux or Windows.** The translucent chrome is an AppKit
-  feature; the other platforms draw the same chrome without the frosted backdrop
-  behind it.
+- **Desktop materials vary.** Linux uses the portable renderer. On
+  [supported Windows systems](WINDOWS-MATERIALS.md) the browser can request
+  Mica or Acrylic. Test the opaque fallback on earlier Windows versions.
 - **Wayland versus X11.** The Linux launch check uses Xvfb and software GL.
   It verifies a local page stays visible for ten seconds. Native Wayland
   still needs a separate check.

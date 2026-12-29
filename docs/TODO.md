@@ -7,7 +7,7 @@ against Safari and Firefox, and [TESTING.md](TESTING.md) is the smoke
 checklist.
 
 Heion 0.2.9.3 is the published baseline for macOS (Apple Silicon and Intel),
-Linux and Windows. Fjord is the interface for the next major release.
+Linux and Windows. Heion 0.3.0 uses Fjord by default.
 For each item, record the Heion build, the OS and architecture, and the
 Servo revisions from `servo-revisions.txt`.
 Verify in packaged Heion. For a web compatibility issue, reproduce it in
@@ -24,8 +24,8 @@ regression fixture and run the affected
   not accept AI-written submissions. `scripts/flatpak/` is the local build.
 - [ ] **AppImageHub.** Open the pull request from the `add-heion` branch of
   the `appimage.github.io` fork.
-- [ ] **Release notes and metainfo** for 0.3.0, then release on all
-  platforms with the latest Servo merged into the fork.
+- [ ] **Release 0.3.0** on all platforms with the latest Servo merged into
+  the fork. Verify each package and update feed before publishing.
 
 ## 2. Logins and passwords
 

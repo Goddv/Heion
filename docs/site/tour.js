@@ -1,105 +1,145 @@
-// The side-by-side tour: a scene switcher over a macOS, a Linux and a Windows
-// screenshot, and a lightbox to see one at full size.
+// Both tours work as static pages with ordinary image links before this script loads.
 (() => {
-  const notes = {
-    newtab: "New Tab on the dotted grid, with the sidebar of Spaces beside it.",
-    command: "The command bar: search as you type, or type > for actions.",
-    spaces: "Move to the next Space and back, then hide and show the sidebar.",
-    split: "Split View: two pages side by side, then back to one.",
-    quiet: "Quiet Mode: just the article, in a calm reading view.",
-  };
-  const platforms = { mac: "macOS", linux: "Linux", win: "Windows 11" };
-  // Everything but New Tab is an animation. With reduced motion asked for,
-  // show a still frame of it instead.
-  const still = matchMedia("(prefers-reduced-motion: reduce)");
-  const source = (platform, scene) =>
-    scene === "newtab" || !still.matches
-      ? `site/${platform}-${scene}.webp`
-      : `site/${platform}-${scene}-still.webp`;
-  const scenes = document.querySelector(".scenes");
-  const pill = scenes.querySelector(".scene-pill");
-  const tabs = [...scenes.querySelectorAll("[role=tab]")];
-  const devices = [...document.querySelectorAll(".stage .device")];
+  const scheme = matchMedia("(prefers-color-scheme: dark)");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const theme = document.querySelector(".theme");
+  const tabs = [...document.querySelectorAll(".scenes [role=tab]")];
+  const panel = document.getElementById("tour-stage");
   const note = document.getElementById("scene-note");
-  const lightbox = document.getElementById("lightbox");
-  const big = lightbox.querySelector("img");
+  const archive = document.body.classList.contains("archive");
+  const platforms = { mac: "macOS", linux: "Linux", win: "Windows 11" };
+  const notes = archive ? {
+    newtab: "New Tab on the dotted grid, with the sidebar of Spaces beside it.",
+    command: "Open the command bar, then type > to find actions.",
+    spaces: "Switch Spaces and hide or show the sidebar.",
+    split: "Browse two pages side by side, then return to one.",
+    quiet: "Quiet Mode puts the article in a reading view.",
+  } : {
+    newtab: "Switch the page between day and night to see both sides of Fjord.",
+    command: "Type “settings” to search the web, switch tabs or open Settings.",
+    settings: "Find a setting by name or choose a category below your profile.",
+  };
+  let scene = "newtab";
+  let dark = scheme.matches;
+  let revision = 0;
+  let enlarged = null;
 
-  // Warm the cache with the small stills, so switching never shows a blank
-  // frame. The animations load when their scene is picked.
-  for (const scene of Object.keys(notes)) {
-    for (const platform of Object.keys(platforms)) {
-      new Image().src = scene === "newtab"
-        ? `site/${platform}-${scene}.webp`
-        : `site/${platform}-${scene}-still.webp`;
+  function picture(link) {
+    if (archive) {
+      const platform = link.closest("figure").dataset.platform;
+      const still = scene !== "newtab" && reduced.matches;
+      return {
+        src: `${platform}-${scene}${still ? "-still" : ""}.webp`,
+        alt: `Heion 0.2 on ${platforms[platform]}. ${notes[scene]}`,
+      };
+    }
+    const name = scene === "newtab" ? (dark ? "night" : "day") : scene;
+    const descriptions = {
+      newtab: `Fjord by ${name} on the New Tab page beside Heion’s sidebar.`,
+      command: "The command bar shows web search, a matching Settings tab and the Open Settings action.",
+      settings: "Appearance in dark mode, with a profile and eight Settings categories in the sidebar.",
+    };
+    return { src: `site/fjord-${name}.webp`, alt: descriptions[scene] };
+  }
+
+  const links = [...panel.querySelectorAll(".zoom")];
+  const dialog = document.getElementById("lightbox");
+  const large = dialog.querySelector("img");
+  function paint() {
+    // When users move quickly across tabs, a slower image must never win.
+    const current = ++revision;
+    note.textContent = notes[scene];
+    for (const link of links) {
+      const img = link.querySelector("img");
+      const { src, alt } = picture(link);
+      const replace = () => {
+        if (current !== revision) return;
+        link.querySelector("source")?.remove();
+        img.src = link.href = src;
+        img.alt = alt;
+        if (dialog.open && enlarged === link) {
+          large.src = src;
+          large.alt = alt;
+        }
+      };
+      if (img.currentSrc === new URL(src, document.baseURI).href) {
+        replace();
+      } else {
+        const next = new Image();
+        next.onload = () => {
+          replace();
+          if (current === revision && !reduced.matches && img.animate) {
+            img.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 230 });
+          }
+        };
+        next.onerror = () => {
+          if (current === revision) note.textContent = "Couldn’t load the new picture. Try another view.";
+        };
+        next.src = src;
+      }
     }
   }
 
-  function movePill(slide) {
-    const tab = tabs.find((tab) => tab.getAttribute("aria-selected") === "true");
-    pill.classList.toggle("sliding", slide);
-    pill.style.transform = `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)`;
-    pill.style.width = `${tab.offsetWidth}px`;
-    pill.style.height = `${tab.offsetHeight}px`;
-  }
-  new ResizeObserver(() => movePill(false)).observe(scenes);
-
-  function show(tab, focus) {
-    const scene = tab.dataset.scene;
+  function show(tab) {
+    scene = tab.dataset.scene;
     for (const other of tabs) {
       const on = other === tab;
       other.setAttribute("aria-selected", on);
       other.tabIndex = on ? 0 : -1;
     }
-    movePill(true);
-    for (const device of devices) {
-      const img = device.querySelector("img");
-      const platform = device.dataset.platform;
-      device.classList.add("swapping");
-      const next = new Image();
-      next.src = source(platform, scene);
-      next.decode().catch(() => {}).finally(() => {
-        img.src = next.src;
-        img.alt = `Heion on ${platforms[platform]}: ${notes[scene]}`;
-        device.classList.remove("swapping");
-      });
-    }
-    note.textContent = notes[scene];
-    if (focus) tab.focus();
+    panel.setAttribute("aria-labelledby", tab.id);
+    paint();
   }
 
+  document.querySelector(".scenes").hidden = false;
   tabs.forEach((tab, index) => {
     tab.addEventListener("click", () => show(tab));
     tab.addEventListener("keydown", (event) => {
-      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-      if (!step) return;
+      const next = {
+        ArrowRight: (index + 1) % tabs.length,
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      }[event.key];
+      if (next === undefined) return;
       event.preventDefault();
-      show(tabs[(index + step + tabs.length) % tabs.length], true);
+      show(tabs[next]);
+      tabs[next].focus();
     });
   });
-  show(tabs[0]);
 
-  for (const device of devices) {
-    const button = device.querySelector(".zoom");
-    const img = device.querySelector("img");
-    button.addEventListener("click", () => {
-      big.src = img.src;
-      big.alt = img.alt;
-      lightbox.showModal();
-    });
-    // A gentle tilt toward the pointer.
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      button.addEventListener("pointermove", (event) => {
-        const box = button.getBoundingClientRect();
-        const x = (event.clientX - box.left) / box.width - 0.5;
-        const y = (event.clientY - box.top) / box.height - 0.5;
-        button.style.transform = `perspective(1400px) rotateY(${x * 5}deg) rotateX(${-y * 5}deg) translateY(-4px)`;
-      });
-      button.addEventListener("pointerleave", () => {
-        button.style.transform = "";
-      });
-    }
+  function applyTheme(useDark) {
+    dark = useDark;
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const action = dark ? "Switch to light mode" : "Switch to dark mode";
+    theme.title = action;
+    theme.setAttribute("aria-label", action);
+    if (!archive && scene === "newtab") paint();
   }
-  lightbox.addEventListener("click", (event) => {
-    if (event.target === lightbox) lightbox.close();
+  theme.hidden = false;
+  theme.addEventListener("click", () => applyTheme(!dark));
+  scheme.addEventListener("change", () => applyTheme(scheme.matches));
+  applyTheme(dark);
+  if (archive) {
+    paint();
+    reduced.addEventListener("change", paint);
+  }
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || !dialog.showModal) return;
+      event.preventDefault();
+      large.src = link.href;
+      large.alt = link.querySelector("img").alt;
+      enlarged = link;
+      dialog.showModal();
+    });
+  }
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener("close", () => {
+    enlarged = null;
+    large.removeAttribute("src");
   });
 })();

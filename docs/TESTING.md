@@ -61,10 +61,48 @@ clear site data or terminate the app.
       field width returns.
 - [ ] In a short window, the New Tab search pill stays accessible in the
       page.
-- [ ] Settings (⌘,): every section renders; toggles/sliders/segments respond.
-      Changing one does not make the chrome or the page jolt.
-- [ ] Theme: Auto/Light/Dark switch cleanly, including the titlebar; accent
-      colours retint the chrome; pages see `prefers-color-scheme`.
+- [ ] Switch between automatic, light and dark themes. Check the title bar
+      and a page using `prefers-color-scheme`. Change the accent, then
+      verify the selected controls and Fjord aurora follow it while Apple
+      aerials keep their original colours.
+
+## Fjord Settings
+
+Use the [Settings guide](SETTINGS.md) and a disposable profile. Use Ctrl in
+place of ⌘ for these shortcuts on Windows and Linux.
+
+- [ ] Open Settings with ⌘, and visit all nine categories. Resize from a
+      wide window to a narrow one, then a short one. The menu replaces the
+      list and the selected category stays reachable. On a long page,
+      check the group links and their **In this section** menu when the
+      links no longer fit. Reach the first and last controls by keyboard.
+- [ ] Press ⌘F. In English, search for `idle tabs`, `download folder`,
+      `camera` and `edge to edge`. Open a result with the pointer and with
+      ↑, ↓ and Enter. Check the intended control is visible. Use **Back to
+      results** and check the same search is there. Try an unmatched query,
+      clear it and repeat in another interface language with local terms.
+- [ ] Give a test profile, login and bookmarked site distinct made-up names.
+      Check none appears as a result in Find in Settings. Search for the
+      login in **Passwords** and check that its site and username appear.
+- [ ] Keep a search in one Space and navigate through Settings in another.
+      Go back and forward, then switch Spaces. Check that the selected
+      category, search and scroll position belong to the correct tab.
+- [ ] Open `heion://settings/downloads` and `heion://settings/history` from
+      the address bar. Check the saving preferences and history controls
+      respectively. Compare with `heion://downloads` and `heion://history`.
+- [ ] In **Privacy & Data**, start clearing history. Check that the
+      confirmation identifies the profile and focuses Cancel. Cancel,
+      verify the visits remain and repeat from the History page. Confirm
+      once and check that only this profile’s history clears. Saved logins
+      and cookies stay.
+- [ ] Use **Home & New Tab** to choose a homepage and then the Heion page.
+      Change the backdrop. Open a new tab and check the result. Disable
+      motion in **Appearance**, then check the wallpaper controls explain
+      why animation is paused. Restore motion and test after restarting.
+- [ ] Change a Space colour with **Use the active Space’s accent colour**
+      enabled. Check focus, hover and selected states in both themes.
+      Sliders, switches and segmented controls should keep their positions
+      as values change. Repeat with a long translated label.
 
 ## Servo integration
 
@@ -134,9 +172,9 @@ clear site data or terminate the app.
       page. Press `⌘\` again: one page.
 - [ ] (Apple silicon, Apple Intelligence on) In Quiet Mode on a long
       article, "Summarising on this Mac…" turns into three to five points.
-      Turn Summarise articles off in Privacy & Passwords: no box.
-- [ ] Press ⌘⌥I (Control-Shift-I elsewhere): Settings opens on Privacy &
-      Passwords. Turn on "Let Firefox inspect pages", restart, and check the
+      Turn off Summarise articles in General → Quiet Mode. The box disappears.
+- [ ] Press ⌘⌥I (Control-Shift-I elsewhere): Settings opens on Websites
+      → Developer tools. Turn on "Let Firefox inspect pages", restart and check the
       section says it listens on `localhost:6080`. In Firefox's
       `about:debugging`, add `localhost:6080` and connect: Heion asks first.
       Deny refuses the client; Allow lists Heion's tabs for inspection.
@@ -218,16 +256,21 @@ clear site data or terminate the app.
       the menu next to the logo on Home and on a regular watch page. Check
       that Home, Shorts and Subscriptions have icons and labels. Expand More,
       close the menu and open it again after reloading the page.
-- [ ] In Settings → Updates → Release Notes, change both sample values,
-      simulate a failed save and check both return to their original values.
-      Switch between light and dark appearance with Updates open. Check the
-      header, icon, both previews and release history follow the theme. Hover
-      and Tab to Privacy & Passwords. Check that the outline follows the
-      button corners in both modes. Open it and check the site data settings.
-      The newest release with notes should start expanded.
-      Expand YouTube icons and navigation. Try the preview and both links
-      with a pointer and with Tab and Enter. Each link opens a new tab.
-      Resize the window and check that the controls stack without clipping.
+- [ ] From **Settings → About & Updates → Release Notes**, open
+      `heion://updates`. Check the installed version and the newest
+      expanded release. Toggle the picture between day and night. The
+      app theme should stay put. Switch the app theme with Updates open.
+      Check the header, icon, preview, text and release history.
+- [ ] With a non-blue accent, hover and Tab to **Backdrop** and
+      **Appearance**. Check the accent on the primary action and one
+      continuous outline following the corners in both themes. Activate
+      each link by pointer and keyboard. Confirm they reach the backdrop
+      and appearance controls. Resize until the actions stack.
+- [ ] Expand **What’s new in Heion**, change both sample values, simulate
+      a failed save and check both return to their original values. Try
+      **Privacy & Data** and verify it opens the site data controls.
+      Expand **YouTube icons and navigation**. Use both links with a
+      pointer and with Tab and Enter. Each link opens a new tab.
 - [ ] Open [Copied inline SVGs](../tests/rendering/svg-viewbox-copies.html).
       Expect PASS and five identical green circles. Removing and replacing
       the viewBox should update the intrinsic size.
@@ -267,9 +310,12 @@ clear site data or terminate the app.
       fixture and check whether they also occur in servoshell.
 
 ## Material
-- [ ] Solid and Frosted both apply to everything: the window, cards, menus,
-      dropdowns, tooltips, hover cards. Nothing is left an
-      opaque slab in a window made of glass.
+- [ ] With the sidebar docked, open **Tabs & Sidebar → Sidebar** on
+      macOS and Windows 11 22H2 or newer. Check each available material
+      over a light and a dark desktop. Compare Windows with `HEION_MICA=0`
+      on a separate launch. Check that the fallback stays readable and
+      hides the material selector. On Linux check the same controls
+      with the portable renderer.
 - [ ] A hover card (favourites, downloads) over a *web page* is frosted, not a
       flat wash — the page behind it is visibly softened. Over the new tab page
       and over Settings too, and when the card hangs above the page rather
@@ -280,19 +326,21 @@ clear site data or terminate the app.
       blue links, and white where it sets no background. One with
       `<meta name="color-scheme" content="light dark">` is dark, and follows
       when the theme changes while it is open. A slow page does not flash white.
-- [ ] Content card corners: with outline, shadow and halo all off, no seam,
+- [ ] Content card corners: with outline and shadow off, no seam,
       notch or pale patch at any of the four, on a web page and on an internal
       one. Worth a screen magnifier.
-- [ ] Appearance → outline, shadow, halo: each toggles, the two amounts move
-      what they say, and the halo's tint switches between accent and chrome.
+- [ ] In **Appearance → Page frame**, toggle the outline and shadow
+      independently. Check that shadow strength appears with the shadow
+      and changes its depth.
 
 ## New Tab
 
 - [ ] In a new profile Fjord is the initial backdrop, with no cards on it. A
       profile from an older version keeps its own backdrop and its cards.
 - [ ] Open Customize New Tab from the sliders in the top-right corner and
-      switch among all nine presets. Reopen New Tab and verify the selected
-      wallpaper persists. Turn the cards on over Fjord and off again.
+      switch among the built-in presets (nine on Mac, eight elsewhere).
+      Reopen New Tab and check that the wallpaper persists. Turn the cards
+      on over Fjord and off again.
 - [ ] On Fjord, Horizon and Wave, in both themes, the scene follows the pointer
       and a click on it sends out a ripple. The first page of a session opens
       slowly, later ones faster, and switching back to a page shows it at
@@ -317,8 +365,9 @@ clear site data or terminate the app.
       Each keeps the scenes, the animated presets and Grid dots still, and
       the page is there without its opening. With motion on,
       move across Grid in both themes and watch the trail fade.
-- [ ] Switch between Frosted and Liquid Glass. Move the window over different
-      desktop content and check both materials with Reduce Transparency.
+- [ ] On macOS 26 or newer, switch between Frosted and Liquid Glass.
+      Move the window over different desktop content and check both
+      materials with Reduce Transparency.
 - [ ] Click the centered search pill. It moves into the command bar and the
       search field accepts typing immediately. Escape returns to the pill.
 - [ ] At normal window height, all seven actions are visible. At minimum
@@ -376,19 +425,16 @@ matter of having the pointer in the right place at the right moment.
 
 ## Between two pages
 
-Each seam has its own transition, and the point is that they are four different
-motions rather than one. Settings → Sidebar & Window → Page frame, then navigate.
+Dock the sidebar, choose each style in **Settings → Appearance → Page frame**
+and navigate between pages.
 
 - [ ] **Card** — the page recedes, drops a little and dims; the one arriving is
       already there behind it.
-- [ ] **Frosted** — nothing translates. The old page defocuses and goes.
 - [ ] **Edge to edge** — the old frame slides off to the left going forward and
       to the right going back, and does not leave a bright line along the edge
       it left by.
-- [ ] **One surface** — the old page travels *up and under* the sidebar, and
-      the sidebar does not move a pixel with it.
-- [ ] Motion at zero in Appearance: navigation is a hard cut and no copy is
-      taken. Motion at both extremes: the crossing is shorter and longer.
+- [ ] In **Appearance → Motion**, turn Animation speed off and check for
+      an immediate change of page. Compare Quick and Relaxed.
 - [ ] Navigate twice quickly, resize the window mid-crossing, and change the
       seam mid-crossing. None of the three should leave a page fragment behind.
 
@@ -404,7 +450,9 @@ motions rather than one. Settings → Sidebar & Window → Page frame, then navi
       in Settings, in the first-run pages and in the sidebar's menus. On
       Windows nothing is a capsule but switches and round swatches. Hover and
       focus each one: the highlight has the same corner as the element.
-- [ ] The framed layouts keep their gap: Heion's eight points, Flat's six.
+- [ ] With the sidebar docked, adjust the gap in Card style. Switch to
+      Edge to edge and back. Verify the gap is restored. On Windows,
+      check the fixed gap and space for the title bar buttons.
 - [ ] Full-page mode, `heion://settings`, `heion://history` and
       `heion://downloads`: each page's heading clears the close, minimise and
       zoom buttons. On the Mac a web page is deliberately *not* inset.
@@ -460,7 +508,8 @@ other screens still need failure reporting from the engine. See
 
 ## Sidebar and Full Page
 
-- [ ] Onboarding and Settings → Sidebar & Window offer Sidebar and Full Page.
+- [ ] Setup and Settings → Tabs & Sidebar → Customise layout offer Sidebar
+      and Full Page.
 - [ ] Toggle Full Page and hover the left edge. The sidebar reveals with its
       controls. Hovering the edge leaves the page size alone.
 - [ ] Open a profile saved with the old layout or with sidebar widgets. It
@@ -479,7 +528,8 @@ other screens still need failure reporting from the engine. See
 
 ## History and logins
 - [ ] History (sidebar or ⌘Y): search filters; rows group by day, week and month.
-- [ ] Settings → Privacy & Passwords: add, reveal, delete, export, import. Secrets live in
+- [ ] In Settings → Passwords, add, find, delete, export and import a test
+      login. On Mac, check that the secret is in
       the system keychain, not in `passwords.json` — check the file. Both it and
       the export are `rw-------`; check that too, since the export is every
       password in plaintext.
@@ -521,7 +571,7 @@ other screens still need failure reporting from the engine. See
       Reopen Closed Tab, the page openers, Put Idle Tabs to Sleep, Close
       Duplicate Tabs, Clear Browsing Data, and Import and Export Bookmarks.
       On Settings the page commands are absent. Clear Browsing Data opens
-      Privacy & Passwords and clears nothing.
+      Privacy & Data and clears nothing.
 - [ ] On `https://` click the lock: the panel names the certificate's
       subject, issuer, dates, protocol and cipher. On `http://localhost:8000`
       the badge is an info mark, and the panel reads "Connection to this
@@ -548,25 +598,26 @@ other screens still need failure reporting from the engine. See
       progress line names its step. Return goes on, Escape goes back, and every
       step fits a small window.
 - [ ] The search engine's icon is in front of the address pill on a new tab, in
-      the new tab page's field and its menu, in Settings > General and in first
+      the new tab page's field and its menu, in Settings → General and in first
       run's Search and Ready steps. In the address bar it is there with nothing
       typed and while the words would be a search, and turns into a globe for an
       address such as example.com. Try each engine in light and dark.
-- [ ] Light mode with a deep, a pale and a non-blue accent: every backdrop is
-      plain to see and takes the accent, white cards stand out from the page in
+- [ ] Try deep, pale and non-blue accents in light mode. Check contrast
+      over each backdrop. White cards should stand out from the page in
       Settings, History and Tab Management, chosen buttons, links and icons can
       be read, and so can the docked sidebar, Frosted and Liquid Glass over a
       dark desktop picture.
-- [ ] Settings > Appearance > Base: Basic, Neutral and Crisp, in light and
+- [ ] Settings → Appearance → Base: Basic, Neutral and Crisp, in light and
       dark. Change the accent under each. Basic's window and sidebar stay grey
       and only the selected tab, switches and focus take the colour; Neutral
       and Crisp take some of it everywhere.
 - [ ] Move the pointer past cards, fields, buttons, the sidebar and open menus:
       the nearest edges light up in the accent colour and fade behind it. With
       the pointer still, Heion stops drawing frames.
-- [ ] "Open folder" on the Downloads page and in Settings › Downloads shows
-      the folder; the Tabs page's memory figure updates while it is open;
-      switching Spaces still slides the tab list.
+- [ ] Try **Open folder** on the Downloads page and in **Settings →
+      General → Saving files**. Both should reveal the configured folder.
+      Check the live memory reading in Tab Management and the tab list
+      transition when switching Spaces.
 - [ ] macOS menu bar: every menu item does what its shortcut does; Edit ›
       Select All, Copy and Paste work in a page field and in the address
       field; typing and ⌘A/⌘C/⌘V still reach the page; ⌘H hides, ⌘M
@@ -597,7 +648,7 @@ other screens still need failure reporting from the engine. See
       `navigator.registerProtocolHandler('web+test', '/h?u=%s')` raises a
       prompt naming its host and the scheme. Allow it: a `web+test:` link,
       and the same address typed into the address bar, open `/h` with the
-      link in `u`. Reload: no second prompt. In Settings › Privacy the site
+      link in `u`. Reload: no second prompt. In Settings › Websites the site
       is listed under "Links opened by sites"; forget it and the page asks
       again. Block it, and its links no longer go to `/h`. A private Space
       is never asked.
@@ -652,7 +703,7 @@ holds permission. Any local file with a few buttons on it does.
       and the page reads `granted`. The answer is in the profile's
       `site-permissions.json` under the page's origin.
 - [ ] The connection popover lists it under Permissions, with a note that a
-      forgotten answer applies once the page reloads. Privacy settings list it
+      forgotten answer applies once the page reloads. Websites lists it
       under Site permissions with its origin, kind and answer.
 - [ ] Forget it from either place: the row goes, and after a reload the site
       asks again. Block it this time: after another reload the page reads

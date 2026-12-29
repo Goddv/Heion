@@ -6,6 +6,12 @@ Release builds can resolve newer revisions and record the exact sources in
 `servo-revisions.txt`. See [SERVO.md](SERVO.md) for build features and downstream
 patches and [TODO.md](TODO.md) for priorities and acceptance checks.
 
+[Fjord Settings](SETTINGS.md) describes the nine categories in 0.3. You can
+search by task, open a result and go back to the same search. Each Settings
+tab owns its navigation history. The search index contains interface labels
+and translated keywords. It excludes the contents of profiles, history and
+saved logins.
+
 ## Available today
 
 Heion has tabs, Spaces and folders, session restore, a command bar, history,
@@ -60,8 +66,13 @@ Resting the pointer on a tab shows a card with a picture of its page as it
 last looked in front, its host, and where it stands: in front, awake,
 playing or asleep, in Split View, and when it was last seen. The picture is a
 GPU copy of the page's top, retaken once the page settles, and is not kept
-across launches. Private tabs have no preview image. Sidebar & Window
-settings turn the cards off.
+across launches. Private tabs have no preview image. Use **Settings →
+Tabs & Sidebar → Sidebar** to turn previews off.
+
+With per-tab volume support, select the speaker on an audible tab to open
+the slider. Select the speaker again to mute or unmute the tab. The level
+survives reloads and sleep. A silent video can keep a tab awake without
+showing a speaker.
 
 The site panel (the lock in the address bar) chooses what a site is told this
 browser is: Automatic (Firefox, or Servo with the global switch off), Firefox,
@@ -72,8 +83,10 @@ GitHub issue filled in with the page's address, without its query, fragment
 or credentials, the Heion and Servo versions and that choice, for the reader
 to check and send. Nothing is sent by itself.
 
-Cookies and site storage can be cleared through Settings. History has its own
-clear action. The macOS login vault uses Keychain, and ⌘⇧L fills a saved login
+**Privacy & Data** clears cookies and web storage separately from history.
+Clearing history asks for confirmation and keeps cookies and saved logins.
+**Passwords** manages saved logins. The macOS login vault uses Keychain,
+and ⌘⇧L fills a saved login
 on an HTTPS page when invoked by the user, for a login saved for that very
 host (`www.` aside). The same logins are offered in a list under a sign-in
 field when it gets focus. Both work in frames, including cross-origin ones:
@@ -111,9 +124,9 @@ the site and username.
 | Web content accessibility | While an assistive technology is listening, the active tab's page builds Servo's AccessKit tree, grafted into Heion's own, and actions on page nodes go to the engine. Waiting on a check with VoiceOver. |
 | OS links and dropped files | On macOS, Heion takes the `GURL` and `odoc` Apple Events from launch on, so links and HTML files open in new tabs whether Heion is running or not, and a file dropped on the window opens. On Linux and Windows, links and files arrive on the command line. |
 | Site prompts | [The delegate](../src/app.rs) names the requesting view's top-level host, and the fork reports the requesting frame's origin for permissions. Every kind of prompt queues per tab, so one tab's never cancels another's, and a sign-in prompt goes when its tab starts loading another page. A page's own dialogs still go only on navigation, not when a frame that raised one is removed. |
-| Site data controls | [Browsing data](../src/browsing_data.rs) can clear cookies or local/session storage globally or for one site. [Site permissions](../src/site_permissions.rs) keep each origin's answer for notifications, location, camera and microphone, answer later requests from it, and can be forgotten in Privacy settings or the connection popover; a page already open keeps its answer until it reloads. Per-site cache clearing remains work. |
+| Site data controls | [Browsing data](../src/browsing_data.rs) can clear cookies or local/session storage globally or for one site. [Site permissions](../src/site_permissions.rs) keep each origin's answer for notifications, location, camera and microphone, answer later requests from it, and can be forgotten in Settings › Websites or the connection popover; a page already open keeps its answer until it reloads. Clearing cookies and web storage leaves IndexedDB and cached files in place. |
 | Connection status and HTTP authentication | The address badge derives its lock from the URL scheme. Connection state needs engine reporting. The HTTPS authentication prompt offers a saved login. Without one it asks for a username and password, and offers to save them once the HTTPS page loads without asking again. A login sent through a page's own form is offered for saving or updating as well, unless the page that follows shows the same sign-in form again, which is how a site turns a login down. |
-| Protocol handlers | A page's `registerProtocolHandler` offer raises a prompt, and the answer is kept ([protocol handlers](../src/protocol_handlers.rs)); a site is not asked twice, and a private Space's pages are turned down. Links of a handled scheme, in a page or typed, open on the handler page, and Settings › Privacy lists each site with a way to forget it. A link the engine cannot load and no site handles, such as `mailto:` or `tel:`, goes to the system's app for it once the person says yes ([external links](../src/external_links.rs)). |
+| Protocol handlers | A page's `registerProtocolHandler` offer raises a prompt, and the answer is kept ([protocol handlers](../src/protocol_handlers.rs)); a site is not asked twice, and a private Space's pages are turned down. Links of a handled scheme, in a page or typed, open on the handler page, and Settings › Websites lists each site with a way to forget it. A link the engine cannot load and no site handles, such as `mailto:` or `tel:`, goes to the system's app for it once the person says yes ([external links](../src/external_links.rs)). |
 | Native notifications | In the window while Heion is in front; also Notification Centre, the freedesktop notification server, or a Windows toast while it is not. Clicking one shows the tab that raised it. Icons and images go with them. Action buttons and the page's `click` event are unimplemented. |
 | Geolocation | On macOS, Heion answers the API from Core Location through [`GeolocationDelegate`][geolocation], after the page's permission prompt and macOS's own consent. Linux and Windows have no provider yet. |
 | Crash recovery | `notify_crashed` replaces the tab with `heion://crashed`, whose retry loads the original URL in full. ⌘⇧T reopens the last 25 closed tabs where they were. |
@@ -158,7 +171,7 @@ the site and username.
 - **Login capture and printing.** The Heion fork reports form submissions
   with a filled password (`notify_form_submitted`). A browser print or PDF workflow still needs an evaluation of
   paginated rendering options.
-- **Developer tools.** Settings › Privacy & Passwords starts Servo's
+- **Developer tools.** Settings › Websites › Developer tools starts Servo's
   DevTools server on `127.0.0.1:6080` (⌘⌥I, or Control-Shift-I, opens the
   switch), and Firefox's `about:debugging` inspects pages through it, each
   connection asked about first. Heion has no inspector of its own.

@@ -1,14 +1,20 @@
 # Updates
 
-Heion keeps itself up to date on every platform. How it does that depends on
-the system and on how you installed it.
+Open `heion://updates` to see your installed version and bundled release
+notes. In Fjord 0.3, **Settings → About & Updates → Release Notes** opens
+the same page. Select the picture to preview day or night, or use the
+links to try the changes in [Settings](SETTINGS.md). The preview and notes
+work offline.
+
+How you receive updates depends on your platform and installation. Local
+builds without an updater show a link to the published releases. A newer
+version in the source tree may still be awaiting publication.
 
 ## macOS updates
 
-Open **Settings → About → Check for Updates** to check and install. **Release
-Notes** opens `heion://updates`, which shows the installed version, update
-status, the size and notes of an available patch, and the bundled changelog.
-Updater-enabled builds check daily by default. In About you can choose hourly,
+On a build with Sparkle enabled, choose **Check for Updates**. When an
+update is available, the Updates page shows its size and release notes.
+Updater-enabled builds check daily by default. In About & Updates you can choose hourly,
 six-hourly, daily, or weekly checks and independently enable installation on
 quit. Update notices appear inside Heion. To receive macOS alerts, enable
 **Show macOS update notifications** and allow them when prompted. **Remind Me
@@ -29,7 +35,7 @@ with the same release key and Sparkle signing tool as the macOS feeds. Release
 builds carry the public key. A feed that does not verify is ignored, and a
 package must match the size and digest in the signed feed before it is used.
 
-Settings › About and `heion://updates` work as they do on macOS: check now,
+Settings › About & Updates and `heion://updates` work as they do on macOS: check now,
 check automatically every hour, six hours, day or week, desktop notifications,
 and **Remind Me Tomorrow**. What happens to an update depends on how Heion was
 installed:
@@ -49,7 +55,7 @@ not check for updates.
 
 Windows releases publish `heion-windows-feed.json` and its `.sig`, made and
 signed exactly as the Linux feed is (`scripts/make-update-feed.sh windows`),
-listing the MSIX, the NSIS installer and the zip. Settings › About and
+listing the MSIX, the NSIS installer and the zip. Settings › About & Updates and
 `heion://updates` work as they do on Linux. What happens to an update depends
 on how Heion was installed:
 
@@ -151,6 +157,13 @@ earlier Zervo builds. For example, `0.1.0.1` uses Cargo
 version `0.1.0+1`, tag `heion-v0.1.0.1`, and Sparkle build `1.1.1`. The next
 fix release `0.1.1` uses Sparkle build `1.1.100`.
 
+Fjord is a feature release. Its source version and target tag are `0.3.0`
+and `heion-v0.3.0`.
+Its macOS build `1.3.0` advances from `1.2.903` in `0.2.9.3`. Verify
+bundle identity, updater key, architecture, feed and signing mode before
+using a previous build as a delta source. The separate `local-fjord`
+profile and app identity are for local testing only.
+
 Feature and Servo releases are tested from the supported prior builds before
 they reach the stable feed. Fix releases exercise the affected flows and the
 update path. Hotfixes go through the same signing and delta verification and
@@ -166,9 +179,10 @@ changes users will see and any action they need to take.
   the private secret, verifies the release bundles, and signs the appcasts and
   any deltas. Verify that both signed appcasts contain patches from the
   supported releases and that those patches reconstruct each target bundle.
-- Push a version tag to build a GitHub draft. Review the two DMGs, the two
-  architecture-specific appcasts, and `SHA256SUMS` before publishing. A
-  manual dispatch with **publish** enabled also publishes after verification.
+- Push a version tag to build a GitHub draft. Review both DMGs and both
+  architecture-specific appcasts. Check Linux and Windows packages, signed
+  feeds and `SHA256SUMS` using the [release checklist](RELEASING.md#review-the-draft).
+  Leave **publish** off during review.
 - Publishing makes the feeds reachable at the app's fixed GitHub URLs.
   When the following release is cut, the workflow uses the exact previous
   DMGs to calculate deltas and publishes them alongside the new feed.

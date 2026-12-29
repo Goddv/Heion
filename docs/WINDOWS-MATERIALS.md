@@ -1,17 +1,25 @@
 # Native Fluent materials on Windows
 
-A plan for giving Heion's chrome the Windows 11 materials: Mica or Acrylic
-behind the window, chosen in Settings › Sidebar & Window, and Acrylic for
-everything translucent that floats (menus, popovers, cards, the address pill),
-with the system's accent, dark mode and transparency settings respected. It is the Windows
-counterpart of what `vibrancy.rs` and `overlay_glass.rs` do on the Mac. It is
-Windows-only work; macOS and Linux are untouched, and Settings gains no
-Windows-only section, keeping the Appearance page the same on every platform.
+## Fjord 0.3
 
-Nothing here is built yet. Each phase ends in something that can be checked in
-a Windows 11 VM with `scripts/windows/vm-build.ps1`.
+On Windows 11 22H2 or later, Heion requests a Desktop Window Manager
+backdrop. With the sidebar docked and a system backdrop available, choose
+the material under **Settings › Tabs & Sidebar › Sidebar**. The options
+depend on the active material. See [the material switch](#the-material-switch).
 
-## Where Windows is today
+[`windows_backdrop.rs`](../src/windows_backdrop.rs) requests the system
+material and extends the frame over the client area. The surfman patches
+enable ANGLE presentation through DirectComposition. Use `HEION_MICA=0`
+to compare with the opaque fallback. [The smoke checklist](TESTING.md#material)
+covers both paths.
+
+## Original design and test plan
+
+The following notes describe the starting point and the proposed phases.
+The code above is the reference for current support. Individual Acrylic
+surfaces in later phases remain design proposals.
+
+### Starting point
 
 - **Window.** winit 0.30, undecorated, with the undecorated shadow and
   `CornerPreference::Round` (`events.rs`). It is created opaque.
@@ -66,8 +74,8 @@ takes for its material, Windows takes too, in its own:
 | Solid, opaque | No system backdrop |
 | Liquid Glass for floating surfaces (the address bar, the floating sidebar, menus) | The window's own Mica or Acrylic, shown through a hole cut in the frame under each surface, with a hairline edge |
 
-Settings › Sidebar & Window has the same two-way switch on every platform with
-a system material:
+With a docked sidebar and a system material, **Settings › Tabs & Sidebar
+› Sidebar** offers two choices.
 
 | | `SidebarMaterial::Solid` | `SidebarMaterial::Glass` |
 | --- | --- | --- |
@@ -193,7 +201,7 @@ the Mac does, meaning "the platform's own material":
 - `use_shipped_material` on Windows keeps `Translucency::LiquidGlass`.
 - `Translucency::label` and `Preset::note` say "Mica" on Windows. They already
   branch on `cfg!(target_os = "macos")`.
-- Settings › Sidebar & Window has the switch above (done in Phase 0).
+- Settings › Tabs & Sidebar › Sidebar has the switch above (done in Phase 0).
 
 **Palette.** The Mac's Liquid Glass fills are tuned against
 `NSVisualEffectView`. Over Mica, Fluent's layering uses low-alpha fills:

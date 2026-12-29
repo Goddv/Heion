@@ -17,16 +17,12 @@
 [Roadmap](docs/TODO.md) ·
 [Discussions](https://github.com/Goddv/Heion/discussions)
 
-<img src="assets/screenshots/heion-macos.png" width="820" alt="Heion on macOS with Liquid Glass: the New Tab page and the sidebar of Spaces, dark on the left half and light on the right">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/site/fjord-night.webp">
+  <img src="docs/site/fjord-day.webp" width="900" alt="Heion Fjord with the Spaces sidebar and the search field above the water on New Tab">
+</picture>
 
-<sub><b>macOS</b> · Liquid Glass · dark and light</sub>
-
-<table>
-<tr>
-<td align="center"><img src="assets/screenshots/heion-linux.png" width="400" alt="Heion on Linux: the New Tab page and sidebar, dark on the left half and light on the right"><br><sub><b>Linux</b> · frosted glass</sub></td>
-<td align="center"><img src="assets/screenshots/heion-windows.png" width="400" alt="Heion on Windows with Mica and Acrylic: the New Tab page and sidebar, dark on the left half and light on the right"><br><sub><b>Windows</b> · Mica and Acrylic</sub></td>
-</tr>
-</table>
+<sub>Heion 0.3 · Fjord on macOS</sub>
 
 </div>
 
@@ -35,10 +31,15 @@ for macOS, Linux and Windows that keeps your tabs in **Spaces**, stays out of
 the way while you read, and is built on [Servo][servo], an independent web
 engine written in Rust.
 
+**Fjord is the default interface in the 0.3.0 source.** Select a Space in the
+sidebar, find a tab from the address bar or change the volume of a single
+tab. The [Settings guide](docs/SETTINGS.md) shows where familiar controls
+have moved. The [latest published release](https://github.com/Goddv/Heion/releases/latest)
+may be earlier than this checkout.
+
 > [!NOTE]
-> Servo is still growing. Most sites work, but some render oddly or refuse to
-> play video, and extensions and sync are not available yet. See
-> [what works today](docs/PARITY.md).
+> Some sites display incorrectly or cannot play video. Extensions and sync
+> are unavailable. See [browser support and limitations](docs/PARITY.md).
 
 ## Install
 
@@ -47,148 +48,91 @@ Download the right file from the
 
 | System | Download | Notes |
 | --- | --- | --- |
-| **macOS 15 or later** | `Heion-…-arm64.dmg` (Apple Silicon) or `Heion-…-x86_64.dmg` (Intel) | Drag Heion into Applications. Updates arrive through **Settings → About**. |
+| **macOS 15 or later** | `Heion-…-arm64.dmg` (Apple Silicon) or `Heion-…-x86_64.dmg` (Intel) | Drag Heion into Applications. Check **Settings → About & Updates** in 0.3, or open `heion://updates`. |
 | **Ubuntu, Debian** | `heion_…_amd64.deb` or `heion_…_arm64.deb` | Updates install from inside Heion. |
 | **Fedora** | `heion-….x86_64.rpm` or `heion-….aarch64.rpm` | Updates install from inside Heion. |
-| **Any Linux** | `Heion-….AppImage` (Ubuntu 22.04 or newer), `.flatpak`, `.snap` or a tarball | An AppImage updates itself; the others tell you when a new version is out. |
+| **Any Linux** | `Heion-….AppImage` (Ubuntu 22.04 or newer), `.flatpak`, `.snap` or a tarball | An AppImage replaces itself. Other GitHub packages link to the new download. |
 | **Arch Linux** | Not on the AUR yet | `./scripts/package-linux.sh --pkgbuild` makes PKGBUILDs for `heion-bin` and `heion` to build with `makepkg`. |
 | **Windows 10 (1809) or later** | `Heion-…-windows-x64-install.exe` (recommended), or the classic `-setup.exe` | The install.exe trusts Heion's certificate once, then installs the MSIX, which updates itself. The builds are not code-signed by a public authority yet, so Windows warns on first run. |
 
-Copies installed before 0.2.0 cannot update themselves: download a current
-release once. More in [Installation and updates](docs/UPDATES.md).
+For copies installed before 0.2.0, download a current release once.
+See [Installation and updates](docs/UPDATES.md).
 
-## What it does
+## Explore Fjord
 
-**Spaces for everything.** Give each project its own Space, with its own tabs,
-folders and colour. Pin the pages you keep coming back to, drag tabs between
-Spaces, or swipe the sidebar to switch. Heion reopens everything as you left it.
+### Find a tab without leaving the keyboard
 
-**A quiet way to browse.**
+Press **⌘L** on Mac or **Ctrl+L** on Linux and Windows. Enter an address,
+search the web or type `>` for browser actions. **⇧⌘A** or **Ctrl+Shift+A**
+opens tab search directly. Search by title, address or Space, then press
+Return to switch to a result.
 
-- **Command bar** (⌘L): search, go to an address, or type `>` for actions.
-- **Split View** (⌘\\): two pages side by side, or one above the other.
-- **Quiet Mode** (⇧⌘R): just the article, without the clutter. On a Mac with
-  Apple Intelligence, a short summary sits on top.
-- **Private Spaces** (⇧⌘N): a Space that forgets its history, cookies and tabs
-  when you close it.
-- **Tab previews**: rest the pointer on a tab to see it.
-- **Full Page mode**: hide the sidebar and reveal it from the window's edge.
+<img src="docs/site/fjord-command.webp" width="820" alt="Heion’s command bar with Search, Open tabs and Actions">
 
-**A New Tab page that is yours.** Pick a search engine, a wallpaper (animated,
-your own picture, or one made with Image Playground), and arrange widgets: a
-clock, recent pages, pinned tabs, a checklist, a world clock or rotating
-photos. On a Mac with Apple Intelligence you can describe a new widget in your
-own words.
+- Give each project a **Space** with its own tabs, folders and colour. Select
+  the Space name to switch projects. Use a separate **profile** when you
+  want a different set of settings, logins and site data.
+- In **Split View**, open two pages side by side or stack them. Use
+  <kbd>⌘</kbd> + <kbd>\</kbd> or <kbd>Ctrl</kbd> + <kbd>\</kbd> to toggle the split.
+- Click a playing tab’s speaker for its **volume** slider. Click again to
+  mute. Heion remembers the level with the tab.
+- Press **⇧⌘R** on Mac or **F9** elsewhere for **Quiet Mode**. Supported Macs
+  can summarise articles on the device.
+- Open a **Private Space** with **⇧⌘N** or **Ctrl+Shift+N**. Private Spaces share
+  a temporary session until the last one closes. Downloaded files remain
+  on disk.
 
-**Passwords and privacy.** Heion offers to save the password when you sign in,
-keeps it in your system's keychain, and fills it when you ask (⌘⇧L). Site
-permissions are remembered per site and easy to take back, and you can clear
-one site's data without touching the others.
+### Make the window yours
 
-**It looks at home.** Frosted glass, Liquid Glass on macOS 26, Mica and
-Acrylic on Windows, and your desktop's own buttons and dialogs on Linux. Pick
-the window theme and accent in **Settings → Appearance**; the
-[theming guide](docs/THEMING.md) explains the materials.
+Fjord changes from day to night with your theme. The aurora and its reflection
+follow your accent. Choose **Home & New Tab** in Settings to switch to your
+homepage, choose a picture or show dashboard widgets. On Mac, use an Apple
+aerial already on your computer or download just the movie you choose.
+The footage keeps its original colours.
 
-Heion is available in English, French, Japanese, Russian and Ukrainian.
-[Help translate it](docs/TRANSLATING.md).
+### Find a setting by task
 
-## See it in action
+Press **⌘,** or **Ctrl+,** to open Settings. Try searching for `idle tabs`,
+`download folder` or `camera`. In a small window a labelled menu takes the
+place of the category list.
 
-Each clip is the same steps recorded twice, dark mode on the left half and
-light mode on the right.
+<img src="docs/site/fjord-settings.webp" width="820" alt="Fjord Settings with a profile, Find in Settings and task categories">
 
-<details open>
-<summary><b>macOS</b> · Liquid Glass</summary>
+**Passwords** holds your saved logins. **Websites** lists permissions and
+links opened by sites. **Privacy & Data** lets you clear browsing history or
+review the data kept by a single site.
+[Explore all nine Settings categories](docs/SETTINGS.md).
 
-**Command bar** (⌘L): search, or type `>` for actions.
+Heion includes Brazilian Portuguese, English, French, Japanese, Russian and
+Ukrainian. [Help translate it](docs/TRANSLATING.md).
 
-<img src="assets/screenshots/heion-macos-command.gif" width="820" alt="Heion on macOS: the command bar opening, a search being typed, then the actions list filtered to Open Settings">
-
-**Spaces** (⌘⌥↓) and the **sidebar** (⌘S): switch Space, then hide and show the sidebar.
-
-<img src="assets/screenshots/heion-macos-spaces.gif" width="820" alt="Heion on macOS: switching to the next Space and back, then hiding and showing the sidebar">
-
-**Split View** (⌘\\): two pages side by side.
-
-<img src="assets/screenshots/heion-macos-split.gif" width="820" alt="Heion on macOS: a Wikipedia article and the Rust website opening side by side, then back to one page">
-
-**Quiet Mode** (⇧⌘R): just the article.
-
-<img src="assets/screenshots/heion-macos-quiet.gif" width="820" alt="Heion on macOS: a Wikipedia article turning into a clean reading view and back">
-
-</details>
-
-<details>
-<summary><b>Linux</b> · frosted glass</summary>
-
-**Command bar** (Ctrl+L): search, or type `>` for actions.
-
-<img src="assets/screenshots/heion-linux-command.gif" width="820" alt="Heion on Linux: the command bar opening, a search being typed, then the actions list filtered to Open Settings">
-
-**Spaces** (Ctrl+Alt+↓) and the **sidebar** (Ctrl+S): switch Space, then hide and show the sidebar.
-
-<img src="assets/screenshots/heion-linux-spaces.gif" width="820" alt="Heion on Linux: switching to the next Space and back, then hiding and showing the sidebar">
-
-**Split View** (Ctrl+\\): two pages side by side.
-
-<img src="assets/screenshots/heion-linux-split.gif" width="820" alt="Heion on Linux: a Wikipedia article and the Rust website opening side by side, then back to one page">
-
-**Quiet Mode** (F9): just the article.
-
-<img src="assets/screenshots/heion-linux-quiet.gif" width="820" alt="Heion on Linux: a Wikipedia article turning into a clean reading view and back">
-
-</details>
-
-<details>
-<summary><b>Windows</b> · Mica and Acrylic</summary>
-
-**Command bar** (Ctrl+L): search, or type `>` for actions.
-
-<img src="assets/screenshots/heion-windows-command.gif" width="820" alt="Heion on Windows: the command bar opening, a search being typed, then the actions list filtered to Open Settings">
-
-**Spaces** (Ctrl+Alt+↓) and the **sidebar** (Ctrl+S): switch Space, then hide and show the sidebar.
-
-<img src="assets/screenshots/heion-windows-spaces.gif" width="820" alt="Heion on Windows: switching to the next Space and back, then hiding and showing the sidebar">
-
-**Split View** (Ctrl+\\): two pages side by side.
-
-<img src="assets/screenshots/heion-windows-split.gif" width="820" alt="Heion on Windows: a Wikipedia article and the Rust website opening side by side, then back to one page">
-
-**Quiet Mode** (F9): just the article.
-
-<img src="assets/screenshots/heion-windows-quiet.gif" width="820" alt="Heion on Windows: a Wikipedia article turning into a clean reading view and back">
-
-</details>
 ## Build from source
 
-Heion compiles the Servo engine from source, so the first build takes about an
-hour and needs plenty of disk space. After that, changes to Heion itself
-rebuild in seconds.
+Install Rust with [rustup](https://rustup.rs). The repository pins the toolchain
+in [rust-toolchain.toml](rust-toolchain.toml). The first build also compiles
+[Servo and the local patches](docs/SERVO.md) and needs plenty of disk space.
 
-1. Install Rust with [rustup](https://rustup.rs). The toolchain is pinned in
-   [`rust-toolchain.toml`](rust-toolchain.toml) and installs itself.
-2. Prepare the Servo checkout beside this one, as described in
-   [Living with the Servo engine](docs/SERVO.md).
-3. Build and run:
+For a development build with downloads, run these commands in Bash.
 
-   ```bash
-   git clone https://github.com/Goddv/Heion
-   cd Heion
-   cargo build --profile dev-fast --features engine-downloads
-   ./target/dev-fast/heion
-   ```
+```bash
+git clone https://github.com/Goddv/Heion
+cd Heion
+source scripts/lib/common.sh
+HEION_SERVO_CHECKOUT="$(scripts/prepare-servo.sh)"
+heion_cargo build --profile dev-fast --features engine-downloads
+./target/dev-fast/heion
+```
 
-On Ubuntu or Fedora, [`scripts/build-linux.sh`](scripts/build-linux.sh)
-installs the dependencies, prepares Servo and builds in one go; see
-[Heion on Linux](docs/LINUX_NATIVE.md). To make installable packages for any
-platform, see [Packaging and distribution](docs/PACKAGING.md).
+This example omits media playback. See [Packaging](docs/PACKAGING.md) for a
+macOS bundle with GStreamer and streaming support. On Ubuntu and Fedora,
+[scripts/build-linux.sh](scripts/build-linux.sh) installs dependencies,
+prepares Servo and builds Heion. See [Heion on Linux](docs/LINUX_NATIVE.md).
 
 ## Documentation
 
 | For | Read |
 | --- | --- |
-| Everyone | [What's new](RELEASE_NOTES.md) · [Installation and updates](docs/UPDATES.md) · [What works today](docs/PARITY.md) · [Roadmap](docs/TODO.md) |
+| Everyone | [Fjord Settings](docs/SETTINGS.md) · [What's new](RELEASE_NOTES.md) · [Installation and updates](docs/UPDATES.md) · [What works today](docs/PARITY.md) · [Roadmap](docs/TODO.md) |
 | Contributors | [Contributing](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Testing checklist](docs/TESTING.md) · [Translating](docs/TRANSLATING.md) · [Theming](docs/THEMING.md) |
 | Engine and platforms | [Servo and the fork](docs/SERVO.md) · [Linux](docs/LINUX_NATIVE.md) · [Windows materials](docs/WINDOWS-MATERIALS.md) |
 | Maintainers | [Packaging](docs/PACKAGING.md) · [Releasing](docs/RELEASING.md) · [Linux stores](docs/STORES.md) · [Full changelog](CHANGELOG.md) |

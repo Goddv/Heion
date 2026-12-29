@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compare Heion 0.2 on macOS, Linux and Windows. Explore New Tab, the command bar, Spaces, Split View and Quiet Mode.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="heion.png" type="image/png">
+  <link rel="stylesheet" href="style.css">
+  <title>Heion 0.2 · Desktop tour</title>
+  <script src="tour.js" defer></script>
+</head>
+<body class="archive">
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header shell">
+    <a class="brand" href="../" aria-label="Heion home">
+      <img src="heion.png" alt="" width="40" height="40">Heion
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="../#tour">Tour</a>
+      <a href="../#features">Features</a>
+      <a href="../#download">Download</a>
+    </nav>
+    <div class="utilities">
+      <a href="https://github.com/Goddv/Heion">GitHub <span aria-hidden="true">↗</span></a>
+      <button class="theme" type="button" aria-label="Toggle light and dark appearance" hidden>
+        <svg class="sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+        <svg class="moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 13a9 9 0 0 1-10-10 9.1 9.1 0 1 0 10 10Z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="content" class="shell">
+    <section id="tour" class="tour" aria-labelledby="tour-title">
+      <div class="section-title">
+        <p class="eyebrow">From the archive · Heion 0.2</p>
+        <h1 id="tour-title">Three desktops, one browser.</h1>
+        <p>These recordings show the interface before Fjord. Each window pairs dark mode on the left with light mode on the right.</p>
+      </div>
+      <div class="scenes" role="tablist" aria-label="Compare desktop features" hidden>
+        <button role="tab" id="newtab" aria-selected="true" aria-controls="tour-stage" data-scene="newtab">New Tab</button>
+        <button role="tab" id="command" aria-selected="false" tabindex="-1" aria-controls="tour-stage" data-scene="command">Command bar</button>
+        <button role="tab" id="spaces" aria-selected="false" tabindex="-1" aria-controls="tour-stage" data-scene="spaces">Spaces</button>
+        <button role="tab" id="split" aria-selected="false" tabindex="-1" aria-controls="tour-stage" data-scene="split">Split View</button>
+        <button role="tab" id="quiet" aria-selected="false" tabindex="-1" aria-controls="tour-stage" data-scene="quiet">Quiet Mode</button>
+      </div>
+      <div class="stage" id="tour-stage" role="tabpanel" aria-labelledby="newtab" tabindex="0">
+        <figure class="device" data-platform="mac">
+          <a class="zoom" href="mac-newtab.webp" aria-label="Enlarge the macOS picture">
+            <img src="mac-newtab.webp" alt="New Tab in Heion 0.2 on macOS." width="1600" height="1066">
+          </a>
+          <figcaption>macOS</figcaption>
+        </figure>
+        <figure class="device" data-platform="linux">
+          <a class="zoom" href="linux-newtab.webp" aria-label="Enlarge the Linux picture">
+            <img src="linux-newtab.webp" alt="New Tab in Heion 0.2 on Linux." width="1600" height="1066">
+          </a>
+          <figcaption>Linux</figcaption>
+        </figure>
+        <figure class="device" data-platform="win">
+          <a class="zoom" href="win-newtab.webp" aria-label="Enlarge the Windows 11 picture">
+            <img src="win-newtab.webp" alt="New Tab in Heion 0.2 on Windows 11." width="1600" height="1066">
+          </a>
+          <figcaption>Windows 11</figcaption>
+        </figure>
+      </div>
+      <p id="scene-note" aria-live="polite">New Tab on the dotted grid, with the sidebar of Spaces beside it.</p>
+      <p class="archive-links">
+        <a href="mac-aurora.webp">See the original Aurora wallpaper on Mac</a>
+      </p>
+      <a class="button secondary" href="../#tour">← Explore Fjord</a>
+    </section>
+  </main>
+
+  <dialog class="lightbox" id="lightbox" aria-label="Enlarged screenshot">
+    <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+    <img alt="">
+  </dialog>
+
+  <footer class="site-footer shell">
+    <span>Heion (平穏) · A steady, untroubled calm.</span>
+    <nav aria-label="Project links">
+      <a href="https://github.com/Goddv/Heion/issues">Report an issue</a>
+      <a href="https://github.com/Goddv/Heion/blob/main/LICENSE">MPL-2.0</a>
+      <a href="https://servo.org/">Servo</a>
+    </nav>
+  </footer>
+</body>
+</html>

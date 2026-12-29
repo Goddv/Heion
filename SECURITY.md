@@ -25,7 +25,7 @@ Report it privately through GitHub instead: open the repository's
 
 A useful report includes:
 
-- the Heion version (Settings → About) and your operating system,
+- the Heion version (Settings → About & Updates in 0.3, or `heion://updates`) and your operating system,
 - what an attacker can do, and what they need first (a page you visit, a
   file you open, a local account),
 - steps or a small test page that reproduces it.

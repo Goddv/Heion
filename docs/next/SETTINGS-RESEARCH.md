@@ -1,6 +1,8 @@
 # Finding a setting in Heion Fjord
 
-[Explore the current and proposed paths for 33 tasks](settings-map.html) · [Earlier visual concept](settings.html)
+The study below predates 0.3. See the [Settings guide](../SETTINGS.md) for the controls available in Fjord.
+
+[Explore the original and proposed paths for 33 tasks](settings-map.html) · [Earlier visual concept](settings.html)
 
 **Recommendation** — Keep Settings in a tab. Give each preference an address and a clear owner. Make search and shortcuts take people to the exact control. Then test eight categories with a separate profile entry before moving the controls.
 
@@ -8,7 +10,7 @@ A good first test is “I want my own website to open in every new tab.” Today
 
 ## Scope and evidence
 
-This is a design study of the Fjord code at `068a417` and the accompanying shared-control changes. It combines source tracing, local macOS appearance checks, browser documentation and desktop design guidance. The map is a local, read-only comparison. It uses plain-language tasks, representative paths and one shared set of English keywords. Group order in the map is illustrative. The proposed paths are hypotheses. No interviews, product telemetry, timing studies or participant tests were conducted.
+This is a design study of the Fjord code at `586740e` and the accompanying shared-control changes. It combines source tracing, local macOS appearance checks, browser documentation and desktop design guidance. The map is a local, read-only comparison. It uses plain-language tasks, representative paths and one shared set of English keywords. Group order in the map is illustrative. The proposed paths are hypotheses. No interviews, product telemetry, timing studies or participant tests were conducted.
 
 The accompanying build changes how **Customise layout** opens after a search and how common actions look. The reorganisation, search index and safety changes below remain proposals.
 

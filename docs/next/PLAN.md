@@ -50,4 +50,4 @@ Open Updates and click the picture to compare the two landscapes without changin
 
 ## Settings follow-up
 
-[Read the Settings research](SETTINGS-RESEARCH.md) or [compare the two navigation maps](settings-map.html). The map explores 33 tasks. The proposed categories are still under evaluation.
+[Read the Settings research](SETTINGS-RESEARCH.md) or [compare the two navigation maps](settings-map.html). The map explores 33 tasks. The [0.3 Settings guide](../SETTINGS.md) describes the implemented categories and shortcuts.

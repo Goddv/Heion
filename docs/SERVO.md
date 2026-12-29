@@ -13,6 +13,11 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
+The 0.3.0 local build pairs [upstream 6f8af73de2e](https://github.com/servo/servo/commit/6f8af73de2e)
+with [fork f4c5daab8a6](https://github.com/Goddv/servo/commit/f4c5daab8a6).
+The cache patch extends upstream’s `Cache.match()` and `matchAll()`. Check
+`servo-revisions.txt` for the pair selected by the release build.
+
 The [merge for Heion 0.2.9.3](https://github.com/Goddv/servo/commit/0dbadf70a7e)
 on 28 December 2026 brought the fork up to upstream commit
 [5e3bb32df57](https://github.com/servo/servo/commit/5e3bb32df57).

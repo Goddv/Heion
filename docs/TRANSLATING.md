@@ -3,12 +3,12 @@
 Heion uses [Fluent](https://projectfluent.org/fluent/guide/) for its interface.
 Translations are ordinary UTF-8 text files in
 [`heion-core/locales/`](../heion-core/locales/). English is the reference
-catalogue. French, Japanese, Russian, and Ukrainian are open to corrections
-and additions.
+catalogue. Brazilian Portuguese, French, Japanese, Russian and Ukrainian
+are open to corrections and additions.
 Every language file is discovered automatically at build time, and an
 incomplete translation safely falls back to English.
 
-1. To add a language, create a file such as `fr.ftl` or `pt-BR.ftl`. Use a
+1. To add a language, create a file such as `de.ftl` or `es-MX.ftl`. Use a
    [BCP 47 language tag](https://www.w3.org/International/articles/language-tags/)
    as the filename. Set `language-name` to the language’s name as its speakers
    write it, such as `Français`. Builds discover new catalogues automatically.
@@ -16,8 +16,9 @@ incomplete translation safely falls back to English.
    text after the equals sign. Keep each message ID and every variable such as
    `{ $title }`. A message may move its variables or use the language’s own
    plural forms. Leave unfinished entries out. Heion displays those in English.
-3. Try the language in first-run setup or **Settings → General → Language**.
-   Check that longer labels still fit at a narrow window size.
+3. Try the language in first-run setup or **Settings → General →
+   Browsing → Interface language**. Check longer labels in the category list and in the menu
+   that replaces it at small window sizes.
 
 A minimal `fr.ftl` looks like this.
 
@@ -26,6 +27,18 @@ language-name = Français
 common-settings = Réglages
 sidebar-new-space-name = Espace { $number }
 ```
+
+## Search terms in Settings
+
+The `settings-keywords-*` entries contain extra words people might type
+into **Find in Settings**. Use short, natural, space-separated terms in the
+target language. For example, someone looking for the tab sleep timer
+might search for the local equivalent of “idle tabs”. The search also
+uses the translated titles and related control labels. Keep names of
+people, saved logins and other personal data out of examples.
+
+Try a translated search and open a result with Enter. Check the destination
+and **Back to results** against the [Settings guide](SETTINGS.md).
 
 ## Where to start
 
@@ -66,7 +79,8 @@ fallback.
    release for your architecture. Follow the [release pipeline](UPDATES.md)
    to generate a signed appcast and a delta for that build. Review the draft
    and publish it when ready. Public clients retrieve the published feed.
-4. From the previous app, open **Settings → About → Check for Updates**.
+4. From the previous app, open `heion://updates` and choose **Check for
+   Updates**. In Fjord the same option is in **Settings → About & Updates**.
    Check the target version and incremental download size on the Updates
    page. Install the update, then verify the new label in the same app
    without `HEION_LOCALES_DIR`. Confirm that your existing profile is intact.

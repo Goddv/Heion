@@ -36,7 +36,9 @@ Questions and ideas go in [Discussions](https://github.com/Goddv/Heion/discussio
 3. Build and run:
 
    ```bash
-   cargo build --profile dev-fast --features engine-downloads
+   source scripts/lib/common.sh
+   HEION_SERVO_CHECKOUT="$(scripts/prepare-servo.sh)"
+   heion_cargo build --profile dev-fast --features engine-downloads
    ./target/dev-fast/heion
    ```
 
@@ -85,8 +87,14 @@ has a short checklist.
   `heion-core/locales/en-US.ftl` and, if you can, the other catalogues.
 - **New dependencies need a reason** in the pull request description. The
   engine is already large; the rest should stay small.
-- **Write the changelog.** Add a line to `CHANGELOG.md` under "Unreleased" for
-  anything users or packagers will notice.
+- **Document interface changes.** If you move a control, update the
+  [Settings guide](docs/SETTINGS.md), its search terms and the relevant
+  [smoke tests](docs/TESTING.md).
+- **Write the changelog.** Record changes under “Unreleased” in
+  `CHANGELOG.md` and describe the user-facing changes in plain language in
+  `RELEASE_NOTES.md`. Update the interactive page at `heion://updates`,
+  following the [example](docs/changelog-example.html). Test it in both
+  themes with a pointer and keyboard, including offline after installation.
 
 ## Engine bugs
 

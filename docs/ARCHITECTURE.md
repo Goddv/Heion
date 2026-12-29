@@ -33,7 +33,7 @@ which keeps only `main`, the app structs and the waker:
 routing, [`redraw.rs`](../src/redraw.rs) composes and presents a frame, and
 [`actions.rs`](../src/actions.rs) applies the `UiAction`s the chrome returns.
 The chrome itself is [`src/ui/`](../src/ui/), one file per part (sidebar, tab
-row, address pill, cards, pages) and one per Settings section under
+row, address pill, cards, pages) and the Settings controls under
 [`src/ui/settings_page/`](../src/ui/settings_page/). It starts no threads,
 reads no clock and touches no files beyond one profile photo: what it needs
 from the system arrives in `ChromeContext`, and what it wants done leaves as a
@@ -63,7 +63,7 @@ have.
 WebGPU is asked for the native API on each platform — Metal, Vulkan, Direct3D
 12 — rather than wgpu's first choice; see `src/gpu.rs`. The same file reads the
 driver's `GL_RENDERER`, `GL_VENDOR` and `GL_VERSION` once, with the context
-current, which is what the about page shows.
+current. Settings → About & Updates → Graphics displays these values.
 
 Two consequences worth knowing:
 
@@ -90,6 +90,14 @@ History, Favourites, and New Tab reuse cached icons before a page loads.
 Internal pages such as `heion://settings`, `heion://newtab`, and
 `heion://history` are drawn by egui directly in the content rect.
 
+Each Settings tab keeps [its own navigation state](../src/state/settings_navigation.rs),
+including the selected section, query, result selection, scroll position
+and back and forward history. [Settings search](../src/ui/settings_page/search.rs)
+pairs stable address paths with translated labels, related controls and
+keywords. A result and a direct address such as `heion://settings/backdrop`
+use the same destination. The index never has to read the profile’s saved
+logins or site list. [Settings](SETTINGS.md) describes the controls.
+
 The four trouble pages (`unsupported`, `offline`, `certificate`, `notfound`)
 are the ones a load that did not work lands on. Each carries what is known
 about the failure in its own query string — `heion://unsupported?host=…&
@@ -103,9 +111,9 @@ automatically and `trouble::address` is marked as having no caller yet.
 
 ## Between two pages
 
-`transition.rs` crosses from one page to the next, and the motion is derived
-from the seam rather than configured: a card recedes, a tint dissolves, a frame
-slides, a floating-chrome page passes under the glass.
+`transition.rs` chooses the transition from the page frame. In **Appearance
+→ Page frame**, Card recedes and Edge to edge slides. The renderer also
+supports a dissolving tint and motion under floating chrome.
 
 The mechanism is one readback. A page is either an engine blit or an egui
 drawing, and neither can be replayed after the fact — so at the one moment in

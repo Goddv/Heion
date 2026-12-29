@@ -1,9 +1,9 @@
 # Releasing Heion
 
 Heion is developed on macOS and released for macOS, Linux and Windows
-together, from one tag. Every release carries every feature on
-every platform, except features gated to one platform, such as the macOS menu
-bar, Image Playground profile photos and wallpapers or Liquid Glass.
+together, from one tag. Fjord is the standard interface for 0.3.0 on all
+three platforms. Some features depend on the operating system or hardware,
+including Apple aerials, Image Playground and Liquid Glass.
 
 ## One codebase
 
@@ -31,8 +31,15 @@ bar, Image Playground profile photos and wallpapers or Liquid Glass.
      builds it: what they can now do and where to find it, in plain words,
      with no APIs, engine internals or environment variables. Lead with the
      biggest changes and fold small fixes into a line or two. Keep it to
-     plain text: Sparkle shows it as text, so no bold or links.
-2. Walk [TESTING.md](TESTING.md) on a Mac.
+     plain text so Sparkle can display it without markup.
+   - Update the Linux [AppStream entry](../assets/linux/io.github.Goddv.Heion.metainfo.xml)
+     and [bug report versions](../.github/ISSUE_TEMPLATE/bug_report.yml).
+     Check the [version and build number](UPDATES.md#release-versions).
+2. Walk [TESTING.md](TESTING.md) on a Mac. Verify the bundled interactive
+   `heion://updates` page without a checkout. Try the preview and setting
+   links by pointer and keyboard in both themes and in a narrow window.
+   Check the installed version, accent and focus rings. Release bundles
+   use `app.heion.browser`. Omit the separate `local-fjord` preview feature.
 3. On a Linux desktop, build with `scripts/build-linux.sh` and check:
    - a few real pages open and scroll;
    - you can switch tabs and Spaces;
@@ -51,13 +58,14 @@ git push origin main refs/tags/heion-vX.Y.Z
 git push origin main:heion/linux main:heion/windows
 ```
 
-Pushing the tag runs the Release workflow. Pushes to `main` build nothing; run
-the workflow by hand to build a preview of a commit.
+Pushing the tag runs the Release workflow and prepares a draft. A push to
+`main` alone does not run that workflow. For a macOS preview, run Release
+manually on the chosen ref with the tag field blank.
 
 1. **Verify ref and prepare release** checks the tag against the version and
    opens a draft.
 2. **Resolve the Servo revisions** picks one Servo upstream and fork commit
-   pair, and both platforms build that same engine.
+   pair for the three platform builds.
 3. **macOS** builds signed disk images for Apple silicon and Intel, then signs
    the Sparkle update feeds and deltas.
 4. **Linux** builds `.deb`, `.rpm`, AppImage, snap and Flatpak packages, plus a
@@ -83,9 +91,28 @@ To add Linux packages to a draft after a fix, run the Linux workflow by hand
 with the release's tag as
 `release-tag`. It attaches the packages and refreshes `SHA256SUMS`.
 
-Look over the draft, then publish it. A published release cannot change, so a
-fix after publishing needs a new version. A broken draft can be rebuilt from a
-fixed commit by moving its tag and pushing it again.
+## Review the draft
+
+Leave **publish** off until the complete draft has been checked. A draft can
+contain partial results. The manual Publish option for the official
+repository requires all desktop jobs, packages and signed update feeds. Check the individual platform jobs
+and compare their outputs with the files on the draft.
+
+- Verify that the tag, chosen workflow commit and tested source agree.
+  Compare `servo-revisions.txt` with the engine revisions used for testing.
+- Check both macOS disk images, both Linux architectures and the Windows
+  installers and zip. Confirm the expected packages appear in `SHA256SUMS`
+  and verify the downloaded files. Run the packaged apps.
+- For each macOS architecture, verify the signed appcast and apply each
+  offered delta to its matching prior app. Compare the reconstructed
+  target with the new bundle. Check the [upgrade path](UPDATES.md#smoke-test-a-release)
+  in a disposable profile.
+- Verify the signed Linux and Windows feeds against the packaged public
+  key. Match each filename, size and digest to the corresponding draft
+  asset. Test the applicable install, restart or manual download path.
+
+Publish the reviewed draft once the checks pass. Corrections to a published
+release require a new version.
 
 ## Updates
 

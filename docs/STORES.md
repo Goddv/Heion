@@ -10,8 +10,8 @@ The Linux app ID is `io.github.Goddv.Heion`. Flathub verifies an
 `io.github.<user>` ID through the GitHub account, so no domain is needed. The
 metadata says it replaces `app.heion.Heion`, the ID before.
 
-A copy from Flathub or the Snap Store leaves updates to its store: Settings ›
-Updates says so and Heion never checks its own feed. The `.flatpak` and `.snap`
+A copy from Flathub or the Snap Store leaves updates to its store. Settings ›
+About & Updates says so and Heion never checks its own feed. The `.flatpak` and `.snap`
 attached to releases keep saying when a new version is out. See
 [UPDATES.md](UPDATES.md).
 
@@ -89,7 +89,7 @@ repository:
 - The ID `io.github.Goddv.Heion`, its desktop file, icons and
   [AppStream metadata](../assets/linux/io.github.Goddv.Heion.metainfo.xml),
   which name the newest release and validate with `appstreamcli`.
-- Settings › Updates hands updates to Flathub when `HEION_UPDATES` is not
+- Settings › About & Updates hands updates to Flathub when `HEION_UPDATES` is not
   `github`. Only the GitHub bundle's manifest sets it, so a Flathub manifest
   should not.
 - The permissions the GitHub bundle uses, in
