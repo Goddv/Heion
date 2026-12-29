@@ -994,7 +994,15 @@ fn site_compat_rows(
         .wrap(),
     );
     ui.add_space(4.0);
-    if ui.button(tr("connection-report-broken-site")).clicked() {
+    if crate::widgets::action_button(
+        ui,
+        palette,
+        Icon::Bug,
+        tr("connection-report-broken-site"),
+        false,
+    )
+    .clicked()
+    {
         actions.push(UiAction::ReportBrokenSite);
         ui.close();
     }

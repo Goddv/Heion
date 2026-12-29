@@ -11,7 +11,7 @@ use crate::l10n::{message, text as tr};
 use crate::theme::{self, Palette, Tier};
 use crate::ui::{ChromeContext, UiAction, application_icon};
 use crate::updates::Status;
-use crate::widgets::Controls as _;
+use crate::widgets::action_button;
 
 use super::frame::{
     builtin_card, builtin_page_rect, centre_builtin_column, eased_gradient, paint_builtin_page,
@@ -53,8 +53,7 @@ const FEATURE_LINKS: [(&str, &str); 2] = [
     ("updates-youtube-menu", "https://www.youtube.com/"),
 ];
 
-// Keep the sky-blue identity of the changelog, including when a custom
-// accent is selected. Deepen small coloured labels on the pale gradient.
+// Deepen the blue and amber labels in the save simulation on light surfaces.
 fn feature_color(accent: theme::AccentColor, palette: &Palette) -> Color32 {
     let color = accent.color(palette.dark);
     if palette.dark {
@@ -197,31 +196,6 @@ fn feature_row(ui: &mut Ui, preview: impl FnOnce(&mut Ui), details: impl FnOnce(
     }
 }
 
-fn feature_button(
-    ui: &mut Ui,
-    palette: &Palette,
-    label: &str,
-    fill: Color32,
-    ink: Color32,
-) -> bool {
-    let corners = palette.corner(Tier::Field);
-    let button = egui::Button::new(RichText::new(label).color(ink).size(14.0))
-        .fill(fill)
-        .corner_radius(corners)
-        .min_size(vec2(ui.available_width(), 36.0))
-        .wrap();
-    let response = ui.press_if(true, button);
-    if response.has_focus() {
-        ui.painter().rect_stroke(
-            response.rect,
-            corners,
-            Stroke::new(1.5, ink),
-            StrokeKind::Inside,
-        );
-    }
-    response.clicked()
-}
-
 /// Sample the actual window wash over the landscape. The example uses the
 /// current accent even when the picture is showing the other time of day.
 fn preview_sidebar(painter: &egui::Painter, rect: Rect, palette: &Palette, night: f32) {
@@ -293,7 +267,7 @@ fn fjord_preview(ui: &mut Ui, palette: &Palette) {
     let (rect, response) = ui.allocate_exact_size(
         vec2(
             ui.available_width(),
-            (ui.available_width() * 0.62).clamp(128.0, 225.0),
+            (ui.available_width() * 0.54).clamp(156.0, 192.0),
         ),
         Sense::click(),
     );
@@ -355,58 +329,61 @@ fn fjord_preview(ui: &mut Ui, palette: &Palette) {
 }
 
 fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
-    let sky = feature_color(theme::AccentColor::Sky, palette);
     super::show_card(ui, palette, builtin_card(palette), |ui| {
         ui.set_min_width(ui.available_width());
-        ui.horizontal_wrapped(|ui| {
-            if let Some(icon) = application_icon(ui, palette.dark) {
-                ui.image((icon.id(), vec2(36.0, 36.0)));
-            }
-            ui.label(
-                RichText::new("Heion Fjord")
-                    .size(21.0)
-                    .strong()
-                    .color(palette.text),
-            );
-            ui.label(
-                RichText::new(crate::updates::installed_version())
-                    .size(13.0)
-                    .color(palette.text_muted),
-            );
-        });
-        ui.add_space(12.0);
+        ui.spacing_mut().item_spacing.x = 20.0;
+        let roomy = ui.available_width() >= 700.0;
         feature_row(
             ui,
             |ui| fjord_preview(ui, palette),
             |ui| {
+                if roomy {
+                    ui.add_space(14.0);
+                }
+                ui.spacing_mut().item_spacing = vec2(8.0, 10.0);
+                ui.horizontal_wrapped(|ui| {
+                    if let Some(icon) = application_icon(ui, palette.dark) {
+                        ui.image((icon.id(), vec2(36.0, 36.0)));
+                    }
+                    ui.label(super::settings_page::weighted(
+                        "Heion Fjord",
+                        24.0,
+                        650.0,
+                        palette.text,
+                    ));
+                    ui.label(
+                        RichText::new(crate::updates::installed_version())
+                            .size(13.0)
+                            .color(palette.text_muted),
+                    );
+                });
                 ui.label(
                     RichText::new(tr("updates-fjord-summary"))
                         .size(14.0)
-                        .color(palette.text),
+                        .color(palette.text_muted),
                 );
-                ui.add_space(8.0);
-                if feature_button(
-                    ui,
-                    palette,
-                    tr("newtab-backdrop"),
-                    sky,
-                    palette.ink_on(sky).0,
-                ) {
-                    actions.push(UiAction::OpenSettingsSection(
-                        crate::state::SettingsSection::NewTab,
-                    ));
-                }
-                if feature_button(
-                    ui,
-                    palette,
-                    tr("common-appearance"),
-                    palette.surface,
-                    palette.text,
-                ) {
-                    actions.push(UiAction::OpenSettingsSection(
-                        crate::state::SettingsSection::Appearance,
-                    ));
-                }
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    use crate::state::SettingsSection;
+                    for (icon, label, section, primary) in [
+                        (
+                            Icon::Mountains,
+                            "newtab-backdrop",
+                            SettingsSection::NewTab,
+                            true,
+                        ),
+                        (
+                            Icon::Palette,
+                            "common-appearance",
+                            SettingsSection::Appearance,
+                            false,
+                        ),
+                    ] {
+                        if action_button(ui, palette, icon, tr(label), primary).clicked() {
+                            actions.push(UiAction::OpenSettingsSection(section));
+                        }
+                    }
+                });
             },
         );
     });
@@ -420,7 +397,6 @@ fn whats_new(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
         theme::mix(Color32::WHITE, sky, 0.05)
     };
     let (text, muted) = palette.ink_on(surface);
-    let button_ink = palette.ink_on(sky).0;
     let card = builtin_card(palette).fill(surface);
     super::show_card(ui, palette, card, |ui| {
         ui.set_min_width(ui.available_width());
@@ -473,7 +449,15 @@ fn whats_new(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
                         .color(muted),
                 );
                 ui.add_space(6.0);
-                if feature_button(ui, palette, tr("settings-nav-privacy"), sky, button_ink) {
+                if action_button(
+                    ui,
+                    palette,
+                    Icon::ShieldCheck,
+                    tr("settings-nav-privacy"),
+                    true,
+                )
+                .clicked()
+                {
                     actions.push(UiAction::OpenSettingsSection(
                         crate::state::SettingsSection::Privacy,
                     ));
@@ -502,13 +486,10 @@ fn whats_new(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
                         );
                         ui.add_space(6.0);
                         for (index, (key, address)) in FEATURE_LINKS.iter().copied().enumerate() {
-                            let (fill, ink) = if index == 0 {
-                                (sky, button_ink)
-                            } else {
-                                (surface, sky)
-                            };
                             let label = format!("{:02}   {}", index + 1, tr(key));
-                            if feature_button(ui, palette, &label, fill, ink) {
+                            if action_button(ui, palette, Icon::ExternalLink, &label, index == 0)
+                                .clicked()
+                            {
                                 actions.push(UiAction::OpenAddress(address.into()));
                             }
                         }
@@ -569,7 +550,7 @@ pub(super) fn draw(
                         .size(13.0)
                         .color(palette.text),
                 );
-                update_buttons(ui, updates, actions);
+                update_buttons(ui, palette, updates, actions);
                 if matches!(
                     updates.status,
                     Status::Unavailable
@@ -577,7 +558,8 @@ pub(super) fn draw(
                         | Status::Manual
                         | Status::NoCompatible
                         | Status::Failed
-                ) && ui.link(tr("updates-github")).clicked()
+                ) && action_button(ui, palette, Icon::ExternalLink, tr("updates-github"), false)
+                    .clicked()
                 {
                     actions.push(UiAction::OpenAddress(GITHUB_RELEASES.into()));
                 }
@@ -591,7 +573,15 @@ pub(super) fn draw(
                                 .size(12.0)
                                 .color(palette.text_muted),
                         );
-                    } else if ui.link(tr("updates-remind-tomorrow")).clicked() {
+                    } else if action_button(
+                        ui,
+                        palette,
+                        Icon::Clock,
+                        tr("updates-remind-tomorrow"),
+                        false,
+                    )
+                    .clicked()
+                    {
                         actions.push(UiAction::ConfigureUpdates(
                             crate::updates::Preference::RemindTomorrow,
                         ));
@@ -660,8 +650,9 @@ pub(super) fn draw(
 
 /// Install or restart, where the updater leaves that to the window (Linux and
 /// Windows).
-pub(super) fn update_buttons(
+fn update_buttons(
     ui: &mut Ui,
+    palette: &Palette,
     updates: &crate::updates::Snapshot,
     actions: &mut Vec<UiAction>,
 ) {
@@ -670,10 +661,14 @@ pub(super) fn update_buttons(
     }
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        if updates.can_install && ui.press(tr("updates-install-now")).clicked() {
+        if updates.can_install
+            && action_button(ui, palette, Icon::Download, tr("updates-install-now"), true).clicked()
+        {
             actions.push(UiAction::InstallUpdate);
         }
-        if updates.can_restart && ui.press(tr("updates-restart-now")).clicked() {
+        if updates.can_restart
+            && action_button(ui, palette, Icon::Reload, tr("updates-restart-now"), true).clicked()
+        {
             actions.push(UiAction::RestartToUpdate);
         }
     });
@@ -917,9 +912,8 @@ mod tests {
                 &theme::Appearance::default(),
             );
             theme::apply(&ctx, &palette);
-            let fill = super::feature_color(theme::AccentColor::Sky, &palette);
+            let fill = palette.accent;
             let ink = palette.ink_on(fill).0;
-            assert_eq!(fill.intensity() > ink.intensity(), dark);
             for (step, events) in [
                 vec![],
                 vec![Event::PointerMoved(egui::pos2(40.0, 18.0))],
@@ -940,7 +934,13 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
-                        super::feature_button(ui, &palette, "Privacy & Passwords", fill, ink);
+                        super::action_button(
+                            ui,
+                            &palette,
+                            super::Icon::ShieldCheck,
+                            "Privacy & Passwords",
+                            true,
+                        );
                     },
                 );
                 output.textures_delta.clear();
@@ -948,7 +948,17 @@ mod tests {
                     Shape::Rect(rect) => Some(rect),
                     _ => None,
                 });
-                let button = rects.clone().find(|r| r.fill == fill).unwrap();
+                // Shared actions lighten under the pointer. The fill and the
+                // focus stroke must still describe exactly the same shape.
+                let button = rects
+                    .clone()
+                    .find(|r| r.fill.is_opaque())
+                    .expect("action surface");
+                if step == 0 {
+                    assert_eq!(button.fill, fill);
+                } else {
+                    assert!(button.fill.intensity() >= fill.intensity());
+                }
                 let radius = crate::widgets::control_radius(button.rect);
                 assert_eq!(button.corner_radius, egui::CornerRadius::same(radius as u8));
                 if step == 2 {
@@ -1011,7 +1021,7 @@ mod tests {
             let mut palette = theme::resolve(
                 mode,
                 true,
-                theme::AccentColor::Sky,
+                theme::AccentColor::Custom(63, 182, 135),
                 &theme::Appearance::default(),
             );
             palette.material.animation = 0.0;
@@ -1035,6 +1045,16 @@ mod tests {
                         super::fjord_news(&mut pane, &palette, &mut actions);
                         assert!(pane.min_rect().width() <= width + 1.0);
                     });
+                    if step == 0 && pressed {
+                        assert!(
+                            output.shapes.iter().any(|shape| matches!(
+                                &shape.shape, egui::Shape::Rect(r)
+                                    if r.fill == palette.accent && r.rect.width() > 64.0
+                                        && (28.0..=44.0).contains(&r.rect.height())
+                            )),
+                            "Backdrop should use the current accent"
+                        );
+                    }
                     output.textures_delta.clear();
                 }
                 if step <= 1 {

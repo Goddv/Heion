@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Customise layout opens the sidebar controls even after a Settings search.
+- Open Backdrop or Appearance from Updates. The buttons use the same
+  icons and outlines as the rest of Heion. Backdrop uses your accent colour.
 - In Fjord, use the Space name to switch projects and the address bar
   to search the web, find a tab or run an action. New Tab stays at the
   bottom of the sidebar while you scroll.

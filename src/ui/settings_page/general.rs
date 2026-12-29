@@ -208,7 +208,7 @@ pub(super) fn profile_settings(
                     ui.close();
                 }
                 if ui
-                    .button(RichText::new(tr("profiles-remove")).color(palette.danger))
+                    .press(RichText::new(tr("profiles-remove")).color(palette.danger))
                     .clicked()
                 {
                     if registry.remove(&which, in_use) {

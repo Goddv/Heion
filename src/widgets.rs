@@ -9,6 +9,7 @@ use egui::{
 };
 
 use crate::glass;
+use crate::icons::{self, Icon};
 use crate::rim::{self, Light};
 use crate::theme::{self, Palette};
 
@@ -167,12 +168,8 @@ pub(crate) fn button_ink(
     let ink = control_ink(palette, accent);
     paint_control(ui, rect, radius, palette, raised, accent);
     if enabled && response.has_focus() {
-        ui.painter().rect_stroke(
-            rect.shrink(1.0),
-            radius,
-            Stroke::new(1.5, ink),
-            StrokeKind::Inside,
-        );
+        ui.painter()
+            .rect_stroke(rect, radius, Stroke::new(1.5, ink), StrokeKind::Inside);
     }
     if enabled {
         response.clone().on_hover_cursor(CursorIcon::PointingHand);
@@ -180,6 +177,46 @@ pub(crate) fn button_ink(
     } else {
         ink.gamma_multiply(0.55)
     }
+}
+
+/// An icon and a label on the same surface as the text-only actions.
+/// Wrap long names, including the title of a wallpaper before downloading it.
+pub(crate) fn action_button(
+    ui: &mut Ui,
+    palette: &Palette,
+    icon: Icon,
+    label: &str,
+    primary: bool,
+) -> Response {
+    const LEAD: f32 = 30.0;
+    const PADDING: f32 = LEAD + 14.0;
+    let available = ui.available_width().max(1.0);
+    let text = ui.painter().layout(
+        label.to_owned(),
+        FontId::proportional(12.5),
+        Color32::PLACEHOLDER,
+        (available - PADDING).max(1.0),
+    );
+    let size = vec2(
+        (text.size().x + PADDING).min(available),
+        (text.size().y + 12.0).max(30.0),
+    );
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let ink = button_ink(ui, &response, rect, palette, primary);
+    let painter = ui.painter().with_clip_rect(rect);
+    icons::draw_icon(
+        &painter,
+        Rect::from_center_size(pos2(rect.left() + 17.0, rect.center().y), vec2(14.0, 14.0)),
+        icon,
+        ink,
+    );
+    painter.galley(
+        pos2(rect.left() + LEAD, rect.center().y - text.size().y * 0.5),
+        text,
+        ink,
+    );
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, response.enabled(), label));
+    response
 }
 
 pub(crate) fn label_button(
@@ -562,6 +599,50 @@ pub fn segmented(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn named_actions_wrap_and_keep_a_single_pointer_target() {
+        let ctx = egui::Context::default();
+        crate::redraw::install_fonts(&ctx);
+        let palette = theme::resolve(
+            theme::ThemeMode::Auto,
+            true,
+            theme::AccentColor::Sky,
+            &theme::Appearance::default(),
+        );
+        let mut count = 0;
+        let mut target = egui::Pos2::ZERO;
+        for press in [None, Some(true), Some(false), None] {
+            let mut input = egui::RawInput::default();
+            if let Some(pressed) = press {
+                input.events.push(egui::Event::PointerMoved(target));
+                input.events.push(egui::Event::PointerButton {
+                    pos: target,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            let mut output = ctx.run_ui(input, |ui| {
+                ui.set_width(180.0);
+                let long = action_button(
+                    ui,
+                    &palette,
+                    Icon::Download,
+                    "Download and use Golden Gate Bridge at Sunset",
+                    true,
+                );
+                let short = action_button(ui, &palette, Icon::Palette, "Appearance", false);
+                assert!(long.rect.width() <= 180.0 && long.rect.height() > short.rect.height());
+                assert!(!long.rect.intersects(short.rect));
+                assert!(!short.clicked());
+                target = long.rect.center_bottom() - vec2(0.0, 8.0);
+                count += usize::from(long.clicked());
+            });
+            output.textures_delta.clear();
+        }
+        assert_eq!(count, 1);
+    }
+
     #[test]
     fn switch_press_stays_inside_track_and_anchors_at_either_end() {
         let track = Rect::from_min_size(pos2(7., 11.), vec2(40., 23.));

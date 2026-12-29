@@ -17,6 +17,7 @@ use crate::l10n::{message, text as tr};
 use crate::settings::NewTabBackground;
 use crate::theme::{Palette, Tier};
 use crate::ui::{ChromeContext, UiAction};
+use crate::widgets::{action_button, label_button};
 
 const PER_PAGE: usize = 6;
 
@@ -428,13 +429,10 @@ pub(crate) fn draw(
         state.confirm = None;
     }
     if let Some(asset) = state.confirm.take() {
-        if ui
-            .add(egui::Button::new(download_label(&asset)).wrap())
-            .clicked()
-        {
+        if action_button(ui, palette, Icon::Download, &download_label(&asset), true).clicked() {
             state.cancel();
             state.download = Some(Download::start(ui.ctx(), asset, chrome));
-        } else if !ui.button(tr("common-cancel")).clicked() {
+        } else if !label_button(ui, palette, tr("common-cancel"), 28.0, 22.0, false).clicked() {
             state.confirm = Some(asset);
         }
     }
@@ -449,7 +447,7 @@ pub(crate) fn draw(
                 ui.label(crate::downloads::format_bytes(
                     job.bytes.load(Ordering::Relaxed),
                 ));
-                ui.button(tr("common-cancel")).clicked()
+                label_button(ui, palette, tr("common-cancel"), 28.0, 22.0, false).clicked()
             })
             .inner;
         if cancel {

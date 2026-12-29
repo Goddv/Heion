@@ -23,6 +23,7 @@ use crate::icons::{self, Icon};
 use crate::l10n::text as tr;
 use crate::state::{BrowserState, Tab, TabId, TabKind, Workspace};
 use crate::theme::{Palette, Tier};
+use crate::widgets::action_button;
 
 /// The choices for putting background tabs to sleep, in minutes.
 pub(crate) const SLEEP_AFTER: [u32; 6] = [0, 15, 30, 60, 240, 720];
@@ -958,46 +959,6 @@ fn chip(
         .widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, label));
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
     if natural > rect.width() {
-        crate::overlay_glass::tooltip(response, palette, label)
-    } else {
-        response
-    }
-}
-
-/// A button with an icon and a word. The primary one is filled with the
-/// accent; the others take the field's fill, as every button does.
-fn action_button(
-    ui: &mut Ui,
-    palette: &Palette,
-    icon: Icon,
-    label: &str,
-    primary: bool,
-) -> egui::Response {
-    let font = FontId::proportional(12.5);
-    let text = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), font.clone(), palette.text);
-    let natural = text.size().x + 44.0;
-    let width = natural.min(ui.available_width());
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 30.0), Sense::click());
-    let ink = crate::widgets::button_ink(ui, &response, rect, palette, primary);
-    icons::draw_icon(
-        ui.painter(),
-        Rect::from_center_size(pos2(rect.left() + 17.0, rect.center().y), vec2(14.0, 14.0)),
-        icon,
-        ink,
-    );
-    crate::overlay_glass::row_label(
-        ui,
-        rect.with_min_x(rect.left() + 30.0)
-            .with_max_x(rect.right() - 9.0),
-        label,
-        font,
-        ink,
-    );
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), label));
-    if width < natural {
         crate::overlay_glass::tooltip(response, palette, label)
     } else {
         response

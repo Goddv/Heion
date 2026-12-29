@@ -860,9 +860,9 @@ impl RunningApp {
                 state.window.request_redraw();
             },
             UiAction::CustomizeChrome => {
-                state.browser.borrow_mut().settings_section =
-                    crate::state::SettingsSection::Sidebar;
-                self.apply_action(UiAction::OpenSettings);
+                self.apply_action(UiAction::OpenSettingsSection(
+                    crate::state::SettingsSection::Sidebar,
+                ));
             },
             #[cfg(target_os = "macos")]
             UiAction::OpenSystemAppearance => vibrancy::open_appearance_settings(),

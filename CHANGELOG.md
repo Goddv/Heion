@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Customise layout now clears a previous Settings search before opening the sidebar controls.
+- Updates, Tab Management and wallpaper downloads share icon buttons,
+  including keyboard focus, hover feedback and wrapping for long labels.
+  The primary action on Updates follows the current accent.
 - Fjord is now the main Heion interface. The local macOS preview still
   uses its own profile. The toolbar moves above the page when there
   is room. Space switching and New Tab stay in reach while tabs scroll.

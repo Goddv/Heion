@@ -1,4 +1,5 @@
 use crate::state::{FolderId, Tab, TabFolder};
+use crate::widgets::Controls as _;
 
 use super::*;
 
@@ -541,13 +542,13 @@ pub(super) fn space_colour_swatches(
                 ) {
                     picked = Some(Some([colour.r(), colour.g(), colour.b()]));
                 }
-                if ui.button(tr("common-done")).clicked() {
+                if ui.press(tr("common-done")).clicked() {
                     ui.close();
                 }
             });
         }
     });
-    let automatic = ui.add_enabled(
+    let automatic = ui.press_if(
         chosen.is_some(),
         egui::Button::selectable(chosen.is_none(), tr("space-colour-automatic")),
     );

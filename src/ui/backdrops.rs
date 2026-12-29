@@ -15,7 +15,7 @@ use crate::newtab_wallpaper::in_view;
 use crate::pictures::{Change, Photo, Picture, State};
 use crate::settings::NewTabBackground;
 use crate::theme::{self, Palette, Tier};
-use crate::widgets;
+use crate::widgets::{self, Controls as _};
 
 /// What a group holds.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -382,7 +382,8 @@ fn editor(
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
                     if ui
-                        .add(
+                        .press_if(
+                            true,
                             egui::Button::new(
                                 RichText::new(tr("newtab-backdrops-delete"))
                                     .color(settings_page::danger_ink(palette)),
