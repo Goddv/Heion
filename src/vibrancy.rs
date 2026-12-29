@@ -151,11 +151,22 @@ impl Vibrancy {
         (rect, false)
     }
 
-    pub fn update_window_controls(&self, opacity: f32) {
+    /// Return whether AppKit moved the buttons and we need to measure again.
+    pub fn update_window_controls(&self, opacity: f32, unified: bool) -> bool {
         let Some(window) = self.content.window() else {
-            return;
+            return false;
         };
         let fullscreen = window.styleMask().contains(NSWindowStyleMask::FullScreen);
+        // Let AppKit centre its own buttons in the transparent toolbar.
+        // Leave the compact titlebar alone in setup and over full-page content.
+        let show = unified && !fullscreen;
+        let mut changed = false;
+        if let Some(toolbar) = window.toolbar()
+            && toolbar.isVisible() != show
+        {
+            toolbar.setVisible(show);
+            changed = true;
+        }
         if let Some(row) = &self.fullscreen_controls {
             row.update(&self.content, fullscreen);
         }
@@ -171,6 +182,7 @@ impl Vibrancy {
                 button.setAlphaValue(opacity);
             }
         }
+        changed
     }
 }
 

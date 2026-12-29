@@ -5,9 +5,9 @@
 - Fjord is now the main Heion interface. The local macOS preview still
   uses its own profile. The toolbar moves above the page when there
   is room. Space switching and New Tab stay in reach while tabs scroll.
-- Sidebar navigation aligns with the window controls across presets, even
-  in profiles that previously disabled alignment. The switch is gone.
-  If the row would overlap the controls, it moves below them.
+- The sidebar toggle, tab search and tab overview sit together beside
+  the window buttons. Their alignment is automatic across presets and
+  existing profiles. If space runs out, they move below the window buttons.
 - First run previews the current Space, window style and search engine.
   Keyboard and pointer users can revisit completed steps from the progress
   rail. Fjord shares Horizon’s animated aurora and reflects it on the water.

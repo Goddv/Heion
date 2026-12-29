@@ -5,8 +5,8 @@
 - In Fjord, use the Space name to switch projects and the address bar
   to search the web, find a tab or run an action. New Tab stays at the
   bottom of the sidebar while you scroll.
-- Navigation lines up with the window buttons automatically. If space
-  is tight, the buttons move to the next row.
+- Find the sidebar button, tab search and tab overview next to the window
+  buttons. They move down one row if space is tight.
 - Preview your choices during setup. Your Space colour lights the aurora
   over the fjord and its reflection in the water.
 - On Mac, choose an aerial wallpaper in New Tab. Use one already on

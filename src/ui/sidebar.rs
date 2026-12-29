@@ -243,6 +243,25 @@ pub(super) fn sidebar_nav_offset(
     }
 }
 
+const TOOL_SPACING: f32 = 2.0;
+
+/// The tools lay out right to left. Bound the group on both sides so
+/// making the sidebar wider never pulls it away from the window buttons.
+fn titlebar_tools(mut row: Rect, controls: Option<Rect>) -> Rect {
+    let Some(controls) = controls else {
+        return row;
+    };
+    let width = 3.0 * (SIDEBAR_ICON + 12.0) + 2.0 * TOOL_SPACING;
+    let left = row.left().max(controls.right() + 8.0);
+    if left + width <= row.right() {
+        let top = (controls.center().y - NAV_ROW_HEIGHT * 0.5).max(0.0);
+        return Rect::from_min_size(pos2(left, top), vec2(width, NAV_ROW_HEIGHT));
+    }
+    row.min.y = controls.bottom() + 4.0;
+    row.max.y = row.min.y + 30.0;
+    row
+}
+
 fn toggle_sidebar(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<UiAction>) {
     let palette = chrome.palette;
     let sidebar_label = if chrome.settings.layout.is_sidebar() {
@@ -402,28 +421,17 @@ pub(super) fn sidebar_body(
 
     // The titlebar switches jobs at the same breakpoint as the address.
     if toolbar {
-        let mut row = Rect::from_min_size(
+        let reserved = Rect::from_min_size(
             ui.max_rect().min,
             vec2(ui.max_rect().width(), toolbar::HEIGHT - 16.0),
         );
-        let reserved = row;
-        if let Some(controls) = chrome.window_controls {
-            let left = row.left().max(controls.right() + 6.);
-            if row.right() - left >= 93. {
-                row.min.x = left;
-                row.min.y = (controls.center().y - 14.).max(0.);
-                row.max.y = row.min.y + 28.;
-            } else {
-                row.min.y = controls.bottom() + 4.;
-                row.max.y = row.min.y + 30.;
-            }
-        }
+        let row = titlebar_tools(reserved, chrome.window_controls);
         let mut tools = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(row)
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
         );
-        tools.spacing_mut().item_spacing.x = 2.;
+        tools.spacing_mut().item_spacing.x = TOOL_SPACING;
         spaces::overview(&mut tools, chrome, &palette, actions);
         if icons::labelled_button(
             &mut tools,
@@ -923,6 +931,23 @@ pub(super) fn paint_edge_shadow(painter: &egui::Painter, rect: Rect, radius: u8,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sidebar_tools_stay_next_to_the_window_buttons_across_widths() {
+        let controls = Rect::from_min_max(pos2(19.0, 19.0), pos2(79.0, 33.0));
+        for width in [178.0, 226.0, 344.0] {
+            let slot = Rect::from_min_size(pos2(12.0, 8.0), vec2(width, 38.0));
+            let tools = titlebar_tools(slot, Some(controls));
+            assert_eq!(tools.left(), controls.right() + 8.0);
+            assert_eq!(tools.center().y, controls.center().y);
+            assert_eq!(tools.width(), 3.0 * 29.0 + 4.0);
+            assert!(slot.contains_rect(tools));
+            assert_eq!(titlebar_tools(slot, None), slot);
+        }
+        let narrow = Rect::from_min_size(pos2(12.0, 8.0), vec2(178.0, 38.0));
+        let sharing = controls.with_max_x(127.0);
+        assert!(titlebar_tools(narrow, Some(sharing)).top() > sharing.bottom());
+    }
 
     #[test]
     fn the_reload_button_does_nothing_while_it_changes() {

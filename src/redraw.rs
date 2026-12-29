@@ -1497,10 +1497,11 @@ impl RunningApp {
             if let Some(overlays) = &mut self.glass_overlays {
                 overlays.present(&self.egui_glow.egui_ctx);
             }
-            if let Some((_, _, opacity)) = native_geometry
+            if let Some((native, _, opacity)) = native_geometry
                 && let Some(backdrop) = &self._vibrancy
+                && backdrop.update_window_controls(opacity, native.unified_toolbar)
             {
-                backdrop.update_window_controls(opacity);
+                state.window.request_redraw();
             }
         }
         #[cfg(all(unix, not(target_os = "macos")))]

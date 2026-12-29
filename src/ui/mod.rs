@@ -312,6 +312,8 @@ pub struct NativeGlass {
     pub sidebar: Option<Rect>,
     pub address: Option<(Rect, f32)>,
     pub sidebar_captured: bool,
+    #[cfg(target_os = "macos")]
+    pub unified_toolbar: bool,
 }
 
 pub struct UiOutput {
@@ -797,6 +799,10 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     // The docked and revealed sidebar share widget IDs. Draw only one per frame.
     let sidebar_docked = present > 0.0;
     let toolbar = toolbar::available(root.ctx(), chrome);
+    #[cfg(target_os = "macos")]
+    {
+        chrome.native_glass.unified_toolbar = toolbar;
+    }
     let floating_sidebar = if sidebar_docked {
         draw_sidebar(
             root,

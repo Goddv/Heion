@@ -52,7 +52,18 @@ pub(super) fn draw(
         pos2(page.left() - inset, window.top()),
         pos2(window.right(), page.top()),
     );
-    let row = row.translate(vec2(0., page.top() - row.bottom()));
+    let slide = page.top() - row.bottom();
+    // System titlebar heights vary. Follow the measured buttons when
+    // there's room for the entire address field above the page.
+    #[cfg(target_os = "macos")]
+    let row = if let Some(controls) = chrome.window_controls {
+        let dy = controls.center().y - row.center().y;
+        let limit = (HEIGHT - 34.0) * 0.5;
+        row.translate(vec2(0., dy.clamp(-limit, limit)))
+    } else {
+        row
+    };
+    let row = row.translate(vec2(0., slide));
     let presence = chrome.sidebar_presence;
     let prepare = |ui: &mut Ui| {
         ui.shrink_clip_rect(band);
