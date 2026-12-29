@@ -78,6 +78,12 @@ regression fixture and run the affected
   an empty offer from Servo's generic WebRTC backend. Check offer and
   answer generation and transfer a message between two local peers before
   claiming data channel support. Keep the device permission checks in place.
+- [ ] **Lazy images after a jump.** Reduce the case where opening a URL
+  with a fragment scrolls to the correct section but leaves its lazy
+  images blank. Test two absolutely positioned images inside a clipped
+  container. Compare a direct visit, a reload and an in-page link. The
+  website tour loads its comparison images eagerly in the meantime.
+
 - [ ] **Web compatibility.** Reduce failures to small fixtures and fix the
   shared DOM, CSS, JavaScript or embedder behaviour. Check YouTube search
   results, GitHub repository lists and file pages (long commit titles,

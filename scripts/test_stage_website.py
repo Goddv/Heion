@@ -75,6 +75,13 @@ class WebsiteTests(unittest.TestCase):
         for file in ("highlights.js", "highlights.css"):
             self.assertIn(f'"site/{file}"', page)
             self.assertTrue((self.output / "site" / file).is_file())
+        # Direct fragment navigation in Heion can skip lazy images below the fold.
+        for light in ("day", "night"):
+            name = f"fjord-horizon-{light}.webp"
+            tag = re.search(rf'<img [^>]*src="site/{re.escape(name)}"[^>]*>', page)
+            self.assertIsNotNone(tag)
+            self.assertNotIn('loading="lazy"', tag[0])
+            self.assertTrue((self.output / "site" / name).is_file())
         for desktop in ("linux", "windows"):
             for base in ("basic", "neutral"):
                 for mode in ("light", "dark"):
