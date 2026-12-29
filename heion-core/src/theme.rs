@@ -1027,7 +1027,6 @@ impl Preset {
                 workspace_accent: true,
                 pill_progress: true,
                 spine: Spine::Favicons,
-                align_nav: false,
             },
             Preset::Candy => Appearance {
                 preset: Some(self),
@@ -1049,7 +1048,6 @@ impl Preset {
                 workspace_accent: true,
                 pill_progress: true,
                 spine: Spine::TabTicks,
-                align_nav: true,
             },
             Preset::Flat => Appearance {
                 preset: Some(self),
@@ -1067,7 +1065,6 @@ impl Preset {
                 workspace_accent: false,
                 pill_progress: false,
                 spine: Spine::Nothing,
-                align_nav: false,
             },
             Preset::LiquidGlass => Appearance {
                 preset: Some(self),
@@ -1085,7 +1082,6 @@ impl Preset {
                 workspace_accent: false,
                 pill_progress: true,
                 spine: Spine::TabTicks,
-                align_nav: false,
             },
             Preset::Material => Appearance {
                 preset: Some(self),
@@ -1103,7 +1099,6 @@ impl Preset {
                 workspace_accent: false,
                 pill_progress: false,
                 spine: Spine::Favicons,
-                align_nav: false,
             },
         }
     }
@@ -1173,9 +1168,6 @@ pub struct Appearance {
 
     // ── What shape it is
     pub spine: Spine,
-    /// Centre the sidebar's nav row on the window controls: the Mac's
-    /// traffic lights, or the buttons Heion draws itself on Linux.
-    pub align_nav: bool,
 }
 
 impl Default for Appearance {

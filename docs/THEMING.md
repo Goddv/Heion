@@ -311,8 +311,11 @@ panel:
 | `candy` | How far the accent reaches into the chrome, measured against the 0.045 that shipped. Not a setting: see [Bases](#bases). |
 | `workspace_accent` | Take the accent from the active workspace instead of one global choice. |
 | `spine` | What a hidden sidebar leaves at the window's edge: nothing, tab ticks, or favicons. |
-| `align_nav` | Centre the sidebar's nav row on the macOS window controls. |
 | `pill_progress` | Address field loading progress. |
+
+Sidebar navigation shares the window controls’ centre line whenever the
+buttons fit. With a narrower sidebar or wider window controls, the whole
+row moves below them. This applies to every preset.
 
 ### The seam
 

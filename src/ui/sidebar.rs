@@ -232,12 +232,11 @@ pub(super) fn sidebar_nav_offset(
     controls: Rect,
     sidebar_left: f32,
     sidebar_width: f32,
-    align: bool,
     button_count: usize,
 ) -> egui::Vec2 {
     let inset = (controls.right() + 8.0 - sidebar_left).max(0.0);
     // icon_button adds six points on either side of the glyph.
-    if align && inset + button_count as f32 * (SIDEBAR_ICON + 12.0) <= sidebar_width {
+    if inset + button_count as f32 * (SIDEBAR_ICON + 12.0) <= sidebar_width {
         vec2(inset, controls.center().y - NAV_ROW_HEIGHT * 0.5)
     } else {
         vec2(0.0, controls.bottom() + 8.0)
@@ -410,7 +409,7 @@ pub(super) fn sidebar_body(
         let reserved = row;
         if let Some(controls) = chrome.window_controls {
             let left = row.left().max(controls.right() + 6.);
-            if chrome.settings.appearance.align_nav && row.right() - left >= 93. {
+            if row.right() - left >= 93. {
                 row.min.x = left;
                 row.min.y = (controls.center().y - 14.).max(0.);
                 row.max.y = row.min.y + 28.;
@@ -451,13 +450,7 @@ pub(super) fn sidebar_body(
         let offset = chrome
             .window_controls
             .map(|controls| {
-                sidebar_nav_offset(
-                    controls,
-                    sidebar_left,
-                    ui.max_rect().width(),
-                    chrome.settings.appearance.align_nav,
-                    button_count,
-                )
+                sidebar_nav_offset(controls, sidebar_left, ui.max_rect().width(), button_count)
             })
             .unwrap_or_default();
         // A compact titlebar can place the shared row above the body's margin.

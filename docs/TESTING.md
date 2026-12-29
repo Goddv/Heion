@@ -7,7 +7,10 @@ clear site data or terminate the app.
 [TODO.md](TODO.md) tracks automated coverage and pending features.
 
 ## Chrome
-- [ ] Window opens; sidebar, search pill and traffic lights are laid out sanely.
+- [ ] Check the sidebar with and without the toolbar above the page.
+      Navigation aligns with the window buttons even in a profile that
+      previously disabled alignment. Narrow the sidebar and verify that
+      the buttons move below the window controls before they overlap.
 - [ ] Sidebar toggle collapses and restores; with autohide on, pushing the
       pointer to the left edge reveals it.
 - [ ] Tabs: open (⌘T), close (⌘W), reopen (⌘⇧T) into its Space and folder, switch, right-click → Pin as Essential.

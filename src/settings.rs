@@ -520,7 +520,6 @@ fn use_native_material(appearance: &mut crate::theme::Appearance) {
         base: appearance.base,
         workspace_accent: appearance.workspace_accent,
         spine: appearance.spine,
-        align_nav: appearance.align_nav,
         ..Preset::LiquidGlass.appearance()
     };
 }
@@ -545,7 +544,6 @@ fn use_shipped_material(appearance: &mut crate::theme::Appearance) {
         base: appearance.base,
         workspace_accent: appearance.workspace_accent,
         spine: appearance.spine,
-        align_nav: appearance.align_nav,
         ..sidebar_default_appearance()
     };
 }
@@ -1146,7 +1144,7 @@ mod tests {
         let mut settings: Settings = serde_json::from_str(r#"{
             "layout": "Bar",
             "sidebar_width": 280.0,
-            "appearance": { "shelf": "Bar", "liquid": true },
+            "appearance": { "shelf": "Bar", "liquid": true, "align_nav": false },
             "navbar_widgets": [
                 { "kind": "Clock", "size": { "w": { "Cells": 2 }, "h": { "Cells": 1 } }, "col": 1 },
                 { "kind": "Transport", "size": { "w": { "Cells": 1 }, "h": { "Cells": 1 } }, "col": 0 }
@@ -1159,6 +1157,7 @@ mod tests {
         assert!(written.get("navbar_widgets").is_none());
         assert!(written["appearance"].get("shelf").is_none());
         assert!(written["appearance"].get("liquid").is_none());
+        assert!(written["appearance"].get("align_nav").is_none());
     }
 
     #[test]

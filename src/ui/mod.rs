@@ -1351,18 +1351,18 @@ mod tests {
     }
 
     #[test]
-    fn sidebar_navigation_aligns_in_its_settled_width() {
+    fn sidebar_navigation_aligns_unless_the_buttons_would_overlap() {
         let controls = Rect::from_min_max(pos2(19.0, 19.0), pos2(79.0, 33.0));
         let width_needed = 75.0 + 5.0 * (SIDEBAR_ICON + 12.0);
-        let aligned = sidebar_nav_offset(controls, 12.0, width_needed, true, 5);
+        let aligned = sidebar_nav_offset(controls, 12.0, width_needed, 5);
         assert_eq!(aligned.x, 75.0);
         assert_eq!(aligned.y + NAV_ROW_HEIGHT * 0.5, controls.center().y);
         assert_eq!(
-            sidebar_nav_offset(controls, 12.0, width_needed - 1.0, true, 5),
+            sidebar_nav_offset(controls, 12.0, width_needed - 1.0, 5),
             vec2(0.0, 41.0),
         );
         assert_eq!(
-            sidebar_nav_offset(controls, 12.0, width_needed - 1.0, true, 4),
+            sidebar_nav_offset(controls, 12.0, width_needed - 1.0, 4),
             aligned,
         );
     }

@@ -50,8 +50,7 @@
     "pill_progress": true,
     "candy": 0.2,
     "workspace_accent": true,
-    "spine": "Favicons",
-    "align_nav": true
+    "spine": "Favicons"
   },
   "gestures": {
     "enabled": true,
