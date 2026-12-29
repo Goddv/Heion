@@ -196,4 +196,27 @@ These checks cover appearance. The [package checks](TESTING.md#packaging)
 and [release checklist](RELEASING.md) also cover installation and updates.
 The Windows build tested here runs as x64. See [Windows on ARM64](PACKAGING.md#arm64).
 
+## Update validation
+
+The [0.3.0 build](https://github.com/Goddv/Heion/actions/runs/52499963907/attempts/4)
+used Heion `90985df`, Servo `10f7f5d` and fork `f4c5daa`. All 37 files
+matched the signed build record. The update feeds verified with the key
+from 0.2.9.3. These checks used downloaded files. The [live update
+checklist](UPDATES.md#smoke-test-a-release) covers delivery after publication.
+
+- **macOS.** On Apple silicon, both the native app and the Intel app under
+  Rosetta opened the tour and played its recordings. On both architectures,
+  applying the Sparkle patches from 0.2.9.1, 0.2.9.2 and 0.2.9.3 reproduced
+  the app from the full disk image. The apps have ad hoc signatures and
+  no Apple notarization.
+- **Linux.** Both AppImages reconstructed byte for byte from 0.2.9.3 using
+  zsync. On Ubuntu ARM64, upgrading and reinstalling the Debian package
+  and AppImage preserved the test Space and both tabs. A separate process
+  ran the 0.3.0 restart logic. After an apt upgrade from 0.2.9.3, you may
+  need to open Heion once from the applications menu.
+- **Windows.** The Windows runner installed and launched the MSIX and
+  exercised install, update and removal of the classic installer. The
+  portable x64 build in Windows 11 kept the test Space, tabs and accent
+  when opening light and dark profiles from 0.2.9.3.
+
 [geolocation]: https://github.com/servo/servo/blob/26c7868903247e686fa38d3f4aa970c7078f732c/components/servo/geolocation_delegate.rs

@@ -22,9 +22,14 @@ regression fixture and run the affected
   checks](PARITY.md#platform-validation) on Linux with accelerated OpenGL
   and on Windows with both integrated and discrete graphics. Test reduced
   motion, changes to transparency and the opaque fallback.
-- [ ] **Linux package replacement.** Test **Restart to Update** after real
-  apt and dnf upgrades, and after replacing an AppImage. The local process
-  test covered replacing the executable while it was running.
+- [ ] **Linux package replacement.** Exercise **Restart to Update** from
+  inside Heion with the administrator prompt for apt and dnf. Repeat with
+  an AppImage mounted through FUSE. Verify that cancelling the prompt keeps
+  the current browser usable. The [package tests](PARITY.md#update-validation)
+  used a separate process to restart Heion.
+- [ ] **Live updates.** After publication, follow the [update checklist](UPDATES.md#smoke-test-a-release)
+  from 0.2.9.3 on all three platforms. Record the version offered, the
+  installer selected and whether the same profile reopens.
 
 - [ ] **Snap Store.** Register the `heion` name, add the store credentials
   to the repository secrets, and run `snap-store.yml` from a published
