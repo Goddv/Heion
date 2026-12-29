@@ -18,6 +18,10 @@ notes. In **Heion 0.3.0**, codenamed **Fjord**, **Settings → About & Updates
 The [interactive web demo](https://goddv.github.io/Heion/#whats-new)
 also works before you install Heion. Choose **Play samples** there to
 hear the difference between the two volume levels.
+[Compare the same window in 0.2.9.3 and 0.3](https://goddv.github.io/Heion/#compare),
+[try Settings in slow motion](https://goddv.github.io/Heion/#motion)
+or [watch a tab search across Spaces](https://goddv.github.io/Heion/#desktops)
+on macOS, Windows and Linux.
 
 How you receive updates depends on your platform and installation. Local
 builds without an updater show a link to the published releases. A newer

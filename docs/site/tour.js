@@ -3,7 +3,7 @@
   const scheme = matchMedia("(prefers-color-scheme: dark)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const theme = document.querySelector(".theme");
-  const tabs = [...document.querySelectorAll(".scenes [role=tab]")];
+  const tabs = [...document.querySelectorAll('[role=tab][aria-controls="tour-stage"]')];
   const panel = document.getElementById("tour-stage");
   const note = document.getElementById("scene-note");
   const archive = document.body.classList.contains("archive");
@@ -16,11 +16,12 @@
     quiet: "Quiet Mode puts the article in a reading view.",
   } : {
     newtab: "Switch themes to see the Fjord landscape by day or night.",
-    horizon: "Switch themes to see the sun rise over the clouds or the aurora light up the night sky.",
-    command: "Type “settings” to search the web, switch tabs or open Settings.",
+    updates: "Mix two sample tabs in Updates. Try the sound controls below.",
+    command: "Try a tab name, then press Enter or pick a result.",
     settings: "Choose a plain or tinted base and set the window material in Appearance.",
   };
-  let scene = "newtab";
+  let scene = archive ? "newtab" : "command";
+  const finder = panel.querySelector(".finder");
   let dark = scheme.matches;
   let revision = 0;
   let enlarged = null;
@@ -35,13 +36,11 @@
       };
     }
     const time = dark ? "night" : "day";
-    const name = { newtab: time, horizon: `horizon-${time}` }[scene] ?? scene;
+    const name = scene === "newtab" || scene === "command" ? time : scene;
     const descriptions = {
       newtab: `The Fjord landscape by ${name} on New Tab beside Heion’s sidebar.`,
-      horizon: dark
-        ? "The aurora above Earth on Heion’s New Tab page."
-        : "Sunrise over the ocean and clouds behind the clock and search field in Heion.",
-      command: "The command bar shows web search, a matching Settings tab and the Open Settings action.",
+      command: "The sidebar of the Studio Space beside a new tab in Heion.",
+      updates: "Interactive Updates page with individual volume sliders for Rain and Chimes.",
       settings: "Appearance in dark mode, with a profile and eight Settings categories in the sidebar.",
     };
     return { src: `site/fjord-${name}.webp`, alt: descriptions[scene] };
@@ -54,6 +53,7 @@
     // When users move quickly across tabs, a slower image must never win.
     const current = ++revision;
     note.textContent = notes[scene];
+    if (finder) finder.hidden = scene !== "command";
     for (const link of links) {
       const img = link.querySelector("img");
       const { src, alt } = picture(link);
@@ -94,9 +94,74 @@
     }
     panel.setAttribute("aria-labelledby", tab.id);
     paint();
+    if (finder && scene === "command") {
+      const field = finder.querySelector("input");
+      field.value = "";
+      field.dispatchEvent(new Event("input"));
+    }
   }
 
-  document.querySelector(".scenes").hidden = false;
+  if (finder) {
+    const field = finder.querySelector("input");
+    const rows = [...finder.querySelectorAll("[data-target]")];
+    const empty = finder.querySelector("[role=status]");
+    const matches = finder.querySelector(".matches");
+    matches.id = "finder-choices";
+    matches.setAttribute("role", "listbox");
+    matches.setAttribute("aria-label", "Sample tabs");
+    field.setAttribute("role", "combobox");
+    field.setAttribute("aria-controls", matches.id);
+    field.setAttribute("aria-expanded", "true");
+    for (const row of rows) {
+      row.id = "result-" + row.dataset.target;
+      row.setAttribute("role", "option");
+      row.tabIndex = -1;
+    }
+    let index = 0;
+    let visible = rows;
+
+    function select(i) {
+      index = i;
+      for (const row of rows) row.setAttribute("aria-selected", row === visible[index]);
+      if (visible[index]) field.setAttribute("aria-activedescendant", visible[index].id);
+      else field.removeAttribute("aria-activedescendant");
+    }
+    function openScene(id) {
+      const tab = document.getElementById(id);
+      show(tab);
+      tab.focus({ preventScroll: true });
+    }
+    field.addEventListener("input", () => {
+      const text = field.value.trim().toLowerCase();
+      for (const row of rows) row.hidden = !row.textContent.toLowerCase().includes(text);
+      visible = rows.filter(row => !row.hidden);
+      empty.hidden = visible.length > 0;
+      select(0);
+    });
+    field.addEventListener("keydown", event => {
+      if (event.isComposing || !visible.length) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        select((index + step + visible.length) % visible.length);
+      }
+      if (event.key === "Enter") openScene(visible[index].dataset.target);
+    });
+    finder.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !field.value) openScene("newtab");
+    });
+    for (const row of rows) {
+      row.addEventListener("click", () => openScene(row.dataset.target));
+      row.addEventListener("focus", () => select(visible.indexOf(row)));
+    }
+    finder.querySelector(".finder-head button").addEventListener("click", () => openScene("newtab"));
+    select(0);
+  }
+
+  tabs[0].closest(".scenes").hidden = false;
+  document.querySelector('a[href="#tour"]')?.addEventListener("click", () => {
+    show(document.getElementById("command"));
+  });
   tabs.forEach(tab => tab.addEventListener("click", () => show(tab)));
   for (const list of document.querySelectorAll("[role=tablist]")) {
     const choices = [...list.querySelectorAll("[role=tab]")];
@@ -123,7 +188,7 @@
     const action = dark ? "Switch to light mode" : "Switch to dark mode";
     theme.title = action;
     theme.setAttribute("aria-label", action);
-    if (!archive && (scene === "newtab" || scene === "horizon")) paint();
+    if (!archive && (scene === "newtab" || scene === "command")) paint();
   }
   theme.hidden = false;
   theme.addEventListener("click", () => applyTheme(!dark));

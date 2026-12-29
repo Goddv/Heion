@@ -8,14 +8,18 @@
   <meta name="heion-release" content="heion-v0.2.9.3">
   <meta property="og:title" content="Heion · A calmer place to browse">
   <meta property="og:description" content="Keep tabs in their own Spaces with Heion, an open-source browser for macOS, Windows and Linux.">
-  <meta property="og:image" content="https://goddv.github.io/Heion/site/fjord-night.webp">
+  <meta property="og:image" content="https://goddv.github.io/Heion/site/fjord-command.webp">
   <link rel="canonical" href="https://goddv.github.io/Heion/">
   <link rel="icon" href="site/heion.png" type="image/png">
   <link rel="stylesheet" href="site/style.css">
   <link rel="stylesheet" href="site/highlights.css">
+  <link rel="stylesheet" href="site/showcase.css">
+  <link rel="stylesheet" href="site/settings-demo.css">
   <title>Heion · A calmer place to browse</title>
   <script src="site/tour.js" defer></script>
   <script src="site/highlights.js" defer></script>
+  <script src="site/showcase.js" defer></script>
+  <script src="site/settings-demo.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#content">Skip to content</a>
@@ -24,9 +28,10 @@
       <img src="site/heion.png" alt="" width="40" height="40">Heion
     </a>
     <nav aria-label="Main navigation">
-      <a href="#tour">Tour</a>
-      <a href="#whats-new">What’s new</a>
-      <a href="#features">Features</a>
+      <a href="#compare">Compare</a>
+      <a href="#motion">Motion</a>
+      <a href="#desktops">Desktops</a>
+      <a href="#features">Setup</a>
       <a href="#download">Download</a>
     </nav>
     <div class="utilities">
@@ -43,53 +48,185 @@
       <div class="hero-copy">
         <p class="eyebrow"><span class="beacon"></span>Heion 0.3 preview · Codename Fjord</p>
         <h1 id="hero-title">A calmer place<br> to <em>browse.</em></h1>
-        <p class="intro">Give each project its own Space. Keep the tabs you need close and pick up where you left off in Heion, an open-source browser built on Servo.</p>
+        <p class="intro">Switch projects from the sidebar, find a tab by name and adjust its volume. Heion is an open-source browser built on Servo.</p>
         <div class="actions">
-          <a class="button primary" href="#download">
+          <a class="button primary" href="#compare">Explore Heion 0.3 <span aria-hidden="true">↓</span></a>
+          <a class="release" href="#download">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
             Download Heion
           </a>
-          <a class="release" href="#whats-new">What’s new in 0.3 <span aria-hidden="true">↓</span></a>
         </div>
         <p class="platforms">Available for macOS, Windows and Linux</p>
       </div>
       <div class="tour" id="tour" aria-label="Heion 0.3 on macOS">
-        <figure id="tour-stage" class="window" role="tabpanel" aria-labelledby="newtab" tabindex="0">
-          <a class="zoom" href="site/fjord-night.webp" aria-label="Enlarge the Heion window">
-            <picture>
-              <source media="(prefers-color-scheme: light)" srcset="site/fjord-day.webp">
-              <img src="site/fjord-night.webp" width="1600" height="1067" alt="The Fjord landscape behind New Tab and its sidebar of Spaces on macOS." fetchpriority="high">
-            </picture>
-            <svg class="expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>
-          </a>
-        </figure>
+        <div id="tour-stage" role="tabpanel" aria-labelledby="command" tabindex="0">
+          <figure class="window">
+            <a class="zoom" href="site/fjord-command.webp" aria-label="Enlarge the Heion window">
+              <img src="site/fjord-command.webp" width="1600" height="1067" alt="The new command bar in Heion 0.3 with a tab and an action matching Settings." fetchpriority="high">
+              <svg class="expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>
+            </a>
+          </figure>
+          <div class="finder" role="group" aria-label="Try tab search" hidden>
+            <div class="finder-head">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3v15l-6 3zM15 3l6 3v15l-6-3z"/></svg>
+              <strong>Open tabs</strong><span>Studio</span>
+              <button type="button" aria-label="Close tab search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+            </div>
+            <label>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+              <input aria-label="Search the sample tabs" type="search" placeholder="Find an open tab" autocomplete="off" spellcheck="false">
+            </label>
+            <div class="matches">
+              <button type="button" data-target="settings">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
+                Settings <span>Appearance</span>
+              </button>
+              <button type="button" data-target="updates">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10A8.3 8.3 0 0 1 19 7l1 2m0-5v5h-5m5 5A8.3 8.3 0 0 1 5 17l-1-2m0 5v-5h5"/></svg>
+                Updates <span>Tab volume</span>
+              </button>
+              <button type="button" data-target="newtab">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                New Tab <span>Fjord</span>
+              </button>
+            </div>
+            <p role="status" hidden>No matches. Try “settings”.</p>
+          </div>
+        </div>
         <div class="scenes" role="tablist" aria-label="Explore Heion 0.3" hidden>
-          <button role="tab" id="newtab" aria-selected="true" aria-controls="tour-stage" data-scene="newtab">
+          <button role="tab" id="command" aria-selected="true" aria-controls="tour-stage" data-scene="command">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+            Find a tab
+          </button>
+          <button role="tab" id="newtab" aria-selected="false" aria-controls="tour-stage" data-scene="newtab" tabindex="-1">
             <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
             New Tab
           </button>
-          <button role="tab" id="horizon" aria-selected="false" aria-controls="tour-stage" data-scene="horizon" tabindex="-1">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 16h20M6 20h12M6 16a6 6 0 0 1 12 0M12 3v3M4 7l2 2m14-2-2 2"/></svg>
-            Horizon
-          </button>
-          <button role="tab" id="command" aria-selected="false" aria-controls="tour-stage" data-scene="command" tabindex="-1">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
-            Command bar
+          <button role="tab" id="updates" aria-selected="false" aria-controls="tour-stage" data-scene="updates" tabindex="-1">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10A8.3 8.3 0 0 1 19 7l1 2m0-5v5h-5m5 5A8.3 8.3 0 0 1 5 17l-1-2m0 5v-5h5"/></svg>
+            Updates
           </button>
           <button role="tab" id="settings" aria-selected="false" aria-controls="tour-stage" data-scene="settings" tabindex="-1">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
             Settings
           </button>
         </div>
-        <p id="scene-note" aria-live="polite">Open the picture to see New Tab in detail.</p>
+        <p id="scene-note" aria-live="polite">Open the picture to see the command bar in detail.</p>
       </div>
+    </section>
+
+    <section class="shell" id="compare" aria-labelledby="compare-title">
+      <div class="compare-header">
+        <div>
+          <p class="eyebrow">Before and after · macOS</p>
+          <h2 id="compare-title">What’s new in Heion 0.3</h2>
+        </div>
+        <div class="scenes" role="tablist" aria-label="Compare versions" hidden>
+          <button role="tab" id="see-appearance" aria-selected="true" aria-controls="versions" data-view="appearance">Settings</button>
+          <button role="tab" id="see-tabs" aria-selected="false" aria-controls="versions" data-view="tabs" tabindex="-1">Tab search</button>
+          <button role="tab" id="see-spaces" aria-selected="false" aria-controls="versions" data-view="spaces" tabindex="-1">Spaces</button>
+          <button role="tab" id="see-manager" aria-selected="false" aria-controls="versions" data-view="manager" tabindex="-1">Tab Management</button>
+          <button role="tab" id="see-newtab" aria-selected="false" aria-controls="versions" data-view="newtab" tabindex="-1">New Tab</button>
+        </div>
+      </div>
+      <p role="status" id="compare-error" hidden>Couldn’t load both pictures. Select a view to try again.</p>
+      <div id="versions" role="tabpanel" aria-labelledby="see-appearance" tabindex="0">
+        <figure>
+          <h3>Heion 0.2.9.3 <span>Before Fjord</span></h3>
+          <a class="zoom" href="site/appearance-0293.webp">
+            <img src="site/appearance-0293.webp" alt="Enlarge Appearance settings in Heion 0.2.9.3" width="1800" height="1200">
+            <svg class="expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>
+          </a>
+          <figcaption>Privacy and passwords shared a page. Theme, window base and accent used separate rows of controls.</figcaption>
+        </figure>
+        <figure>
+          <h3>Heion 0.3 <span>Fjord</span></h3>
+          <a class="zoom" href="site/appearance-030.webp">
+            <img src="site/appearance-030.webp" alt="Enlarge Appearance settings in Heion 0.3" width="1800" height="1200">
+            <svg class="expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>
+          </a>
+          <figcaption>Jump to a group at the top of each page. Passwords, website permissions and privacy each have a place in the sidebar.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="shell" id="motion" aria-labelledby="sm-title">
+      <div class="sm-header">
+        <div>
+          <p class="eyebrow">Interactive preview</p>
+          <h2 id="sm-title">Find your way through Settings.</h2>
+          <p>Play the tour to follow the sliding selection, or search for “idle tabs”. Changes stay in this demo.</p>
+        </div>
+        <div class="sm-controls" hidden>
+          <label><input type="checkbox" class="sm-switch" id="sm-slow"> Slow motion</label>
+          <button type="button" class="button primary" id="sm-play">Play tour</button>
+        </div>
+      </div>
+      <div class="sm-demo" hidden>
+        <div class="sm-side">
+          <label class="sm-search">
+            <input id="sm-find" type="search" placeholder="Find in Settings" aria-label="Find in Settings" autocomplete="off" spellcheck="false"
+              role="combobox" aria-controls="sm-results" aria-expanded="false" aria-autocomplete="list">
+          </label>
+          <button type="button" id="sm-picker" aria-expanded="false" aria-controls="sm-list"></button>
+          <div id="sm-list" role="group" aria-label="Settings categories">
+            <span class="sm-plate" aria-hidden="true"></span>
+          </div>
+        </div>
+        <div class="sm-main">
+          <div id="sm-search-page" hidden>
+            <h3 id="sm-result-title">Search results</h3>
+            <div id="sm-results" role="listbox" aria-labelledby="sm-result-title"></div>
+            <p id="sm-empty" hidden>No matching settings. Try “camera” or “download folder”.</p>
+          </div>
+          <button type="button" id="sm-back" hidden>← Back to results</button>
+          <div id="sm-panels"></div>
+        </div>
+      </div>
+      <noscript>
+        <img src="site/fjord-settings.webp" width="1600" height="1067" alt="Heion Settings with Appearance selected">
+      </noscript>
+      <a class="motion-link" href="site/settings-030.mp4">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8v8l6-4Z"/></svg>
+        Watch Settings on macOS <span>7 seconds</span>
+      </a>
+    </section>
+
+    <section class="shell" id="desktops" aria-labelledby="desktops-title">
+      <div class="workflow-copy">
+        <p class="eyebrow">Spaces in motion</p>
+        <h2 id="desktops-title">One search across Spaces.</h2>
+        <p>Start in Studio, switch to Travel and type “fjord” in tab search. Pick the Wikipedia result and Heion takes you back to its Space.</p>
+        <div class="options" role="group" aria-label="Desktop recording" hidden>
+          <button type="button" value="macos" aria-pressed="true">macOS</button>
+          <button type="button" value="windows" aria-pressed="false">Windows 11</button>
+          <button type="button" value="linux" aria-pressed="false">Linux</button>
+        </div>
+        <p class="workflow-key">Open tab search with <kbd>⇧⌘A</kbd>.</p>
+      </div>
+      <figure>
+        <div class="recording">
+          <video width="1200" height="800" playsinline controls muted preload="none"
+                 poster="site/spaces-macos.webp" src="site/spaces-macos.mp4"
+                 aria-label="Switch Spaces and find a tab on macOS in light and dark mode">
+          </video>
+          <button type="button" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4l13 8-13 8Z"/></svg>
+            Play recording
+          </button>
+        </div>
+        <figcaption>Dark on the left, light on the right. <a href="site/spaces-macos.mp4">Open recording</a></figcaption>
+      </figure>
     </section>
 
     <section class="highlights shell" id="whats-new" aria-labelledby="highlights-title">
       <span class="deep-link" id="appearance" aria-hidden="true"></span>
       <span class="deep-link" id="tab-volume" aria-hidden="true"></span>
       <div class="highlights-header">
-        <h2 id="highlights-title">What’s new in Heion 0.3</h2>
+        <div>
+          <a class="eyebrow" href="#compare">↑ Compare with Heion 0.2.9.3</a>
+          <h2 id="highlights-title">Try the controls</h2>
+        </div>
         <div class="topics" role="tablist" aria-label="Release highlights" hidden>
           <button role="tab" id="sky-tab" data-link="whats-new" aria-controls="sky-demo" aria-selected="true"><span aria-hidden="true">01</span> Horizon</button>
           <button role="tab" id="base-tab" data-link="appearance" aria-controls="base-demo" aria-selected="false" tabindex="-1"><span aria-hidden="true">02</span> Appearance</button>
@@ -188,25 +325,33 @@
     </section>
 
     <section class="features shell" id="features" aria-labelledby="features-title">
-      <div class="section-title">
-        <p class="eyebrow">Inside Heion</p>
-        <h2 id="features-title">A home for each project.</h2>
+      <div class="first-run">
+        <div>
+          <p class="eyebrow">First launch · Heion 0.3</p>
+          <h2 id="features-title">Start with your own Space.</h2>
+          <p>Name your first Space and give it a colour. Preview the window, pick a backdrop and choose where the toolbar belongs.</p>
+          <p>Already using Heion? Keep your current setup and revisit these choices in <a href="#motion">Settings</a>.</p>
+        </div>
+        <a class="zoom" href="site/setup-style-030.webp">
+          <img width="1800" height="1200" src="site/setup-style-030.webp" alt="Enlarge the first-run window. The preview shows the Neutral base selected beside Basic, with the fjord at sunrise.">
+          <svg class="expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>
+        </a>
       </div>
       <div class="feature-list">
         <article>
           <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16M5 8h1m-1 4h1"/></svg>
           <h3>Switch Spaces</h3>
-          <p>Give work, study and personal tabs their own colours, folders and pins. Choose the Space name in the sidebar to switch projects.</p>
+          <p>Give work, study and personal tabs their own colours, folders and pins. Choose the Space name to switch projects. <a href="#desktops">Watch the recordings.</a></p>
         </article>
         <article>
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
           <h3>Find a tab or run an action</h3>
-          <p>Press <kbd>⌘L</kbd> or <kbd>Ctrl+L</kbd> to search, enter an address or find a tab. Type <kbd>&gt;</kbd> to see browser actions.</p>
+          <p><a href="#tour">Try tab search.</a> Press <kbd>⌘L</kbd> or <kbd>Ctrl+L</kbd> to search, enter an address or find a tab. Type <kbd>&gt;</kbd> to see browser actions.</p>
         </article>
         <article>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 21 6v6q-1 6-9 10-8-4-9-10V6Z"/><path d="m8 12 3 3 5-6"/></svg>
           <h3>Choose what a site can use</h3>
-          <p>Search <a href="https://github.com/Goddv/Heion/blob/main/docs/SETTINGS.md">Settings</a> for “camera” to review permissions. Under Privacy &amp; Data, remove one site’s data without signing out of the others.</p>
+          <p>Search <a href="#motion">Settings</a> for “camera” to review permissions. In Heion, remove a site’s data under Privacy &amp; Data without signing out of the others.</p>
         </article>
         <article>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 9h4l5-4v14l-5-4H2ZM15 9q3 3 0 6M18 5q7 7 0 14"/></svg>
@@ -221,7 +366,7 @@
         <article>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 19 7-12 5 9 3-5 5 8ZM7 11h4"/><circle cx="16" cy="5" r="2"/></svg>
           <h3>Make New Tab yours</h3>
-          <p>See sunrise over Earth in Horizon or light up the Fjord aurora with your accent. For a quieter backdrop, <a href="#appearance">match New Tab to your sidebar</a>.</p>
+          <p>See <a href="#whats-new">sunrise over Earth</a> in Horizon or light up the Fjord aurora with your accent. For a quieter backdrop, <a href="#appearance">match New Tab to your sidebar</a>.</p>
         </article>
       </div>
       <a class="archive-link" href="site/desktop-tour.html">Explore Heion 0.2 on macOS, Linux and Windows <span aria-hidden="true">→</span></a>
@@ -281,6 +426,12 @@
   <dialog class="lightbox" id="lightbox" aria-label="Enlarged screenshot">
     <form method="dialog"><button class="close" aria-label="Close">×</button></form>
     <img alt="">
+  </dialog>
+
+  <dialog class="lightbox" id="motion-clip" aria-label="Heion Settings on macOS">
+    <form method="dialog"><button class="close" aria-label="Close recording">×</button></form>
+    <video controls playsinline muted preload="none" width="1500" height="1000"
+           aria-label="The selection slides from Appearance to General, Home and New Tab, Tabs and Sidebar, then back to Appearance."></video>
   </dialog>
 
   <footer class="site-footer shell">

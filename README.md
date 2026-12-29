@@ -17,11 +17,13 @@
 [Roadmap](docs/TODO.md) ·
 [Discussions](https://github.com/Goddv/Heion/discussions)
 
-<a href="https://goddv.github.io/Heion/#whats-new">
-  <img src="docs/preview/Heion-0.3.webp" width="960" alt="Explore Heion 0.3 in the interactive demo. The Studio Space is open beside a new tab showing sunrise over Earth in Horizon.">
+<a href="https://goddv.github.io/Heion/#tour">
+  <img src="docs/site/tabs-030.webp" width="960" alt="The Open tabs view in Heion 0.3 matches three tabs across Studio and Research. Try tab search on the site.">
 </a>
 
-**Heion 0.3 · Fjord** &nbsp; [Try the interactive demo →](https://goddv.github.io/Heion/#whats-new)
+**Heion 0.3 · Fjord** &nbsp; [Compare with 0.2.9.3](https://goddv.github.io/Heion/#compare) ·
+[Try Settings](https://goddv.github.io/Heion/#motion) ·
+[Watch Spaces on three desktops](https://goddv.github.io/Heion/#desktops)
 
 [Spaces & tab search](#find-a-tab-without-leaving-the-keyboard) ·
 [Backdrops & window style](#make-the-window-yours) ·
@@ -35,8 +37,7 @@ Linux and Windows using [Servo][servo], an independent web engine written
 in Rust. Switch projects from the sidebar, find a tab from the address bar
 or adjust the volume of just one tab.
 
-The picture shows **Horizon** on macOS in light mode. **Fjord** is the
-codename for Heion 0.3. Open `heion://updates` in 0.3 to switch between
+**Fjord** is the codename for Heion 0.3. Open `heion://updates` in 0.3 to switch between
 sunrise and night, compare window styles and try the tab volume controls
 offline. The previews leave your settings and playing tabs alone.
 

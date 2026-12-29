@@ -334,6 +334,12 @@ place of ⌘ for these shortcuts on Windows and Linux.
       bottom and return to the top. Check that the card outlines, corners
       and focus rings remain visible at normal and narrow widths. Repeat
       in Settings, History, Downloads and Tab Management.
+- [ ] In the [web tour](https://goddv.github.io/Heion/#tour), use the
+      keyboard to search for Updates. Switch between all five comparisons
+      with the arrow keys and enlarge both versions. In the Settings demo,
+      try “idle tabs”, change the accent, play the tour and test Reduce
+      Motion. Open the Mac recording. Play and seek each desktop clip.
+      Switching platforms should stop the previous clip.
 - [ ] In the [website demo](https://goddv.github.io/Heion/#whats-new),
       compare sunrise and night by dragging the divider and using the
       arrow keys. Compare Basic and Neutral on Linux and Windows, then

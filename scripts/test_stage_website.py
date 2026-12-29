@@ -88,6 +88,31 @@ class WebsiteTests(unittest.TestCase):
                     image = self.output / "site" / f"{desktop}-{base}-{mode}.webp"
                     self.assertTrue(image.is_file(), image)
 
+    def test_desktop_showcases_ship_with_the_site(self):
+        page = self.stage("0.2.9.3")
+        site = self.output / "site"
+        for section in ("tour", "compare", "motion", "desktops"):
+            self.assertEqual(page.count(f'id="{section}"'), 1)
+            self.assertIn(f'href="#{section}"', page)
+        for script in ("showcase", "settings-demo"):
+            for extension in ("js", "css"):
+                name = f"{script}.{extension}"
+                self.assertIn(f'"site/{name}"', page)
+                self.assertTrue((site / name).is_file())
+        for view in ("appearance", "spaces", "tabs", "manager", "newtab"):
+            self.assertIn(f'data-view="{view}"', page)
+            before, after = [(site / f"{view}-{version}.webp").read_bytes()
+                             for version in ("0293", "030")]
+            self.assertNotEqual(before, after)
+        for platform in ("macos", "linux", "windows"):
+            self.assertIn(f'value="{platform}"', page)
+            for extension in ("webp", "mp4"):
+                self.assertTrue((site / f"spaces-{platform}.{extension}").is_file())
+        for file in ("settings-030.mp4", "setup-style-030.webp", "fjord-updates.webp"):
+            self.assertTrue((site / file).is_file())
+        self.assertNotIn("autoplay", page)
+        self.assertEqual(page.count('preload="none"'), 2)
+
     def test_preview_keeps_public_installers(self):
         page = self.stage("0.2.9.3")
         self.assertIn("Heion 0.3 preview · Codename Fjord", page)
