@@ -105,6 +105,8 @@ offline and leave your permissions and sites unchanged.
   Require a separate action to enable them and keep them out of private Spaces.
 - Reduce inline layout allocations in regular tabs and adjust how the memory
   allocator returns unused pages on macOS. Share compiled filter data across tabs.
+- Create the downloads folder when it is missing. A new account without
+  one could not save a file.
 - Update Linux D-Bus dependencies to zbus 6.11.0, zbus 5.19.2 and
   zvariant 5.15.2. Remove the earlier zbus audit exception. See
   [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html)
