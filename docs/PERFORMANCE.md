@@ -41,26 +41,32 @@ times over six seconds. It terminates only the process it started.
 ## Live tabs during 0.3.1 development
 
 The first column is the initial 0.3.1 build at `b1057dc`. The second is a
-development build with shared raster pixels. Both use the same Servo
-revisions, features and screen scale. These are medians of three trials
+packaged macOS arm64 build with shared raster pixels at `f100997`. Both
+use the same Servo revisions, features and screen scale. These are medians of three trials
 per workload. All twelve tabs stayed awake alongside the control page.
 Some runs overlapped with compilation.
 
 | Whole-process measurement | Initial 0.3.1 | Shared pixels |
 | --- | ---: | ---: |
-| RSS with repeated picture | 459.7 MiB | 312.1 MiB |
-| Physical footprint with repeated picture | 493.2 MiB | 346.1 MiB |
-| RSS with text only | 269.3 MiB | 270.2 MiB |
-| Physical footprint with text only | 282.0 MiB | 283.0 MiB |
+| RSS with repeated picture | 459.7 MiB | 312.2 MiB |
+| Physical footprint with repeated picture | 493.2 MiB | 346.2 MiB |
+| RSS with text only | 269.3 MiB | 270.0 MiB |
+| Physical footprint with text only | 282.0 MiB | 283.2 MiB |
 
-Repeated pictures saved 147.6 MiB of RSS (32.1%). The text-only change
-was under 1 MiB. Expect less benefit when each page has different images.
+Repeated pictures saved 147.5 MiB of RSS (32.1%). Text-only RSS changed
+by under 1 MiB. Expect less benefit when each page has different images.
 The [image cache patch](../patches/servo/share-raster-pixels.patch) checks the
 requesting origin, URL and CORS mode, then compares every byte outside the
 cache lock. Only readable, identical raster buffers of at least 64 KiB can
 share storage. A separate pool handles private pages. Each pool holds at
 most 1,024 weak references. The page still owns its request, render key
 and animation state.
+
+In one separate `--peers` run before the document cleanup fix, the process
+went from 53 to 159 threads after the three pages were discarded. With the
+fix, the packaged app started and finished with 53 threads. This compares
+two builds with the WebRTC backend enabled. The initial `b1057dc` build
+could not create the offers required by this test.
 
 ## Earlier comparison with 0.3.0
 
