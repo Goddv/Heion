@@ -26,9 +26,10 @@ offline and leave your permissions and sites unchanged.
 - Give the sidebar resize handle a keyboard stop, visible grip and arrow
   key controls. Keep the focussed tab and its sound control in view.
 - Improve focus rings and label contrast on accent buttons, selected
-  tools and segmented controls in light and dark windows. Give light
-  windows a quieter neutral base and dark windows clearer secondary text.
-  Improve clock and search contrast without tinting the wallpaper.
+  tools and segmented controls in light and dark windows.
+- Give light and dark windows a quieter neutral base with a smaller share
+  of the Space colour. Improve clock and search contrast without tinting
+  the wallpaper.
 - Give the Split View divider, photo crop and widget layout keyboard
   controls. Close the Space picker when opening the command bar.
 - Request garbage collection on the affected script thread two seconds

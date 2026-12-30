@@ -7,8 +7,9 @@
 - Press Tab to find the sidebar handle, then use the left and right arrow
   keys to resize it. Try it in the Updates preview.
 - Keyboard focus is easier to see. Selected buttons and tools keep their
-  labels legible against your accent colour. Light windows have less tint,
-  dark windows have clearer labels and New Tab text stands out on photos.
+  labels legible against your accent colour.
+- Windows are calmer in light and dark, with less of your Space colour.
+  Text in New Tab stands out on photos.
 - Use the arrow keys to adjust Split View, move and resize New Tab widgets
   and position a cropped photo.
 - Heion releases memory sooner when a page is discarded and does less
