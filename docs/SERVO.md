@@ -329,6 +329,13 @@ reads the page's declared duration when the first player snapshot omits it.
   Chrome and Safari. `@counter-style` rules and `contain: style` are not
   supported. Upstream tracks counters in
   [Servo issue #30365](https://github.com/servo/servo/issues/30365).
+- [WebGPU event loops](../patches/servo/webgpu-event-loops.patch) start a
+  graphics worker on the first adapter request and release it with its
+  script event loop. Two sandboxed frames on the same host can allocate
+  the same adapter ID because their requests now go to different workers.
+  Dedicated workers share their owner's IDs and reply port. Shared and
+  service workers have no matching port, so requests there resolve to
+  `null`.
 
 ## Stylo patches
 

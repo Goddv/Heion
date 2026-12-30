@@ -10,6 +10,8 @@
   labels legible against your accent colour.
 - Windows are calmer in light and dark, with less of your Space colour.
   Text in New Tab stands out on photos.
+- Opening an embedded 3D preview no longer freezes graphics on the
+  rest of the page.
 - Use the arrow keys to adjust Split View, move and resize New Tab widgets
   and position a cropped photo.
 - Heion releases memory sooner when a page is discarded and does less
@@ -29,6 +31,8 @@
   allow it once or always allow it. The camera and microphone share one
   button in your Space colour. Select it to see who is using them and
   stop sharing. Try the sample prompt in Updates.
+- The camera preview starts more reliably with the microphone on.
+  The sharing button stays visible while the page finishes loading.
 - Video calls can use a site’s relay server. Echo cancellation helps keep
   the other person’s voice out of your microphone. Compatibility with
   calling services and hardware is still being tested.

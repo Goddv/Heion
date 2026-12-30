@@ -226,6 +226,10 @@ place of ⌘ for these shortcuts on Windows and Linux.
       that a duplicate request rejects the entire batch without replacing
       the old response. The WebRTC offer must contain an application
       media section and a DTLS fingerprint.
+- [ ] On a machine with WebGPU, open [the embedded previews test](http://127.0.0.1:8000/tests/rendering/webgpu-previews.html).
+      Expect a pass after a regular frame and two sandboxed frames close
+      and the parent page requests an adapter again. Reload and verify
+      that the page still works.
 - [ ] Open [the local WebRTC test](http://127.0.0.1:8000/tests/webrtc-loopback.html)
       in another tab. Expect a pass after rejecting an empty description,
       exchanging an offer and answer, checking the label and channel options,

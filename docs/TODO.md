@@ -153,6 +153,9 @@ regression fixture and run the affected
 
 ## 4. Larger engine work
 
+- [ ] **WebGPU in shared and service workers.** Give independent workers
+  their own reply ports and test shutdown and restart. Until then, an
+  adapter request there returns no adapter.
 - [ ] **Print and Save as PDF.** Servo lays out for the screen only, with no
   paged media, `@page` or print media queries.
 - [ ] **Capture on hardware.** Check camera and microphone prompts, unplug,

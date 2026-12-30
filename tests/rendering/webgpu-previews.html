@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>WebGPU in embedded previews</title>
+<style>
+  :root { color-scheme: light dark; font: 1rem/1.5 system-ui }
+  body { max-width: 42rem; margin: 10vh auto; padding: 1rem }
+</style>
+<h1>WebGPU in embedded previews</h1>
+<output aria-live="polite">Checking the page and its previews…</output>
+<script type="module">
+const output = document.querySelector("output");
+const params = new URLSearchParams(location.search);
+const embedded = self !== top;
+const adapters = [];
+
+function finish(message) {
+  document.title = output.textContent = message;
+  if (embedded) {
+    parent.postMessage(message, "*");
+  } else if (params.has("report")) {
+    fetch("/result", { method: "POST", body: message });
+  }
+}
+
+async function adapter() {
+  const value = await navigator.gpu?.requestAdapter();
+  if (!value) throw new Error("No WebGPU adapter available");
+  // Keep the first adapter alive while the preview asks for its own.
+  adapters.push(value);
+  if (!embedded) return;
+
+  // Removal must also release the canvas image and any pending readback.
+  const device = await value.requestDevice();
+  const canvas = document.createElement("canvas");
+  document.body.append(canvas);
+  const context = canvas.getContext("webgpu");
+  context.configure({ device, format: navigator.gpu.getPreferredCanvasFormat() });
+  const encoder = device.createCommandEncoder();
+  const pass = encoder.beginRenderPass({
+    colorAttachments: [{
+      view: context.getCurrentTexture().createView(),
+      loadOp: "clear", clearValue: [0, 0.5, 0.5, 1], storeOp: "store"
+    }]
+  });
+  pass.end();
+  device.queue.submit([encoder.finish()]);
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+}
+
+async function preview(isolate) {
+  const frame = document.createElement("iframe");
+  if (isolate) frame.sandbox = "allow-scripts";
+  frame.src = location.pathname;
+  const events = new AbortController();
+  let deadline;
+  try {
+    await new Promise((resolve, reject) => {
+      deadline = setTimeout(() => reject(new Error("Preview timed out")), 10000);
+      addEventListener("message", event => {
+        if (event.source !== frame.contentWindow) return;
+        if (event.data === "ready") resolve();
+        else reject(new Error(String(event.data)));
+      }, { signal: events.signal });
+      document.body.append(frame);
+    });
+  } finally {
+    clearTimeout(deadline);
+    events.abort();
+    frame.remove();
+  }
+}
+
+try {
+  await adapter();
+  if (embedded) {
+    finish("ready");
+  } else {
+    await preview(false);
+    await preview(true);
+    await preview(true);
+    await adapter();
+    finish("PASS — WebGPU in the page and three embedded previews");
+  }
+} catch (error) {
+  finish("FAIL — " + error.message);
+}
+</script>

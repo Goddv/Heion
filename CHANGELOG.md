@@ -30,6 +30,9 @@ offline and leave your permissions and sites unchanged.
 - Give light and dark windows a quieter neutral base with a smaller share
   of the Space colour. Improve clock and search contrast without tinting
   the wallpaper.
+- Give each script event loop its own WebGPU worker on first use. This
+  keeps adapter IDs and replies separate when a page opens a sandboxed
+  preview from the same host.
 - Give the Split View divider, photo crop and widget layout keyboard
   controls. Close the Space picker when opening the command bar.
 - Request garbage collection on the affected script thread two seconds
@@ -66,6 +69,8 @@ offline and leave your permissions and sites unchanged.
   per-tab stop controls available and keep capturing tabs awake. Process
   microphone echo with Sonora using the same document’s
   remote playback as a reference. Respect `echoCancellation: false`.
+- Attach both inputs before starting a local call preview. Preserve the
+  device indicator when capture starts before the page body arrives.
 - Bound the Web Audio microphone queue and resample to the context rate.
   Keep the audio graph running after capture ends and clear stale meter samples.
 - Use Brave’s adblock-rust with bundled EasyList and EasyPrivacy rules.
