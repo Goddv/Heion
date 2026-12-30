@@ -30,6 +30,10 @@ offline and leave your permissions and sites unchanged.
 - Give light and dark windows a quieter neutral base with a smaller share
   of the Space colour. Improve clock and search contrast without tinting
   the wallpaper.
+- (Windows) Keep 70% of the tint under the address field, the sidebar’s
+  tool strip and other text fields, where the bare Mica or Acrylic used
+  to show. It stood out against the quieter base in the wallpaper’s
+  colour.
 - Give each script event loop its own WebGPU worker on first use. This
   keeps adapter IDs and replies separate when a page opens a sandboxed
   preview from the same host.
