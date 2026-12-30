@@ -124,8 +124,14 @@ async function call() {
       if (ready && peerReady) break;
       await sleep(100);
     }
-    assert(ready && peerReady, [pc.connectionState, ...tracks, preview.videoWidth,
-      remote.videoWidth, remote.currentTime, candidates, "call timed out"].join(" "));
+    const playerState = element => ({
+      width: element.videoWidth, time: element.currentTime, state: element.readyState,
+      paused: element.paused, error: element.error?.code
+    });
+    assert(ready && peerReady, "call timed out " + JSON.stringify({
+      connection: pc.connectionState, tracks: [...tracks], candidates, ready, peerReady,
+      preview: playerState(preview), remote: playerState(remote)
+    }));
     if (checkMeter) await checkMeter();
   } finally {
     pc.close();

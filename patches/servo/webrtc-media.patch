@@ -1595,11 +1595,10 @@ index aec7a64bb59..e65dade29b4 100644
              let stream = stream
                  .as_mut_any()
 diff --git a/components/media/backends/gstreamer/media_stream_source.rs b/components/media/backends/gstreamer/media_stream_source.rs
-index b0076203e7f..2229a959828 100644
+index b0076203e7f..efefe13b82d 100644
 --- a/components/media/backends/gstreamer/media_stream_source.rs
 +++ b/components/media/backends/gstreamer/media_stream_source.rs
-@@ -12,9 +12,9 @@ use gstreamer_base::UniqueFlowCombiner;
- use servo_media_player::PlayerError;
+@@ -13,7 +13,7 @@ use servo_media_player::PlayerError;
  use servo_media_streams::{MediaStream, MediaStreamType};
  use url::Url;
 
@@ -1608,9 +1607,7 @@ index b0076203e7f..2229a959828 100644
 
  // Implementation sub-module of the GObject
  mod imp {
-
-@@ -24,9 +24,9 @@ mod imp {
-         gstreamer::PadTemplate::new(
+@@ -25,7 +25,7 @@ mod imp {
              "audio_src",
              gstreamer::PadDirection::Src,
              gstreamer::PadPresence::Sometimes,
@@ -1619,9 +1616,7 @@ index b0076203e7f..2229a959828 100644
          )
          .expect("Could not create audio src pad template")
      });
-
-@@ -34,18 +34,16 @@ mod imp {
-         gstreamer::PadTemplate::new(
+@@ -35,16 +35,14 @@ mod imp {
              "video_src",
              gstreamer::PadDirection::Src,
              gstreamer::PadPresence::Sometimes,
@@ -1639,8 +1634,24 @@ index b0076203e7f..2229a959828 100644
          video_srcpad: gstreamer::GhostPad,
          flow_combiner: Arc<Mutex<UniqueFlowCombiner>>,
          has_audio_stream: Arc<AtomicBool>,
-         has_video_stream: Arc<AtomicBool>,
-@@ -57,93 +55,64 @@ mod imp {
+@@ -52,97 +50,75 @@ mod imp {
+     }
+
+     impl ServoMediaStreamSrc {
++        fn start_inputs(&self, bin: &gstreamer::Bin) -> Result<(), PlayerError> {
++            bin.no_more_pads();
++            for input in bin.children() {
++                if input.is_locked_state() {
++                    input.set_locked_state(false);
++                }
++            }
++            bin.sync_state_with_parent()
++                .and_then(|_| bin.sync_children_states())
++                .map_err(|_| PlayerError::SetStreamFailed)
++        }
++
+         pub fn set_stream(
+             &self,
              stream: &mut GStreamerMediaStream,
              src: &gstreamer::Element,
              only_stream: bool,
@@ -1722,9 +1733,12 @@ index b0076203e7f..2229a959828 100644
 -            let bin = src.downcast_ref::<gstreamer::Bin>().unwrap();
 -            bin.add(proxysrc)
 -                .expect("Could not add proxysrc element to bin");
++            let bin = src
++                .downcast_ref::<gstreamer::Bin>()
++                .ok_or(PlayerError::SetStreamFailed)?;
 +            if present.load(Ordering::Acquire) {
 +                if only_stream {
-+                    src.no_more_pads();
++                    self.start_inputs(bin)?;
 +                }
 +                return Ok(());
 +            }
@@ -1738,9 +1752,9 @@ index b0076203e7f..2229a959828 100644
                  .static_pad("src")
 -                .expect("Could not get proxysrc's static src pad");
 +                .ok_or(PlayerError::SetStreamFailed)?;
-+            let bin = src
-+                .downcast_ref::<gstreamer::Bin>()
-+                .ok_or(PlayerError::SetStreamFailed)?;
++            // A local preview can have both tracks already. Stop playbin
++            // from prerolling just the first one while we add the other.
++            input.set_locked_state(true);
 +            bin.add(&input).map_err(|_| PlayerError::SetStreamFailed)?;
              src_pad
 -                .set_target(Some(&target_pad))
@@ -1764,25 +1778,16 @@ index b0076203e7f..2229a959828 100644
 -            src.sync_state_with_parent().unwrap();
 -
 -            if no_more_pads || only_stream {
+-                src.no_more_pads();
 +            present.store(true, Ordering::Release);
 +            if other.load(Ordering::Acquire) || only_stream {
-                 src.no_more_pads();
++                self.start_inputs(bin)?;
              }
-+
-+            // Start the live input only after the new pad is visible to
-+            // playbin. Otherwise its first buffer can fail with NOT_LINKED.
-+            src.sync_state_with_parent()
-+                .map_err(|_| PlayerError::SetStreamFailed)?;
-+            input
-+                .sync_state_with_parent()
-+                .map_err(|_| PlayerError::SetStreamFailed)?;
 +            Ok(())
          }
      }
 
-     // Basic declaration of our type for the GObject type system.
-@@ -165,9 +134,9 @@ mod imp {
-                 flow_combiner: Arc<Mutex<UniqueFlowCombiner>>,
+@@ -166,7 +142,7 @@ mod imp {
              ) -> gstreamer::GhostPad {
                  gstreamer::GhostPad::builder_from_template(pad_template)
                      .name(name)
@@ -1791,9 +1796,7 @@ index b0076203e7f..2229a959828 100644
                          move |pad, parent, buffer| {
                              let chain_result =
                                  gstreamer::ProxyPad::chain_default(pad, parent, buffer);
-                             let result = flow_combiner
-@@ -182,20 +151,14 @@ mod imp {
-                     })
+@@ -183,18 +159,12 @@ mod imp {
                      .build()
              }
 
@@ -1812,9 +1815,7 @@ index b0076203e7f..2229a959828 100644
              let video_srcpad = create_ghost_pad_with_template(
                  "video_src",
                  &VIDEO_SRC_PAD_TEMPLATE,
-                 flow_combiner.clone(),
-@@ -206,11 +169,9 @@ mod imp {
-                     "servomediastreamsrc",
+@@ -207,9 +177,7 @@ mod imp {
                      gstreamer::DebugColorFlags::empty(),
                      Some("Servo media stream source"),
                  ),
@@ -1824,9 +1825,7 @@ index b0076203e7f..2229a959828 100644
                  video_srcpad,
                  flow_combiner,
                  has_video_stream: Arc::new(AtomicBool::new(false)),
-                 has_audio_stream: Arc::new(AtomicBool::new(false)),
-@@ -297,10 +258,10 @@ mod imp {
-             Some("mediastream://".to_string())
+@@ -298,8 +266,8 @@ mod imp {
          }
 
          fn set_uri(&self, uri: &str) -> Result<(), glib::Error> {
@@ -1837,7 +1836,6 @@ index b0076203e7f..2229a959828 100644
              {
                  return Ok(());
              }
-             Err(glib::Error::new(
 diff --git a/components/media/backends/gstreamer/player.rs b/components/media/backends/gstreamer/player.rs
 index 5a991bc1f4a..8b70abbbd6a 100644
 --- a/components/media/backends/gstreamer/player.rs

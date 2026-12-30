@@ -1612,6 +1612,13 @@ impl servo::WebViewDelegate for AppState {
             && let Some(tab) = self.browser.borrow_mut().tab_for_webview_mut(&webview)
         {
             tab.clear_playback();
+            // A script in the new head can already be using the devices.
+            // There won't be another start event when the body arrives.
+            #[cfg(servo_capture)]
+            {
+                let (camera, microphone) = webview.capture_devices();
+                tab.capture = crate::state::Capture::from_devices(camera, microphone);
+            }
         }
         if load_settled(status) {
             let vault = self.vault.borrow();
