@@ -1938,7 +1938,7 @@ index 5a991bc1f4a..8b70abbbd6a 100644
              play_state: gstreamer_play::PlayState::Stopped,
              paused: Cell::new(DEFAULT_PAUSED),
 diff --git a/components/media/backends/gstreamer/webrtc.rs b/components/media/backends/gstreamer/webrtc.rs
-index 0fab33cbe96..ea47b4d575f 100644
+index 0fab33cbe96..42c2e25796f 100644
 --- a/components/media/backends/gstreamer/webrtc.rs
 +++ b/components/media/backends/gstreamer/webrtc.rs
 @@ -14,9 +14,9 @@ use gstreamer::prelude::*;
@@ -2382,7 +2382,7 @@ index 0fab33cbe96..ea47b4d575f 100644
          pt_counter: 96,
          request_pad_counter: 0,
          remote_offer_generation: 0,
-@@ -668,94 +782,112 @@ fn on_offer_or_answer_created(
+@@ -668,94 +782,132 @@ fn on_offer_or_answer_created(
      ty: SdpType,
      reply: &gstreamer::StructureRef,
      cb: Box<dyn FnOnce(SessionDescription) + Send + 'static>,
@@ -2495,19 +2495,8 @@ index 0fab33cbe96..ea47b4d575f 100644
 -    let proxy_sink = gstreamer::ElementFactory::make("proxysink")
 -        .build()
 -        .unwrap();
-+    thread: &Mutex<WebRtcThread>,
-+) -> WebRtcResult {
-+    // The incoming RTP pad can still have template caps. Only once the
-+    // decoder exposes a raw pad can we reliably identify what it carries.
-+    let caps = pad.current_caps().unwrap_or_else(|| pad.query_caps(None));
-+    let ty = match caps.structure(0).map(|s| s.name().as_str()) {
-+        Some("video/x-raw") => MediaStreamType::Video,
-+        Some("audio/x-raw") => MediaStreamType::Audio,
-+        _ => return Err("Unsupported remote media".into()),
-+    };
-+    let proxy_sink = gstreamer::ElementFactory::make("proxysink").build()?;
-     let proxy_src = gstreamer::ElementFactory::make("proxysrc")
-         .property("proxysink", &proxy_sink)
+-    let proxy_src = gstreamer::ElementFactory::make("proxysrc")
+-        .property("proxysink", &proxy_sink)
 -        .build()
 -        .unwrap();
 -    pipe.add(&proxy_sink).unwrap();
@@ -2525,10 +2514,42 @@ index 0fab33cbe96..ea47b4d575f 100644
 -        (
 -            GStreamerMediaStream::create_audio_from(proxy_src),
 -            MediaStreamType::Audio,
--        )
-+        .build()?;
++    thread: &Mutex<WebRtcThread>,
++) -> WebRtcResult {
++    // The incoming RTP pad can still have template caps. Only once the
++    // decoder exposes a raw pad can we reliably identify what it carries.
++    let caps = pad.current_caps().unwrap_or_else(|| pad.query_caps(None));
++    let ty = match caps.structure(0).map(|s| s.name().as_str()) {
++        Some("video/x-raw") => MediaStreamType::Video,
++        Some("audio/x-raw") => MediaStreamType::Audio,
++        _ => return Err("Unsupported remote media".into()),
++    };
++    let proxy_sink = gstreamer::ElementFactory::make("proxysink").build()?;
++    let proxy_src = gstreamer::ElementFactory::make("proxysrc").build()?;
 +    pipe.add(&proxy_sink)?;
 +    let sinkpad = proxy_sink.static_pad("sink").ok_or("Missing proxy sink")?;
++    // The decoder runs before JS attaches the remote track to a player.
++    // Until READY -> PAUSED the proxy's internal source pad cannot retain
++    // stream-start, caps or segment. Pair at the first playable buffer so
++    // proxysink replays those events in order. Never block RTP on the page.
++    let receiver = proxy_src.downgrade();
++    sinkpad
++        .add_probe(
++            gstreamer::PadProbeType::BUFFER | gstreamer::PadProbeType::BUFFER_LIST,
++            move |pad, _| {
++                let Some(source) = receiver.upgrade() else {
++                    return gstreamer::PadProbeReturn::Remove;
++                };
++                if source.current_state() < gstreamer::State::Paused {
++                    return gstreamer::PadProbeReturn::Ok;
++                }
++                if let Some(sink) = pad.parent_element() {
++                    source.set_property("proxysink", &sink);
++                }
++                gstreamer::PadProbeReturn::Remove
++            },
+         )
++        .ok_or("Could not wait for remote playback")?;
 +    pad.link(&sinkpad)?;
 +    proxy_sink.sync_state_with_parent()?;
 +    let stream = match ty {

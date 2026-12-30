@@ -15,7 +15,7 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
-The macOS 0.3.1 candidate pairs [upstream 752f3bc3a75](https://github.com/servo/servo/commit/752f3bc3a75ca4c0cca113b99af839014d1f196f)
+The desktop 0.3.1 call preview pairs [upstream a60932d40b8](https://github.com/servo/servo/commit/a60932d40b89539786f09d5a9ff47c68f5c5c471)
 with [fork f4c5daab8a6](https://github.com/Goddv/servo/commit/f4c5daab8a66c9d3b046343737751dde586a2147).
 Upstream now supplies `Cache.add` and `Cache.addAll`. Preparation selects
 the [smaller patch](../patches/servo/with-cache-add/cache-storage.patch)

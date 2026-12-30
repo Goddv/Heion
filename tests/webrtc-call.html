@@ -80,8 +80,14 @@ async function call() {
       post("/signal", {candidate: candidate.toJSON()});
     };
     pc.ontrack = event => {
+      const firstTrack = tracks.size === 0;
       tracks.add(event.track.kind);
-      if (!remote.srcObject) remote.srcObject = event.streams[0];
+      if (!firstTrack) return;
+      // Exercise both playback orders. The caller follows a live stream as
+      // its second track arrives. The answerer joins an already running feed.
+      const stream = event.streams[0];
+      if (caller) remote.srcObject = stream;
+      else setTimeout(() => { remote.srcObject = stream; }, 700);
     };
     async function send(description) {
       await pc.setLocalDescription(description);

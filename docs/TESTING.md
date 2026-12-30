@@ -238,7 +238,9 @@ place of ⌘ for these shortcuts on Windows and Linux.
 - [ ] From the checkout run `python3 scripts/smoke-webrtc-call.py /path/to/Heion`
       with a packaged executable on macOS or Linux. Windows uses a disposable
       hosted runner. Both processes must receive audio and video, advance
-      both clocks and stop capture. The harness uses synthetic devices only.
+      both clocks and stop capture. The caller attaches the first remote
+      track immediately. The answerer waits 700 ms so the decoder starts
+      before the player. The harness uses synthetic devices only.
       Add `--turn-port 34987` with a loopback-only coturn server using the
       test account `test` and password `testpass` to require relay candidates.
       With an audio output available, add `--web-audio` to check the
