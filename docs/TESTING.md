@@ -231,7 +231,9 @@ place of ⌘ for these shortcuts on Windows and Linux.
       exchanging an offer and answer, checking the label and channel options,
       sending a greeting immediately in the incoming channel handler and
       exchanging text and binary data. The same peers open and close three
-      channels, one at a time. Only loopback UDP candidates
+      channels, one at a time. Check that each side fires open and close
+      exactly once per channel. Only the remote side gets a closing event.
+      A fourth channel closes before opening. Only loopback UDP candidates
       should appear. No camera, microphone or third-party server is needed.
       On disposable Linux and Windows runners, dispatch the package workflows
       with `preview=true` to run this test in the staged browser.
@@ -258,6 +260,12 @@ place of ⌘ for these shortcuts on Windows and Linux.
       HTTPS calling site. Try denial and Allow once for both permissions.
       Switch tabs and Spaces. Stop from the tab indicator, reload, unplug
       and close the tab. System device indicators must clear after last use.
+- [ ] In light and dark windows, set the window accent independently of
+      the Space. Start the microphone, then the camera. One button beside
+      the shield should show both icons in contrast with the Space colour.
+      Try bright and dark Spaces, compact zoom and a narrow sidebar. With
+      Tab and Enter, open the list, stop sharing and check both tracks end.
+      Repeat with the pointer. Check that a saved grant alone shows no device.
 - [ ] In Updates try Tab memory, Camera & mic and Protection with pointer
       and keyboard in both themes. They must leave real permissions and
       settings unchanged. Follow each link to the corresponding setting.

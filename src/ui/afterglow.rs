@@ -17,9 +17,9 @@ fn tones(p: &Palette) -> [Color32; 3] {
     let rgb = |n: u32| Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8);
     let shade = |night, day| theme::mix(rgb(night), rgb(day), light);
     [
-        theme::mix(shade(0x22284b, 0xe2e7fb), p.accent, 0.055),
-        theme::mix(shade(0x0d1220, 0xf3f6fc), p.bg, 0.20),
-        theme::mix(shade(0x1b3248, 0xd4eafa), p.accent, 0.10),
+        theme::mix(shade(0x1b222d, 0xf1f4f8), p.bg, 0.40),
+        theme::mix(shade(0x121720, 0xf5f7fa), p.bg, 0.15),
+        theme::mix(shade(0x17222c, 0xeaf0f4), p.accent, 0.045),
     ]
 }
 
@@ -38,7 +38,7 @@ impl WindowWash {
             return None;
         }
         let [top, middle, bottom] = tones(p);
-        let colors = [top, middle, middle, bottom].map(|c| c.gamma_multiply(0.78 * presence));
+        let colors = [top, middle, middle, bottom].map(|c| c.gamma_multiply(0.86 * presence));
         Some(Self { bounds, colors })
     }
 
@@ -132,16 +132,15 @@ fn plate(ui: &Ui, rect: Rect, p: &Palette, t: f32) {
     }
     let painter = ui.painter();
     let radius = p.corner(Tier::Row);
-    let edge = theme::mix(p.accent_ink(), p.text, 0.30);
     if p.translucency == theme::Translucency::LiquidGlass {
-        let a = theme::mix(p.accent, edge, 0.33);
-        let b = theme::mix(p.accent, Color32::from_rgb(143, 145, 246), 0.7);
-        let alpha = if p.dark { 0.23 } else { 0.17 };
+        // Anchor both ends on the same Space. Let the moving highlight
+        // show through without giving the far edge a different hue.
+        let a = theme::mix(p.active, p.accent, 0.045);
         painter.add(wash(
             rect,
             p.rounding(Tier::Row, rect),
-            a.gamma_multiply(alpha * t),
-            b.gamma_multiply(0.16 * t),
+            a.gamma_multiply(0.94 * t),
+            p.active.gamma_multiply(0.83 * t),
         ));
         painter.rect_stroke(
             rect,

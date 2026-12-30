@@ -100,24 +100,24 @@ pub fn draw(
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.add_space(chrome.window_controls_room(content));
             header(ui, chrome, &palette, width, has_wallpaper, &stage, actions);
+            let ink = if stage.land {
+                hero::sky_ink(stage.look.day)
+            } else if !palette.dark && background.scene().is_some() {
+                hero::sky_ink(1.0)
+            } else {
+                hero::bare_ink(&palette, has_wallpaper)
+            };
             let style = hero::Style {
-                ink: if stage.land {
-                    hero::sky_ink(stage.look.day)
-                } else if !palette.dark && background.scene().is_some() {
-                    hero::sky_ink(1.0)
-                } else {
-                    hero::bare_ink(&palette, has_wallpaper)
-                },
-                shade: has_wallpaper.then(|| palette.ink_on(Color32::WHITE).0),
+                ink,
+                shade: (has_wallpaper || stage.land).then(|| palette.ink_on(ink).0),
                 glow: (background.scene().is_some() && !stage.land && palette.dark)
                     .then_some(stage.look.tint[0]),
                 weight: match () {
                     () if stage.wave && !palette.dark => 440.0,
                     () if stage.wave => 700.0,
                     () if has_wallpaper => 300.0,
-                    () if stage.land && palette.dark => 200.0,
-                    () if stage.land => 240.0,
-                    () if palette.dark => 100.0,
+                    () if stage.land => 260.0,
+                    () if palette.dark => 180.0,
                     () => 220.0,
                 },
                 left: stage.wave,
@@ -1025,6 +1025,24 @@ pub(crate) fn paint_thumbnail(
     }
 }
 
+/// Keep the contrast of small type independent of the picture behind the
+/// glass, including when a moving wallpaper passes from daylight to night.
+/// The neutral layer belongs to the field, never to the wallpaper.
+fn search_backing(palette: &Palette) -> Color32 {
+    if palette.dark {
+        theme::page_base(palette).gamma_multiply(0.86)
+    } else {
+        Color32::from_white_alpha(186)
+    }
+}
+
+fn search_secondary(palette: &Palette) -> Color32 {
+    theme::mix(palette.text_muted, palette.text, 0.70)
+}
+
+const ENGINE_TINT: f32 = 0.09;
+const BUTTON_HOVER: f32 = 0.13;
+
 fn search(
     ui: &mut Ui,
     chrome: &mut ChromeContext,
@@ -1061,19 +1079,12 @@ fn search(
     if !surface.is_native() {
         ui.multiply_opacity(entered);
     }
-    if !palette.dark
-        && palette.translucency != Translucency::Solid
-        && matches!(
-            chrome.settings.new_tab_background,
-            NewTabBackground::Horizon | NewTabBackground::Wave
-        )
-    {
-        // Keep the moving points visible behind the field without letting
-        // individual dots compete with the text.
-        ui.painter()
-            .rect_filled(bounds, round, Color32::from_white_alpha(102));
-    }
     light.fill(ui.painter(), bounds, round);
+    if palette.translucency.is_translucent() {
+        ui.painter()
+            .rect_filled(bounds, round, search_backing(palette));
+    }
+    let secondary = search_secondary(palette);
     let engine = chrome.settings.search_engine;
     let compact = bounds.width() < 300.0;
     let chip_width = if compact { 51.0 } else { 140.0 };
@@ -1081,9 +1092,7 @@ fn search(
     ui.painter().rect(
         chip,
         palette.rounding(Tier::Pill, chip),
-        palette
-            .accent
-            .gamma_multiply(if palette.dark { 0.20 } else { 0.14 }),
+        palette.accent.gamma_multiply(ENGINE_TINT),
         Stroke::new(1.0, palette.accent.gamma_multiply(0.38)),
         StrokeKind::Inside,
     );
@@ -1100,7 +1109,7 @@ fn search(
         ui.painter(),
         Rect::from_center_size(chip.right_center() - vec2(13.0, 0.0), vec2(10.0, 10.0)),
         Icon::CaretDown,
-        palette.text_muted,
+        secondary,
     );
     if !compact {
         text(
@@ -1141,7 +1150,7 @@ fn search(
             egui::Align2::CENTER_CENTER,
             shortcut,
             FontId::proportional(12.0),
-            palette.text_muted,
+            secondary,
         );
         title.set_right(badge.left() - 11.0);
     }
@@ -2503,13 +2512,13 @@ fn button_as(
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     if response.hovered() || response.is_pointer_button_down_on() {
         ui.painter()
-            .rect_filled(rect, radius, palette.accent.gamma_multiply(0.13));
+            .rect_filled(rect, radius, palette.accent.gamma_multiply(BUTTON_HOVER));
     }
     if response.has_focus() {
         ui.painter().rect_stroke(
             rect,
             radius,
-            Stroke::new(1.0, palette.accent),
+            Stroke::new(1.5, palette.accent_ink()),
             StrokeKind::Inside,
         );
     }
@@ -2540,4 +2549,51 @@ fn centered_text(ui: &Ui, rect: Rect, label: &str, size: f32, ink: Color32) {
     let galley = ui.painter().layout_job(job);
     ui.painter()
         .galley(rect.center() - galley.size() * 0.5, galley, ink);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_survives_extreme_wallpapers_and_hover_together() {
+        for dark in [false, true] {
+            for accent in [
+                theme::AccentColor::Custom(255, 255, 255),
+                theme::AccentColor::Custom(0, 0, 0),
+                theme::AccentColor::Mint,
+            ] {
+                let p = theme::resolve(
+                    theme::ThemeMode::Auto,
+                    dark,
+                    accent,
+                    &theme::Appearance::default(),
+                );
+                let photo = if dark { Color32::WHITE } else { Color32::BLACK };
+                let base = photo.blend(search_backing(&p));
+                let hover = p.accent.gamma_multiply(BUTTON_HOVER);
+                let chip = base
+                    .blend(p.accent.gamma_multiply(ENGINE_TINT))
+                    .blend(hover);
+                let badge = base.blend(hover).blend(p.text.gamma_multiply(if dark {
+                    0.055
+                } else {
+                    0.045
+                }));
+                let secondary = search_secondary(&p);
+                for (fill, ink, ratio) in [
+                    (base.blend(hover), p.text, 4.5),
+                    (chip, p.text, 4.5),
+                    (chip, secondary, 3.0),
+                    (badge, secondary, 4.5),
+                ] {
+                    assert_eq!(
+                        theme::contrasting_ink(fill, ink, ratio),
+                        ink,
+                        "{dark} {accent:?} {fill:?}"
+                    );
+                }
+            }
+        }
+    }
 }

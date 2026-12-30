@@ -48,11 +48,10 @@ const INTO_CARD: f32 = 0.5;
 /// A card of a built-in page: a pane of the page's glass, with the base just
 /// showing through, or a flat one under Solid.
 pub(crate) fn builtin_card(palette: &Palette) -> Frame {
-    let colour = match (palette.dark, palette.translucency.is_translucent()) {
-        (true, true) => Color32::WHITE.gamma_multiply(0.055),
-        (true, false) => theme::mix(palette.bg, Color32::WHITE, 0.055),
-        (false, true) => Color32::WHITE.gamma_multiply(0.80),
-        (false, false) => Color32::WHITE,
+    let colour = if palette.translucency.is_translucent() {
+        palette.surface.gamma_multiply(0.90)
+    } else {
+        palette.surface
     };
     Frame::NONE
         .fill(colour)

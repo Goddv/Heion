@@ -322,7 +322,10 @@ fn item(
         chosen *= glass::ease_out((1.0 - distance / row.height()).max(0.0));
     }
     let hover = ease("hovered", response.hovered() && !look.selected);
-    let faint = 1.0 - 0.55 * ease("empty", look.found == Some(0));
+    let empty = ease(
+        "empty",
+        look.found == Some(0) && !response.hovered() && !response.has_focus(),
+    );
     let painter = ui.painter();
     if hover > 0.0 && !look.selected {
         painter.rect_filled(
@@ -334,21 +337,22 @@ fn item(
 
     let mut right = row.right() - 8.0;
     if let Some(found) = look.found.filter(|&found| found > 0) {
-        let count = painter.layout_no_wrap(
-            found.to_string(),
-            FontId::proportional(12.0),
-            palette.accent_ink(),
-        );
+        let fill = theme::mix(palette.bg, palette.active, chosen);
+        let count_ink = theme::contrasting_ink(fill, palette.accent_ink(), 4.5);
+        let count =
+            painter.layout_no_wrap(found.to_string(), FontId::proportional(12.0), count_ink);
         right -= count.size().x + 4.0;
         painter.galley(
             pos2(right, row.center().y - count.size().y * 0.5),
             count,
-            palette.accent_ink(),
+            count_ink,
         );
     }
-    let rest = theme::mix(palette.text_muted, palette.text, hover);
+    // Empty sections still navigate. Distinguish matches by emphasis
+    // without reducing the opacity of a working control.
+    let rest = theme::mix(palette.text, palette.text_muted, empty);
     let words = row.with_min_x(row.left() + 44.0).with_max_x(right);
-    let ink = theme::mix(rest, palette.text, chosen).gamma_multiply(faint);
+    let ink = theme::mix(rest, palette.text, chosen);
     if let Some(name) = profile {
         let photo =
             Rect::from_center_size(pos2(row.left() + 22.0, row.center().y), Vec2::splat(30.0));
@@ -365,7 +369,7 @@ fn item(
             words.with_min_y(row.center().y - 6.0),
             &name,
             FontId::proportional(12.0),
-            palette.text_muted.gamma_multiply(faint),
+            palette.text_muted,
         );
     } else {
         // The icon stands on a small pane, which takes the accent as the plate
@@ -379,7 +383,7 @@ fn item(
             painter.rect_filled(
                 pane,
                 radius,
-                palette.text.gamma_multiply(0.055 * faint * (1.0 - chosen)),
+                palette.text.gamma_multiply(0.055 * (1.0 - chosen)),
             );
         }
         if chosen > 0.0 {
@@ -391,7 +395,7 @@ fn item(
             pane.center() + offset,
             15.0,
             icon_of(section),
-            theme::mix(rest, palette.ink_on(palette.accent).0, chosen).gamma_multiply(faint),
+            theme::mix(rest, palette.ink_on(palette.accent).0, chosen),
             scale,
             angle,
         );

@@ -32,7 +32,13 @@ pub(in crate::ui) fn icon_tile(painter: &egui::Painter, rect: Rect, icon: Icon, 
         StrokeKind::Inside,
     );
     let glyph = Rect::from_center_size(rect.center(), rect.size() * 0.48);
-    icons::draw_icon(painter, glyph, icon, palette.accent_ink());
+    let fill = palette.bg.blend(palette.accent.gamma_multiply(0.15));
+    icons::draw_icon(
+        painter,
+        glyph,
+        icon,
+        theme::contrasting_ink(fill, palette.accent_ink(), 3.0),
+    );
 }
 
 /// The top of a built-in page: its title, a line on what is in it, and

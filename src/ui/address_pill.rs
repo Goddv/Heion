@@ -76,12 +76,6 @@ pub(super) fn draw_address_pill(
         .is_some_and(|surface| !surface.is_native())
     {
         ui.painter().rect_filled(pill_rect, radius, palette.surface);
-        ui.painter().rect_stroke(
-            pill_rect,
-            radius,
-            Stroke::new(1.0_f32, palette.border),
-            StrokeKind::Inside,
-        );
     }
     // The system's own glass is lit as it is finished.
     if material.as_ref().is_none_or(|surface| !surface.is_native()) {
@@ -92,18 +86,21 @@ pub(super) fn draw_address_pill(
         ui.rect_contains_pointer(pill_rect) || chrome.browser.command_bar.is_some(),
         palette.material.animation,
     );
-    let edge = theme::mix(palette.text, palette.accent_ink(), engaged);
+    let edge = theme::mix(palette.border, palette.accent_ink(), engaged);
     ui.painter().rect_stroke(
         pill_rect,
         radius,
-        Stroke::new(1.0, edge.gamma_multiply(0.11 + 0.43 * engaged)),
+        Stroke::new(1.0, edge),
         StrokeKind::Inside,
     );
     let radius = radius as u8;
 
+    let devices = capture::live_devices(chrome.browser);
+    let compact = devices.is_some() && pill_rect.width() < 240.;
+    let inset = if compact { 6. } else { 12. };
     let mut inner = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(pill_rect.shrink2(vec2(12.0, 0.0)))
+            .max_rect(pill_rect.shrink2(vec2(inset, 0.0)))
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
     // The New Tab page already has a large search field and engine picker.
@@ -176,18 +173,42 @@ pub(super) fn draw_address_pill(
     // over and stays readable beside the controls; they come back as it
     // shuts.
     let zoom_id = pill_id.with("zoom");
-    let zoom = ZoomPill::new(&inner, zoom_id, chrome.page_zoom, &palette);
+    if devices.is_some() {
+        inner.spacing_mut().item_spacing.x = if compact { 3. } else { 5. };
+    }
+    let zoom = ZoomPill::new(&inner, zoom_id, chrome.page_zoom, &palette, compact);
     let zoom_open = zoom.as_ref().map_or(0.0, |zoom| zoom.open_t);
-    let mut lead = inner.new_child(
-        egui::UiBuilder::new()
-            .max_rect(inner.available_rect_before_wrap())
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
-    );
-    if zoom_open > 0.0 {
-        lead.multiply_opacity(1.0 - zoom_open);
-        if zoom_open > 0.5 {
-            lead.disable();
+    let zoom_width = zoom.as_ref().map_or(0., |zoom| zoom.width(&inner));
+    let fading_group = |inner: &mut Ui| {
+        let mut group = inner.new_child(
+            egui::UiBuilder::new()
+                .max_rect(inner.available_rect_before_wrap())
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        if zoom_open > 0.0 {
+            group.multiply_opacity(1.0 - zoom_open);
+            if zoom_open > 0.5 {
+                group.disable();
+            }
         }
+        group
+    };
+    let mut lead = fading_group(&mut inner);
+    let advance = |inner: &mut Ui, group: &Ui| {
+        let width = group.min_rect().width();
+        if width > 0. {
+            inner.add_space(((width + group.spacing().item_spacing.x) * (1. - zoom_open)).round());
+        }
+    };
+    // Clip the fading badges before they slide under the live indicator.
+    if devices.is_some() && zoom_open > 0. {
+        let width = if hint.is_empty() { 22. } else { 47. };
+        let mut clip = lead.clip_rect();
+        clip.max.x = clip
+            .max
+            .x
+            .min(lead.max_rect().left() + width * (1. - zoom_open));
+        lead.set_clip_rect(clip);
     }
     let badge = Rect::from_center_size(
         pos2(lead.max_rect().min.x + 8.0, pill_rect.center().y),
@@ -273,7 +294,26 @@ pub(super) fn draw_address_pill(
     if !hint.is_empty() {
         settings_page::protection_button(&mut lead, chrome, actions);
     }
-    let capturing = capture::menu(&mut lead, chrome.browser, &palette, actions);
+    // Keep devices in a separate, fully interactive slot throughout zoom.
+    let live = devices.map(|devices| {
+        advance(&mut inner, &lead);
+        let id = capture::menu(
+            &mut inner,
+            chrome.browser,
+            chrome.settings.space_colour,
+            devices,
+            &palette,
+            actions,
+        );
+        lead = fading_group(&mut inner);
+        id
+    });
+    let room_for_tool = |group: &Ui| {
+        // Preserve the address target beside the 27pt bell and reader buttons.
+        live.is_none()
+            || group.available_width()
+                >= zoom_width + 27. + 2. * group.spacing().item_spacing.x + 24.
+    };
 
     // ── The bell, beside the security badge, and only once a page has
     // actually raised something. A permanently dead bell is furniture.
@@ -282,7 +322,7 @@ pub(super) fn draw_address_pill(
     // available width already accounts for it. That is what keeps it inside
     // the glass: at the other end it had to share the spinner's reserved slot
     // and hung 21pt outside the pill whenever a page was loading.
-    if chrome.notifications.count > 0 {
+    if chrome.notifications.count > 0 && room_for_tool(&lead) {
         let count = chrome.notifications.count;
         let response = icons::icon_button(
             &mut lead,
@@ -342,7 +382,9 @@ pub(super) fn draw_address_pill(
     }
 
     // Quiet Mode: the article alone. Lit while the page is in it.
-    if let Some(quiet) = chrome.quiet {
+    if let Some(quiet) = chrome.quiet
+        && room_for_tool(&lead)
+    {
         let response = icons::icon_button(&mut lead, Icon::BookOpen, 15.0, &palette, true);
         let label = if quiet {
             tr("chrome-leave-quiet")
@@ -375,16 +417,15 @@ pub(super) fn draw_address_pill(
         }
     }
 
-    let lead_width = lead.min_rect().width() + lead.spacing().item_spacing.x;
     // The static grid belongs to the field. Let a click on it open the
     // command bar too, without covering an interactive badge or the bell.
-    if !new_tab || capturing || chrome.notifications.count > 0 || chrome.quiet.is_some() {
-        inner.add_space((lead_width * (1.0 - zoom_open)).round());
+    if !new_tab || live.is_some() || chrome.notifications.count > 0 || chrome.quiet.is_some() {
+        advance(&mut inner, &lead);
     }
 
     let right_inset = zoom.as_ref().map_or(0.0, |zoom| {
         inner.spacing_mut().item_spacing.x *= zoom.visibility;
-        zoom.width(&inner) + inner.spacing().item_spacing.x
+        zoom_width + inner.spacing().item_spacing.x
     });
     let width = (inner.available_width() - right_inset).max(1.0);
     let address = chrome.browser.address_bar();
@@ -409,11 +450,11 @@ pub(super) fn draw_address_pill(
     // entire space between the tools still opens the address editor.
     let (field, result) = inner.allocate_exact_size(vec2(width, height - 4.0), Sense::click());
     if ui.is_enabled() && ui.clip_rect().contains_rect(pill_rect) {
-        // Tab moves from site info to the shield. New Tab and expanded
-        // zoom have no active site badge, so focus the address itself.
+        // Tab moves from site info to the shield and then live devices.
+        // When zoom hides the site controls, F6 goes straight to devices.
         let pill = AddressPill {
             rect: pill_rect,
-            focus: site_info.unwrap_or(result.id),
+            focus: site_info.or(live).unwrap_or(result.id),
         };
         ctx.data_mut(|data| data.insert_temp(address_pill_id(), pill));
     }
@@ -510,6 +551,8 @@ struct ZoomPill {
     /// At actual size the closed badge and its gap fade away together.
     visibility: f32,
     open: bool,
+    /// During capture the narrow sidebar only fits a compact zoom badge.
+    detached: bool,
 }
 
 fn page_pressed_id() -> Id {
@@ -542,7 +585,21 @@ mod zoom_pill {
 }
 
 impl ZoomPill {
-    fn new(ui: &Ui, id: Id, page_zoom: f32, palette: &Palette) -> Option<Self> {
+    fn new(ui: &Ui, id: Id, page_zoom: f32, palette: &Palette, detached: bool) -> Option<Self> {
+        if detached {
+            ui.ctx().data_mut(|data| {
+                data.remove::<bool>(id);
+                data.remove::<String>(id.with("typed"));
+            });
+            return zoom_label(page_zoom).map(|label| Self {
+                label,
+                id,
+                open_t: 0.,
+                visibility: 1.,
+                open: false,
+                detached,
+            });
+        }
         let open = ui
             .ctx()
             .data(|data| data.get_temp::<bool>(id))
@@ -570,6 +627,7 @@ impl ZoomPill {
             open_t,
             visibility,
             open,
+            detached,
         })
     }
 
@@ -605,7 +663,13 @@ impl ZoomPill {
             .max(measure(self.label.trim_end_matches('%')))
             .max(measure("0"));
         let sign = measure("%");
-        let closed = number + sign + 2.0 * CLOSED_PAD;
+        let closed = number
+            + sign
+            + if self.detached {
+                CLOSED_PAD
+            } else {
+                2. * CLOSED_PAD
+            };
         let inner = PAD + number + GAP + sign + RESET + INSET;
         let open = 2.0 * BUTTON + inner + 2.0 * INSET;
         let width = closed + (open - closed) * self.open_t;
@@ -728,11 +792,28 @@ impl ZoomPill {
             let hint =
                 crate::l10n::message("chrome-zoom-adjust", [("zoom", self.label.clone().into())]);
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hint));
-            if response
+            let response = response
                 .on_hover_cursor(CursorIcon::PointingHand)
-                .on_hover_text(hint)
-                .clicked()
-            {
+                .on_hover_text(hint);
+            if self.detached {
+                // Reuse the editor below the pill instead of letting it grow
+                // over the device control or the address on a narrow sidebar.
+                let popup = egui::Popup::menu(&response)
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+                crate::overlay_glass::popup(popup, &ctx, |ui| {
+                    let editor = Self {
+                        id: self.id.with("controls"),
+                        open_t: 1.,
+                        open: true,
+                        detached: false,
+                        ..self
+                    };
+                    ui.set_width(editor.width(ui));
+                    editor.show(ui, palette, actions);
+                });
+                return;
+            }
+            if response.clicked() {
                 self.set_open(&ctx, true);
                 ctx.data_mut(|data| data.remove::<String>(typed_id));
                 ctx.request_repaint();
@@ -1184,6 +1265,68 @@ pub(super) fn pill_site(address: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_zoom_opens_below_the_bar_while_devices_are_live() {
+        let ctx = egui::Context::default();
+        crate::redraw::install_fonts(&ctx);
+        let id = Id::unique("compact-zoom");
+        // Start a call with the old inline zoom editor already open.
+        ctx.data_mut(|d| d.insert_temp(id, true));
+        let palette = theme::resolve(
+            theme::ThemeMode::Light,
+            false,
+            theme::AccentColor::Sky,
+            &theme::Appearance::default(),
+        );
+        let browser = BrowserState::new("https://call.example/");
+        let mut actions = Vec::new();
+        let mut draw = |events| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut center = egui::Pos2::ZERO;
+            ctx.run_ui(input, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 3.;
+                    ui.set_width(166.); // A 200pt sidebar less margins and field insets.
+                    ui.add_space(50.); // Connection and shield.
+                    capture::menu(
+                        ui,
+                        &browser,
+                        0,
+                        crate::state::Capture::Both,
+                        &palette,
+                        &mut actions,
+                    );
+                    let zoom = ZoomPill::new(ui, id, 10., &palette, true).unwrap();
+                    assert_eq!(zoom.open_t, 0.);
+                    let width = zoom.width(ui);
+                    let field = ui.available_width() - width - 3.;
+                    assert!(field >= 16., "remaining address width {field}");
+                    ui.allocate_exact_size(vec2(field, 28.), Sense::click());
+                    center = ui.available_rect_before_wrap().left_center() + vec2(width * 0.5, 0.);
+                    zoom.show(ui, &palette, &mut actions);
+                });
+            })
+            .textures_delta
+            .clear();
+            center
+        };
+        let pos = draw(vec![]);
+        let click = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        draw(vec![egui::Event::PointerMoved(pos), click(true)]);
+        draw(vec![click(false)]);
+        assert_eq!(draw(vec![]), pos);
+        assert!(egui::Popup::is_any_open(&ctx));
+        assert!(actions.is_empty());
+    }
 
     #[test]
     fn address_focus_reaches_the_shield_by_tab_and_respects_editors_and_popups() {

@@ -357,22 +357,25 @@ fn glyph(
         }
     }
     if let Some(shade) = style.shade {
-        ring(&painter, 1.2, shade.gamma_multiply(0.07));
-        ring(&painter, 5.0, shade.gamma_multiply(0.024));
+        if style.plain {
+            // A soft edge against the fjord sky, without darkening its clouds.
+            painter.galley_with_override_text_color(
+                at + vec2(0.0, 1.5),
+                galley.clone(),
+                shade.gamma_multiply(0.28),
+            );
+        } else {
+            // Photographs can be white right under the clock.
+            ring(&painter, 1.2, shade.gamma_multiply(0.19));
+            ring(&painter, 5.0, shade.gamma_multiply(0.04));
+        }
     }
     painter.multiply_opacity((1.0 - soft * 1.6).max(0.0));
     let galley = if style.shade.is_some() || style.weight >= 400.0 {
         galley
     } else {
-        // Keep the foot of dark digits legible against a bright sky.
-        let sunk = if style.plain {
-            0.25
-        } else if style.ink.intensity() < 0.5 {
-            0.35
-        } else {
-            0.55
-        };
-        lit_from_above(galley, size, style.ink, sunk)
+        // Keep the soft lighting on the digits without losing their lower strokes.
+        lit_from_above(galley, size, style.ink, 0.18)
     };
     painter.galley(at, galley, style.ink);
 }
@@ -411,29 +414,6 @@ fn caption(ui: &Ui, rect: Rect, now: &jiff::ZonedDateTime, style: Style, moment:
     };
     let written = crate::newtab::calendar_date(now);
     let y = rect.center().y + 8.0 * (1.0 - shown);
-    if style.plain {
-        let date = set(sentence(&written), 17.0, 0.0, style.ink);
-        let at = pos2(rect.center().x, y) - date.size() * 0.5;
-        painter.galley(at, date, style.ink);
-        return;
-    }
-    let greeting = tr(match now.hour() {
-        4..12 => "newtab-good-morning",
-        12..18 => "newtab-good-afternoon",
-        _ => "newtab-good-evening",
-    });
-    let quiet = style.ink.gamma_multiply(0.80);
-    let date = set(written.to_uppercase(), 12.5, 1.1, quiet);
-    let hello = set(greeting.to_owned(), 14.0, 0.0, quiet);
-    const GAP: f32 = 13.0;
-    let both = date.size().x + 2.0 * GAP + hello.size().x;
-    let fits = both <= rect.width();
-    let total = if fits { both } else { date.size().x };
-    let mut x = if style.left {
-        rect.left() + 2.0
-    } else {
-        rect.center().x - total * 0.5
-    };
     let put = |x: f32, galley: Arc<Galley>| {
         let at = pos2(x, y - galley.size().y * 0.5);
         if let Some(shade) = style.shade {
@@ -446,11 +426,32 @@ fn caption(ui: &Ui, rect: Rect, now: &jiff::ZonedDateTime, style: Style, moment:
                 painter.galley_with_override_text_color(
                     at + offset,
                     galley.clone(),
-                    shade.gamma_multiply(0.30),
+                    shade.gamma_multiply(if style.plain { 0.22 } else { 0.62 }),
                 );
             }
         }
-        painter.galley(at, galley, quiet);
+        painter.galley(at, galley, style.ink);
+    };
+    if style.plain {
+        let date = set(sentence(&written), 17.0, 0.0, style.ink);
+        put(rect.center().x - date.size().x * 0.5, date);
+        return;
+    }
+    let greeting = tr(match now.hour() {
+        4..12 => "newtab-good-morning",
+        12..18 => "newtab-good-afternoon",
+        _ => "newtab-good-evening",
+    });
+    let date = set(written.to_uppercase(), 12.5, 1.1, style.ink);
+    let hello = set(greeting.to_owned(), 14.0, 0.0, style.ink);
+    const GAP: f32 = 13.0;
+    let both = date.size().x + 2.0 * GAP + hello.size().x;
+    let fits = both <= rect.width();
+    let total = if fits { both } else { date.size().x };
+    let mut x = if style.left {
+        rect.left() + 2.0
+    } else {
+        rect.center().x - total * 0.5
     };
     let width = date.size().x;
     put(x, date);
@@ -503,9 +504,10 @@ impl Stand {
 /// deep blue by day. It turns with the sky, so it can be read on the way.
 pub(crate) fn sky_ink(day: f32) -> Color32 {
     crate::theme::mix(
-        Color32::from_rgb(243, 244, 249),
+        Color32::from_rgb(251, 252, 255),
         Color32::from_rgb(19, 34, 54),
-        day.clamp(0.0, 1.0),
+        // Only cross through grey as the sky itself passes through dusk.
+        ((day - 0.4) / 0.2).clamp(0.0, 1.0),
     )
 }
 

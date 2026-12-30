@@ -268,12 +268,15 @@ pub fn contrasting_ink(fill: Color32, ink: Color32, minimum: f32) -> Color32 {
 /// line in Settings, so when it is too dim it is most of the words in the
 /// application.
 const LIGHT_INK: (Color32, Color32) = (
-    Color32::from_rgb(250, 250, 252),
-    Color32::from_rgb(214, 214, 223),
+    Color32::from_rgb(244, 247, 252),
+    Color32::from_rgb(190, 202, 219),
 );
 
 /// Text for a light background.
-const DARK_INK: (Color32, Color32) = (Color32::from_rgb(17, 17, 21), Color32::from_rgb(54, 54, 65));
+const DARK_INK: (Color32, Color32) = (
+    Color32::from_rgb(23, 32, 44),
+    Color32::from_rgb(66, 81, 101),
+);
 
 /// How many cells across the backdrop's luminance map is.
 pub const LUMA_CELLS: usize = 8;
@@ -1139,12 +1142,6 @@ impl Preset {
     }
 }
 
-/// `base` moved by `by` in each channel, clamped at black and white.
-fn step(base: [u8; 3], by: [i16; 3]) -> Color32 {
-    let channel = |index: usize| (i16::from(base[index]) + by[index]).clamp(0, 255) as u8;
-    Color32::from_rgb(channel(0), channel(1), channel(2))
-}
-
 /// Every value the reader can set about how Heion is built, in one place.
 ///
 /// This is the answer to the open question THEMING.md has carried since it was
@@ -1672,49 +1669,25 @@ impl Palette {
         (glow > 0.0 && alpha > 0.0).then(|| self.accent.gamma_multiply(alpha * strength))
     }
 
-    /// The ink that reads on a surface of this exact colour, and the muted
-    /// shade beside it.
-    ///
-    /// [`Palette::over`] asks this of a photograph. This asks it of a colour
-    /// the theme mixed itself — which is what an active row, a filled button
-    /// or an accent-tinted chip is, and none of them have a picture behind
-    /// them to measure.
-    ///
-    /// 5b names `Palette::over` and `prefers_light_ink` as the two that
-    /// "become load-bearing here rather than a backstop" once the accent is
-    /// turned up. This is the third of them, for the surfaces the theme itself
-    /// made.
-    ///
-    /// Pale ink keeps the middle ground at night, by the same margin as in
-    /// `over`. By day whichever reads better has it: a button in a deep accent
-    /// with the page's own dark ink on it was the hardest thing on the page to
-    /// read.
+    /// Pick the ink from the actual fill, including custom Space colours.
+    /// A middle tone can require darker or lighter ink than the usual pair.
     pub fn ink_on(&self, surface: Color32) -> (Color32, Color32) {
-        let brightness = f32::from(luminance_of(surface)) / 255.0;
-        let margin = if self.dark { FLIP_MARGIN } else { 1.0 };
-        if contrast(DARK_INK.0, brightness) > contrast(LIGHT_INK.0, brightness) * margin {
+        let bg = relative_luminance(surface) + 0.05;
+        let (text, secondary) = if bg * bg >= 1.05 * 0.05 {
             DARK_INK
         } else {
             LIGHT_INK
-        }
+        };
+        (
+            contrasting_ink(surface, text, MIN_INK_CONTRAST),
+            contrasting_ink(surface, secondary, MIN_INK_CONTRAST),
+        )
     }
 
-    /// The accent as ink: for words, icons and marks, rather than for a fill.
-    ///
-    /// The accents are chosen to be lights, and most of them are too pale to
-    /// be read on a pale page, so by day they are deepened until they can be.
+    /// The hover surface is the lightest dark surface and the darkest
+    /// light one. A link needs to remain readable across the whole row.
     pub fn accent_ink(&self) -> Color32 {
-        if self.dark {
-            return self.accent;
-        }
-        let page = f32::from(luminance_of(self.bg)) / 255.0;
-        let mut ink = self.accent;
-        let mut deeper = 0.0_f32;
-        while contrast(ink, page) < MIN_INK_CONTRAST && deeper < 0.8 {
-            deeper += 0.04;
-            ink = mix(self.accent, Color32::BLACK, deeper);
-        }
-        ink
+        contrasting_ink(self.surface_hover, self.accent, MIN_INK_CONTRAST + 0.25)
     }
 
     /// Fill and foreground of a selectable toolbar item, including the
@@ -1778,16 +1751,20 @@ impl Palette {
         } else {
             (LIGHT_INK, DARK_INK)
         };
-        // The theme keeps its own unless the other is *clearly* better. Text
-        // that flips back and forth as a page scrolls past the crossover is
-        // worse than text that is slightly less contrasty than it could be, and
-        // this value moves as the page behind it moves.
-        let take_theirs =
-            contrast(theirs.0, brightness) > contrast(ours.0, brightness) * FLIP_MARGIN;
+        // Keep a margin against flicker while scrolling, but only when
+        // our usual ink can still meet the reading threshold.
+        let current = contrast(ours.0, brightness);
+        let margin = if current >= MIN_INK_CONTRAST {
+            FLIP_MARGIN
+        } else {
+            1.0
+        };
+        let take_theirs = contrast(theirs.0, brightness) > current * margin;
         let (text, muted) = if take_theirs { theirs } else { ours };
+        let fill = Color32::from_gray((brightness * 255.).round() as u8);
         Palette {
-            text,
-            text_muted: muted,
+            text: contrasting_ink(fill, text, MIN_INK_CONTRAST),
+            text_muted: contrasting_ink(fill, muted, MIN_INK_CONTRAST),
             ..*self
         }
     }
@@ -1959,19 +1936,6 @@ const STUDY_CANDY: f32 = 0.3;
 /// The glow the study's own arrangement carries, and what a ring is measured
 /// against. Candy sits exactly here; an arrangement that glows less rings less.
 const STUDY_GLOW: f32 = 0.55;
-
-/// Where one rung of the accent ladder sits at this candy setting.
-///
-/// The rungs are named at both ends rather than scaled from one. `shipped` is
-/// what the chrome has always mixed; `study` is the ratio turn 5 asks for by
-/// name — "0.16 on the base, 0.24 on surfaces, 0.5 on the active tab" — and
-/// the setting slides between them, carrying on past the study's end at the
-/// same rate for anyone who wants more than it asked for.
-///
-fn rung(candy: f32, shipped: f32, study: f32) -> f32 {
-    let t = (candy.max(0.0) - SHIPPED_CANDY) / (STUDY_CANDY - SHIPPED_CANDY);
-    (shipped + (study - shipped) * t).clamp(0.0, 1.0)
-}
 
 /// The radius the window's own corners are cut to by the platform, in points.
 ///
@@ -2256,23 +2220,22 @@ pub fn resolve(
     };
     let accent_color = accent.color(dark);
     let material = appearance.material();
-    // How far the accent reaches into each rung of the chrome. At the shipped
-    // ratio every one of these comes out at the byte the chrome has always
-    // been; at the study's, at the ratio the study names.
-    let tint = |shipped, study| {
+    // A small amount of the Space colour belongs to the window. Keep
+    // raised surfaces quiet so a custom accent cannot recolour the page.
+    let amount = appearance.candy_t();
+    let tone = |grey, [r, g, b]: [u8; 3], strength: f32| {
         if appearance.base.is_tinted() {
-            rung(appearance.candy, shipped, study)
+            mix(Color32::from_rgb(r, g, b), accent_color, strength * amount)
         } else {
-            0.0
+            Color32::from_gray(grey)
         }
     };
-    let ground = if dark { [27; 3] } else { [235; 3] };
     let mut palette = if dark {
         Palette {
             dark: true,
-            bg: mix(step(ground, [0, 0, 0]), accent_color, tint(0.045, 0.16)),
-            surface: mix(step(ground, [11, 11, 11]), accent_color, tint(0.06, 0.24)),
-            surface_hover: mix(step(ground, [24, 24, 24]), accent_color, tint(0.07, 0.28)),
+            bg: tone(25, [23, 28, 36], 0.035),
+            surface: tone(39, [34, 42, 54], 0.025),
+            surface_hover: tone(55, [48, 57, 72], 0.04),
             active: Color32::PLACEHOLDER,
             accent: accent_color,
             warning: Color32::from_rgb(240, 187, 120),
@@ -2281,7 +2244,7 @@ pub fn resolve(
             info: Color32::from_rgb(125, 196, 240),
             text: LIGHT_INK.0,
             text_muted: LIGHT_INK.1,
-            border: mix(step(ground, [33, 33, 35]), accent_color, tint(0.08, 0.32)),
+            border: tone(71, [62, 75, 93], 0.05),
             shadow: Color32::from_rgba_premultiplied(0, 0, 0, 90),
             translucency: appearance.translucency,
             fills_window: false,
@@ -2294,13 +2257,9 @@ pub fn resolve(
     } else {
         Palette {
             dark: false,
-            bg: mix(step(ground, [0, 0, 0]), accent_color, tint(0.03, 0.10)),
-            surface: mix(step(ground, [-9, -9, -9]), accent_color, tint(0.04, 0.16)),
-            surface_hover: mix(
-                step(ground, [-22, -22, -22]),
-                accent_color,
-                tint(0.05, 0.19),
-            ),
+            bg: tone(239, [237, 241, 245], 0.02),
+            surface: Color32::WHITE,
+            surface_hover: tone(224, [220, 228, 236], 0.035),
             active: Color32::PLACEHOLDER,
             accent: accent_color,
             // Darker in the light theme, or an amber chip on white is a pale
@@ -2311,10 +2270,7 @@ pub fn resolve(
             info: Color32::from_rgb(30, 110, 176),
             text: DARK_INK.0,
             text_muted: DARK_INK.1,
-            // The one rung that starts at nothing, because the light border
-            // always has. It only picks the accent up once the reader asks for
-            // more candy than shipped.
-            border: mix(step(ground, [-31, -31, -31]), accent_color, tint(0.0, 0.18)),
+            border: tone(196, [194, 205, 217], 0.04),
             shadow: Color32::from_rgba_premultiplied(0, 0, 0, 50),
             translucency: appearance.translucency,
             fills_window: false,
@@ -2325,15 +2281,13 @@ pub fn resolve(
             backdrop: None,
         }
     };
-    // The active-tab tint follows the accent, and reaches Turn 5's half at the
-    // candy the study asks for. Not past it: at more than half its own colour
-    // the selected row has stopped being a tinted surface and become a swatch.
-    // It marks where you are, so it stays on a base that takes no accent.
-    let wanted = rung(appearance.candy, if dark { 0.30 } else { 0.24 }, 0.5);
-    // The full ratio, kept. Which of the two inks lands on the row is decided
-    // from the colour that was actually asked for, and then that colour is
-    // deepened until the ink reads on it — rather than the ratio being the
-    // thing that gives way.
+    // Bound the selection tint so controls over it keep the same ink
+    // even with a very bright or very dark custom Space colour.
+    let wanted = if dark {
+        0.17 + 0.08 * amount
+    } else {
+        0.12 + 0.06 * amount
+    };
     let asked = mix(palette.bg, palette.accent, wanted);
     palette.active = readable_over(asked, palette.ink_on(asked).0, MIN_INK_CONTRAST);
     palette
@@ -2661,11 +2615,13 @@ mod tests {
             seen > DARKEST_LIGHT,
             "the premise: this surface cannot get dark enough, {seen}"
         );
-        assert_eq!(
-            palette.over(card).text,
-            DARK_INK.0,
-            "so the text has to leave the theme behind instead"
-        );
+        let over = palette.over(card);
+        let fill = Color32::from_gray((seen * 255.).round() as u8);
+        for ink in [over.text, over.text_muted] {
+            assert!(relative_luminance(ink) < relative_luminance(fill));
+            let ratio = (relative_luminance(fill) + 0.05) / (relative_luminance(ink) + 0.05);
+            assert!(ratio >= MIN_INK_CONTRAST, "{ink:?} on {fill:?} at {ratio}");
+        }
     }
 
     /// Both factors, or the number is wrong by a factor of three.
@@ -2810,49 +2766,35 @@ mod tests {
         }
     }
 
-    /// The arrangement that shipped has to still resolve to the colours that
-    /// shipped. It is the fallback the whole preset row exists to preserve,
-    /// and a fallback that is nearly right is not one.
     #[test]
-    fn the_classic_arrangement_resolves_to_what_shipped() {
+    fn neutral_surfaces_separate_the_field_from_the_window_in_both_modes() {
         let classic = Appearance::classic();
         for accent in AccentColor::PRESETS {
-            for (mode, dark) in [(ThemeMode::Dark, true), (ThemeMode::Light, false)] {
-                let palette = resolve(mode, dark, accent, &classic);
-                let colour = accent.color(dark);
-                // The arithmetic as it was written before any of this, spelled
-                // out rather than referenced, so the two cannot drift together
-                // into being wrong in the same direction.
-                let (bg, surface, hover, active) = if dark {
+            for dark in [true, false] {
+                let p = resolve(ThemeMode::Auto, dark, accent, &classic);
+                let rgb = Color32::from_rgb;
+                let (bg, surface, hover, border, selected) = if dark {
                     (
-                        mix(Color32::from_rgb(27, 27, 27), colour, 0.045),
-                        mix(Color32::from_rgb(38, 38, 38), colour, 0.06),
-                        mix(Color32::from_rgb(51, 51, 51), colour, 0.07),
-                        0.30,
+                        rgb(23, 28, 36),
+                        rgb(34, 42, 54),
+                        rgb(48, 57, 72),
+                        rgb(62, 75, 93),
+                        0.17,
                     )
                 } else {
                     (
-                        mix(Color32::from_rgb(235, 235, 235), colour, 0.03),
-                        mix(Color32::from_rgb(226, 226, 226), colour, 0.04),
-                        mix(Color32::from_rgb(213, 213, 213), colour, 0.05),
-                        0.24,
+                        rgb(237, 241, 245),
+                        Color32::WHITE,
+                        rgb(220, 228, 236),
+                        rgb(194, 205, 217),
+                        0.12,
                     )
                 };
-                assert_eq!(palette.bg, bg, "{accent:?} {mode:?} bg");
-                assert_eq!(palette.surface, surface, "{accent:?} {mode:?} surface");
-                assert_eq!(palette.surface_hover, hover, "{accent:?} {mode:?} hover");
                 assert_eq!(
-                    palette.active,
-                    mix(bg, colour, active),
-                    "{accent:?} {mode:?} active"
+                    (p.bg, p.surface, p.surface_hover, p.border),
+                    (bg, surface, hover, border)
                 );
-                if !dark {
-                    assert_eq!(
-                        palette.border,
-                        Color32::from_rgb(204, 204, 204),
-                        "{accent:?}: the light border took accent it never used to"
-                    );
-                }
+                assert_eq!(p.active, mix(bg, accent.color(dark), selected));
             }
         }
         for (mode, dark) in [(ThemeMode::Dark, true), (ThemeMode::Light, false)] {
@@ -3100,19 +3042,18 @@ mod tests {
                 &appearance,
             )
         };
-        for (dark, bg, surface, active) in [
-            (false, 0xe0e5e9, 0xd2dbe0, 0xaacbdf),
-            (true, 0x222a30, 0x2e3b43, 0x395d74),
-        ] {
+        for dark in [false, true] {
             let shown = palette(Base::Neutral, dark);
-            for (is, was) in [
-                (shown.bg, bg),
-                (shown.surface, surface),
-                (shown.active, active),
-            ] {
-                let [_, r, g, b] = u32::to_be_bytes(was);
-                assert_eq!(is, Color32::from_rgb(r, g, b), "Neutral dark={dark}");
-            }
+            assert!(shown.bg.b() > shown.bg.r());
+            assert!(shown.active.b() - shown.active.r() > shown.bg.b() - shown.bg.r());
+            let other = resolve(
+                ThemeMode::Auto,
+                dark,
+                AccentColor::Custom(230, 70, 55),
+                &shown.appearance,
+            );
+            assert_ne!(other.bg, shown.bg);
+            assert_ne!(other.active, shown.active);
         }
         for dark in [false, true] {
             let plain = palette(Base::Basic, dark);
@@ -3160,29 +3101,50 @@ mod tests {
         }
     }
 
-    /// Words and icons in the accent, and words on it, whatever it is.
     #[test]
-    fn the_accent_can_be_read_by_day_as_ink_and_under_ink() {
+    fn custom_accents_read_on_all_chrome_surfaces_and_under_labels() {
+        let ratio = |a, b| {
+            let a = relative_luminance(a) + 0.05;
+            let b = relative_luminance(b) + 0.05;
+            a.max(b) / a.min(b)
+        };
         for base in Base::ALL {
-            let appearance = Appearance {
-                base,
-                candy: 0.2,
-                ..Appearance::default()
-            };
-            for accent in SPACE_SWATCHES.into_iter().chain([
-                Color32::from_rgb(200, 70, 120),
-                Color32::from_rgb(40, 82, 182),
-                Color32::from_rgb(250, 230, 60),
-                Color32::BLACK,
-                Color32::WHITE,
-            ]) {
-                let accent = AccentColor::Custom(accent.r(), accent.g(), accent.b());
-                let palette = resolve(ThemeMode::Light, false, accent, &appearance);
-                let light = |colour| f32::from(luminance_of(colour)) / 255.0;
-                let ink = contrast(palette.accent_ink(), light(palette.bg));
-                assert!(ink >= MIN_INK_CONTRAST, "{base:?} {accent:?}: {ink:.2}");
-                let button = contrast(palette.ink_on(palette.accent).0, light(palette.accent));
-                assert!(button >= 4.0, "{base:?} {accent:?}: {button:.2}");
+            for dark in [true, false] {
+                for candy in [0., 0.2, 0.3, 1.] {
+                    let appearance = Appearance {
+                        base,
+                        candy,
+                        ..Appearance::default()
+                    };
+                    for accent in SPACE_SWATCHES.into_iter().chain([
+                        Color32::from_rgb(200, 70, 120),
+                        Color32::from_rgb(40, 82, 182),
+                        Color32::from_rgb(250, 230, 60),
+                        Color32::from_gray(118),
+                        Color32::BLACK,
+                        Color32::WHITE,
+                    ]) {
+                        let p = resolve(
+                            ThemeMode::Auto,
+                            dark,
+                            AccentColor::Custom(accent.r(), accent.g(), accent.b()),
+                            &appearance,
+                        );
+                        for fill in [p.bg, p.surface, p.surface_hover] {
+                            for ink in [p.accent_ink(), p.text, p.text_muted] {
+                                assert!(
+                                    ratio(ink, fill) >= MIN_INK_CONTRAST,
+                                    "{base:?} {dark} {ink:?} on {fill:?}"
+                                );
+                            }
+                        }
+                        for fill in [p.active, p.accent] {
+                            let (word, caption) = p.ink_on(fill);
+                            assert!(ratio(word, fill) >= MIN_INK_CONTRAST);
+                            assert!(ratio(caption, fill) >= MIN_INK_CONTRAST);
+                        }
+                    }
+                }
             }
         }
     }
@@ -3197,8 +3159,8 @@ mod tests {
                     ..Appearance::default()
                 };
                 let ladder = resolve(ThemeMode::Auto, dark, AccentColor::Graphite, &appearance);
-                // Surfaces lighten in the dark theme and darken in the light.
-                assert_eq!(ladder.surface.r() > ladder.bg.r(), dark, "{base:?}");
+                // Cards are raised in both modes. A light hover adds shade.
+                assert!(ladder.surface.r() > ladder.bg.r(), "{base:?}");
                 assert_eq!(ladder.surface_hover.r() > ladder.surface.r(), dark);
                 let light = f32::from(luminance_of(ladder.bg)) / 255.0;
                 assert!(contrast(ladder.text, light) > 7.0, "{base:?} dark={dark}");

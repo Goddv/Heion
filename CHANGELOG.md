@@ -26,7 +26,9 @@ offline and leave your permissions and sites unchanged.
 - Give the sidebar resize handle a keyboard stop, visible grip and arrow
   key controls. Keep the focussed tab and its sound control in view.
 - Improve focus rings and label contrast on accent buttons, selected
-  tools and segmented controls in light and dark windows.
+  tools and segmented controls in light and dark windows. Give light
+  windows a quieter neutral base and dark windows clearer secondary text.
+  Improve clock and search contrast without tinting the wallpaper.
 - Give the Split View divider, photo crop and widget layout keyboard
   controls. Close the Space picker when opening the command bar.
 - Request garbage collection on the affected script thread two seconds
@@ -54,9 +56,13 @@ offline and leave your permissions and sites unchanged.
   interface addresses and honour relay-only routing. Add synthetic call tests
   for two browser processes and bundled media plugins. Resample 44.1 kHz
   microphones on the encoder branch and handle late player attachment.
-- Ask separately before opening the camera and microphone. Show active
-  devices in the tab list, let people stop sharing and keep capturing tabs
-  awake. Process microphone echo with Sonora using the same document’s
+- Track data channels before negotiation can open them. Test three
+  consecutive open, exchange and close cycles on one connection. Report
+  the closing state to the remote peer and handle a cancelled open.
+- Ask separately before opening the camera and microphone. Group active
+  devices in one address bar button using the active Space colour. Keep
+  per-tab stop controls available and keep capturing tabs awake. Process
+  microphone echo with Sonora using the same document’s
   remote playback as a reference. Respect `echoCancellation: false`.
 - Bound the Web Audio microphone queue and resample to the context rate.
   Keep the audio graph running after capture ends and clear stale meter samples.

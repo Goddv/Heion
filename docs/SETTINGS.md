@@ -103,8 +103,11 @@ animation. Your preferred animation speed stays saved.
 ## Calls, ads and extensions
 
 In **Websites**, choose **Ask each time** to revoke a permanent grant.
-To stop a current call’s camera and microphone immediately, use the device
-indicator in the tab list. Private Spaces never save grants.
+While a site is using a device, select the camera or microphone beside
+the shield in the address bar. When both are active, their icons share
+one button in the current Space’s colour, even with a fixed window accent.
+Choose **Stop sharing** for the relevant tab, or use its device indicator
+in the tab list. Private Spaces never save grants.
 
 The **shield** beside the connection icon opens **Ads & trackers**. A
 check mark means blocking is on. On a website, select the shield to see

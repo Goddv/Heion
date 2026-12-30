@@ -721,7 +721,6 @@ mod tests {
             );
             theme::apply(&ctx, &palette);
             let fill = palette.accent;
-            let ink = palette.ink_on(fill).0;
             for (step, events) in [
                 vec![],
                 vec![Event::PointerMoved(egui::pos2(40.0, 18.0))],
@@ -770,6 +769,9 @@ mod tests {
                 let radius = crate::widgets::control_radius(button.rect);
                 assert_eq!(button.corner_radius, egui::CornerRadius::same(radius as u8));
                 if step == 2 {
+                    // Hover changes the surface, and may change which ink
+                    // meets contrast on that precise colour.
+                    let ink = palette.ink_on(button.fill).0;
                     let focus = rects.find(|r| r.stroke.color == ink).expect("focus ring");
                     assert_eq!(focus.rect, button.rect);
                     assert_eq!(focus.corner_radius, button.corner_radius);
