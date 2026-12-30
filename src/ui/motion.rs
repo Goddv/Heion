@@ -178,9 +178,10 @@ mod tests {
                 ..Default::default()
             };
             let mut shown = 0.0;
-            let _ = ctx.run_ui(input, |ui| {
+            let mut output = ctx.run_ui(input, |ui| {
                 shown = place + active_marker(ui.ctx(), id, place, duration);
             });
+            output.textures_delta.clear();
             shown
         };
         assert_eq!(sample(0.0, 0., 0.2), 0.);
