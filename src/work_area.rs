@@ -62,6 +62,53 @@ impl Rect {
     }
 }
 
+// Windows cascades new windows even when their requested size exceeds
+// the desktop. Preserve its placement whenever the whole frame fits.
+#[cfg(any(target_os = "windows", test))]
+fn opening_frame(frame: Rect, work: Rect, margin: i64) -> Rect {
+    if frame.intersection(work) == Some(frame) {
+        return frame;
+    }
+    let width = frame.width.min((work.width - 2 * margin).max(1));
+    let height = frame.height.min((work.height - 2 * margin).max(1));
+    Rect {
+        x: work.x + (work.width - width) / 2,
+        y: work.y + (work.height - height) / 2,
+        width,
+        height,
+    }
+}
+
+/// Keep the setup footer and caption buttons on screen before the first
+/// paint. Work in physical pixels on the monitor Windows chose for us.
+#[cfg(target_os = "windows")]
+pub fn fit_opening_window(window: &Window) {
+    use winit::dpi::{PhysicalPosition, PhysicalSize};
+
+    let (Some(work), Ok(position)) = (windows::work_area(window), window.outer_position()) else {
+        return;
+    };
+    let outer = window.outer_size();
+    let frame = Rect {
+        x: position.x.into(),
+        y: position.y.into(),
+        width: outer.width.into(),
+        height: outer.height.into(),
+    };
+    let target = opening_frame(frame, work, (12. * window.scale_factor()).round() as i64);
+    if target == frame {
+        return;
+    }
+    let inner = window.inner_size();
+    let width = target.width - (frame.width - i64::from(inner.width));
+    let height = target.height - (frame.height - i64::from(inner.height));
+    if target.width != frame.width || target.height != frame.height {
+        let _ =
+            window.request_inner_size(PhysicalSize::new(width.max(1) as u32, height.max(1) as u32));
+    }
+    window.set_outer_position(PhysicalPosition::new(target.x as i32, target.y as i32));
+}
+
 /// The usable size of the screen `window` is on, in device pixels, or
 /// `None` when the platform cannot say and the whole screen should stand in.
 pub fn available_size(window: &Window, monitor: &MonitorHandle) -> Option<servo::DeviceIntSize> {
@@ -255,6 +302,29 @@ mod tests {
             width,
             height,
         }
+    }
+
+    #[test]
+    fn opening_window_keeps_setup_and_caption_controls_on_the_desktop() {
+        let desktop = rect(0, 0, 1024, 720);
+        let large = rect(130, 130, 1200, 800);
+        assert_eq!(
+            super::opening_frame(large, desktop, 12),
+            rect(12, 12, 1000, 696)
+        );
+        let roomy = rect(0, 0, 1920, 1040);
+        assert_eq!(super::opening_frame(large, roomy, 12), large);
+        let left = rect(-1920, 60, 1920, 1020);
+        let scaled = rect(-1770, 180, 1800, 1200);
+        assert_eq!(
+            super::opening_frame(scaled, left, 18),
+            rect(-1860, 78, 1800, 984)
+        );
+        let shifted = rect(180, 90, 900, 600);
+        assert_eq!(
+            super::opening_frame(shifted, desktop, 12),
+            rect(62, 60, 900, 600)
+        );
     }
 
     #[test]

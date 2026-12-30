@@ -1193,6 +1193,9 @@ impl ApplicationHandler<WakerEvent> for App {
         {
             use winit::platform::windows::{CornerPreference, WindowExtWindows};
             window.set_corner_preference(CornerPreference::Round);
+            if shot::window_size().is_none() {
+                crate::work_area::fit_opening_window(&window);
+            }
         }
         #[cfg(all(unix, not(target_os = "macos")))]
         let window_shadow = window_shadow::Shadow::new(&window);
