@@ -47,9 +47,15 @@ with the arrow keys. Preview the controls in
 [dark](docs/preview/Heion-0.3.1-focus-night.webp) mode and see
 [how we measured tab memory](docs/PERFORMANCE.md).
 
-In the 0.3.1 preview, select **Tab memory** in Updates to put a sample
-tab to sleep. Open **Tab Management** to filter your own awake tabs and
-see how many can sleep.
+Try these offline demos in **Updates** in the 0.3.1 preview.
+
+- **Tab memory** puts a sample tab to sleep. In **Tab Management** you
+  can filter your own awake tabs and see how many can sleep.
+- [**Camera & mic**](docs/preview/Heion-0.3.1-permissions.webp) lets you
+  try allowing a call once without turning on either device.
+- [**Protection**](docs/preview/Heion-0.3.1-protection.webp) shows how
+  blocking requests and applying a reading style change a sample page.
+  Open **Settings → Websites** to manage these features on real sites.
 
 [01 · Compare day and night](https://goddv.github.io/Heion/#whats-new) ·
 [02 · See Basic and Neutral](https://goddv.github.io/Heion/#appearance) ·

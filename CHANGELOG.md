@@ -13,6 +13,14 @@ left and right arrow keys or drag the handle. Your own sidebar stays put.
 
 [See the light theme](https://github.com/Goddv/Heion/blob/main/docs/preview/Heion-0.3.1-focus-day.webp) · [Keyboard controls](https://github.com/Goddv/Heion/blob/main/docs/SETTINGS.md#resize-and-manage-tabs-with-the-keyboard) · [Tab memory tests](https://github.com/Goddv/Heion/blob/main/docs/PERFORMANCE.md)
 
+### Try a call prompt and a reading style
+
+Open **Updates** and choose [Camera & mic](https://github.com/Goddv/Heion/blob/main/docs/preview/Heion-0.3.1-permissions.webp).
+Choose **Allow once** for the camera, then block the microphone.
+In [Protection](https://github.com/Goddv/Heion/blob/main/docs/preview/Heion-0.3.1-protection.webp),
+turn blocking on and off and try the reading style. Both demos run
+offline and leave your permissions and sites unchanged.
+
 ### Changes
 
 - Give the sidebar resize handle a keyboard stop, visible grip and arrow
