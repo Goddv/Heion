@@ -937,6 +937,14 @@ holds permission. Any local file with a few buttons on it does.
       0.3 or later through Install Update. Choose Restart to Update. Check
       that the old process exits, one new window opens with the same
       profile and About shows the new version.
+- [ ] Extract the Linux AppImage with `--appimage-extract`. Its
+      `squashfs-root/.DirIcon` should resolve to Heion’s 256 × 256 PNG.
+      Launch the original AppImage and run the local WebRTC test.
+- [ ] On a 1024 × 768 Windows desktop with the taskbar visible, start
+      setup. Check that the caption buttons and the bottom row fit without
+      dragging the window. Repeat with increased display scaling and a
+      secondary monitor to the left. On a roomy desktop, check that the
+      normal 1200 × 800 window retains its position.
 - [ ] On Windows, test the one-step MSIX installer and classic setup in
       separate clean installations. Start each from its Start menu entry,
       check the version in Settings and navigate to the local fixture.
