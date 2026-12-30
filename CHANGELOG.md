@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+## 0.3.1 — 30 December 2026
+
+### Try the sidebar handle
+
+Open Updates and press Tab until the sample handle lights up. Use the
+left and right arrow keys or drag the handle. Your own sidebar stays put.
+
+[![Keyboard focus preview in Heion 0.3.1 at night](https://raw.githubusercontent.com/Goddv/Heion/main/docs/preview/Heion-0.3.1-focus-night.webp)](https://goddv.github.io/Heion/#tour)
+
+[See the light theme](https://github.com/Goddv/Heion/blob/main/docs/preview/Heion-0.3.1-focus-day.webp) · [Keyboard controls](https://github.com/Goddv/Heion/blob/main/docs/SETTINGS.md#resize-and-manage-tabs-with-the-keyboard) · [Tab memory tests](https://github.com/Goddv/Heion/blob/main/docs/PERFORMANCE.md)
+
+### Changes
+
+- Give the sidebar resize handle a keyboard stop, visible grip and arrow
+  key controls. Keep the focussed tab and its sound control in view.
+- Improve focus rings and label contrast on accent buttons, selected
+  tools and segmented controls in light and dark windows.
+- Give the Split View divider, photo crop and widget layout keyboard
+  controls. Close the Space picker when opening the command bar.
+- Request garbage collection on the affected script thread two seconds
+  after discarding a top-level document. Batch nearby discards and return
+  free pages promptly on builds using jemalloc.
+- Update tab titles and addresses from browser events. Drop per-tab
+  activity and page resources on close. Size tab previews for the display.
+- Protect pinned, loading and playing tabs during bulk and automatic sleep.
+  Read the Windows working set and Linux resident memory in Tab Management.
+- Use Servo’s Cache.add and Cache.addAll implementation alongside Heion’s
+  CacheStorage.match support.
+
 ## 0.3.0 — 29 December 2026
 
 ### Try Heion 0.3 · Fjord

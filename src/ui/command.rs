@@ -485,7 +485,7 @@ pub(super) fn draw(root: &Ui, chrome: &mut ChromeContext, actions: &mut Vec<UiAc
                             );
                             modes.min.x = dest.right() + 8.;
                         }
-                        scope_buttons(ui, modes, &palette, &mut bar, &chrome.browser.address_bar);
+                        scope_buttons(ui, modes, &palette, &mut bar, chrome.browser.address_bar());
                     }
                     let close = Rect::from_center_size(
                         title.right_center() - vec2(13.0, 0.0),
@@ -738,7 +738,7 @@ fn tab_results<'a>(browser: &'a BrowserState, query: &str) -> Vec<ResultRow<'a>>
             {
                 let rank = (
                     index != browser.active_workspace,
-                    std::cmp::Reverse(browser.last_seen.get(&tab.id)),
+                    std::cmp::Reverse(tab.last_seen),
                 );
                 hits.push((rank, tab, space.name.as_str()));
             }
@@ -1350,7 +1350,7 @@ mod tests {
         }
         assert!(browser.select_tab(recent));
         assert!(browser.select_tab(active));
-        let mut bar = CommandBar::new(CommandMode::TabSearch, &browser.address_bar);
+        let mut bar = CommandBar::new(CommandMode::TabSearch, browser.address_bar());
         assert!(bar.query.is_empty());
         let rows = tab_results(&browser, &bar.query);
         assert_eq!(rows.len(), MAX_ROWS + 2);

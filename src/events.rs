@@ -1493,7 +1493,7 @@ impl ApplicationHandler<WakerEvent> for App {
             quiet: RefCell::new(std::collections::HashSet::new()),
             developer_tools,
             profiles: RefCell::new(crate::profiles::Shown::load()),
-            last_window_title: RefCell::new(String::new()),
+            last_window_title: RefCell::new(None),
             page_fullscreen: Cell::new(None),
             accessibility_active: Cell::new(false),
             pending_accesskit_updates: RefCell::new(Vec::new()),

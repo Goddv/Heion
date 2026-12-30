@@ -10,7 +10,6 @@ const DELAY: f64 = 0.55;
 /// After one card, moving to the next tab shows its card at once, for this
 /// long.
 const WARM: f64 = 0.6;
-const WIDTH: f32 = 272.0;
 
 /// What a tab's card says, gathered cheaply each frame; the words are made
 /// only when the card shows.
@@ -78,22 +77,22 @@ pub(super) fn show(
     let screen = ctx.content_rect();
     let row = response.rect;
     let picture_height = if preview.picture.is_some() {
-        (WIDTH * super::TAB_PICTURE_ASPECT).round()
+        (TAB_PREVIEW_WIDTH * super::TAB_PICTURE_ASPECT).round()
     } else {
         0.
     };
     let height = picture_height + 92.0;
     // Beside the sidebar, on whichever side has room.
-    let x = if row.right() + 12.0 + WIDTH <= screen.right() - 8.0 {
+    let x = if row.right() + 12.0 + TAB_PREVIEW_WIDTH <= screen.right() - 8.0 {
         row.right() + 12.0
     } else {
-        row.left() - 12.0 - WIDTH
+        row.left() - 12.0 - TAB_PREVIEW_WIDTH
     };
     let y = (row.top() - 6.0).clamp(
         screen.top() + 8.0,
         (screen.bottom() - height - 8.0).max(8.0),
     );
-    let card = Rect::from_min_size(pos2(x, y), vec2(WIDTH, height));
+    let card = Rect::from_min_size(pos2(x, y), vec2(TAB_PREVIEW_WIDTH, height));
     let drawn = Rect::from_center_size(card.center(), card.size() * (0.96 + 0.04 * reveal))
         .translate(vec2(0.0, 4.0 * (1.0 - reveal)));
 

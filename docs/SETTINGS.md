@@ -46,6 +46,20 @@ against the window. Choose **Card** to bring back the gap and rounded
 corners. To make controls follow the Space you’re using, choose
 **Appearance → Accent colour → Use the active Space’s accent colour**.
 
+## Resize and manage tabs with the keyboard
+
+Press **Tab** until a short handle appears on the sidebar edge. Press
+**←** or **→** to resize it. Try the handle on `heion://updates` first
+to change just the example. In Split View, use **↑** and **↓** when the
+pages are stacked. Inside New Tab layout editing, focus the move or resize
+handle and use the arrow keys to change the widget one grid step at a time.
+
+Automatic sleep starts at **Never**. To change it, open
+`heion://settings/tabs/sleep`. **Sleep Background Tabs** in Tab Management
+keeps active and split pages, pins, loading pages and playing media awake.
+Save any work first. Sleeping pages reload when you select them and can
+lose text you typed. The memory reading covers Heion as a whole.
+
 ## Match New Tab to the window
 
 In **Appearance → Base**, choose **Basic** for a plain window or **Neutral**

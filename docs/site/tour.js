@@ -5,6 +5,7 @@
   const theme = document.querySelector(".theme");
   const tabs = [...document.querySelectorAll('[role=tab][aria-controls="tour-stage"]')];
   const panel = document.getElementById("tour-stage");
+  const focusPreview = panel.hasAttribute("data-focus-preview");
   const note = document.getElementById("scene-note");
   const archive = document.body.classList.contains("archive");
   const platforms = { mac: "macOS", linux: "Linux", win: "Windows 11" };
@@ -16,7 +17,9 @@
     quiet: "Quiet Mode puts the article in a reading view.",
   } : {
     newtab: "Switch themes to see the Fjord landscape by day or night.",
-    updates: "Mix two sample tabs in Updates. Try the sound controls below.",
+    updates: focusPreview
+      ? "In Heion’s Updates page, press Tab to reach the sidebar handle and use the arrow keys to resize the preview."
+      : "Mix two sample tabs in Updates. Try the sound controls below.",
     command: "Try a tab name, then press Enter or pick a result.",
     settings: "Choose a plain or tinted base and set the window material in Appearance.",
   };
@@ -36,6 +39,12 @@
       };
     }
     const time = dark ? "night" : "day";
+    if (focusPreview && scene === "updates") {
+      return {
+        src: `site/fjord-focus-${time}.webp`,
+        alt: "The keyboard focus demo in Heion Updates, with a movable sidebar handle and a link to Tab Management.",
+      };
+    }
     const name = scene === "newtab" || scene === "command" ? time : scene;
     const descriptions = {
       newtab: `The Fjord landscape by ${name} on New Tab beside Heion’s sidebar.`,
@@ -188,7 +197,7 @@
     const action = dark ? "Switch to light mode" : "Switch to dark mode";
     theme.title = action;
     theme.setAttribute("aria-label", action);
-    if (!archive && (scene === "newtab" || scene === "command")) paint();
+    if (!archive && (scene === "newtab" || scene === "command" || (focusPreview && scene === "updates"))) paint();
   }
   theme.hidden = false;
   theme.addEventListener("click", () => applyTheme(!dark));

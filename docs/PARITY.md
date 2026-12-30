@@ -1,6 +1,7 @@
 # Browser parity
 
-This inventory describes **Heion 0.3.0** (codename Fjord).
+This inventory covers **Heion 0.3.1** (codename Fjord) in development.
+Package and update records below retain their tested versions.
 A tagged build resolves Servo upstream
 and the Heion fork together and records both commits and the patched tree
 in `servo-revisions.txt`. See [SERVO.md](SERVO.md) for engine changes and
@@ -99,6 +100,24 @@ own form, in the page or a frame, is offered for saving or updating. On
 Windows, PowerShell reads the secret
 and its DPAPI blob from stdin, and each blob's file is named by a SHA-256 of
 the site and username.
+
+## Tab memory
+
+Heion creates restored web views on demand. **Tab Management** can put
+idle tabs to sleep and reload them when selected. Automatic sleep is
+opt-in. Bulk and timed sleep skip the foreground, split panes, pins, loads
+and playing media. Sleeping a page releases its view. Form contents can be
+lost on reload and the memory indicator measures the whole process.
+
+[Chrome Memory Saver](https://support.google.com/chrome/answer/12929150?hl=en)
+accounts for partially completed forms and lets users exempt sites.
+[Firefox](https://support.mozilla.org/en-US/kb/unload-inactive-tabs-save-system-memory-firefox)
+also unloads inactive tabs when memory runs low. Heion needs reliable
+form and capture signals, site exceptions and platform pressure handling
+before enabling automatic unloading more widely. Keep Back/Forward state
+and input latency in the [test matrix](TESTING.md#keyboard-and-tab-memory).
+The [0.3.1 measurements](PERFORMANCE.md) separate live tabs from discarded
+documents and describe how to reproduce both cases.
 
 ## Media and downloads
 

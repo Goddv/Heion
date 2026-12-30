@@ -127,7 +127,7 @@ pub struct AppState {
     /// The profiles the chrome shows, with their photos decoded.
     pub profiles: RefCell<crate::profiles::Shown>,
     /// Last title pushed to the OS window, to avoid redundant sets.
-    pub last_window_title: RefCell<String>,
+    pub last_window_title: RefCell<Option<String>>,
     /// The page shown fullscreen through the Fullscreen API, and whether the
     /// window was already fullscreen before it asked, so leaving puts the
     /// window back as it was.
@@ -403,19 +403,22 @@ impl AppState {
     pub fn sync_accessibility(&self) {
         let listening = self.accessibility_active.get();
         let active = self.active_webview().map(|webview| webview.id());
-        let webviews: Vec<WebView> = self
+        // A redraw normally changes no accessibility trees. Clone only the
+        // views that need an update, and release the model before callbacks.
+        let changes: Vec<_> = self
             .browser
             .borrow()
             .workspaces
             .iter()
             .flat_map(|workspace| &workspace.tabs)
-            .filter_map(|tab| tab.webview.clone())
+            .filter_map(|tab| tab.webview.as_ref())
+            .filter_map(|view| {
+                let wanted = listening && Some(view.id()) == active;
+                (wanted != view.accesskit_tree_id().is_some()).then(|| (view.clone(), wanted))
+            })
             .collect();
-        for webview in webviews {
-            let wanted = listening && Some(webview.id()) == active;
-            if wanted != webview.accesskit_tree_id().is_some() {
-                webview.set_accessibility_active(wanted);
-            }
+        for (view, wanted) in changes {
+            view.set_accessibility_active(wanted);
         }
     }
 
@@ -487,7 +490,7 @@ impl AppState {
             return;
         };
         for webview in &webviews {
-            self.controls.borrow_mut().forget(webview.id(), false);
+            self.forget_view(webview.id());
         }
         drop(webviews);
         if !self.browser.borrow().has_private_space() {
@@ -535,15 +538,7 @@ impl AppState {
         let Some((id, window_was_fullscreen)) = self.page_fullscreen.take() else {
             return;
         };
-        let webview = self
-            .browser
-            .borrow()
-            .workspaces
-            .iter()
-            .flat_map(|workspace| &workspace.tabs)
-            .filter_map(|tab| tab.webview.clone())
-            .find(|webview| webview.id() == id);
-        if let Some(webview) = webview {
+        if let Some(webview) = self.webview_by_id(id) {
             webview.exit_fullscreen();
         }
         if !window_was_fullscreen {
@@ -708,6 +703,14 @@ impl AppState {
         }
     }
 
+    /// Close, sleep and crash all retire the same per-view state. Schedule
+    /// favicon cleanup even if no remaining page ever publishes a new icon.
+    fn forget_view(&self, id: servo::WebViewId) {
+        self.quiet.borrow_mut().remove(&id);
+        self.favicons_dirty.borrow_mut().insert(id);
+        self.controls.borrow_mut().forget(id, false);
+    }
+
     /// Release background views and recreate them when their tabs are chosen.
     pub fn suspend_tabs(&self, tabs: &[TabId]) -> usize {
         let released: Vec<WebView> = {
@@ -719,7 +722,7 @@ impl AppState {
         // Dropped outside the model borrow, as closing a tab does: releasing
         // a view can call back into the delegate.
         for webview in &released {
-            self.controls.borrow_mut().forget(webview.id(), false);
+            self.forget_view(webview.id());
         }
         let count = released.len();
         drop(released);
@@ -754,7 +757,7 @@ impl AppState {
             let closing = if let Some(pin) = &tab.pin_anchor {
                 tab.url.clone_from(&pin.url);
                 tab.title.clone_from(&pin.title);
-                tab.playing = false;
+                tab.clear_playback();
                 tab.loading = false;
                 tab.can_go_back = false;
                 tab.can_go_forward = false;
@@ -783,7 +786,7 @@ impl AppState {
         // Release the engine view after leaving the model borrow, and with it
         // whatever its page was still asking.
         if let Some(webview) = &closing {
-            self.controls.borrow_mut().forget(webview.id(), false);
+            self.forget_view(webview.id());
         }
         drop(closing);
         if let Some(next) = next {
@@ -811,15 +814,14 @@ impl AppState {
     /// refresh per-tab UI state from the engine's cached values. Called once
     /// per event-loop turn, after `spin_event_loop`.
     pub fn sync(self: &Rc<Self>) {
-        // Both queues are drained into a `Vec` before the loop runs rather than
-        // iterated in place. A `drain` iterator holds the `RefMut` for the whole
+        // Take both queues before iterating. A `drain` iterator holds the `RefMut` for the whole
         // body, and the body re-enters the engine: adopting a popup focuses a
         // webview, and closing a tab drops the last handle to one. Either can
         // dispatch a delegate callback that pushes onto the very queue being
         // drained -- `request_create_new` and `notify_closed` below both do --
         // and that second borrow_mut panics. This is the hazard the
-        // queue-and-drain note in docs/ARCHITECTURE.md warns about; collecting
-        // first is what actually avoids it.
+        // queue-and-drain note in docs/ARCHITECTURE.md warns about; taking the queue
+        // first is what avoids it.
         let popups = std::mem::take(&mut *self.pending_popups.borrow_mut());
         for (opener, webview, behind) in popups {
             // Servo inherits the opener's storage session. Never assign its
@@ -838,7 +840,7 @@ impl AppState {
                         .map(|tab| (index, tab.id))
                 });
             let Some((workspace, parent)) = owner else {
-                self.controls.borrow_mut().forget(webview.id(), false);
+                self.forget_view(webview.id());
                 continue;
             };
             webview.set_hidpi_scale_factor(self.hidpi_scale_factor());
@@ -848,12 +850,13 @@ impl AppState {
             let url = webview.url().map(|u| u.to_string()).unwrap_or_default();
             let id = browser.add_tab(workspace, url.as_str());
             if let Some(tab) = browser.tab_mut(id) {
+                // A popup can publish its title before adoption. Start the
+                // idle timer here, even when it opens in the background.
+                if let Some(title) = webview.page_title().filter(|title| !title.is_empty()) {
+                    tab.title = title;
+                }
+                tab.last_seen = Some(std::time::Instant::now());
                 tab.webview = Some(webview.clone());
-            }
-            if !show {
-                // A tab never shown counts as idle since launch, and could be
-                // put to sleep before it has loaded.
-                browser.last_seen.insert(id, std::time::Instant::now());
             }
             drop(browser);
             self.restore_zoom(&webview, &url);
@@ -865,7 +868,7 @@ impl AppState {
             }
         }
 
-        let closes: Vec<WebView> = self.pending_closes.borrow_mut().drain(..).collect();
+        let closes = self.pending_closes.take();
         for webview in closes {
             let tab_id = self
                 .browser
@@ -877,67 +880,38 @@ impl AppState {
             }
         }
 
+        // Title and URL notifications carry owned strings. Polling both for
+        // every tab cloned them all on every frame. Keep only the cheap flags
+        // here: reload() can change load_status without a delegate notification.
         let mut browser = self.browser.borrow_mut();
-        let mut changed = false;
-        for workspace in &mut browser.workspaces {
-            for tab in &mut workspace.tabs {
-                let Some(webview) = tab.webview.clone() else {
-                    continue;
-                };
-                // A tab covered by a page saying its load failed keeps that
-                // page's address and title, not the engine's own error page's.
-                let covered = matches!(tab.kind, TabKind::Trouble(_));
-                if let Some(url) = webview.url()
-                    && !covered
-                    && url.as_str() != tab.url
-                {
-                    tab.url = url.to_string();
-                    changed = true;
-                }
-                if let Some(title) = webview.page_title().filter(|title| !title.is_empty())
-                    && !covered
-                    && title != tab.title
-                {
-                    tab.title = title;
-                    changed = true;
-                }
-                tab.loading = !load_settled(webview.load_status());
-                tab.can_go_back = webview.can_go_back();
-                tab.can_go_forward = webview.can_go_forward();
+        for tab in browser
+            .workspaces
+            .iter_mut()
+            .flat_map(|space| &mut space.tabs)
+        {
+            if let Some(view) = &tab.webview {
+                tab.loading = !load_settled(view.load_status());
+                tab.can_go_back = view.can_go_back();
+                tab.can_go_forward = view.can_go_forward();
             }
         }
-        if changed {
-            browser.mark_session_dirty();
-        }
-        browser.address_bar = browser
-            .active_tab()
-            .filter(|tab| tab.kind != TabKind::NewTab)
-            .map(|tab| tab.url.clone())
-            .unwrap_or_default();
 
-        // Keep the OS window title in sync with the active page.
-        let title = browser
-            .active_tab()
-            .map(|tab| {
-                if tab.title.is_empty() {
-                    heion_core::APP_NAME.to_owned()
-                } else {
-                    format!("{} — {}", tab.title, heion_core::APP_NAME)
-                }
-            })
-            .unwrap_or_else(|| heion_core::APP_NAME.to_owned());
-        drop(browser);
-        if *self.last_window_title.borrow() != title {
-            self.window.set_title(&title);
-            *self.last_window_title.borrow_mut() = title;
+        let title = browser.active_tab().map_or("", |tab| tab.title.as_str());
+        if self.last_window_title.borrow().as_deref() == Some(title) {
+            return;
         }
+        *self.last_window_title.borrow_mut() = Some(title.to_owned());
+        let title = if title.is_empty() {
+            heion_core::APP_NAME.to_owned()
+        } else {
+            format!("{title} — {}", heion_core::APP_NAME)
+        };
+        drop(browser);
+        self.window.set_title(&title);
     }
 }
 
 impl AppState {
-    /// Ask the OS for an input method, positioned over the element that wants
-    /// it so the candidate window follows the caret. Follows what servoshell,
-    /// Servo's own winit embedder, does.
     /// The webview with this id, in any tab of any Space.
     pub fn webview_by_id(&self, id: servo::WebViewId) -> Option<WebView> {
         self.browser
@@ -945,8 +919,9 @@ impl AppState {
             .workspaces
             .iter()
             .flat_map(|workspace| workspace.tabs.iter())
-            .filter_map(|tab| tab.webview.clone())
+            .filter_map(|tab| tab.webview.as_ref())
             .find(|webview| webview.id() == id)
+            .cloned()
     }
 
     /// A login picked from the list under a sign-in field: fill it into
@@ -1335,8 +1310,13 @@ impl servo::WebViewDelegate for AppState {
         if let Some(tab) = browser.tab_for_webview_mut(&webview)
             && tab.url != url.as_str()
         {
-            tab.url = url.to_string();
-            tab.title = tab.url.clone();
+            tab.url = url.into();
+            // Same-document navigation may keep the existing document title.
+            tab.title = if title.is_empty() {
+                tab.url.clone()
+            } else {
+                title
+            };
             browser.mark_session_dirty();
         }
         drop(browser);
@@ -1344,14 +1324,22 @@ impl servo::WebViewDelegate for AppState {
     }
 
     fn notify_page_title_changed(&self, webview: WebView, title: Option<String>) {
-        // The title always arrives after the URL, so the history entry is
-        // already there waiting for it.
-        if let Some(title) = title.filter(|title| !title.is_empty())
+        let title = title.filter(|title| !title.is_empty());
+        if let Some(title) = &title
             && !self.webview_is_private(&webview)
             && let Some(url) = webview.url()
         {
-            self.library.borrow_mut().update_title(url.as_str(), &title);
+            self.library.borrow_mut().update_title(url.as_str(), title);
         }
+        let mut browser = self.browser.borrow_mut();
+        if let Some(tab) = browser.tab_for_webview_mut(&webview)
+            && !matches!(tab.kind, TabKind::Trouble(_))
+            && tab.title != title.as_deref().unwrap_or(&tab.url)
+        {
+            tab.title = title.unwrap_or_else(|| tab.url.clone());
+            browser.mark_session_dirty();
+        }
+        drop(browser);
         self.window.request_redraw();
     }
 
@@ -1566,7 +1554,7 @@ impl servo::WebViewDelegate for AppState {
         if status == LoadStatus::HeadParsed
             && let Some(tab) = self.browser.borrow_mut().tab_for_webview_mut(&webview)
         {
-            tab.playing = false;
+            tab.clear_playback();
         }
         if load_settled(status) {
             let vault = self.vault.borrow();
@@ -1850,7 +1838,7 @@ impl servo::WebViewDelegate for AppState {
                 .map(|trace| format!("\n{trace}"))
                 .unwrap_or_default()
         );
-        self.controls.borrow_mut().forget(webview.id(), false);
+        self.forget_view(webview.id());
         let mut browser = self.browser.borrow_mut();
         let Some(tab) = browser.tab_for_webview_mut(&webview) else {
             drop(browser);
@@ -1870,7 +1858,7 @@ impl servo::WebViewDelegate for AppState {
         // it would leave the blit drawing the last frame the dead page painted,
         // straight over the page that explains it is dead.
         tab.webview = None;
-        tab.playing = false;
+        tab.clear_playback();
         tab.loading = false;
         tab.can_go_back = false;
         tab.can_go_forward = false;
@@ -1998,7 +1986,7 @@ impl servo::WebViewDelegate for AppState {
         tab.url = crate::trouble::address(trouble, &host, &detail, url.as_str());
         tab.kind = crate::state::TabKind::Trouble(trouble);
         tab.title = trouble.title().to_owned();
-        tab.playing = false;
+        tab.clear_playback();
         tab.loading = false;
         browser.mark_session_dirty();
         drop(browser);

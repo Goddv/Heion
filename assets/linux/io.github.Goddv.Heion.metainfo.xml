@@ -115,6 +115,12 @@
     plain words of RELEASE_NOTES.md; a test checks the newest is listed.
   -->
   <releases>
+    <release version="0.3.1" date="2026-12-30">
+      <description>
+        <p>Resize the sidebar from the keyboard, see focus more clearly and
+        use less memory for tab previews on standard-density displays.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-29">
       <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.3.0</url>
       <description>

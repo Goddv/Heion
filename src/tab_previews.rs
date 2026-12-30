@@ -13,8 +13,15 @@ use glow::HasContext;
 
 use crate::state::{BrowserState, TabId, TabKind};
 
-const WIDTH: i32 = 480;
-const HEIGHT: i32 = (WIDTH as f32 * crate::ui::TAB_PICTURE_ASPECT) as i32;
+/// Allocate only the pixels the hover card can show. Keep the existing
+/// high-density ceiling and round up to a whole 16:10 block.
+fn picture_size(scale: f32) -> [i32; 2] {
+    let blocks = (crate::ui::TAB_PREVIEW_WIDTH * scale / 16.)
+        .ceil()
+        .clamp(1., 30.) as i32;
+    [blocks * 16, blocks * 10]
+}
+
 /// How long a page is left to settle before its picture is retaken.
 const SETTLE: Duration = Duration::from_millis(1200);
 /// Pictures kept at once; the longest untouched go first.
@@ -34,6 +41,7 @@ pub fn allowed(browser: &BrowserState, enabled: bool, id: TabId) -> bool {
 }
 
 struct Slot {
+    size: [i32; 2],
     texture: glow::Texture,
     framebuffer: glow::Framebuffer,
     /// Set once egui knows the texture.
@@ -89,6 +97,7 @@ impl TabPreviews {
         tab: TabId,
         source: glow::Framebuffer,
         pane: [i32; 4],
+        scale: f32,
     ) {
         if self.due_in(tab) != Some(Duration::ZERO) {
             return;
@@ -99,12 +108,21 @@ impl TabPreviews {
             return;
         }
         let height = ((width as f32 * crate::ui::TAB_PICTURE_ASPECT) as i32).min(top - bottom);
-        if !self.slots.contains_key(&tab) {
-            self.make_room(gl);
+        let size = picture_size(scale);
+        if self.slots.get(&tab).is_none_or(|slot| slot.size != size) {
+            // Moving between displays may change the required resolution.
+            // Keep the old image if allocation fails.
             // SAFETY: the caller's context is current.
-            let Some(slot) = (unsafe { new_slot(gl) }) else {
+            let Some(slot) = (unsafe { new_slot(gl, size) }) else {
                 return;
             };
+            if self.slots.contains_key(&tab) {
+                self.retire(gl, tab);
+            } else if self.slots.len() >= KEEP
+                && let Some((&oldest, _)) = self.slots.iter().min_by_key(|(_, slot)| slot.taken)
+            {
+                self.retire(gl, oldest);
+            }
             self.slots.insert(tab, slot);
         }
         let Some(slot) = self.slots.get_mut(&tab) else {
@@ -128,8 +146,8 @@ impl TabPreviews {
                 right,
                 top,
                 0,
-                HEIGHT,
-                WIDTH,
+                size[1],
+                size[0],
                 0,
                 glow::COLOR_BUFFER_BIT,
                 glow::LINEAR,
@@ -152,16 +170,8 @@ impl TabPreviews {
             unsafe { painter.gl().delete_framebuffer(framebuffer) };
             painter.free_texture(id);
         }
-        let gone: Vec<TabId> = self
-            .slots
-            .keys()
-            .copied()
-            .filter(|tab| !live(*tab))
-            .collect();
-        for tab in gone {
-            if let Some(slot) = self.slots.remove(&tab) {
-                release(painter, slot);
-            }
+        for (tab, slot) in self.slots.extract_if(|tab, _| !live(*tab)) {
+            release(painter, slot);
             self.ids.remove(&tab);
         }
         self.changed.retain(|tab, _| live(*tab));
@@ -174,22 +184,11 @@ impl TabPreviews {
         }
     }
 
-    /// Past the limit, the picture longest untouched goes. Its texture is
-    /// left for `sync` to free through egui, which owns it once registered.
-    fn make_room(&mut self, gl: &glow::Context) {
-        if self.slots.len() < KEEP {
-            return;
-        }
-        let Some(oldest) = self
-            .slots
-            .iter()
-            .min_by_key(|(_, slot)| slot.taken)
-            .map(|(tab, _)| *tab)
-        else {
-            return;
-        };
-        if let Some(slot) = self.slots.remove(&oldest) {
-            self.ids.remove(&oldest);
+    /// The current frame can still reference an evicted or resized image.
+    /// Wait until the next sync to release it through egui.
+    fn retire(&mut self, gl: &glow::Context, tab: TabId) {
+        if let Some(slot) = self.slots.remove(&tab) {
+            self.ids.remove(&tab);
             match slot.id {
                 Some(id) => self.retired.push((id, slot.framebuffer)),
                 // SAFETY: never handed to egui, so it is still only ours.
@@ -207,7 +206,7 @@ impl TabPreviews {
 /// # Safety
 ///
 /// `gl`'s context must be current.
-unsafe fn new_slot(gl: &glow::Context) -> Option<Slot> {
+unsafe fn new_slot(gl: &glow::Context, size: [i32; 2]) -> Option<Slot> {
     // SAFETY: plain object creation in the current context; the texture
     // binding is put back.
     unsafe {
@@ -218,8 +217,8 @@ unsafe fn new_slot(gl: &glow::Context) -> Option<Slot> {
             glow::TEXTURE_2D,
             0,
             glow::RGBA8 as i32,
-            WIDTH,
-            HEIGHT,
+            size[0],
+            size[1],
             0,
             glow::RGBA,
             glow::UNSIGNED_BYTE,
@@ -256,6 +255,7 @@ unsafe fn new_slot(gl: &glow::Context) -> Option<Slot> {
             return None;
         }
         Some(Slot {
+            size,
             texture,
             framebuffer,
             id: None,
@@ -277,6 +277,18 @@ fn release(painter: &mut egui_glow::Painter, slot: Slot) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn previews_cover_the_card_up_to_the_existing_retina_limit() {
+        assert_eq!(picture_size(1.0), [272, 170]);
+        assert_eq!(picture_size(2.0), [480, 300]);
+        assert_eq!(picture_size(3.0), [480, 300]);
+        for scale in [0.75, 1.0, 1.25, 1.5, 1.75] {
+            let [w, h] = picture_size(scale);
+            assert!(w as f32 >= crate::ui::TAB_PREVIEW_WIDTH * scale);
+            assert_eq!(h as f32 / w as f32, crate::ui::TAB_PICTURE_ASPECT);
+        }
+    }
 
     #[test]
     fn a_still_page_gets_a_picture_without_postponing_it_on_every_repaint() {

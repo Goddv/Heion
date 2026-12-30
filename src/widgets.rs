@@ -13,6 +13,23 @@ use crate::icons::{self, Icon};
 use crate::rim::{self, Light};
 use crate::theme::{self, Palette};
 
+/// Consume plain arrows on a focused drag target. egui has already queued
+/// spatial navigation, so keep the focus on the moving handle.
+pub(crate) fn arrow_steps(ui: &Ui) -> egui::Vec2 {
+    use egui::Key::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp};
+    let steps = ui.input_mut(|input| {
+        let mut count = |key| input.count_and_consume_key(egui::Modifiers::NONE, key) as f32;
+        vec2(
+            count(ArrowRight) - count(ArrowLeft),
+            count(ArrowDown) - count(ArrowUp),
+        )
+    });
+    if steps != egui::Vec2::ZERO {
+        ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+    }
+    steps
+}
+
 /// Row height shared by every control, so stacked settings line up. The
 /// material's, so a theme that wants roomier controls says so once.
 const ROW_HEIGHT: f32 = crate::theme::Material::HEION.row_height;
@@ -109,21 +126,46 @@ pub(crate) fn paint_accent(
     raised: f32,
     there: f32,
 ) {
-    let towards = if raised < 0.0 {
-        Color32::BLACK
-    } else {
-        Color32::WHITE
-    };
-    let fill = theme::mix(palette.accent, towards, 0.10 * raised.abs());
+    let fill = accent_fill(palette, raised);
     painter.rect_filled(rect, radius, fill.gamma_multiply(there));
     if there > 0.99 && palette.translucency.is_translucent() {
         rim::rest(painter, rect, radius, palette.dark, palette.dark);
     }
 }
 
+fn accent_fill(palette: &Palette, raised: f32) -> Color32 {
+    let towards = if raised < 0.0 {
+        Color32::BLACK
+    } else {
+        Color32::WHITE
+    };
+    theme::mix(palette.accent, towards, 0.10 * raised.abs())
+}
+
 /// The ink on [`paint_control`]'s surface.
-pub(crate) fn control_ink(palette: &Palette, accent: f32) -> Color32 {
-    theme::mix(palette.text, palette.ink_on(palette.accent).0, accent)
+pub(crate) fn control_ink(palette: &Palette, raised: f32, accent: f32) -> Color32 {
+    if accent == 0. {
+        return palette.text;
+    }
+    let fill = theme::mix(palette.surface, accent_fill(palette, raised), accent);
+    let preferred = theme::mix(palette.text, palette.ink_on(palette.accent).0, accent);
+    theme::contrasting_ink(fill, preferred, 4.5)
+}
+
+/// A dark stroke that reads on a bright button disappears into a dark card.
+/// Give each side of the same rounded boundary its own ink when needed.
+fn button_focus(ui: &Ui, rect: Rect, radius: f32, palette: &Palette, fill: Color32) {
+    let inside = theme::contrasting_ink(fill, palette.ink_on(fill).0, 3.0);
+    ui.painter()
+        .rect_stroke(rect, radius, Stroke::new(1.5, inside), StrokeKind::Inside);
+    if inside != palette.text {
+        ui.painter().rect_stroke(
+            rect,
+            radius,
+            Stroke::new(1.5, palette.text),
+            StrokeKind::Outside,
+        );
+    }
 }
 
 /// egui's own buttons with the edge every other control of Heion's has.
@@ -165,11 +207,11 @@ pub(crate) fn button_ink(
     let accent = ease("accent", selected || pressed);
     let raised = ease("raised", enabled && response.hovered());
     let radius = control_radius(rect);
-    let ink = control_ink(palette, accent);
+    let ink = control_ink(palette, raised, accent);
     paint_control(ui, rect, radius, palette, raised, accent);
     if enabled && response.has_focus() {
-        ui.painter()
-            .rect_stroke(rect, radius, Stroke::new(1.5, ink), StrokeKind::Inside);
+        let fill = theme::mix(palette.surface, accent_fill(palette, raised), accent);
+        button_focus(ui, rect, radius, palette, fill);
     }
     if enabled {
         response.clone().on_hover_cursor(CursorIcon::PointingHand);
@@ -543,6 +585,7 @@ pub fn segmented(
         palette.material.animation.min(0.2),
     );
     paint_accent(ui.painter(), slot_at(thumb), inside, palette, 0.0, 1.0);
+    let selected_ink = control_ink(palette, 0., 1.);
     let mut changed = None;
     for (index, option) in options.iter().enumerate() {
         let slot_rect = slot_at(index as f32);
@@ -562,12 +605,8 @@ pub fn segmented(
                 .rect_filled(slot_rect, inside, palette.text.gamma_multiply(0.07 * hover));
         }
         if response.has_focus() {
-            ui.painter().rect_stroke(
-                slot_rect,
-                inside,
-                Stroke::new(1.5, palette.text.gamma_multiply(0.7)),
-                StrokeKind::Inside,
-            );
+            let fill = theme::mix(palette.surface, palette.accent, on);
+            button_focus(ui, slot_rect, inside, palette, fill);
         }
         let label = labels[index].clone();
         ui.painter().galley(
@@ -575,7 +614,7 @@ pub fn segmented(
             label,
             theme::mix(
                 theme::mix(palette.text_muted, palette.text, hover),
-                palette.ink_on(palette.accent).0,
+                selected_ink,
                 on,
             ),
         );
@@ -599,6 +638,52 @@ pub fn segmented(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filled_button_focus_contrasts_on_both_sides_of_the_same_edge() {
+        for dark in [true, false] {
+            let ctx = egui::Context::default();
+            let palette = theme::resolve(
+                theme::ThemeMode::Auto,
+                dark,
+                theme::AccentColor::Sky,
+                &theme::Appearance::default(),
+            );
+            let mut rect = Rect::NOTHING;
+            let mut draw = |ui: &mut Ui| {
+                let (area, response) = ui.allocate_exact_size(vec2(120., 30.), Sense::click());
+                rect = area;
+                button_ink(ui, &response, area, &palette, true);
+            };
+            ctx.run_ui(Default::default(), &mut draw)
+                .textures_delta
+                .clear();
+            let mut input = egui::RawInput::default();
+            input.events.push(egui::Event::Key {
+                key: egui::Key::Tab,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+            let mut output = ctx.run_ui(input, draw);
+            output.textures_delta.clear();
+            let radius = control_radius(rect);
+            let rings = output.shapes.iter().filter_map(|s| match &s.shape {
+                egui::Shape::Rect(r) if r.rect == rect => Some(r),
+                _ => None,
+            });
+            for (kind, ink) in [
+                (StrokeKind::Inside, palette.ink_on(palette.accent).0),
+                (StrokeKind::Outside, palette.text),
+            ] {
+                assert!(rings.clone().any(|r| r.stroke_kind == kind
+                    && r.stroke.color == ink
+                    && r.corner_radius == CornerRadius::from(radius)));
+            }
+        }
+    }
+
     #[test]
     fn named_actions_wrap_and_keep_a_single_pointer_target() {
         let ctx = egui::Context::default();

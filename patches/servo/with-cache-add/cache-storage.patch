@@ -1,0 +1,360 @@
+diff --git a/components/script/dom/serviceworker/cache.rs b/components/script/dom/serviceworker/cache.rs
+index 0d007ea5c8c67999fc7719e72b15972ca408bb5b..e91feaa01f3e0aad13353e7ecf63ca77a795e3cb 100644
+--- a/components/script/dom/serviceworker/cache.rs
++++ b/components/script/dom/serviceworker/cache.rs
+@@ -420,8 +420,28 @@ impl Cache {
+         )
+     }
+
++    pub(super) fn query_request(
++        cx: &mut JSContext,
++        global: &GlobalScope,
++        input: RequestOrUSVString,
++    ) -> Fallible<Box<RequestBuilder>> {
++        let request = match input {
++            RequestOrUSVString::Request(request) => request,
++            input => Request::constructor(cx, global, None, input, &RequestInit::empty(), None)?,
++        };
++        Ok(Box::new(request.for_cache(cx)))
++    }
++
++    pub(super) fn query_options(options: &CacheQueryOptions) -> StorageQueryOptions {
++        StorageQueryOptions {
++            ignore_method: options.ignoreMethod,
++            ignore_search: options.ignoreSearch,
++            ignore_vary: options.ignoreVary,
++        }
++    }
++
+     /// <https://w3c.github.io/ServiceWorker/#cache-interface>
+-    fn response_callback(
++    pub(super) fn response_callback(
+         promise: &RootedPromise,
+         match_realm: Option<&GlobalScope>,
+     ) -> Fallible<GenericCallback<CacheOperationResponse>> {
+diff --git a/components/script/dom/serviceworker/cachestorage.rs b/components/script/dom/serviceworker/cachestorage.rs
+index 71ca69a74c010076b7d069a354bf17c72bc94afa..36685d6fe94d44ff2a3575f75d47d502948a1471 100644
+--- a/components/script/dom/serviceworker/cachestorage.rs
++++ b/components/script/dom/serviceworker/cachestorage.rs
+@@ -15,6 +15,8 @@ use storage_traits::cache_storage::{CacheStorageThreadMessage, CacheStorageThrea
+ use storage_traits::client_storage::{StorageIdentifier, StorageProxyMap, StorageType};
+
+ use crate::dom::bindings::codegen::Bindings::CacheStorageBinding::CacheStorageMethods;
++use crate::dom::bindings::codegen::GenericBindings::CacheStorageBinding::MultiCacheQueryOptions;
++use crate::dom::bindings::codegen::UnionTypes::RequestOrUSVString;
+ use crate::dom::bindings::error::Error;
+ use crate::dom::bindings::refcounted::Trusted;
+ use crate::dom::bindings::reflector::DomGlobal;
+@@ -238,6 +240,54 @@ fn relevant_name_to_cache_map(
+ }
+
+ impl CacheStorageMethods<crate::DomTypeHolder> for CacheStorage {
++    /// <https://w3c.github.io/ServiceWorker/#cache-storage-match>
++    fn Match(
++        &self,
++        cx: &mut JSContext,
++        request: RequestOrUSVString,
++        options: &MultiCacheQueryOptions,
++    ) -> RootedPromise {
++        let global = self.global();
++        let promise = Promise::new(cx, &global);
++        let request = match Cache::query_request(cx, &global, request) {
++            Ok(request) => request,
++            Err(error) => {
++                promise.reject_error(cx, error);
++                return promise;
++            },
++        };
++        let Some(origin) = global.obtain_storage_key() else {
++            promise.reject_error(cx, Error::Security(Some(STORAGE_KEY_ERROR.to_owned())));
++            return promise;
++        };
++        // Use the per-query callback, separate from the queue for name operations.
++        let callback = match Cache::response_callback(&promise, Some(&global)) {
++            Ok(callback) => callback,
++            Err(error) => {
++                promise.reject_error(cx, error);
++                return promise;
++            },
++        };
++        if global
++            .storage_threads()
++            .send(CacheStorageThreadMessage::Match {
++                origin,
++                cache_name: options.cacheName.as_ref().map(|name| name.0.clone()),
++                request,
++                options: Cache::query_options(&options.parent),
++                client: Box::new(global.request_client(None)),
++                callback,
++            })
++            .is_err()
++        {
++            promise.reject_error(
++                cx,
++                Error::Operation(Some("Could not run the parallel steps.".to_owned())),
++            );
++        }
++        promise
++    }
++
+     /// <https://w3c.github.io/ServiceWorker/#cache-storage-has>
+     fn Has(&self, cx: &mut JSContext, cache_name: BorrowedDOMString<'_>) -> RootedPromise {
+         let global = self.global();
+diff --git a/components/script_bindings/codegen/Bindings.conf b/components/script_bindings/codegen/Bindings.conf
+index a538a32800ca26d22152257524f422977b09e455..960709712be5dd44685861bdef00caf355175426 100644
+--- a/components/script_bindings/codegen/Bindings.conf
++++ b/components/script_bindings/codegen/Bindings.conf
+@@ -107,7 +107,7 @@ DOMInterfaces = {
+ },
+
+ 'CacheStorage': {
+-    'cx': ['Has', 'Open', 'Delete', 'Keys'],
++    'cx': ['Match', 'Has', 'Open', 'Delete', 'Keys'],
+     'borrowed_strings': ['Has', 'Open', 'Delete'],
+ },
+
+@@ -2239,6 +2239,11 @@ Dictionaries = {
+     'derives': ['zeroize::Zeroize', 'zeroize::ZeroizeOnDrop'],
+ },
+
++'MultiCacheQueryOptions': {
++    # Match the raw DOMString code units used by CacheStorage.open/has/delete.
++    'code_units': ['cacheName'],
++},
++
+ 'RecommendedBreakpointLocation': {
+     'derives': ['Debug'],
+ },
+diff --git a/components/script_bindings/codegen/codegen.py b/components/script_bindings/codegen/codegen.py
+index 2b2c7ab1a6359ba26239bd385a02cbaa3524c1a6..8efe76be99c9cfe186d29648a910989331e2915d 100644
+--- a/components/script_bindings/codegen/codegen.py
++++ b/components/script_bindings/codegen/codegen.py
+@@ -8373,7 +8373,8 @@ class CGDictionary(CGThing):
+         self, dictionary: IDLDictionary, descriptorProvider: DescriptorProvider, config: Configuration
+     ) -> None:
+         self.dictionary = dictionary
+-        derivesList = config.getDictConfig(dictionary.identifier.name).get("derives", [])
++        dictionary_config = config.getDictConfig(dictionary.identifier.name)
++        derivesList = dictionary_config.get("derives", [])
+         self.manualImpls = list(filter(lambda t: traitRequiresManualImpl(t, self.dictionary), derivesList))
+         self.derives = list(filter(lambda t: not traitRequiresManualImpl(t, self.dictionary), derivesList))
+         if all(
+@@ -8402,6 +8403,17 @@ class CGDictionary(CGThing):
+             for member in dictionary.members
+         ]
+
++        # Dictionary values outlive the borrowed JS string used for direct
++        # method parameters. Opt in only when exact UTF-16 code units matter.
++        code_units = set(dictionary_config.get("code_units", []))
++        for member, info in self.memberInfo:
++            if member.identifier.name in code_units:
++                assert member.type.tag() == IDLType.Tags.domstring and not member.type.nullable()
++                assert member.defaultValue is None
++                info.declType = CGGeneric("crate::str::CodeUnits<std::sync::Arc<[u16]>>")
++                code_units.remove(member.identifier.name)
++        assert not code_units, f"Unknown code_units members in {dictionary.identifier.name}: {code_units}"
++
+         self.parentNeedsToBeTraced = self.dictionary.parent and type_needs_tracing(self.dictionary.parent)
+
+     def define(self) -> str:
+diff --git a/components/script_bindings/conversions.rs b/components/script_bindings/conversions.rs
+index b1ae47d780ffe770478b7dcf325c4178ac711b60..27d72a43285f07bccc5b32e33bc2629d71d72148 100644
+--- a/components/script_bindings/conversions.rs
++++ b/components/script_bindings/conversions.rs
+@@ -2,6 +2,7 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
++use std::sync::Arc;
+ use std::{ffi, ptr, slice};
+
+ use js::context::JSContext;
+@@ -34,7 +35,7 @@ use crate::js::JS_GetProperty;
+ use crate::num::Finite;
+ use crate::reflector::{DomObject, Reflector};
+ use crate::root::{Dom, DomRoot};
+-use crate::str::{ByteString, CodeUnits, DOMString, USVString};
++use crate::str::{BorrowedDOMString, ByteString, CodeUnits, DOMString, USVString, to_js_string};
+ use crate::trace::RootedTraceableBox;
+ use crate::utils::{DOMClass, DOMJSClass};
+
+@@ -112,6 +113,25 @@ impl FromJSValConvertible for USVString {
+     }
+ }
+
++/// <https://webidl.spec.whatwg.org/#js-DOMString>
++impl FromJSValConvertible for CodeUnits<Arc<[u16]>> {
++    type Config = StringificationBehavior;
++
++    fn from_jsval(
++        cx: &mut JSContext,
++        value: HandleValue,
++        null_behavior: StringificationBehavior,
++    ) -> Result<ConversionResult<Self>, ()> {
++        if null_behavior == StringificationBehavior::Empty && value.get().is_null() {
++            return Ok(ConversionResult::Success(CodeUnits(Arc::default())));
++        }
++        rooted!(&in(cx) let mut string = ptr::null_mut::<js::jsapi::JSString>());
++        to_js_string(cx, value, &mut string.handle_mut()).map_err(|_| ())?;
++        let name = BorrowedDOMString::from_js_string(string.handle());
++        Ok(ConversionResult::Success(CodeUnits(name.to_code_units(cx))))
++    }
++}
++
+ impl<T: AsRef<[u16]>> ToJSValConvertible for CodeUnits<T> {
+     /// <https://webidl.spec.whatwg.org/#js-DOMString>
+     fn to_jsval(&self, cx: &mut JSContext, mut rval: MutableHandleValue) {
+diff --git a/components/script_bindings/trace.rs b/components/script_bindings/trace.rs
+index ddc5747c93439697a0072b8f138627a220c45b0c..2216665ae44585b071d0bce9cf93e9a5c21d3737 100644
+--- a/components/script_bindings/trace.rs
++++ b/components/script_bindings/trace.rs
+@@ -89,6 +89,7 @@ macro_rules! unsafe_no_jsmanaged_fields(
+ );
+
+ unsafe_no_jsmanaged_fields!(USVString);
++unsafe_no_jsmanaged_fields!(crate::str::CodeUnits<std::sync::Arc<[u16]>>);
+ unsafe_no_jsmanaged_fields!(Error);
+ unsafe_no_jsmanaged_fields!(Box<dyn TaskBox>);
+
+diff --git a/components/script_bindings/webidls/CacheStorage.webidl b/components/script_bindings/webidls/CacheStorage.webidl
+index 7402937913d08273737f1df9f0d6307753fdf34d..6846a6433e5c2ef92fb55b10fbee2f2a696713fd 100644
+--- a/components/script_bindings/webidls/CacheStorage.webidl
++++ b/components/script_bindings/webidls/CacheStorage.webidl
+@@ -5,8 +5,13 @@
+ // https://w3c.github.io/ServiceWorker/#cachestorage
+ [Pref="dom_serviceworker_enabled", SecureContext, Exposed=(Window,Worker)]
+ interface CacheStorage {
++  [NewObject] Promise<(Response or undefined)> match(RequestInfo request, optional MultiCacheQueryOptions options = {});
+   [NewObject] Promise<boolean> has(DOMString cacheName);
+   [NewObject] Promise<Cache> open(DOMString cacheName);
+   [NewObject] Promise<boolean> delete(DOMString cacheName);
+   [NewObject] Promise<sequence<DOMString>> keys();
+ };
++
++dictionary MultiCacheQueryOptions : CacheQueryOptions {
++  DOMString cacheName;
++};
+diff --git a/components/shared/storage/cache_storage.rs b/components/shared/storage/cache_storage.rs
+index 2a9bdb1ad88bc876ff74d7dde35a71dccc4d20d8..8c538e8bc36da722176ee7af99278a59f51fdd35 100644
+--- a/components/shared/storage/cache_storage.rs
++++ b/components/shared/storage/cache_storage.rs
+@@ -155,6 +155,15 @@ pub type CacheName = Arc<[u16]>;
+
+ #[derive(Clone, Debug, Deserialize, Serialize)]
+ pub enum CacheStorageThreadMessage {
++    /// <https://w3c.github.io/ServiceWorker/#cache-storage-match>
++    Match {
++        origin: ImmutableOrigin,
++        cache_name: Option<CacheName>,
++        request: Box<RequestBuilder>,
++        options: CacheQueryOptions,
++        client: Box<RequestClient>,
++        callback: GenericCallback<CacheOperationResponse>,
++    },
+     /// <https://w3c.github.io/ServiceWorker/#cache-storage-has>
+     HasCache {
+         cache_name: CacheName,
+diff --git a/components/storage/cache_storage.rs b/components/storage/cache_storage.rs
+index 5d69b33c55f35da8a4c8a04c217f2a0f5a240ea7..4c0195bcf546b8c4c2e866cdb106ed314febf972 100644
+--- a/components/storage/cache_storage.rs
++++ b/components/storage/cache_storage.rs
+@@ -33,6 +33,16 @@ trait CacheStorageEngine {
+     /// Runs a queued operation or releases a cache after its last reference is dropped.
+     fn handle_event(&mut self, event: CacheEvent);
+
++    /// <https://w3c.github.io/ServiceWorker/#cache-storage-match>
++    fn match_response(
++        &self,
++        origin: &ImmutableOrigin,
++        cache_name: Option<&[u16]>,
++        request: &RequestBuilder,
++        options: &CacheQueryOptions,
++        client: &RequestClient,
++    ) -> Result<Vec<CachedResponse>, CacheMatchError>;
++
+     /// <https://w3c.github.io/ServiceWorker/#cache-storage-has>
+     fn has_cache(
+         &self,
+@@ -73,8 +83,8 @@ fn request_matches_cached_item(
+     response: &Response,
+     options: &CacheQueryOptions,
+ ) -> bool {
+-    // Step 1: If options["ignoreMethod"] is false and request’s method is not `GET`, return false.
+-    if !options.ignore_method && request.method != Method::GET {
++    // Step 1: If options["ignoreMethod"] is false and requestQuery’s method is not `GET`, return false.
++    if !options.ignore_method && query.method != Method::GET {
+         return false;
+     }
+
+@@ -445,6 +455,39 @@ impl CacheStorageEngine for MemCacheStorageEngine {
+         }
+     }
+
++    /// <https://w3c.github.io/ServiceWorker/#cache-storage-match>
++    fn match_response(
++        &self,
++        origin: &ImmutableOrigin,
++        cache_name: Option<&[u16]>,
++        request: &RequestBuilder,
++        options: &CacheQueryOptions,
++        client: &RequestClient,
++    ) -> Result<Vec<CachedResponse>, CacheMatchError> {
++        // Only current names, in insertion order. Do not create a cache on a miss.
++        if let Some(caches) = self.caches_by_origin.get(origin) {
++            for (name, reference) in caches {
++                if cache_name.is_some_and(|target| target != name.as_ref()) {
++                    continue;
++                }
++                let Some(cache) = self.caches.get(&reference.id) else {
++                    continue;
++                };
++                let matches = cache.match_all(
++                    CacheMatchMode::First,
++                    Some(request),
++                    options,
++                    origin.clone(),
++                    client,
++                )?;
++                if !matches.is_empty() {
++                    return Ok(matches);
++                }
++            }
++        }
++        Ok(Vec::new())
++    }
++
+     /// <https://w3c.github.io/ServiceWorker/#cache-storage-has>
+     /// The parallel steps.
+     fn has_cache(
+@@ -655,6 +698,31 @@ where
+                 },
+             };
+             match message {
++                CacheStorageThreadMessage::Match {
++                    origin,
++                    cache_name,
++                    request,
++                    options,
++                    client,
++                    callback,
++                } => {
++                    let result = self.engine.match_response(
++                        &origin,
++                        cache_name.as_deref(),
++                        &request,
++                        &options,
++                        &client,
++                    );
++                    if callback
++                        .send(CacheOperationResponse::MatchResult {
++                            mode: CacheMatchMode::First,
++                            result,
++                        })
++                        .is_err()
++                    {
++                        error!("Failed to send CacheStorage match result to script.");
++                    }
++                },
+                 CacheStorageThreadMessage::HasCache {
+                     cache_name,
+                     callback,

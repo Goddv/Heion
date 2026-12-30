@@ -21,6 +21,10 @@ stylo_static_prefs = { path = "../servo-stylo/stylo_static_prefs" }
 stylo_traits = { path = "../servo-stylo/style_traits" }
 
 [env]
+# A background page can stop allocating immediately after releasing its DOM.
+# Return unused pages without relying on another allocation to advance decay.
+JEMALLOC_SYS_WITH_MALLOC_CONF = "dirty_decay_ms:0"
+
 # Match Servo 0.8's 8 MiB Stylo worker stack for deeply nested DOMs.
 SERVO_STYLE_THREAD_STACK_SIZE_KB = "8192"
 

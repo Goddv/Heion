@@ -507,7 +507,7 @@ pub(crate) fn draw(root: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<
     *root.visuals_mut() = theme::visuals(&palette);
 
     // Registered before the steps, so what is on them wins over it.
-    let empty = root.interact(window, grid_id().with("click"), Sense::click());
+    let empty = root.interact(window, grid_id().with("click"), Sense::CLICK);
     if motion
         && empty.clicked()
         && let Some(at) = empty.interact_pointer_pos()
@@ -2243,7 +2243,7 @@ fn primary_pill(ui: &Ui, centre: Pos2, label: &str, ending: f32, view: &View) ->
             egui::StrokeKind::Outside,
         );
     }
-    let ink = crate::widgets::control_ink(palette, 1.0);
+    let ink = crate::widgets::control_ink(palette, raised, 1.0);
     let left = rect.center().x - content * 0.5;
     let after = left + text.size().x + 8.0 + 2.5 * lift * (1.0 - ending);
     let glyph = Rect::from_min_size(

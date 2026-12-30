@@ -2,13 +2,18 @@
 
 use super::*;
 
+mod resize;
+pub(crate) use resize::{
+    STEP as RESIZE_STEP, draw_axis_grip, draw_grip, reset_sidebar_width, resize_axis_delta,
+    resize_delta,
+};
+
 /// Snap a rect in points to the physical pixel grid, so shapes drawn in
 /// points and the GL blit (computed in pixels) agree exactly.
 /// Width of the sidebar, in points.
 pub const SIDEBAR_DEFAULT_WIDTH: f32 = 248.0;
 pub(super) const SIDEBAR_MIN_WIDTH: f32 = 200.0;
 pub(super) const SIDEBAR_MAX_WIDTH: f32 = 380.0;
-pub const SIDEBAR_ID: &str = "heion_sidebar";
 pub(super) const SIDEBAR_MARGIN: Margin = Margin {
     left: 12,
     right: 10,
@@ -115,10 +120,7 @@ pub(super) fn draw_sidebar(
             .resizable(false)
             .exact_size(shown)
     } else if settled {
-        Panel::left(SIDEBAR_ID)
-            .resizable(true)
-            .default_size(stored)
-            .size_range(SIDEBAR_MIN_WIDTH..=cap)
+        resize::panel(root, stored, cap)
     } else {
         Panel::left(SIDEBAR_MORPH_ID)
             .resizable(false)
@@ -220,6 +222,7 @@ pub(super) fn draw_sidebar(
     if !settled || capped {
         return reserved;
     }
+    resize::refresh_focus(root);
     let width = sidebar_width(root.ctx(), chrome.settings);
     if !root.ctx().egui_is_using_pointer() && (width - stored).abs() > 0.5 {
         chrome.settings.sidebar_width = width;
@@ -364,6 +367,10 @@ pub(super) fn sidebar_body(
         ui.scope_id().with("sidebar_drag"),
         actions,
     );
+
+    if chrome.settings.layout.is_sidebar() && ui.is_enabled() {
+        resize::paint_grip(ui, &palette);
+    }
 
     // Bottom utility bar first, so the scroll area gets the rest.
     let mut dock = Rect::NOTHING;
@@ -725,7 +732,7 @@ pub(crate) fn sidebar_trigger_contains(
 /// The sidebar's width: what the user last dragged it to this session,
 /// otherwise what they left it at in a previous one, otherwise the default.
 pub(super) fn sidebar_width(ctx: &egui::Context, settings: &Settings) -> f32 {
-    egui::PanelState::load(ctx, Id::unique(SIDEBAR_ID))
+    egui::PanelState::load(ctx, resize::panel_id(ctx))
         .map(|state| state.outer_rect.width())
         .unwrap_or(settings.sidebar_width)
         .clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)

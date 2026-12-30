@@ -1,17 +1,21 @@
 # Updates
 
 Open `heion://updates` to see your installed version and bundled release
-notes. In **Heion 0.3.0**, codenamed **Fjord**, **Settings → About & Updates
+notes. In **Heion 0.3**, codenamed **Fjord**, **Settings → About & Updates
 → Release Notes** opens the same page. The preview and notes work offline.
 
-1. **Horizon** — Switch between sunrise over Earth and the night sky.
+1. **Keyboard focus** — New in 0.3.1. Press Tab to highlight the handle
+   beside the sample sidebar. Drag it or use the left and right arrow
+   keys. Your real sidebar stays the same width. Open **Tab Management**
+   to review open tabs and memory usage.
+2. **Horizon** — Switch between sunrise over Earth and the night sky.
    The preview leaves your theme and New Tab unchanged. Select
    **Backdrop** to choose a scene for your own tabs.
-2. **Match window** — Compare the plain Basic window with Neutral, which
+3. **Match window** — Compare the plain Basic window with Neutral, which
    adds a hint of your accent. Open **Appearance** to set your preferred
    base. [Match window](SETTINGS.md#match-new-tab-to-the-window) carries
    that look into New Tab.
-3. **Tab volume** — Adjust Rain and Chimes separately and try muting one.
+4. **Tab volume** — Adjust Rain and Chimes separately and try muting one.
    This is a silent preview. Your open tabs keep their volume. Open
    **Tab Management** to find a playing tab.
 
@@ -180,16 +184,16 @@ earlier Zervo builds. For example, `0.1.0.1` uses Cargo
 version `0.1.0+1`, tag `heion-v0.1.0.1`, and Sparkle build `1.1.1`. The next
 fix release `0.1.1` uses Sparkle build `1.1.100`.
 
-Heion 0.3 is a feature release. Check these values when testing an upgrade
-from the previous hotfix.
+Test the 0.3.1 candidate from the public 0.3.0 release. These are the
+expected identifiers when preparing the next release.
 
-| Identifier | Previous | Fjord |
-| --- | --- | --- |
-| Public version and update feeds | `0.2.9.3` | `0.3.0` |
-| Git tag | `heion-v0.2.9.3` | `heion-v0.3.0` |
-| Cargo version | `0.2.9+3` | `0.3.0` |
-| macOS bundle build | `1.2.903` | `1.3.0` |
-| Windows MSIX version | `0.2.9.3` | `0.3.0.0` |
+| Identifier | Before Fjord | Fjord | Next fix |
+| --- | --- | --- | --- |
+| Public version and update feeds | `0.2.9.3` | `0.3.0` | `0.3.1` |
+| Git tag | `heion-v0.2.9.3` | `heion-v0.3.0` | `heion-v0.3.1` |
+| Cargo version | `0.2.9+3` | `0.3.0` | `0.3.1` |
+| macOS bundle build | `1.2.903` | `1.3.0` | `1.3.100` |
+| Windows MSIX version | `0.2.9.3` | `0.3.0.0` | `0.3.1.0` |
 
 Verify bundle identity, updater key, architecture, feed and signing mode
 before using a previous build as a delta source. The separate

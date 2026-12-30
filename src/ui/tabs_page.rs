@@ -538,11 +538,11 @@ pub(super) fn state_of(chrome: &ChromeContext, tab: &Tab) -> State {
 }
 
 /// "Seen 5 min ago", or that the tab has not been opened since launch.
-fn seen(chrome: &ChromeContext, tab: &Tab, state: State) -> String {
+fn seen(tab: &Tab, state: State) -> String {
     if state == State::Front {
         return tr("tabs-seen-now").to_owned();
     }
-    let Some(at) = chrome.browser.last_seen.get(&tab.id) else {
+    let Some(at) = tab.last_seen else {
         return tr("tabs-seen-never").to_owned();
     };
     let minutes = at.elapsed().as_secs() / 60;
@@ -875,7 +875,7 @@ fn tab_row(ui: &mut Ui, chrome: &ChromeContext, entry: &Entry, actions: &mut Vec
         FontId::proportional(13.5),
         palette.text,
     );
-    let location = format!("{} · {}", meta(entry), seen(chrome, tab, state));
+    let location = format!("{} · {}", meta(entry), seen(tab, state));
     crate::overlay_glass::row_label(
         ui,
         lines.translate(vec2(0.0, 9.0)),

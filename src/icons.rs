@@ -349,8 +349,7 @@ pub(crate) fn paint_icon_button(
     }
 }
 
-/// Icon-only controls with a persistent selection. An idle tool has no
-/// separate bezel. Use the same state transitions for custom pane glyphs.
+/// Tools with a persistent selection, with or without a label.
 pub(crate) fn tool_ink(ui: &Ui, response: &Response, palette: &Palette, selected: bool) -> Color32 {
     if !response.enabled() || !response.sense.senses_click() {
         return palette.text_muted.gamma_multiply(0.38);
@@ -367,22 +366,14 @@ pub(crate) fn tool_ink(ui: &Ui, response: &Response, palette: &Palette, selected
     let pressed = ease("held", response.is_pointer_button_down_on());
     let rect = response.rect;
     let radius = palette.rounding(Tier::Row, rect);
-    ui.painter().rect_filled(
-        rect,
-        radius,
-        palette.text.gamma_multiply(0.07 * over + 0.07 * pressed),
-    );
-    ui.painter()
-        .rect_filled(rect, radius, palette.accent.gamma_multiply(0.2 * chosen));
+    let (fill, ink) = palette.tool_colors(chosen, over, pressed);
+    ui.painter().rect_filled(rect, radius, fill);
     if response.has_focus() {
-        paint_focus(ui, palette, rect, Tier::Row);
+        ui.painter()
+            .rect_stroke(rect, radius, Stroke::new(1.5, ink), StrokeKind::Inside);
     }
     response.clone().on_hover_cursor(CursorIcon::PointingHand);
-    crate::theme::mix(
-        crate::theme::mix(palette.text_muted, palette.text, over),
-        palette.accent_ink(),
-        chosen,
-    )
+    ink
 }
 
 pub(crate) fn labelled_button(

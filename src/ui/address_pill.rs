@@ -90,7 +90,7 @@ pub(super) fn draw_address_pill(
     // The New Tab page already has a large search field and engine picker.
     // Give it a page title in the wide toolbar, like the other built-in
     // pages. Keep the search prompt when the field lives in the sidebar.
-    let empty = chrome.browser.address_bar.is_empty();
+    let empty = chrome.browser.address_bar().is_empty();
     let new_tab = empty
         && chrome
             .browser
@@ -349,7 +349,7 @@ pub(super) fn draw_address_pill(
         zoom.width(&inner) + inner.spacing().item_spacing.x
     });
     let width = (inner.available_width() - right_inset).max(1.0);
-    let address = &chrome.browser.address_bar;
+    let address = chrome.browser.address_bar();
     // A built-in page reads by its name, the way the sidebar already shows
     // it, rather than as a `heion://` address nobody typed.
     let site = pill_site(address).or_else(|| {

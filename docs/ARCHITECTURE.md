@@ -81,10 +81,29 @@ The loader reads profiles that saved only pins and folders. The active web tab
 gets a `WebView` at launch. Other restored tabs get one the first time they
 are selected.
 
+[Tab](../src/state/tab.rs) owns its last activity time, page state and
+optional Settings navigation. Moving a tab moves the time with it. Closing
+a tab drops that state. Servo notifications supply the URL and title.
+A popup may already have a title when adopted. The address field borrows
+the active URL. The event loop still checks loading and navigation flags
+because a reload can change them without another notification.
+
 Loaded tabs share the window’s offscreen context. Switching shows and focuses
 the selected view and hides the others. The last reference to a view closes it.
 `favicons.rs` stores small thumbnails keyed by HTTP origin. Restored tabs,
 History, Favourites, and New Tab reuse cached icons before a page loads.
+Closing, sleeping or losing a view clears its per-page Quiet state and
+queues cleanup of its live icon. The [preview cache](../src/tab_previews.rs)
+holds up to 64 public pictures. At 1× a 272 × 170 texture covers the card.
+At 2× and above it retains the previous 480 × 300 ceiling. That is 11.3 MiB
+and 35.2 MiB respectively for 64 RGBA8 textures before driver overhead.
+
+Heion keeps its current winit and egui integration. The [resize helpers](../src/ui/sidebar/resize.rs)
+serve both splitters and the Updates demo. The [Split View module](../src/redraw/split.rs)
+owns pane geometry and divider interaction. [Dashboard editing](../src/newtab/edit.rs)
+uses the same placement rules for keys and drags. Servo already brings Tokio for
+networking and Argon2 via WebCrypto. Neither needs another instance in
+the chrome. Timer-based page cleanup runs on the existing script event loop.
 
 Internal pages such as `heion://settings`, `heion://newtab`, and
 `heion://history` are drawn by egui directly in the content rect.
@@ -106,8 +125,8 @@ no override.
 
 ### Release previews
 
-The [Updates tour](../src/ui/updates_page/tour.rs) reuses the Horizon
-renderer, window palette and tab volume controls. Each example keeps its
+The [Updates tour](../src/ui/updates_page/tour.rs) reuses the sidebar grip,
+Horizon renderer, window palette and tab volume controls. Each example keeps its
 state in the page UI. Only explicit navigation buttons send browser actions.
 The website [runs its own examples](site/highlights.js) with captures of
 the corresponding builds. Its Rain and Chimes samples start on request.

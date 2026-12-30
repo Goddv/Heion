@@ -6,7 +6,7 @@ and describe it there. [PARITY.md](PARITY.md) records the current gaps
 against Safari and Firefox, and [TESTING.md](TESTING.md) is the smoke
 checklist.
 
-This roadmap covers Heion 0.3.0 (Fjord) on macOS, Linux and Windows.
+This roadmap covers the Heion 0.3.1 candidate (Fjord) on macOS, Linux and Windows.
 Use the [release checklist](RELEASING.md#review-the-draft) for package
 and update checks before publication.
 For each item, record the Heion build, the OS and architecture, and the
@@ -28,7 +28,7 @@ regression fixture and run the affected
   the current browser usable. The [package tests](PARITY.md#update-validation)
   used a separate process to restart Heion.
 - [ ] **Live updates.** After publication, follow the [update checklist](UPDATES.md#smoke-test-a-release)
-  from 0.2.9.3 on all three platforms. Record the version offered, the
+  from 0.3.0 on all three platforms. Record the version offered, the
   installer selected and whether the same profile reopens.
 
 - [ ] **Snap Store.** Register the `heion` name, add the store credentials
@@ -49,12 +49,19 @@ regression fixture and run the affected
 
 ## 3. Daily browsing
 
-- [ ] **Keyboard focus and contrast.** In dark mode, check the selected
-  Search, Open tabs and Actions labels against the tinted command bar.
-  Keep the focus ring on filled buttons visible against both the button
-  and its card. Test Backdrop and Tab Management in Updates. Trace the
-  unmarked Tab stop between a tab’s close button and the page on macOS.
-  Repeat with a light theme and custom Space colours.
+- [ ] **Prevent loss of work during tab sleep.** Have the engine report
+  edited forms, capture, active calls and pending uploads. Test a page
+  with a draft beside an idle reader tab. Exempt the draft from automatic
+  and bulk sleep and support a per-site exception. Keep automatic sleep
+  opt-in until those protections and wake tests pass.
+- [ ] **Memory under pressure.** Separate retained Back history, the HTTP
+  cache and active pages in a repeatable browsing test. Test a byte budget
+  for cached responses, then consider releasing safe background pages on
+  OS memory warnings. Record navigation time and Back/Forward state as well
+  as memory. See [browser comparison](PARITY.md#tab-memory).
+- [ ] **Desktop keyboard verification.** Repeat the [focus walk](TESTING.md#keyboard-and-tab-memory)
+  on physical Linux and Windows systems and with VoiceOver on macOS. Cover
+  high contrast, a dim custom accent, magnification and both split directions.
 
 - [ ] **Site data controls.** Include IndexedDB and Cache Storage in the
   browser’s site list and clearing actions. Coordinate open connections,
@@ -85,8 +92,8 @@ regression fixture and run the affected
   and failures separately per platform. Compare the same sequence against
   a local Media Source fixture and log buffer ranges and player errors.
 
-- [ ] **WebRTC data channels.** In both 0.2.9.2 and 0.2.9.3 for Apple
-  silicon, the [Web API fixture](../tests/rendering/web-apis.html) receives
+- [ ] **WebRTC data channels.** The 0.3.0 app and the 0.3.1 candidate on
+  Apple silicon still fail the offer check. In 0.2.9.2 and 0.2.9.3 the [Web API fixture](../tests/rendering/web-apis.html) receives
   an empty offer from Servo's generic WebRTC backend. Check offer and
   answer generation and transfer a message between two local peers before
   claiming data channel support. Keep the device permission checks in place.

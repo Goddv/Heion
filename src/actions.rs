@@ -217,6 +217,7 @@ impl RunningApp {
                 };
                 state.activate_tab(tab_id);
                 let ctx = &self.egui_glow.egui_ctx;
+                egui::Popup::close_all(ctx);
                 let origin = ui::address_pill_rect(ctx).unwrap_or_else(|| {
                     let screen = ctx.content_rect();
                     egui::Rect::from_center_size(
@@ -230,9 +231,10 @@ impl RunningApp {
             UiAction::OpenCommand(_) | UiAction::OpenCommandFrom(_) => {
                 if self.settings.seen_setup && state.controls.borrow().is_empty() {
                     let mut browser = state.browser.borrow_mut();
+                    egui::Popup::close_all(&self.egui_glow.egui_ctx);
                     let bar = match action {
                         UiAction::OpenCommand(mode) => {
-                            ui::CommandBar::new(mode, &browser.address_bar)
+                            ui::CommandBar::new(mode, browser.address_bar())
                         },
                         UiAction::OpenCommandFrom(rect) => ui::CommandBar::from_new_tab(rect),
                         _ => unreachable!(),
@@ -813,9 +815,7 @@ impl RunningApp {
                 settings.save();
                 // egui remembers the panel's width itself, and would otherwise
                 // keep the old one until the next launch.
-                self.egui_glow.egui_ctx.data_mut(|data| {
-                    data.remove::<egui::PanelState>(egui::Id::unique(ui::SIDEBAR_ID));
-                });
+                ui::reset_sidebar_width(&self.egui_glow.egui_ctx);
                 state.window.request_redraw();
             },
             UiAction::RestartDownload(id) => {

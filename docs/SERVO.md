@@ -15,6 +15,12 @@ The build keeps its managed checkout beside the main
 Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
 `CARGO_TARGET_DIR`.
 
+The macOS 0.3.1 candidate pairs [upstream 752f3bc3a75](https://github.com/servo/servo/commit/752f3bc3a75ca4c0cca113b99af839014d1f196f)
+with [fork f4c5daab8a6](https://github.com/Goddv/servo/commit/f4c5daab8a66c9d3b046343737751dde586a2147).
+Upstream now supplies `Cache.add` and `Cache.addAll`. Preparation selects
+the [smaller patch](../patches/servo/with-cache-add/cache-storage.patch)
+for this revision and keeps the previous variants for older checkouts.
+
 The Heion 0.3.0 build tested on macOS pairs [upstream 10f7f5d2441](https://github.com/servo/servo/commit/10f7f5d2441)
 with [fork f4c5daab8a6](https://github.com/Goddv/servo/commit/f4c5daab8a6).
 The cache patch extends upstream’s `Cache.match()` and `matchAll()`. Check
@@ -41,7 +47,13 @@ either.
 
 ## Changes carried on the fork
 
-Heion 0.3 applies three local patches after merging upstream.
+The [document cleanup patch](../patches/servo/collect-discarded-documents.patch)
+requests one collection on the affected script thread two seconds after a
+top-level document is discarded. Other discards in that interval share the
+request. The callback holds no reference to the document. Cached history
+entries remain live and a change of tab alone schedules no collection.
+
+The other local patches apply after merging upstream.
 [Cache Storage](../patches/servo/cache-storage.patch)
 implements lookups and atomic batch fetches on the existing in-memory
 store. It does not persist responses across restarts. [Media metadata](../patches/servo/media-duration.patch)

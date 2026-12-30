@@ -3,7 +3,7 @@ members = ["heion-core"]
 
 [package]
 name = "heion"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 rust-version = "1.100"
 license = "MPL-2.0"
@@ -90,7 +90,7 @@ servo-allocator = { version = "=0.9.0", features = ["use-jemalloc"] }
 
 # The version is here as well as the path so this is not a wildcard
 # dependency, which `cargo deny check bans` rejects and rightly so.
-heion-core = { package = "heion-core", path = "heion-core", version = "0.3.0" }
+heion-core = { package = "heion-core", path = "heion-core", version = "0.3.1" }
 
 # ── Chrome ────────────────────────────────────────────────────────────────
 egui = { version = "0.38.0", features = ["default_fonts"] }
@@ -172,14 +172,15 @@ base64 = "0.22"
 # two declarations, so leaving it off here would switch Servo's defaults back
 # on for this target alone.
 servo = { version = "=0.9.0", default-features = false, features = ["no-wgl"] }
-# Page notifications as Windows toasts. Already in the build, through the
-# engine's dependencies.
+# Native notifications, package identity, registry and process memory.
 windows = { version = "0.62", features = [
     "Data_Xml_Dom",
     "Foundation",
     "UI_Notifications",
     "Win32_Storage_Packaging_Appx",
+    "Win32_System_ProcessStatus",
     "Win32_System_Registry",
+    "Win32_System_Threading",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

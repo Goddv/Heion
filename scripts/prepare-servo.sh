@@ -168,12 +168,15 @@ patched_tree="$(
     # Engine changes live on the fork; a patch here is one not yet moved there.
     for patch in "$PWD"/patches/servo/*.patch; do
         [ -e "$patch" ] || continue
-        # Servo #50723 and #50738 provide realm-aware Cache.match and matchAll.
-        # Extend that implementation on newer trees, retaining the standalone
-        # implementation for older fork pins that lack it.
-        if [ "${patch##*/}" = cache-storage.patch ] &&
-            servo grep -q --cached '^pub enum CacheMatchMode' -- components/shared/storage/cache_storage.rs; then
-            patch="$PWD/patches/servo/with-cache-match/cache-storage.patch"
+        # Extend only what this revision lacks. Servo gained match/matchAll
+        # first, then add/addAll. Older pins still need the local implementations.
+        if [ "${patch##*/}" = cache-storage.patch ]; then
+            cache_types=components/shared/storage/cache_storage.rs
+            if servo grep -q --cached '^pub enum CacheBatchError' -- "$cache_types"; then
+                patch="$PWD/patches/servo/with-cache-add/cache-storage.patch"
+            elif servo grep -q --cached '^pub enum CacheMatchMode' -- "$cache_types"; then
+                patch="$PWD/patches/servo/with-cache-match/cache-storage.patch"
+            fi
         fi
         if servo apply --cached --reverse --check "$patch" 2>/dev/null; then
             note "already applied: ${patch##*/}"

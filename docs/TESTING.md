@@ -6,12 +6,37 @@ the Servo revisions from the release. Use a disposable profile for tests that
 clear site data or terminate the app.
 [TODO.md](TODO.md) tracks automated coverage and pending features.
 
-For Heion 0.3.0 (Fjord), keep New Tab, Settings, Updates and a regular web
+For Heion 0.3.1 (Fjord), keep New Tab, Settings, Updates and a regular web
 page open in separate tabs of one window. Switch between them as settings
 change. Restart for persistence, migration, update and startup checks.
 Record the display server and renderer from **About & Updates** where
 available. See [platform validation](PARITY.md#platform-validation) for
 which paths still need physical hardware.
+
+## Keyboard and tab memory
+
+On macOS, run [the local benchmark](PERFORMANCE.md) on both packages.
+Keep the screen scale and build features the same across runs.
+
+- [ ] In both themes try a light, dark and saturated Space accent. Traverse
+      the sidebar in both directions. Each stop has a visible indicator.
+      Resize the handle with arrows, switch tabs and check the new width.
+      Repeat on the Split View divider in both orientations. Double-click
+      to reset. Check the Mac title bar and empty wallpaper take no stops.
+- [ ] Open the Space picker and use the address shortcut. The picker closes.
+      Select Search, Open tabs and Actions. Read each label against its fill.
+      Check focus on a selected tool and on a filled action in Updates.
+- [ ] Move and resize a widget with arrow keys at the edge of the grid.
+      Reposition a cropped picture. A picture that fits needs no crop stop.
+- [ ] Open a dozen local pages, check titles after redirects, pushState
+      and changes to document.title, then close them. Repeat within one
+      tab with location.replace. Record resident memory, physical footprint
+      and navigation times after 13 seconds idle. Repeat with Back history
+      intact and check form values on Back. Use identical profiles and builds.
+- [ ] In Tab Management, sleep background tabs during playback and loading.
+      Check both split panes, pins, loading pages and media stay live.
+      Select a sleeping page and confirm that it reloads at its saved URL.
+      Repeat after moving a tab to another Space.
 
 ## Chrome
 - [ ] In Settings, alternate between General and About & Updates, then
@@ -309,7 +334,10 @@ place of ⌘ for these shortcuts on Windows and Linux.
 
 - [ ] From **Settings → About & Updates → Release Notes**, open
       `heion://updates`. Check the installed version and the newest
-      expanded release. Toggle Horizon between sunrise over Earth and
+      expanded release. Move the sample sidebar with the pointer and arrow
+      keys. Check the browser sidebar stays put. Open Tab Management by
+      click and again with Tab and Enter. Choose **02 Horizon**.
+      Toggle Horizon between sunrise over Earth and
       night with the pointer and keyboard. Check the theme and New Tab
       backdrop stay unchanged. Switch the app theme with Updates open.
       Check the header, icon, preview, text and release history. Repeat

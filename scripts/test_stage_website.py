@@ -22,6 +22,7 @@ class WebsiteTests(unittest.TestCase):
         self.work = Path(temp.name)
         docs = self.work / "docs"
         shutil.copytree(ROOT / "docs/site", docs / "site")
+        shutil.copytree(ROOT / "docs/preview", docs / "preview")
         shutil.copyfile(ROOT / "docs/index.html", docs / "index.html")
         self.output = self.work / "_site"
 
@@ -123,6 +124,17 @@ class WebsiteTests(unittest.TestCase):
         self.assertIn("Heion 0.3 · Codename Fjord", page)
         self.assertNotIn("Heion 0.3 preview", page)
         self.assertNotIn("0.2 interface", page)
+        self.assertNotIn("data-focus-preview", page)
+        self.assertIn("Updates <span>Tab volume</span>", page)
+
+    def test_keyboard_preview_follows_public_release(self):
+        page = self.stage("0.3.1")
+        self.assertIn('id="tour-stage" data-focus-preview', page)
+        self.assertIn("Updates <span>Keyboard focus</span>", page)
+        for theme in ("day", "night"):
+            source = ROOT / "docs/preview" / f"Heion-0.3.1-focus-{theme}.webp"
+            staged = self.output / "site" / f"fjord-focus-{theme}.webp"
+            self.assertEqual(staged.read_bytes(), source.read_bytes())
 
     def test_unavailable_installers_do_not_publish(self):
         for flag in ("draft", "prerelease", "missing"):

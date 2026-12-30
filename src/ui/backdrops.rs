@@ -470,28 +470,9 @@ fn placing(ui: &mut Ui, palette: &Palette, photo: &Photo, focus: &mut [f32; 2]) 
     let fitted = size * (room / size).min_elem();
     let (slot, _) = ui.allocate_exact_size(vec2(room.x, fitted.y), Sense::hover());
     let at = Rect::from_center_size(slot.center(), fitted);
-    let response = ui
-        .interact(
-            at,
-            Id::unique("heion_backdrop_focus"),
-            Sense::click_and_drag(),
-        )
-        .on_hover_cursor(CursorIcon::Grab);
     let page = ui.ctx().content_rect().size();
     let part = in_view(size, page, *focus).size();
-    if let Some(pointer) = response.interact_pointer_pos() {
-        let along = |at: f32, from: f32, length: f32, part: f32, was: f32| {
-            if part > 0.995 {
-                was
-            } else {
-                (((at - from) / length - part * 0.5) / (1.0 - part)).clamp(0.0, 1.0)
-            }
-        };
-        *focus = [
-            along(pointer.x, at.min.x, at.width(), part.x, focus[0]),
-            along(pointer.y, at.min.y, at.height(), part.y, focus[1]),
-        ];
-    }
+    let response = crop_handle(ui, at, part, focus);
     let view = in_view(size, page, *focus);
     let lit = Rect::from_min_max(
         at.lerp_inside(view.min.to_vec2()),
@@ -513,10 +494,22 @@ fn placing(ui: &mut Ui, palette: &Palette, photo: &Photo, focus: &mut [f32; 2]) 
         Stroke::new(1.5, palette.accent),
         StrokeKind::Inside,
     );
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Unknown, true, tr("newtab-backdrops-place"))
-    });
-    if part.min_elem() < 0.995 {
+    if let Some(response) = response {
+        if response.has_focus() {
+            // The photo can be any colour, even the current accent.
+            ui.painter().rect_stroke(
+                lit,
+                radius,
+                Stroke::new(1.5, Color32::BLACK),
+                StrokeKind::Outside,
+            );
+            ui.painter().rect_stroke(
+                lit,
+                radius,
+                Stroke::new(1.5, Color32::WHITE),
+                StrokeKind::Inside,
+            );
+        }
         ui.add_space(4.0);
         ui.label(
             RichText::new(tr("newtab-backdrops-place"))
@@ -524,4 +517,82 @@ fn placing(ui: &mut Ui, palette: &Palette, photo: &Photo, focus: &mut [f32; 2]) 
                 .color(palette.text_muted),
         );
     }
+}
+
+/// A cover crop only overflows along one axis. Keep the other coordinate
+/// intact for a window with a different shape. No crop means no Tab stop.
+fn crop_handle(
+    ui: &Ui,
+    at: Rect,
+    part: egui::Vec2,
+    focus: &mut [f32; 2],
+) -> Option<egui::Response> {
+    use egui::accesskit::Action;
+    if part.min_elem() >= 0.995 {
+        return None;
+    }
+    let axis = usize::from(part.y < part.x);
+    let response = ui
+        .interact(
+            at,
+            Id::unique("heion_backdrop_focus"),
+            Sense::click_and_drag(),
+        )
+        .on_hover_cursor(CursorIcon::Grab);
+    let position = &mut focus[axis];
+    if let Some(pointer) = response.interact_pointer_pos() {
+        let along = (pointer[axis] - at.min[axis]) / at.size()[axis].max(1.);
+        *position = ((along - part[axis] * 0.5) / (1. - part[axis])).clamp(0., 1.);
+    } else {
+        let mut steps = ui.input(|input| {
+            let count = |action| input.num_accesskit_action_requests(response.id, action) as f32;
+            count(Action::Increment) - count(Action::Decrement)
+        });
+        if response.has_focus() {
+            steps += crate::widgets::arrow_steps(ui)[axis];
+        }
+        *position = (*position + 0.05 * steps).clamp(0., 1.);
+    }
+    response.widget_info(|| {
+        egui::WidgetInfo::slider(
+            true,
+            f64::from(*position * 100.).round(),
+            tr("newtab-backdrops-place"),
+        )
+    });
+    Some(response)
+}
+
+#[test]
+fn photo_arrows_only_change_the_cropped_axis() {
+    use egui::Key::{ArrowDown, ArrowRight, Tab};
+    let ctx = egui::Context::default();
+    let mut focus = [0.98, 0.5];
+    let mut press = |key, part| {
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+            physical_key: None,
+        });
+        ctx.run_ui(input, |ui| {
+            let at = Rect::from_min_size(pos2(20., 20.), vec2(160., 90.));
+            assert_eq!(
+                crop_handle(ui, at, part, &mut focus).is_some(),
+                part.min_elem() < 0.995
+            );
+        })
+        .textures_delta
+        .clear();
+        focus
+    };
+    let wide = vec2(0.7, 1.);
+    let tall = vec2(1., 0.6);
+    press(Tab, wide);
+    assert_eq!(press(ArrowDown, wide), [0.98, 0.5]);
+    assert_eq!(press(ArrowRight, wide), [1., 0.5]);
+    assert_eq!(press(ArrowDown, tall), [1., 0.55]);
+    assert_eq!(press(ArrowDown, vec2(1., 1.)), [1., 0.55]);
 }

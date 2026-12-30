@@ -14,8 +14,8 @@ pub(super) fn effective_appearance(
     appearance
 }
 
-/// The gap between the panes of Split View, in points.
-const SPLIT_GAP: f32 = 8.0;
+mod split;
+use split::{SPLIT_GAP, split_divider, split_panes};
 
 /// Split View, as laid out for one frame.
 struct Split {
@@ -26,129 +26,6 @@ struct Split {
     full: egui::Rect,
     mine: egui::Rect,
     theirs: egui::Rect,
-}
-
-/// The two panes of Split View in `full`, first then second, `gap` apart:
-/// side by side, or one above the other, the first taking `ratio` of the
-/// room. Whole points, so neither pane's edge falls between pixels.
-fn split_panes(
-    full: egui::Rect,
-    layout: crate::state::SplitLayout,
-    gap: f32,
-) -> (egui::Rect, egui::Rect) {
-    let layout = layout.with_ratio(layout.ratio);
-    if layout.stacked {
-        let room = (full.height() - gap).max(2.0);
-        let first = (room * layout.ratio).round().clamp(1.0, room - 1.0);
-        (
-            egui::Rect::from_min_max(full.min, egui::pos2(full.max.x, full.min.y + first)),
-            egui::Rect::from_min_max(egui::pos2(full.min.x, full.min.y + first + gap), full.max),
-        )
-    } else {
-        let room = (full.width() - gap).max(2.0);
-        let first = (room * layout.ratio).round().clamp(1.0, room - 1.0);
-        (
-            egui::Rect::from_min_max(full.min, egui::pos2(full.min.x + first, full.max.y)),
-            egui::Rect::from_min_max(egui::pos2(full.min.x + first + gap, full.min.y), full.max),
-        )
-    }
-}
-
-/// The handle between the panes: drag to share the room differently,
-/// double-click to halve it, and a menu for the rest.
-fn split_divider(
-    root: &mut egui::Ui,
-    palette: &theme::Palette,
-    full: egui::Rect,
-    (first, second): (egui::Rect, egui::Rect),
-    layout: &mut crate::state::SplitLayout,
-    actions: &mut Vec<UiAction>,
-) {
-    let stacked = layout.stacked;
-    let gap = if stacked {
-        egui::Rect::from_min_max(
-            egui::pos2(full.min.x, first.max.y),
-            egui::pos2(full.max.x, second.min.y),
-        )
-    } else {
-        egui::Rect::from_min_max(
-            egui::pos2(first.max.x, full.min.y),
-            egui::pos2(second.min.x, full.max.y),
-        )
-    };
-    let id = egui::Id::unique("heion_split_divider");
-    let response = root
-        .interact(gap, id, egui::Sense::click_and_drag())
-        .on_hover_cursor(if stacked {
-            egui::CursorIcon::ResizeRow
-        } else {
-            egui::CursorIcon::ResizeColumn
-        });
-    if response.dragged()
-        && let Some(pointer) = response.interact_pointer_pos()
-    {
-        let ratio = if stacked {
-            (pointer.y - full.min.y - gap.height() / 2.0) / (full.height() - gap.height())
-        } else {
-            (pointer.x - full.min.x - gap.width() / 2.0) / (full.width() - gap.width())
-        };
-        *layout = layout.with_ratio(ratio);
-    }
-    if response.double_clicked() {
-        *layout = layout.with_ratio(0.5);
-    }
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Slider, true, crate::l10n::text("split-divider"))
-    });
-    let active = response.hovered() || response.dragged();
-    let grow = root
-        .ctx()
-        .animate_bool_with_time(id.with("grow"), active, 0.12);
-    let length = 28.0 + 16.0 * grow;
-    let handle = if stacked {
-        egui::Rect::from_center_size(gap.center(), egui::vec2(length, 4.0))
-    } else {
-        egui::Rect::from_center_size(gap.center(), egui::vec2(4.0, length))
-    };
-    let colour = if response.dragged() {
-        palette.accent
-    } else {
-        palette.text_muted.gamma_multiply(0.45 + 0.4 * grow)
-    };
-    root.painter()
-        .rect_filled(handle, egui::CornerRadius::same(2), colour);
-    crate::overlay_glass::context_menu(&response, |ui| {
-        if ui
-            .radio(!stacked, crate::l10n::text("split-side-by-side"))
-            .clicked()
-        {
-            actions.push(UiAction::StackSplit(false));
-            ui.close();
-        }
-        if ui
-            .radio(stacked, crate::l10n::text("split-stacked"))
-            .clicked()
-        {
-            actions.push(UiAction::StackSplit(true));
-            ui.close();
-        }
-        ui.separator();
-        if ui.button(crate::l10n::text("split-swap")).clicked() {
-            actions.push(UiAction::SwapSplit);
-            ui.close();
-        }
-        if ui.button(crate::l10n::text("split-even")).clicked() {
-            *layout = layout.with_ratio(0.5);
-            ui.close();
-        }
-        if ui
-            .button(crate::l10n::text("sidebar-close-split-view"))
-            .clicked()
-        {
-            actions.push(UiAction::EndSplit);
-            ui.close();
-        }
-    });
 }
 
 impl RunningApp {
@@ -799,7 +676,7 @@ impl RunningApp {
                     .into_iter()
                     .chain(preview_other.map(|pane| pane.other))
                 {
-                    self.tab_previews.observe(tab, frame_ready);
+                    self.tab_previews.observe(tab, frame_ready || resized);
                 }
 
                 // Blit the page under all chrome widgets. Only when a live
@@ -838,7 +715,7 @@ impl RunningApp {
                     for (tab, pane) in pictured {
                         // SAFETY: Servo has just painted this framebuffer,
                         // and its context is current.
-                        unsafe { self.tab_previews.capture(&gl, tab, page, pane) };
+                        unsafe { self.tab_previews.capture(&gl, tab, page, pane, scale) };
                         if let Some(wait) = self.tab_previews.due_in(tab) {
                             root.ctx()
                                 .request_repaint_after(wait + std::time::Duration::from_millis(16));
@@ -1753,15 +1630,19 @@ impl RunningApp {
     /// Cache each favicon when Servo publishes it for a live page.
     pub(super) fn refresh_favicons(&mut self, changed: std::collections::HashSet<WebViewId>) {
         let browser = self.state.browser.borrow();
-        self.favicons
-            .retain(|id, _| browser.tab(*id).is_some_and(|tab| tab.webview.is_some()));
-        let private_tabs: std::collections::HashSet<_> = browser
+        let live: std::collections::HashSet<_> = browser
             .workspaces
             .iter()
-            .filter(|space| space.private)
-            .flat_map(|space| space.tabs.iter().map(|tab| tab.id))
+            .flat_map(|space| &space.tabs)
+            .filter(|tab| tab.webview.is_some())
+            .map(|tab| tab.id)
             .collect();
-        for tab in browser.workspaces.iter().flat_map(|space| &space.tabs) {
+        self.favicons.retain(|id, _| live.contains(id));
+        for (private, tab) in browser
+            .workspaces
+            .iter()
+            .flat_map(|space| space.tabs.iter().map(|tab| (space.private, tab)))
+        {
             let Some(webview) = &tab.webview else {
                 continue;
             };
@@ -1804,7 +1685,7 @@ impl RunningApp {
                 && let Some(icon) = favicons::LiveIcon::new(url.as_str(), texture.clone())
             {
                 // A private Space's icons stay in memory with its tabs.
-                if !private_tabs.contains(&tab.id) {
+                if !private {
                     self.saved_favicons.remember(url.as_str(), &image, texture);
                 }
                 self.favicons.insert(tab.id, icon);
@@ -2058,44 +1939,5 @@ mod motion_tests {
             effective_appearance(saved, false).material().animation,
             0.21
         );
-    }
-}
-
-#[cfg(test)]
-mod split_tests {
-    use super::split_panes;
-    use crate::state::SplitLayout;
-
-    fn rect(w: f32, h: f32) -> egui::Rect {
-        egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(w, h))
-    }
-
-    #[test]
-    fn side_by_side_panes_share_the_width_around_the_gap() {
-        let (first, second) = split_panes(rect(808.0, 600.0), SplitLayout::default(), 8.0);
-        assert_eq!(first.width(), 400.0);
-        assert_eq!(second.width(), 400.0);
-        assert_eq!(second.min.x - first.max.x, 8.0);
-        assert_eq!(first.height(), 600.0);
-    }
-
-    #[test]
-    fn stacked_panes_share_the_height_by_the_ratio() {
-        let layout = SplitLayout {
-            ratio: 0.25,
-            stacked: true,
-        };
-        let (first, second) = split_panes(rect(800.0, 408.0), layout, 8.0);
-        assert_eq!(first.height(), 100.0);
-        assert_eq!(second.height(), 300.0);
-        assert_eq!(second.min.y - first.max.y, 8.0);
-        assert_eq!(first.width(), 800.0);
-    }
-
-    #[test]
-    fn neither_pane_shrinks_past_a_fifth() {
-        let layout = SplitLayout::default().with_ratio(0.01);
-        assert_eq!(layout.ratio, SplitLayout::MIN_RATIO);
-        assert_eq!(SplitLayout::default().with_ratio(f32::NAN).ratio, 0.5);
     }
 }

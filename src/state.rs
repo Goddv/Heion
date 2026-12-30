@@ -5,7 +5,6 @@
 use crate::l10n::text as tr;
 use serde::{Deserialize, Serialize};
 use servo::WebView;
-use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use url::Url;
 
@@ -186,186 +185,8 @@ impl TabSound {
     }
 }
 
-pub struct Tab {
-    pub id: TabId,
-    pub kind: TabKind,
-    /// Pinned tabs stay above the open tabs in their space.
-    pub pinned: bool,
-    pub pin_anchor: Option<crate::library::Favourite>,
-    pub folder: Option<FolderId>,
-    pub title: String,
-    pub url: String,
-    /// The engine view backing this tab. `None` until the tab is first activated
-    /// (lazy creation keeps startup and background workspaces cheap).
-    pub webview: Option<WebView>,
-    /// Whether this tab's current media session is playing.
-    pub playing: bool,
-    /// Whether what is playing can be heard, so that the tab wears a speaker.
-    pub audible: bool,
-    /// The user's choice for this tab, across loads, sleep and restarts.
-    pub sound: TabSound,
-    pub loading: bool,
-    pub can_go_back: bool,
-    pub can_go_forward: bool,
-    pub settings_navigation: Option<Box<SettingsNavigation>>,
-}
-
-impl Tab {
-    pub fn new(id: TabId, url: impl Into<String>) -> Self {
-        let url = url.into();
-        Self {
-            id,
-            kind: TabKind::Web,
-            pinned: false,
-            pin_anchor: None,
-            folder: None,
-            title: url.clone(),
-            url,
-            webview: None,
-            playing: false,
-            audible: false,
-            sound: TabSound::default(),
-            loading: false,
-            can_go_back: false,
-            can_go_forward: false,
-            settings_navigation: None,
-        }
-    }
-
-    pub fn new_settings(id: TabId) -> Self {
-        Self {
-            id,
-            kind: TabKind::Settings,
-            pinned: false,
-            pin_anchor: None,
-            folder: None,
-            title: TabKind::Settings
-                .internal_title()
-                .unwrap_or_default()
-                .to_owned(),
-            url: "heion://settings".to_owned(),
-            webview: None,
-            playing: false,
-            audible: false,
-            sound: TabSound::default(),
-            loading: false,
-            can_go_back: false,
-            can_go_forward: false,
-            settings_navigation: Some(Box::default()),
-        }
-    }
-
-    pub fn new_history(id: TabId) -> Self {
-        Self {
-            id,
-            kind: TabKind::History,
-            pinned: false,
-            pin_anchor: None,
-            folder: None,
-            title: TabKind::History
-                .internal_title()
-                .unwrap_or_default()
-                .to_owned(),
-            url: "heion://history".to_owned(),
-            webview: None,
-            playing: false,
-            audible: false,
-            sound: TabSound::default(),
-            loading: false,
-            can_go_back: false,
-            can_go_forward: false,
-            settings_navigation: None,
-        }
-    }
-
-    pub fn new_downloads(id: TabId) -> Self {
-        Self {
-            id,
-            kind: TabKind::Downloads,
-            pinned: false,
-            pin_anchor: None,
-            folder: None,
-            title: TabKind::Downloads
-                .internal_title()
-                .unwrap_or_default()
-                .to_owned(),
-            url: "heion://downloads".to_owned(),
-            webview: None,
-            playing: false,
-            audible: false,
-            sound: TabSound::default(),
-            loading: false,
-            can_go_back: false,
-            can_go_forward: false,
-            settings_navigation: None,
-        }
-    }
-
-    /// A page that will not load. `url` carries what is known about the
-    /// failure in its query string, so the address bar and the page agree and
-    /// either can be typed back in.
-    pub fn new_trouble(id: TabId, trouble: crate::trouble::Trouble, url: String) -> Self {
-        let url = match internal_rest(&url) {
-            Some(rest) => format!("heion://{rest}"),
-            None => url,
-        };
-        Self {
-            id,
-            kind: TabKind::Trouble(trouble),
-            pinned: false,
-            pin_anchor: None,
-            folder: None,
-            title: trouble.title().to_owned(),
-            url,
-            webview: None,
-            playing: false,
-            audible: false,
-            sound: TabSound::default(),
-            loading: false,
-            can_go_back: false,
-            can_go_forward: false,
-            settings_navigation: None,
-        }
-    }
-
-    pub fn new_tab_manager(id: TabId) -> Self {
-        Self {
-            kind: TabKind::Tabs,
-            title: tr("tabs-title").to_owned(),
-            ..Self::new(id, "heion://tabs")
-        }
-    }
-
-    /// A web page whose engine view has been let go, to be made again the
-    /// next time the tab is chosen. A tab restored at launch and not yet
-    /// visited is asleep in the same way.
-    pub fn is_asleep(&self) -> bool {
-        self.kind == TabKind::Web && self.webview.is_none()
-    }
-
-    pub fn new_heion_page(id: TabId) -> Self {
-        Self {
-            id,
-            kind: TabKind::NewTab,
-            pinned: false,
-            pin_anchor: None,
-            folder: None,
-            title: TabKind::NewTab
-                .internal_title()
-                .unwrap_or_default()
-                .to_owned(),
-            url: "heion://newtab".to_owned(),
-            webview: None,
-            playing: false,
-            audible: false,
-            sound: TabSound::default(),
-            loading: false,
-            can_go_back: false,
-            can_go_forward: false,
-            settings_navigation: None,
-        }
-    }
-}
+mod tab;
+pub use tab::Tab;
 
 mod settings_navigation;
 pub use settings_navigation::{SettingsNavigation, SettingsSection};
@@ -399,7 +220,6 @@ pub struct BrowserState {
     pub workspaces: Vec<Workspace>,
     pub active_workspace: usize,
     pub active_tab: Option<TabId>,
-    pub address_bar: String,
     /// The favourite being renamed, and the name so far.
     pub favourite_edit: Option<(String, String)>,
     /// The workspace or folder being named, and the draft name.
@@ -430,10 +250,6 @@ pub struct BrowserState {
     pub tabs_query: String,
     /// The Space the tab management page is narrowed to, or `None` for all.
     pub tabs_space: Option<usize>,
-    /// When each tab was last in front, this run. A tab not in the map has
-    /// not been visited since launch.
-    pub last_seen: HashMap<TabId, Instant>,
-
     session_dirty: bool,
     /// Only set when the previous session was read or safely backed up,
     /// or when this is the first launch. Otherwise leave it alone this run.
@@ -484,7 +300,6 @@ impl BrowserState {
             }],
             active_workspace: 0,
             active_tab: None,
-            address_bar: initial_url.to_owned(),
             favourite_edit: None,
             workspace_edit: None,
             workspace_is_new: false,
@@ -500,7 +315,6 @@ impl BrowserState {
             command_bar: None,
             tabs_query: String::new(),
             tabs_space: None,
-            last_seen: HashMap::new(),
             session_dirty: true,
             session_path: None,
             next_tab_id: TabId::default(),
@@ -596,9 +410,6 @@ impl BrowserState {
             _ => state.add_tab(index, homepage),
         };
         state.select_tab(tab);
-        if let Some(tab) = state.tab(tab) {
-            state.address_bar = tab.url.clone();
-        }
         state
     }
 
@@ -617,11 +428,7 @@ impl BrowserState {
                 "history" => Tab::new_history(id),
                 "downloads" => Tab::new_downloads(id),
                 "tabs" => Tab::new_tab_manager(id),
-                "updates" => Tab {
-                    kind: TabKind::Updates,
-                    title: tr("updates-title").into(),
-                    ..Tab::new(id, "heion://updates")
-                },
+                "updates" => Tab::new_updates(id),
                 _ => Tab::new_trouble(
                     id,
                     crate::trouble::Trouble::from_url(&saved.url)?,
@@ -749,11 +556,7 @@ impl BrowserState {
     }
 
     pub fn select_tab(&mut self, id: TabId) -> bool {
-        let Some(index) = self
-            .workspaces
-            .iter()
-            .position(|space| space.tabs.iter().any(|tab| tab.id == id))
-        else {
+        let Some((index, position)) = self.tab_location(id) else {
             return false;
         };
         // A draft belongs to the tab where typing began. Refocusing that
@@ -779,10 +582,10 @@ impl BrowserState {
             self.active_tab != Some(id) || self.workspaces[index].last_active != Some(id);
         // The tab being left was in front until now; so is the one chosen.
         let now = Instant::now();
-        if let Some(leaving) = self.active_tab {
-            self.last_seen.insert(leaving, now);
+        if let Some(leaving) = self.active_tab.and_then(|id| self.tab_mut(id)) {
+            leaving.last_seen = Some(now);
         }
-        self.last_seen.insert(id, now);
+        self.workspaces[index].tabs[position].last_seen = Some(now);
         self.active_workspace = index;
         self.active_tab = Some(id);
         self.workspaces[index].last_active = Some(id);
@@ -864,11 +667,7 @@ impl BrowserState {
             TabKind::Downloads => Tab::new_downloads(id),
             TabKind::History => Tab::new_history(id),
             TabKind::Tabs => Tab::new_tab_manager(id),
-            TabKind::Updates => Tab {
-                kind,
-                title: tr("updates-title").into(),
-                ..Tab::new(id, "heion://updates")
-            },
+            TabKind::Updates => Tab::new_updates(id),
             TabKind::Trouble(trouble) => Tab::new_trouble(id, trouble, trouble.url()),
             _ => Tab::new_settings(id),
         };
@@ -933,15 +732,13 @@ impl BrowserState {
             .iter()
             .flat_map(|space| &space.tabs)
             .filter(|tab| {
-                tab.kind == TabKind::Web
+                tab.bulk_sleep_candidate()
                     && tab.webview.is_some()
-                    && !tab.playing
                     && !self.protected_from_sleep(tab.id)
             })
             .filter(|tab| {
-                self.last_seen
-                    .get(&tab.id)
-                    .map_or(since_launch, |seen| now.saturating_duration_since(*seen))
+                tab.last_seen
+                    .map_or(since_launch, |seen| now.saturating_duration_since(seen))
                     >= idle
             })
             .map(|tab| tab.id)
@@ -957,9 +754,8 @@ impl BrowserState {
             .filter(|space| space.private == private)
             .flat_map(|space| &space.tabs)
             .filter(|tab| {
-                tab.kind == TabKind::Web
+                tab.bulk_sleep_candidate()
                     && tab.webview.is_some()
-                    && !tab.playing
                     && !self.protected_from_sleep(tab.id)
             })
             .map(|tab| tab.id)
@@ -1052,9 +848,6 @@ impl BrowserState {
                 .any(|id| space.tabs.iter().any(|tab| tab.id == *id))
         }) {
             self.split = None;
-        }
-        for tab in &space.tabs {
-            self.last_seen.remove(&tab.id);
         }
         if self.active_workspace == index {
             self.command_bar = None;
@@ -1209,6 +1002,13 @@ impl BrowserState {
             .find(|tab| tab.id == id)
     }
 
+    /// Read directly from the selected tab, even between two redraws.
+    pub fn address_bar(&self) -> &str {
+        self.active_tab()
+            .filter(|tab| tab.kind != TabKind::NewTab)
+            .map_or("", |tab| &tab.url)
+    }
+
     pub fn active_tab(&self) -> Option<&Tab> {
         self.tab(self.active_tab?)
     }
@@ -1266,7 +1066,7 @@ impl BrowserState {
             .tabs
             .iter()
             .filter(|tab| tab.id != active && tab.kind == TabKind::Web)
-            .max_by_key(|tab| self.last_seen.get(&tab.id).copied())
+            .max_by_key(|tab| tab.last_seen)
             .map(|tab| tab.id)
     }
 
@@ -1583,6 +1383,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn switching_and_closing_use_the_current_tab_address_immediately() {
+        let mut state = BrowserState::new("https://example.org/");
+        let original = state.active_tab.unwrap();
+        let other = state.add_heion_page(0);
+        state.select_tab(other);
+        assert!(state.tab(original).unwrap().last_seen.is_some());
+        assert_eq!(state.address_bar(), "");
+        state.remove_tab(other);
+        assert_eq!(state.address_bar(), "https://example.org/");
+        state.remove_tab(original);
+        assert_eq!(state.address_bar(), "");
+    }
+
+    #[test]
     fn each_space_keeps_its_own_settings_tab() {
         let mut state = BrowserState::new("https://example.com");
         let second = state.add_workspace("Work");
@@ -1647,7 +1461,7 @@ mod tests {
         // Never put to sleep, and nor is the page in front.
         assert!(state.suspend_tab(manager).is_none());
         state.select_tab(manager);
-        assert!(state.last_seen.contains_key(&manager));
+        assert!(state.tab(manager).unwrap().last_seen.is_some());
 
         let restored = BrowserState::from_saved(state.saved_spaces(), "https://x.test/", "", false);
         assert!(

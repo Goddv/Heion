@@ -386,6 +386,10 @@ impl crate::RunningApp {
     }
 
     pub(crate) fn resolve_quiet(&mut self, webview: servo::WebViewId, outcome: Outcome) {
+        // The result can arrive after this view was closed or put to sleep.
+        if self.state.webview_by_id(webview).is_none() {
+            return;
+        }
         match outcome {
             Outcome::Quiet => {
                 self.state.quiet.borrow_mut().insert(webview);

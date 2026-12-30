@@ -19,13 +19,11 @@ fn sidebar_width(rect: Rect) -> f32 {
 
 /// Sample the actual window wash over the landscape. The example uses the
 /// current accent even when the picture is showing the other time of day.
-fn preview_sidebar(painter: &egui::Painter, rect: Rect, p: &Palette, wash: f32) {
-    if sidebar_width(rect) == 0.0 {
+fn preview_sidebar(painter: &egui::Painter, rect: Rect, width: f32, p: &Palette, wash: f32) {
+    if width == 0.0 {
         return;
     }
-    let panel = rect
-        .shrink(12.0)
-        .with_max_x(rect.left() + sidebar_width(rect));
+    let panel = rect.shrink(12.0).with_max_x(rect.left() + width);
     let radius = p.radius(Tier::Control);
     painter.rect_filled(
         panel,
@@ -72,6 +70,73 @@ fn preview_sidebar(painter: &egui::Painter, rect: Rect, p: &Palette, wash: f32) 
     }
 }
 
+/// Draw the same sunrise as New Tab without starting a wallpaper clock.
+fn horizon(ui: &Ui, rect: Rect, palette: &Palette, dark: bool, alpha: f32) {
+    let mut look = crate::scene::Look::new(
+        crate::scene::Scene::Horizon,
+        dark,
+        palette.accent,
+        0.12,
+        rect.height() * 0.62,
+    );
+    look.there = alpha;
+    crate::scene::paint(
+        ui.painter(),
+        rect,
+        palette.corner(Tier::Card),
+        look,
+        crate::scene::Moment::STILL,
+    );
+}
+
+/// One focus stop, just like the window's splitter. Only the miniature's
+/// width lives here, so a drag cannot change the real sidebar or its settings.
+fn focus_preview(ui: &mut Ui, palette: &Palette) {
+    use egui::accesskit::Action;
+    let (rect, response) = ui.allocate_exact_size(stage_size(ui), Sense::click_and_drag());
+    let id = response.id.with("preview-width");
+    let mut width = ui
+        .ctx()
+        .data(|d| d.get_temp(id))
+        .unwrap_or(rect.width() * 0.36);
+    if response.is_pointer_button_down_on()
+        && let Some(at) = response.interact_pointer_pos()
+    {
+        response.request_focus();
+        width = at.x - rect.left();
+    } else if response.has_focus() {
+        width += crate::ui::resize_delta(ui);
+    }
+    width += ui.input(|input| {
+        let steps = |action| input.num_accesskit_action_requests(response.id, action) as f32;
+        (steps(Action::Increment) - steps(Action::Decrement)) * 8.
+    });
+    width = width
+        .round()
+        .clamp(60.0, (rect.width() * 0.68).round().max(60.0));
+    ui.ctx().data_mut(|d| d.insert_temp(id, width));
+    response.widget_info(|| egui::WidgetInfo::slider(true, f64::from(width), tr("common-sidebar")));
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    horizon(ui, rect, palette, palette.dark, 1.);
+    let painter = ui.painter().with_clip_rect(rect);
+    preview_sidebar(&painter, rect, width, palette, 1.);
+    let grip = rect.left_center() + vec2(width, 0.);
+    if response.has_focus() || response.hovered() {
+        let panel = rect.shrink(12.).with_max_x(grip.x);
+        let ink = theme::contrasting_ink(palette.bg, palette.accent, 3.);
+        painter.rect_stroke(
+            panel,
+            palette.corner(Tier::Control),
+            Stroke::new(2., ink),
+            StrokeKind::Inside,
+        );
+    }
+    crate::ui::draw_grip(&painter, palette, grip);
+    response.on_hover_cursor(CursorIcon::ResizeHorizontal);
+}
+
 /// The picture has a private day/night switch. It never writes a setting
 /// or changes the wallpaper in another tab.
 pub(super) fn fjord_preview(ui: &mut Ui, palette: &Palette) {
@@ -94,7 +159,6 @@ pub(super) fn fjord_preview(ui: &mut Ui, palette: &Palette) {
     };
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let painter = ui.painter();
-    let radius = palette.corner(Tier::Card);
     if ui.is_rect_visible(rect) {
         let night = ui
             .ctx()
@@ -103,16 +167,7 @@ pub(super) fn fjord_preview(ui: &mut Ui, palette: &Palette) {
             if alpha == 0.0 || (!is_dark && night == 1.0) {
                 continue;
             }
-            // Show the same sunrise as New Tab without starting a wallpaper clock.
-            let mut look = crate::scene::Look::new(
-                crate::scene::Scene::Horizon,
-                is_dark,
-                palette.accent,
-                0.12,
-                rect.height() * 0.62,
-            );
-            look.there = alpha;
-            crate::scene::paint(painter, rect, radius, look, crate::scene::Moment::STILL);
+            horizon(ui, rect, palette, is_dark, alpha);
         }
         let accent = palette.accent;
         let resolve = |dark| {
@@ -124,7 +179,7 @@ pub(super) fn fjord_preview(ui: &mut Ui, palette: &Palette) {
             )
         };
         let p = theme::lerp(&resolve(false), &resolve(true), night);
-        preview_sidebar(painter, rect, &p, 1.0);
+        preview_sidebar(painter, rect, sidebar_width(rect), &p, 1.0);
         let center = rect.right_top() + vec2(-25.0, 25.0);
         painter.circle_filled(center, 15.0, Color32::from_black_alpha(158));
         icons::draw_icon(
@@ -188,7 +243,7 @@ fn base_preview(ui: &mut Ui, palette: &Palette) {
     // Fade in the wash separately since Basic turns it off completely.
     painter.rect_filled(rect, radius, theme::page_base(&p));
     afterglow::chrome(&painter, &neutral, rect, radius.nw, mix);
-    preview_sidebar(&painter, rect, &p, mix);
+    preview_sidebar(&painter, rect, sidebar_width(rect), &p, mix);
     painter.rect_stroke(
         rect,
         radius,
@@ -340,15 +395,17 @@ fn sound_preview(ui: &mut Ui, palette: &Palette) {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Demo {
+    Focus,
     Horizon,
     Window,
     Volume,
 }
 
 impl Demo {
-    const ALL: [Self; 3] = [Self::Horizon, Self::Window, Self::Volume];
+    const ALL: [Self; 4] = [Self::Focus, Self::Horizon, Self::Window, Self::Volume];
     fn label(self) -> &'static str {
         tr(match self {
+            Self::Focus => "updates-focus-title",
             Self::Horizon => "newtab-wallpaper-horizon",
             Self::Window => "newtab-match-window",
             Self::Volume => "sidebar-tab-volume",
@@ -370,6 +427,7 @@ impl Demo {
         });
         ui.label(weighted(self.label(), 26., 650., palette.text));
         let summary = match self {
+            Self::Focus => "updates-focus-summary",
             Self::Horizon => "updates-fjord-summary",
             Self::Window => "updates-base-summary",
             Self::Volume => "updates-sound-summary",
@@ -381,7 +439,7 @@ impl Demo {
         );
         ui.add_space(4.);
         ui.horizontal_wrapped(|ui| {
-            if self == Self::Volume {
+            if matches!(self, Self::Focus | Self::Volume) {
                 if action_button(ui, palette, Icon::Tabs, tr("tabs-title"), true).clicked() {
                     actions.push(UiAction::OpenTabManager);
                 }
@@ -411,7 +469,7 @@ impl Demo {
 
 pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
     let id = ui.make_persistent_id("fjord-tour");
-    let demo = ui.ctx().data(|d| d.get_temp(id)).unwrap_or(Demo::Horizon);
+    let demo = ui.ctx().data(|d| d.get_temp(id)).unwrap_or(Demo::Focus);
     let card = builtin_card(palette);
     let shown = show_card(ui, palette, card, |ui| {
         let wash = ui.painter().add(Shape::Noop);
@@ -422,7 +480,7 @@ pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAct
             ui,
             |ui| {
                 ui.push_id(demo as usize, |ui| {
-                    // After keyboard selection, Enter can try the example immediately.
+                    // Give keyboard users the first control in the new example.
                     if ui.ctx().data_mut(|d| d.remove_temp::<bool>(id.with("try"))) == Some(true) {
                         let first = if demo == Demo::Volume {
                             ui.make_persistent_id("updates-rain").with("mute")
@@ -432,6 +490,7 @@ pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAct
                         ui.memory_mut(|m| m.request_focus(first));
                     }
                     match demo {
+                        Demo::Focus => focus_preview(ui, palette),
                         Demo::Horizon => fjord_preview(ui, palette),
                         Demo::Window => base_preview(ui, palette),
                         Demo::Volume => sound_preview(ui, palette),
@@ -450,7 +509,7 @@ pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAct
         ui.add_space(14.);
         let labels = Demo::ALL.map(|item| format!("0{}   {}", item as usize + 1, item.label()));
         let mut next = None;
-        if ui.available_width() >= 520. {
+        if ui.available_width() >= 620. {
             next = widgets::segmented(
                 ui,
                 demo as usize,
@@ -459,7 +518,7 @@ pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAct
             );
         } else {
             for (i, label) in labels.iter().enumerate() {
-                let icon = [Icon::Mountains, Icon::Palette, Icon::Speaker][i];
+                let icon = [Icon::Sidebar, Icon::Mountains, Icon::Palette, Icon::Speaker][i];
                 if action_button(ui, palette, icon, label, i == demo as usize).clicked() {
                     next = Some(i);
                 }
@@ -513,6 +572,59 @@ mod tests {
     }
 
     #[test]
+    fn preview_grip_moves_with_the_keyboard_and_a_pointer_drag() {
+        use egui::{Event, Key, Modifiers, PointerButton};
+        let ctx = egui::Context::default();
+        crate::redraw::install_fonts(&ctx);
+        let palette = theme::resolve(
+            theme::ThemeMode::Dark,
+            true,
+            theme::AccentColor::Sky,
+            &theme::Appearance::default(),
+        );
+        let draw = |ui: &mut Ui| {
+            ui.set_width(240.);
+            focus_preview(ui, &palette);
+        };
+        let grip = |events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                draw,
+            );
+            output.textures_delta.clear();
+            output
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    Shape::Rect(r) if r.fill == palette.text && r.rect.size() == vec2(4., 40.) => {
+                        Some(r.rect.center())
+                    },
+                    _ => None,
+                })
+                .expect("visible sidebar grip")
+        };
+        let start = grip(vec![]);
+        press_key(&ctx, Tab, draw);
+        press_key(&ctx, ArrowRight, draw);
+        assert!(grip(vec![]).x > start.x);
+        press_key(&ctx, Key::ArrowLeft, draw);
+        assert_eq!(grip(vec![]), start);
+        let pointer = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        grip(vec![Event::PointerMoved(start), pointer(start, true)]);
+        let end = start + vec2(40., 0.);
+        grip(vec![Event::PointerMoved(end)]);
+        assert_eq!(grip(vec![pointer(end, false)]), end);
+    }
+
+    #[test]
     fn tour_keys_reach_each_example_and_only_navigation_leaves_the_card() {
         for (width, dark) in [(320., false), (740., true)] {
             let ctx = egui::Context::default();
@@ -526,13 +638,13 @@ mod tests {
             palette.material.animation = 0.;
             let mut actions = Vec::new();
             let mut press = |key| {
-                let mut selected = Demo::Horizon;
+                let mut selected = Demo::Focus;
                 press_key(&ctx, key, |ui| {
                     ui.set_width(width);
                     let id = ui.make_persistent_id("fjord-tour");
                     fjord_news(ui, &palette, &mut actions);
                     assert!(ui.min_rect().width() <= width + 1.);
-                    selected = ctx.data(|d| d.get_temp(id)).unwrap_or(Demo::Horizon);
+                    selected = ctx.data(|d| d.get_temp(id)).unwrap_or(Demo::Focus);
                 });
                 (selected, actions.len())
             };
@@ -544,7 +656,7 @@ mod tests {
             press(Enter);
             let base = ctx.data(|d| d.get_temp::<theme::Base>(window.with("base")));
             assert_eq!(base, Some(theme::Base::Basic));
-            for _ in 0..5 {
+            for _ in 0..6 {
                 press(Tab);
             }
             assert_eq!(press(Enter), (Demo::Volume, 0));

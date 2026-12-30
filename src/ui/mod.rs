@@ -42,6 +42,8 @@ mod sidebar_tools;
 mod tab_preview;
 mod toolbar;
 
+pub const TAB_PREVIEW_WIDTH: f32 = 272.0;
+
 /// The shape of a tab's picture on its hover card: height over width.
 pub const TAB_PICTURE_ASPECT: f32 = 10.0 / 16.0;
 mod tab_row;
@@ -572,10 +574,12 @@ fn covered_by_buttons(controls: Option<Rect>, card: Rect) -> f32 {
 /// takes the pointer: a drag moves the window, and on Linux and Windows a
 /// double click maximises and a right click opens the system's window menu.
 fn title_bar(ui: &Ui, rect: Rect, id: Id, actions: &mut Vec<UiAction>) {
+    // Window drag strips have no keyboard action. Keep them out of the
+    // Tab order, including each strip around a web page.
     #[cfg(not(target_os = "macos"))]
-    let sense = Sense::click_and_drag();
+    let sense = Sense::CLICK | Sense::DRAG;
     #[cfg(target_os = "macos")]
-    let sense = Sense::drag();
+    let sense = Sense::DRAG;
     let response = ui.interact(rect, id, sense);
     #[cfg(any(target_os = "windows", test))]
     mark_title_bar(ui.ctx(), id);
@@ -758,7 +762,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         ] {
             if root.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, key)) {
                 chrome.browser.command_bar =
-                    Some(CommandBar::new(mode, &chrome.browser.address_bar));
+                    Some(CommandBar::new(mode, chrome.browser.address_bar()));
             }
         }
     }

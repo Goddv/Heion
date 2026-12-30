@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.3.1 — 30 December 2026
+
+- Press Tab to find the sidebar handle, then use the left and right arrow
+  keys to resize it. Try it in the Updates preview.
+- Keyboard focus is easier to see. Selected buttons and tools keep their
+  labels legible against your accent colour.
+- Use the arrow keys to adjust Split View, move and resize New Tab widgets
+  and position a cropped photo.
+- Heion releases memory sooner when a page is discarded and does less
+  work when you switch tabs. On standard-density displays,
+  tab previews use less memory.
+- Sleeping background tabs leaves pinned tabs, loading pages and playing
+  media alone. Save edits before putting a tab to sleep.
+
 ## 0.3.0 — 29 December 2026
 
 - Welcome to Heion 0.3, codenamed Fjord. Switch projects from the Space

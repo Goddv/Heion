@@ -210,8 +210,7 @@ fn readable_over(surface: Color32, ink: Color32, floor: f32) -> Color32 {
     shifted
 }
 
-/// WCAG contrast ratio between a text colour and a background of the given
-/// brightness, 1..=21.
+/// Estimate contrast from the brightness map of a translucent backdrop.
 fn contrast(ink: Color32, brightness: f32) -> f32 {
     let linear = |value: f32| {
         if value <= 0.040_45 {
@@ -223,6 +222,42 @@ fn contrast(ink: Color32, brightness: f32) -> f32 {
     let a = linear(f32::from(luminance_of(ink)) / 255.0);
     let b = linear(brightness.clamp(0.0, 1.0));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// For a known opaque fill, linearise each sRGB channel before weighting it.
+/// The backdrop map's average brightness loses this detail for saturated colours.
+fn relative_luminance(color: Color32) -> f32 {
+    let rgb = egui::Rgba::from(color);
+    0.2126 * rgb.r() + 0.7152 * rgb.g() + 0.0722 * rgb.b()
+}
+
+/// Keep the preferred ink when it reads. Otherwise move it toward the higher
+/// contrast end of the scale, preserving as much of the accent as possible.
+pub fn contrasting_ink(fill: Color32, ink: Color32, minimum: f32) -> Color32 {
+    let background = relative_luminance(fill) + 0.05;
+    let reads = |color| {
+        let foreground = relative_luminance(color) + 0.05;
+        background.max(foreground) >= minimum * background.min(foreground)
+    };
+    if reads(ink) {
+        return ink;
+    }
+    let end = if 1.05 / background >= background / 0.05 {
+        Color32::WHITE
+    } else {
+        Color32::BLACK
+    };
+    // Six steps approach the threshold to within 1/64 of the original colour.
+    let (mut low, mut high) = (0.0, 1.0);
+    for _ in 0..6 {
+        let mid = (low + high) * 0.5;
+        if reads(mix(ink, end, mid)) {
+            high = mid;
+        } else {
+            low = mid;
+        }
+    }
+    mix(ink, end, high)
 }
 
 /// Text for a dark background, and the muted shade beside it.
@@ -1682,6 +1717,26 @@ impl Palette {
         ink
     }
 
+    /// Fill and foreground of a selectable toolbar item, including the
+    /// command bar's scope labels. Anchor the selected tint on the palette
+    /// surface so the page behind native glass cannot wash the label out.
+    pub fn tool_colors(&self, chosen: f32, over: f32, pressed: f32) -> (Color32, Color32) {
+        let hover = self.text.gamma_multiply(0.07 * (over + pressed));
+        let normal = mix(self.text_muted, self.text, over);
+        if chosen == 0.0 {
+            return (hover, normal);
+        }
+        let fill = self
+            .surface
+            .gamma_multiply(chosen)
+            .blend(hover)
+            .blend(self.accent.gamma_multiply(0.2 * chosen));
+        let ink = mix(normal, self.accent, chosen);
+        // Leave headroom for the native compositor's colour conversion.
+        let ink = contrasting_ink(self.surface.blend(fill), ink, MIN_INK_CONTRAST + 0.25);
+        (fill, ink)
+    }
+
     /// Whether pale text reads better than dark text at `rect`, or `None` when
     /// there is nothing behind it.
     ///
@@ -3070,6 +3125,38 @@ mod tests {
                 assert!(grey.r() == grey.g() && grey.g() == grey.b(), "{grey:?}");
             }
             assert!(plain.active.b() > plain.active.r());
+        }
+    }
+
+    #[test]
+    fn selected_tools_keep_text_contrast_on_their_own_tint() {
+        let accents = AccentColor::PRESETS.into_iter().chain([
+            AccentColor::Custom(0, 0, 0),
+            AccentColor::Custom(255, 255, 255),
+            AccentColor::Custom(0, 183, 135),
+            AccentColor::Custom(255, 0, 255),
+        ]);
+        for accent in accents {
+            for base in Base::ALL {
+                let appearance = Appearance {
+                    base,
+                    ..Appearance::default()
+                };
+                for dark in [true, false] {
+                    let palette = resolve(ThemeMode::Auto, dark, accent, &appearance);
+                    let idle = palette.tool_colors(0., 0., 0.);
+                    assert_eq!(idle, (Color32::TRANSPARENT, palette.text_muted));
+                    // Hovering and tabbing onto a tool raise it by the same amount.
+                    for (raised, press) in [(0., 0.), (1., 0.), (1., 1.)] {
+                        let (fill, ink) = palette.tool_colors(1., raised, press);
+                        assert!(fill.is_opaque());
+                        let a = relative_luminance(fill) + 0.05;
+                        let b = relative_luminance(ink) + 0.05;
+                        let ratio = a.max(b) / a.min(b);
+                        assert!(ratio >= 4.5, "{base:?} {dark} {accent:?}: {ratio}");
+                    }
+                }
+            }
         }
     }
 

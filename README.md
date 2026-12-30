@@ -41,6 +41,12 @@ or adjust the volume of just one tab.
 sunrise and night, compare window styles and try the tab volume controls
 offline. The previews leave your settings and playing tabs alone.
 
+**In Heion 0.3.1**, press Tab to find the sidebar handle and resize it
+with the arrow keys. Preview the controls in
+[light](docs/preview/Heion-0.3.1-focus-day.webp) or
+[dark](docs/preview/Heion-0.3.1-focus-night.webp) mode and see
+[how we measured tab memory](docs/PERFORMANCE.md).
+
 [01 · Compare day and night](https://goddv.github.io/Heion/#whats-new) ·
 [02 · See Basic and Neutral](https://goddv.github.io/Heion/#appearance) ·
 [03 · Mix Rain and Chimes](https://goddv.github.io/Heion/#tab-volume)

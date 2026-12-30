@@ -72,6 +72,14 @@ pub(super) fn reveal(ui: &Ui, id: Id, rect: Rect, duration: f32) {
     }
 }
 
+/// Only move a scrolling list on entry. Keeping a focused row in view on
+/// every frame would prevent scrolling away from it with the pointer.
+fn reveal_focus(response: &egui::Response) {
+    if response.gained_focus() {
+        response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+    }
+}
+
 /// Where a tab's row was last drawn and what it said, so the row can fade out
 /// in place once the tab closes.
 #[derive(Clone)]
@@ -101,8 +109,7 @@ fn closing_tabs_id() -> Id {
 fn note_tab_changes(ctx: &egui::Context, spaces: &[crate::state::Workspace], active: usize) {
     let current = spaces
         .iter()
-        .flat_map(|space| space.tabs.iter().map(|tab| tab.id))
-        .collect();
+        .flat_map(|space| space.tabs.iter().map(|tab| tab.id));
     let gone = motion::note_items(ctx, tab_list_id(), current);
     if gone.is_empty() {
         return;
@@ -430,6 +437,17 @@ pub(super) fn header(ui: &mut Ui, chrome: &mut ChromeContext, actions: &mut Vec<
     response.on_hover_text(name);
 }
 
+/// Use the translated names of the closest presets so the choices are
+/// distinguishable to a screen reader as well as by colour.
+fn space_colours() -> impl Iterator<Item = (Color32, &'static str)> {
+    use theme::AccentColor::*;
+    const NAMES: [theme::AccentColor; theme::SPACE_SWATCHES.len()] =
+        [Violet, Sky, Mint, Amber, Rose, Teal, Coral, Graphite];
+    theme::SPACE_SWATCHES
+        .into_iter()
+        .zip(NAMES.map(|name| name.label()))
+}
+
 /// One round colour swatch: it swells a little under the pointer and is
 /// ringed when it is the one chosen.
 fn colour_swatch(
@@ -437,6 +455,7 @@ fn colour_swatch(
     palette: &Palette,
     colour: Color32,
     selected: bool,
+    label: &str,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::click());
     let t = ui.ctx().animate_bool(response.id, selected);
@@ -449,9 +468,13 @@ fn colour_swatch(
         ui.painter()
             .circle_stroke(rect.center(), 11.0, Stroke::new(1.5 * t, palette.text));
     }
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, tr("space-colour"))
-    });
+    if response.has_focus() {
+        // The circular mark means selected. Keep keyboard focus distinct.
+        reveal_focus(&response);
+        icons::paint_focus(ui, palette, rect.expand(1.0), Tier::Control);
+    }
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, label));
     response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
@@ -476,10 +499,10 @@ fn new_space_colour(
     ui.horizontal_wrapped(|ui| {
         ui.add_space(4.0);
         ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-        for colour in theme::SPACE_SWATCHES {
+        for (colour, label) in space_colours() {
             let rgb = [colour.r(), colour.g(), colour.b()];
             let selected = chosen.map_or(colour == shown, |chosen| chosen == rgb);
-            if colour_swatch(ui, palette, colour, selected).clicked() {
+            if colour_swatch(ui, palette, colour, selected, label).clicked() {
                 picked = Some(rgb);
             }
         }
@@ -501,13 +524,11 @@ pub(super) fn space_colour_swatches(
     custom: bool,
 ) -> Option<Option<[u8; 3]>> {
     let mut picked = None;
-    let swatch =
-        |ui: &mut Ui, colour: Color32, selected: bool| colour_swatch(ui, palette, colour, selected);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-        for colour in theme::SPACE_SWATCHES {
+        for (colour, label) in space_colours() {
             let rgb = [colour.r(), colour.g(), colour.b()];
-            if swatch(ui, colour, chosen == Some(rgb)).clicked() {
+            if colour_swatch(ui, palette, colour, chosen == Some(rgb), label).clicked() {
                 picked = Some(Some(rgb));
             }
         }
@@ -518,7 +539,8 @@ pub(super) fn space_colour_swatches(
                     .any(|colour| [colour.r(), colour.g(), colour.b()] == rgb)
             });
             let own = chosen.is_some() && !preset;
-            let response = swatch(ui, shown, own).on_hover_text(tr("space-colour-custom"));
+            let label = tr("space-colour-custom");
+            let response = colour_swatch(ui, palette, shown, own, label).on_hover_text(label);
             icons::draw_icon(
                 ui.painter(),
                 Rect::from_center_size(response.rect.center(), vec2(10.0, 10.0)),
@@ -739,6 +761,7 @@ fn folder_row(
         ink,
     );
     if response.has_focus() {
+        reveal_focus(&response);
         icons::paint_focus(ui, palette, row, Tier::Row);
     }
     response.widget_info(|| {
@@ -863,6 +886,7 @@ fn manager_row(
             .rect_filled(row, palette.corner(Tier::Row), palette.surface_hover);
     }
     if response.has_focus() {
+        reveal_focus(&response);
         icons::paint_focus(ui, palette, row, Tier::Row);
     }
     let (ink, ink_muted) = row_ink(palette, select_t);
@@ -954,15 +978,16 @@ fn heading(ui: &mut Ui, label: &str, palette: &Palette, search: bool) -> bool {
         }
         if search {
             ui.add_space((ui.available_width() - 27.0).max(0.0));
-            icons::labelled_button(
+            let button = icons::labelled_button(
                 ui,
                 Icon::Search,
                 15.0,
                 palette,
                 true,
                 tr("command-switch-tab"),
-            )
-            .clicked()
+            );
+            reveal_focus(&button);
+            button.clicked()
         } else {
             false
         }
@@ -1001,6 +1026,7 @@ fn pinned_tile(
             .rect_filled(rect, palette.corner(Tier::Row), fill);
     }
     if response.has_focus() {
+        reveal_focus(&response);
         icons::paint_focus(ui, palette, rect, Tier::Row);
     }
     response.clone().on_hover_cursor(CursorIcon::PointingHand);
@@ -1041,6 +1067,18 @@ fn pinned_tile(
             icon,
             badge.1,
         );
+    }
+    if let Some(speaker) = &speaker
+        && speaker.button.has_focus()
+    {
+        if speaker.button.gained_focus() {
+            response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+        }
+        // Open speakers paint their own ring in the floating slider.
+        if speaker.is_folded() {
+            ui.painter()
+                .circle_stroke(place.center(), 9.5, Stroke::new(1.5, palette.text));
+        }
     }
     if let Some(material) = material {
         material.finish(ui, rect, crate::overlay_glass::Role::Tab);
@@ -1171,6 +1209,7 @@ fn favourites(ui: &mut Ui, chrome: &ChromeContext, actions: &mut Vec<UiAction>) 
                     palette.dark,
                 );
                 if response.has_focus() {
+                    reveal_focus(&response);
                     icons::paint_focus(ui, palette, rect, Tier::Row);
                 }
                 let open = tabs_page::visible_spaces(chrome.browser)
@@ -1291,7 +1330,7 @@ pub(super) fn body(
                     .flatten(),
                 glyph: internal_glyph(tab.kind),
                 state: super::tabs_page::state_of(chrome, tab),
-                last_seen: chrome.browser.last_seen.get(&tab.id).copied(),
+                last_seen: tab.last_seen,
                 in_split: split_pane.is_some(),
             });
         let style = TabRowStyle {
@@ -1927,6 +1966,47 @@ pub(crate) fn folder_icon(name: &str) -> Option<Icon> {
 mod tests {
     use super::*;
     use crate::state::TabSound;
+
+    #[test]
+    fn focused_space_colour_scrolls_into_view_and_has_its_own_ring() {
+        let ctx = egui::Context::default();
+        let palette = theme::resolve(
+            theme::ThemeMode::Light,
+            false,
+            theme::AccentColor::Blue,
+            &theme::Appearance::default(),
+        );
+        let mut last = None;
+        let mut visible = false;
+        let mut ring = false;
+        for frame in 0..4 {
+            let mut output = ctx.run_ui(Default::default(), |ui| {
+                if frame == 1
+                    && let Some(id) = last
+                {
+                    ui.memory_mut(|m| m.request_focus(id));
+                }
+                egui::ScrollArea::vertical()
+                    .max_height(90.0)
+                    .show(ui, |ui| {
+                        for (colour, label) in space_colours() {
+                            let swatch = colour_swatch(ui, &palette, colour, false, label);
+                            last = Some(swatch.id);
+                            visible = ui.clip_rect().contains_rect(swatch.rect);
+                        }
+                    });
+            });
+            output.textures_delta.clear();
+            ring = output.shapes.iter().any(|shape| {
+                matches!(&shape.shape, Shape::Rect(r) if r.stroke.color == palette.accent_ink()
+                    && r.rect.size() == vec2(26., 26.))
+            });
+            if frame == 0 {
+                assert!(!visible && !ring);
+            }
+        }
+        assert!(visible && ring);
+    }
 
     #[test]
     fn primary_and_context_click_open_only_their_own_space_menu() {

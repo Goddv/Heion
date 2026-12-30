@@ -834,7 +834,10 @@ mod tests {
             );
             palette.material.animation = 0.0;
             let mut actions = Vec::new();
-            for (step, key) in [Tab, Enter, Tab, Enter, Tab, Enter].into_iter().enumerate() {
+            // Grip, Tab Management, the first two chapters. Choosing Horizon
+            // transfers focus to its picture so Return can switch day/night.
+            let keys = [Tab, Tab, Tab, Tab, Enter, Enter, Tab, Enter, Tab, Enter];
+            for (step, key) in keys.into_iter().enumerate() {
                 for pressed in [true, false] {
                     let input = egui::RawInput {
                         events: vec![egui::Event::Key {
@@ -853,7 +856,7 @@ mod tests {
                         super::fjord_news(&mut pane, &palette, &mut actions);
                         assert!(pane.min_rect().width() <= width + 1.0);
                     });
-                    if step == 0 && pressed {
+                    if step == 4 && !pressed {
                         assert!(
                             output.shapes.iter().any(|shape| matches!(
                                 &shape.shape, egui::Shape::Rect(r)
@@ -865,12 +868,12 @@ mod tests {
                     }
                     output.textures_delta.clear();
                 }
-                if step <= 1 {
+                if matches!(step, 4 | 5) {
                     let preview = ctx.memory(egui::Memory::focused).unwrap();
                     let dark = ctx.data(|d| d.get_temp::<bool>(preview.with(palette.dark)));
                     assert_eq!(
                         dark,
-                        Some(if step == 0 {
+                        Some(if step == 4 {
                             palette.dark
                         } else {
                             !palette.dark

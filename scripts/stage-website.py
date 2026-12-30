@@ -67,6 +67,14 @@ def main() -> None:
 
     stage = Path("_site")
     shutil.copytree(docs / "site", stage / "site")
+    if version_order(latest_version) >= version_order("0.3.1"):
+        page = replace_once(page, 'id="tour-stage"', 'id="tour-stage" data-focus-preview')
+        page = replace_once(page, "Updates <span>Tab volume</span>", "Updates <span>Keyboard focus</span>")
+        for theme in ("day", "night"):
+            shutil.copyfile(
+                docs / "preview" / f"Heion-0.3.1-focus-{theme}.webp",
+                stage / "site" / f"fjord-focus-{theme}.webp",
+            )
     (stage / "index.html").write_text(page, encoding="utf-8")
     print(f"Staged the website for {latest_tag}.")
 

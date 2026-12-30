@@ -319,11 +319,7 @@ pub(crate) fn downloads_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &
         !items.is_empty() && (selected == DownloadFilter::All || selected == *filter)
     });
     let list = id.with("rows");
-    let visible: std::collections::HashSet<_> = groups
-        .clone()
-        .flat_map(|(_, items)| items.iter().map(|item| item.id))
-        .collect();
-    if visible.is_empty() {
+    if groups.clone().next().is_none() {
         ui.vertical_centered(|ui| {
             activity_empty(ui, palette, Icon::Search, tr("downloads-filter-empty"));
             ui.add_space(6.0);
@@ -338,6 +334,9 @@ pub(crate) fn downloads_list(ui: &mut Ui, chrome: &mut ChromeContext, actions: &
         return;
     }
 
+    let visible = groups
+        .clone()
+        .flat_map(|(_, items)| items.iter().map(|item| item.id));
     motion::note_items(ui.ctx(), list, visible);
     let origin = ui.max_rect().top();
     for (filter, items) in groups {
@@ -387,7 +386,7 @@ fn download_row(
     // Drag a finished file to Finder or Mail. Its buttons take precedence.
     if item.state == DownloadState::Complete
         && ui
-            .interact(rect, list.with(("drag", item.id)), Sense::drag())
+            .interact(rect, list.with(("drag", item.id)), Sense::DRAG)
             .drag_started()
     {
         actions.push(UiAction::DragDownloadOut(item.id));

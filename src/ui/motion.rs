@@ -18,26 +18,43 @@ use crate::glass;
 /// Everything present the first time a list is seen counts as already there,
 /// so a restored session or a page being opened appears at once rather than
 /// unfolding row by row.
-pub(super) fn note_items<T>(ctx: &Context, list: Id, current: HashSet<T>) -> Vec<T>
+pub(super) fn note_items<T>(
+    ctx: &Context,
+    list: Id,
+    items: impl IntoIterator<Item = T, IntoIter: Clone>,
+) -> Vec<T>
 where
     T: Hash + Eq + Copy + std::fmt::Debug + Send + Sync + 'static,
 {
     let known_id = list.with("known");
-    let known = ctx.data(|data| data.get_temp::<Arc<HashSet<T>>>(known_id));
+    let known = ctx.data(|data| data.get_temp::<Arc<[T]>>(known_id));
+    let items = items.into_iter();
+    // Tab and download IDs are unique. On an ordinary repaint compare them
+    // in place, without building a fresh hash table for every open tab.
+    if let Some(previous) = &known
+        && items.clone().eq(previous.iter().copied())
+    {
+        return Vec::new();
+    }
+    let current: Arc<[T]> = items.collect();
     let mut gone = Vec::new();
     if let Some(known) = known {
-        if *known == current {
-            return gone;
-        }
+        let mut previous: HashSet<_> = known.iter().copied().collect();
         let now = ctx.input(|input| input.time);
         ctx.data_mut(|data| {
-            for item in current.difference(&known) {
-                data.insert_temp(intro_id(list, *item), now);
+            for &item in current.iter() {
+                if !previous.remove(&item) {
+                    data.insert_temp(intro_id(list, item), now);
+                }
+            }
+            // A hidden row may disappear without ever drawing its intro.
+            for item in previous {
+                data.remove::<f64>(intro_id(list, item));
+                gone.push(item);
             }
         });
-        gone.extend(known.difference(&current).copied());
     }
-    ctx.data_mut(|data| data.insert_temp(known_id, Arc::new(current)));
+    ctx.data_mut(|data| data.insert_temp(known_id, current));
     gone
 }
 
@@ -100,12 +117,12 @@ mod tests {
     fn rows_grow_in_only_after_the_first_sight_of_a_list() {
         let ctx = Context::default();
         let list = Id::unique("test_list");
-        let gone = note_items(&ctx, list, HashSet::from([1_u64, 2]));
+        let gone = note_items(&ctx, list, [1_u64, 2]);
         assert!(gone.is_empty());
         // Present from the start: shown at once.
         assert_eq!(intro(&ctx, intro_id(list, 1_u64), 0.2), 1.0);
 
-        let gone = note_items(&ctx, list, HashSet::from([2_u64, 3]));
+        let gone = note_items(&ctx, list, [2_u64, 3]);
         assert_eq!(gone, vec![1]);
         // Added since: starts from nothing.
         assert!(intro(&ctx, intro_id(list, 3_u64), 0.2) < 1.0);
@@ -113,11 +130,29 @@ mod tests {
     }
 
     #[test]
+    fn repaint_and_reorder_keep_rows_and_drop_unseen_intros_on_close() {
+        let ctx = Context::default();
+        let list = Id::unique("hidden_rows");
+        let timestamp = |item: u64| ctx.data(|data| data.get_temp::<f64>(intro_id(list, item)));
+        note_items(&ctx, list, [1_u64, 2]);
+        note_items(&ctx, list, [1_u64, 2, 3]);
+        let started = timestamp(3);
+        assert!(started.is_some());
+        for order in [[1_u64, 2, 3], [3, 1, 2]] {
+            assert!(note_items(&ctx, list, order).is_empty());
+            assert_eq!(timestamp(1), None);
+            assert_eq!(timestamp(3), started);
+        }
+        assert_eq!(note_items(&ctx, list, [1_u64, 2]), vec![3]);
+        assert_eq!(timestamp(3), None);
+    }
+
+    #[test]
     fn reduce_motion_settles_at_once() {
         let ctx = Context::default();
         let list = Id::unique("test_list_reduced");
-        note_items(&ctx, list, HashSet::from([1_u64]));
-        note_items(&ctx, list, HashSet::from([1_u64, 2]));
+        note_items(&ctx, list, [1_u64]);
+        note_items(&ctx, list, [1_u64, 2]);
         assert_eq!(intro(&ctx, intro_id(list, 2_u64), 0.0), 1.0);
         assert_eq!(outro(&ctx, 0.0, 0.0), None);
         assert_eq!(slide(&ctx, list.with("place"), 40.0, 0.0), 0.0);
