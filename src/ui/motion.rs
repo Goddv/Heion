@@ -95,6 +95,27 @@ pub(super) fn slide(ctx: &Context, id: Id, place: f32, duration: f32) -> f32 {
     }
 }
 
+/// Keep the active marker's velocity when a second tab switch interrupts
+/// the first. Only the marker needs a track, never every row in the list.
+pub(super) fn active_marker(ctx: &Context, id: Id, place: f32, duration: f32) -> f32 {
+    use rune_motion::{Spring, SpringTrack};
+
+    let now = ctx.input(|i| i.time);
+    let (shown, _, moving) = ctx.data_mut(|data| {
+        let track = data.get_temp_mut_or_insert_with(id, || SpringTrack::at_rest(place));
+        if duration <= 0.0 {
+            *track = SpringTrack::at_rest(place);
+        } else if track.target() != place {
+            track.retarget(now, place, Spring::try_new(duration, 0.0), 0.25);
+        }
+        track.sample_and_settle(now)
+    });
+    if moving {
+        ctx.request_repaint();
+    }
+    shown - place
+}
+
 /// How far a row that has gone has faded out, from 0 to 1, or `None` once it
 /// has finished.
 pub(super) fn outro(ctx: &Context, started: f64, duration: f32) -> Option<f32> {
@@ -145,6 +166,32 @@ mod tests {
         }
         assert_eq!(note_items(&ctx, list, [1_u64, 2]), vec![3]);
         assert_eq!(timestamp(3), None);
+    }
+
+    #[test]
+    fn marker_can_reverse_mid_flight_and_settles_without_drift() {
+        let ctx = Context::default();
+        let id = Id::unique("marker");
+        let sample = |time, place, duration| {
+            let input = egui::RawInput {
+                time: Some(time),
+                ..Default::default()
+            };
+            let mut shown = 0.0;
+            let _ = ctx.run_ui(input, |ui| {
+                shown = place + active_marker(ui.ctx(), id, place, duration);
+            });
+            shown
+        };
+        assert_eq!(sample(0.0, 0., 0.2), 0.);
+        assert_eq!(sample(0.1, 80., 0.2), 0.);
+        let mid = sample(0.15, 80., 0.2);
+        assert!(mid > 0. && mid < 80.);
+        assert!((sample(0.15, 0., 0.2) - mid).abs() < 0.001);
+        assert_eq!(sample(1.0, 0., 0.2), 0.);
+        assert_eq!(sample(1.1, 80., 0.2), 0.);
+        assert_eq!(sample(1.15, 80., 0.0), 80.);
+        assert_eq!(sample(1.2, 80., 0.2), 80.);
     }
 
     #[test]

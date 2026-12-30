@@ -179,6 +179,13 @@ pub(super) fn draw(
         let activity = overview(ui, &palette, states, chrome.memory_footprint, &mut memory);
         entries.retain(|entry| activity.includes(state_of(chrome, entry.tab)));
         memory.show_body_unindented(ui, |ui| {
+            if chrome.memory_footprint.is_some() {
+                ui.label(
+                    RichText::new(tr("tabs-memory-scope"))
+                        .size(12.5)
+                        .color(palette.text_muted),
+                );
+            }
             sleep_settings(
                 ui,
                 &palette,
@@ -188,7 +195,11 @@ pub(super) fn draw(
             );
         });
         ui.add_space(10.0);
-        lists(ui, chrome, entries, activity, actions);
+        if entries.is_empty() {
+            empty_results(ui, &palette, chrome.browser, activity);
+        } else {
+            lists(ui, chrome, &entries, actions);
+        }
         ui.add_space(24.0);
     });
 }
@@ -199,6 +210,7 @@ pub(super) fn draw(
 enum Activity {
     #[default]
     All,
+    Awake,
     Playing,
     Asleep,
 }
@@ -207,16 +219,38 @@ impl Activity {
     fn includes(self, state: State) -> bool {
         match self {
             Self::All => true,
+            Self::Awake => state == State::Awake,
             Self::Playing => state == State::Playing,
             Self::Asleep => state == State::Asleep,
         }
+    }
+
+    fn label(self) -> &'static str {
+        tr(match self {
+            Self::All => "tabs-stat-open",
+            Self::Awake => "tabs-stat-awake",
+            Self::Playing => "tabs-state-playing",
+            Self::Asleep => "tabs-stat-asleep",
+        })
+    }
+
+    /// Read each tab once, using the same state predicates as the list.
+    fn counts(states: impl Iterator<Item = State>) -> [(Self, usize); 4] {
+        let mut totals =
+            [Self::All, Self::Awake, Self::Playing, Self::Asleep].map(|filter| (filter, 0));
+        for state in states {
+            for (filter, count) in &mut totals {
+                *count += usize::from(filter.includes(state));
+            }
+        }
+        totals
     }
 }
 
 fn overview(
     ui: &mut Ui,
     palette: &Palette,
-    states: impl Iterator<Item = State> + Clone,
+    states: impl Iterator<Item = State>,
     footprint: Option<u64>,
     memory: &mut egui::collapsing_header::CollapsingState,
 ) -> Activity {
@@ -227,16 +261,12 @@ fn overview(
         .unwrap_or_default();
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-        for (filter, label) in [
-            (Activity::All, tr("tabs-stat-open")),
-            (Activity::Playing, tr("tabs-state-playing")),
-            (Activity::Asleep, tr("tabs-stat-asleep")),
-        ] {
-            let count = states
-                .clone()
-                .filter(|&state| filter.includes(state))
-                .count();
-            if activity_filter(ui, palette, label, count, filter == selected).clicked() {
+        for (filter, count) in Activity::counts(states) {
+            let chip = activity_filter(ui, palette, filter.label(), count, filter == selected);
+            if chip.gained_focus() {
+                chip.scroll_to_me(None);
+            }
+            if chip.clicked() {
                 selected = filter;
                 ui.ctx().data_mut(|d| d.insert_temp(id, selected));
                 ui.ctx().request_repaint();
@@ -257,11 +287,29 @@ fn overview(
             ui.add_space(gap);
         }
         let (rect, button) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
+        if button.gained_focus() {
+            button.scroll_to_me(None);
+        }
         if button.clicked() {
             memory.toggle(ui);
         }
+        let hint = format!(
+            "{} · {}",
+            tr("tabs-sleep-title"),
+            tr("tabs-duplicates-title")
+        );
         button.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::Button, true, memory.is_open(), &label)
+            egui::WidgetInfo::labeled(
+                egui::Role::DisclosureTriangle,
+                true,
+                format!("{label} · {hint}"),
+            )
+        });
+        ui.ctx().accesskit_node_builder(button.id, |node| {
+            node.set_expanded(memory.is_open());
+            if footprint.is_some() {
+                node.set_description(tr("tabs-memory-scope"));
+            }
         });
         let ink = if button.hovered() || memory.is_open() {
             palette.text
@@ -292,15 +340,14 @@ fn overview(
             1.0,
             memory.openness(ui.ctx()) * std::f32::consts::PI,
         );
-        let hint = format!(
-            "{} · {}",
-            tr("tabs-sleep-title"),
-            tr("tabs-duplicates-title")
-        );
         crate::overlay_glass::tooltip(
             button.on_hover_cursor(CursorIcon::PointingHand),
             palette,
-            hint,
+            if footprint.is_some() {
+                format!("{}\n{hint}", tr("tabs-memory-scope"))
+            } else {
+                hint
+            },
         );
     });
     // The frame samples memory at most once a second.
@@ -318,6 +365,7 @@ fn memory_row(
     if ui.available_width() >= 440.0 {
         setting_row(ui, palette, title, Some(description), control);
     } else {
+        super::settings_page::row_divider(ui, palette);
         ui.label(RichText::new(title).size(13.5).color(palette.text));
         ui.label(
             RichText::new(description)
@@ -374,6 +422,22 @@ fn sleep_settings(
                 sleep_choice(ui, after, actions);
             },
         );
+        memory_row(
+            ui,
+            palette,
+            tr("tabs-sleep-ready"),
+            tr("tabs-sleep-results"),
+            |ui| {
+                let count = targets.idle.len();
+                let label = format!("{} · {count}", tr("tabs-suspend-idle"));
+                let sleep = ui.add_enabled_ui(count > 0, |ui| {
+                    action_button(ui, palette, Icon::Moon, &label, false)
+                });
+                if sleep.inner.clicked() {
+                    actions.extend(targets.idle.iter().copied().map(UiAction::SuspendTab));
+                }
+            },
+        );
         memory_row(ui, palette, tr("tabs-duplicates-title"), &note, |ui| {
             let close = ui.add_enabled_ui(duplicates > 0, |ui| {
                 action_button(ui, palette, Icon::Copy, tr("tabs-duplicates-close"), false)
@@ -382,12 +446,6 @@ fn sleep_settings(
                 actions.extend(targets.copies.iter().copied().map(UiAction::CloseTab));
             }
         });
-        let sleep = ui.add_enabled_ui(!targets.idle.is_empty(), |ui| {
-            action_button(ui, palette, Icon::Moon, tr("tabs-suspend-idle"), false)
-        });
-        if sleep.inner.clicked() {
-            actions.extend(targets.idle.iter().copied().map(UiAction::SuspendTab));
-        }
     });
 }
 
@@ -475,44 +533,54 @@ fn matching_tabs(browser: &BrowserState, first: usize) -> Vec<Entry<'_>> {
         .collect()
 }
 
+fn empty_results(ui: &mut Ui, palette: &Palette, browser: &mut BrowserState, activity: Activity) {
+    let filtered = !browser.tabs_query.trim().is_empty()
+        || browser.tabs_space.is_some()
+        || activity != Activity::All;
+    let message = if filtered {
+        tr("tabs-no-match")
+    } else {
+        tr("chrome-nothing-here-yet")
+    };
+    let clear = ui.vertical_centered(|ui| {
+        super::history_page::activity_empty(ui, palette, Icon::Tabs, message);
+        filtered
+            && action_button(ui, palette, Icon::Reset, tr("tabs-clear-filters"), false).clicked()
+    });
+    if clear.inner {
+        browser.tabs_space = None;
+        browser.tabs_query.clear();
+        let id = ui.scope_id().with("activity");
+        ui.ctx().data_mut(|d| d.remove::<Activity>(id));
+        ui.ctx().request_repaint();
+    }
+}
+
 /// Keep the same reading order and hit targets in both groups. Only paint
 /// visible thumbnails and never request an engine capture from this page.
-fn lists(
-    ui: &mut Ui,
-    chrome: &ChromeContext,
-    entries: Vec<Entry<'_>>,
-    activity: Activity,
-    actions: &mut Vec<UiAction>,
-) {
+fn lists(ui: &mut Ui, chrome: &ChromeContext, entries: &[Entry<'_>], actions: &mut Vec<UiAction>) {
     let palette = chrome.palette;
-    if entries.is_empty() {
-        let empty = chrome.browser.tabs_query.trim().is_empty() && activity == Activity::All;
-        ui.vertical_centered(|ui| {
-            let message = if empty {
-                tr("chrome-nothing-here-yet")
-            } else {
-                tr("tabs-no-match")
-            };
-            super::history_page::activity_empty(ui, &palette, Icon::Tabs, message);
-        });
-        return;
-    }
-    let (kept, open): (Vec<_>, Vec<_>) = entries
-        .into_iter()
-        .partition(|entry| entry.tab.pinned || entry.folder.is_some());
-    for (label, group) in [
-        (tr("tabs-pinned-and-folders"), kept),
-        (tr("sidebar-open-tabs"), open),
+    // Both groups share the filtered entries instead of allocating two more
+    // lists for every frame.
+    let kept = |entry: &Entry<'_>| entry.tab.pinned || entry.folder.is_some();
+    let kept_count = entries.iter().filter(|entry| kept(entry)).count();
+    for (label, count, is_kept) in [
+        (tr("tabs-pinned-and-folders"), kept_count, true),
+        (tr("sidebar-open-tabs"), entries.len() - kept_count, false),
     ] {
-        if group.is_empty() {
+        if count == 0 {
             continue;
         }
-        activity_heading(ui, &palette, label, group.len());
+        activity_heading(ui, &palette, label, count);
         let card = builtin_card(&palette).inner_margin(egui::Margin::symmetric(8, 5));
         super::show_card(ui, &palette, card, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 0.0;
-            for (index, entry) in group.iter().enumerate() {
+            for (index, entry) in entries
+                .iter()
+                .filter(|entry| kept(entry) == is_kept)
+                .enumerate()
+            {
                 if index > 0 {
                     super::settings_page::row_divider(ui, &palette);
                 }
@@ -676,7 +744,7 @@ fn tab_controls(
             egui::WidgetInfo::labeled(
                 egui::Role::Button,
                 true,
-                format!("{} · {}", label, tab.title),
+                format!("{} · {}", label, super::display_name(&tab.title, &tab.url)),
             )
         });
         if button.gained_focus() {
@@ -955,6 +1023,9 @@ fn chip(
     );
     response
         .widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, label));
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
     if natural > rect.width() {
         crate::overlay_glass::tooltip(response, palette, label)
@@ -1056,10 +1127,16 @@ mod tests {
             State::Heion,
             State::Playing,
             State::Awake,
+            State::Awake,
             State::Asleep,
         ];
+        assert_eq!(
+            Activity::counts(states.into_iter()).map(|(_, n)| n),
+            [6, 2, 1, 1]
+        );
         for state in states {
             assert!(Activity::All.includes(state));
+            assert_eq!(Activity::Awake.includes(state), state == State::Awake);
             assert_eq!(Activity::Playing.includes(state), state == State::Playing);
             assert_eq!(Activity::Asleep.includes(state), state == State::Asleep);
         }
@@ -1083,7 +1160,10 @@ mod tests {
             theme::apply(&ctx, &palette);
             let mut selected = Activity::All;
             let mut expanded = false;
-            for key in [Tab, Tab, Enter, Tab, Tab, Enter] {
+            for (step, key) in [Tab, Tab, Enter, Tab, Enter, Tab, Tab, Enter]
+                .into_iter()
+                .enumerate()
+            {
                 for pressed in [true, false] {
                     let input = egui::RawInput {
                         events: vec![egui::Event::Key {
@@ -1107,7 +1187,7 @@ mod tests {
                         selected = overview(
                             &mut pane,
                             &palette,
-                            [State::Playing, State::Asleep].into_iter(),
+                            [State::Awake, State::Playing, State::Asleep].into_iter(),
                             Some(800_000),
                             &mut memory,
                         );
@@ -1117,10 +1197,132 @@ mod tests {
                     });
                     output.textures_delta.clear();
                 }
+                if step == 2 {
+                    assert!(selected == Activity::Awake);
+                }
             }
             assert!(selected == Activity::Playing);
             assert!(expanded);
         }
+    }
+
+    #[test]
+    fn sleep_button_shows_and_targets_only_the_counted_tabs() {
+        use crate::theme;
+        use egui::{Event, Modifiers, PointerButton, RawInput, Shape};
+
+        let mut browser = BrowserState::new("https://home.test/");
+        let a = browser.add_tab(0, "https://a.test/");
+        let b = browser.add_tab(0, "https://b.test/");
+        for (dark, width) in [(false, 280.0), (true, 780.0)] {
+            let ctx = egui::Context::default();
+            crate::redraw::install_fonts(&ctx);
+            let palette = theme::resolve(
+                theme::ThemeMode::Auto,
+                dark,
+                theme::AccentColor::Sky,
+                &theme::Appearance::default(),
+            );
+            theme::apply(&ctx, &palette);
+            let frame = |ids: &[TabId], events| {
+                let mut actions = Vec::new();
+                let input = RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 800.0))),
+                    events,
+                    ..Default::default()
+                };
+                let mut after = 30;
+                let mut output = ctx.run_ui(input, |ui| {
+                    let targets = BulkTargets {
+                        idle: ids.to_vec(),
+                        copies: Vec::new(),
+                    };
+                    sleep_settings(ui, &palette, targets, &mut after, &mut actions);
+                    assert!(ui.min_rect().width() <= width + 1.0);
+                });
+                output.textures_delta.clear();
+                let label = format!("{} · {}", tr("tabs-suspend-idle"), ids.len());
+                let button = output.shapes.iter().find_map(|s| match &s.shape {
+                    Shape::Text(text) if text.galley.text() == label => {
+                        Some(text.pos + 0.5 * text.galley.size())
+                    },
+                    _ => None,
+                });
+                (button.expect("count on the sleep button"), actions)
+            };
+            for ids in [&[a, b][..], &[]] {
+                frame(ids, Vec::new());
+                let pos = frame(ids, Vec::new()).0;
+                let click = |pressed| Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                };
+                assert!(
+                    frame(ids, vec![Event::PointerMoved(pos), click(true)])
+                        .1
+                        .is_empty()
+                );
+                let actions = frame(ids, vec![click(false)]).1;
+                if ids.is_empty() {
+                    assert!(actions.is_empty());
+                } else {
+                    assert!(
+                        matches!(actions.as_slice(), [UiAction::SuspendTab(x), UiAction::SuspendTab(y)] if (*x, *y) == (a, b))
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn clear_filters_restores_all_visible_tabs_from_the_keyboard() {
+        use crate::theme;
+        use egui::Key::{Enter, Tab};
+
+        let ctx = egui::Context::default();
+        crate::redraw::install_fonts(&ctx);
+        let palette = theme::resolve(
+            theme::ThemeMode::Light,
+            false,
+            theme::AccentColor::Sky,
+            &theme::Appearance::default(),
+        );
+        let mut browser = BrowserState::new("https://home.test/");
+        let private = browser.add_private_workspace("Private");
+        browser.add_tab(private, "https://secret.test/");
+        browser.tabs_space = Some(0);
+        browser.tabs_query = "missing".into();
+        let mut started = false;
+        let mut activity = Activity::Awake;
+        for key in [Tab, Enter] {
+            for pressed in [true, false] {
+                let input = egui::RawInput {
+                    events: vec![egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    let id = ui.scope_id().with("activity");
+                    if !started {
+                        ctx.data_mut(|d| d.insert_temp(id, activity));
+                        started = true;
+                    }
+                    empty_results(ui, &palette, &mut browser, activity);
+                    activity = ctx.data(|d| d.get_temp::<Activity>(id)).unwrap_or_default();
+                });
+                output.textures_delta.clear();
+            }
+        }
+        assert!(activity == Activity::All);
+        assert!(browser.tabs_space.is_none() && browser.tabs_query.is_empty());
+        assert_eq!(matching_tabs(&browser, 0).len(), 1);
     }
 
     #[test]

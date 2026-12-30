@@ -196,7 +196,8 @@ pub(super) fn tab(ui: &Ui, rect: Rect, p: &Palette, t: f32, style: &TabRowStyle<
             .data(|d| d.get_temp::<f32>(spaces::tab_list_origin_id()))
             .unwrap_or_default();
         let id = Id::unique(("active_tab_light", style.workspace, style.folder));
-        let offset = motion::slide(ui.ctx(), id, rect.center().y - origin, p.material.animation);
+        let offset =
+            motion::active_marker(ui.ctx(), id, rect.center().y - origin, p.material.animation);
         // Long jumps can cross a heading, or span several screens. Limit
         // travel to the neighbouring three rows.
         let reach = 3.0 * rect.height();

@@ -393,22 +393,168 @@ fn sound_preview(ui: &mut Ui, palette: &Palette) {
     }
 }
 
+/// A miniature of Tab Management. Only the sample state lives here. There
+/// are no web views, audio players or estimated memory values in the demo.
+fn memory_preview(ui: &mut Ui, palette: &Palette) {
+    use crate::overlay_glass::row_label;
+    let (rect, response) = ui.allocate_exact_size(stage_size(ui), Sense::click());
+    let id = response.id.with("sample-asleep");
+    let mut asleep = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(id))
+        .unwrap_or_default();
+    if response.clicked() {
+        asleep = !asleep;
+        ui.ctx().data_mut(|d| d.insert_temp(id, asleep));
+    }
+    let (state, icon, action) = if asleep {
+        (tr("tabs-state-asleep"), Icon::Sun, tr("tabs-wake"))
+    } else {
+        (tr("tabs-state-awake"), Icon::Moon, tr("tabs-suspend"))
+    };
+    let horizon = tr("newtab-wallpaper-horizon");
+    let rain = tr("updates-rain");
+    let playing = tr("tabs-state-playing");
+    let ready = format!("{} · {}", tr("tabs-sleep-ready"), usize::from(!asleep));
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            true,
+            format!(
+                "{} · {horizon} · {state}. {rain} · {playing}. {ready}. {action}",
+                tr("updates-save-demo")
+            ),
+        )
+    });
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_live(egui::accesskit::Live::Polite);
+    });
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        palette.corner(Tier::Card),
+        theme::page_base(palette),
+        Stroke::new(1., palette.hairline()),
+        StrokeKind::Inside,
+    );
+    let inside = rect.shrink(12.);
+    let header = inside.with_max_y(inside.top() + 20.);
+    let caption = FontId::proportional(12.5);
+    icons::draw_icon(
+        painter,
+        Rect::from_center_size(header.left_center() + vec2(12., 0.), vec2(16., 16.)),
+        Icon::Memory,
+        palette.accent_ink(),
+    );
+    row_label(
+        ui,
+        header.with_min_x(header.left() + 26.),
+        &ready,
+        caption.clone(),
+        palette.text,
+    );
+
+    let live =
+        ui.ctx()
+            .animate_bool_with_time(id.with("light"), !asleep, palette.material.animation);
+    let button = inside.with_min_y(inside.bottom() - 30.);
+    let height = (button.top() - header.bottom() - 12.) * 0.5;
+    for (i, (name, mark, status)) in [
+        (horizon, Icon::Mountains, state),
+        (rain, Icon::Music, playing),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let row = Rect::from_min_size(
+            header.left_bottom() + vec2(0., 4. + i as f32 * (height + 4.)),
+            vec2(inside.width(), height),
+        );
+        if i == 0 {
+            afterglow::selection(ui, row, palette, live);
+        }
+        let ink = if i == 0 && asleep {
+            palette.text_muted
+        } else {
+            palette.accent_ink()
+        };
+        icons::draw_icon(
+            painter,
+            Rect::from_center_size(row.left_center() + vec2(16., 0.), vec2(15., 15.)),
+            mark,
+            ink,
+        );
+        let status_width = painter
+            .layout_no_wrap(status.to_owned(), caption.clone(), ink)
+            .size()
+            .x;
+        let edge = (row.right() - 10. - status_width).max(row.center().x);
+        row_label(
+            ui,
+            row.with_min_x(row.left() + 31.).with_max_x(edge - 5.),
+            name,
+            caption.clone(),
+            palette.text,
+        );
+        row_label(
+            ui,
+            row.with_min_x(edge).with_max_x(row.right() - 6.),
+            status,
+            caption.clone(),
+            ink,
+        );
+    }
+    let ink = widgets::button_ink(ui, &response, button, palette, false);
+    let width = painter
+        .layout_no_wrap(action.to_owned(), caption.clone(), ink)
+        .size()
+        .x;
+    let left = (button.center().x - (width + 22.) * 0.5).max(button.left() + 6.);
+    icons::draw_icon(
+        painter,
+        Rect::from_center_size(egui::pos2(left + 8., button.center().y), vec2(15., 15.)),
+        icon,
+        ink,
+    );
+    row_label(
+        ui,
+        button
+            .with_min_x(left + 22.)
+            .with_max_x(button.right() - 6.),
+        action,
+        caption,
+        ink,
+    );
+    response.on_hover_cursor(CursorIcon::PointingHand);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Demo {
     Focus,
     Horizon,
     Window,
     Volume,
+    Memory,
 }
 
 impl Demo {
-    const ALL: [Self; 4] = [Self::Focus, Self::Horizon, Self::Window, Self::Volume];
+    const ALL: [Self; 5] = [
+        Self::Focus,
+        Self::Horizon,
+        Self::Window,
+        Self::Volume,
+        Self::Memory,
+    ];
     fn label(self) -> &'static str {
         tr(match self {
             Self::Focus => "updates-focus-title",
             Self::Horizon => "newtab-wallpaper-horizon",
             Self::Window => "newtab-match-window",
             Self::Volume => "sidebar-tab-volume",
+            Self::Memory => "updates-memory-title",
         })
     }
 
@@ -431,6 +577,7 @@ impl Demo {
             Self::Horizon => "updates-fjord-summary",
             Self::Window => "updates-base-summary",
             Self::Volume => "updates-sound-summary",
+            Self::Memory => "updates-memory-summary",
         };
         ui.label(
             RichText::new(tr(summary))
@@ -439,7 +586,7 @@ impl Demo {
         );
         ui.add_space(4.);
         ui.horizontal_wrapped(|ui| {
-            if matches!(self, Self::Focus | Self::Volume) {
+            if matches!(self, Self::Focus | Self::Volume | Self::Memory) {
                 if action_button(ui, palette, Icon::Tabs, tr("tabs-title"), true).clicked() {
                     actions.push(UiAction::OpenTabManager);
                 }
@@ -494,6 +641,7 @@ pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAct
                         Demo::Horizon => fjord_preview(ui, palette),
                         Demo::Window => base_preview(ui, palette),
                         Demo::Volume => sound_preview(ui, palette),
+                        Demo::Memory => memory_preview(ui, palette),
                     }
                 });
             },
@@ -518,7 +666,13 @@ pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAct
             );
         } else {
             for (i, label) in labels.iter().enumerate() {
-                let icon = [Icon::Sidebar, Icon::Mountains, Icon::Palette, Icon::Speaker][i];
+                let icon = [
+                    Icon::Sidebar,
+                    Icon::Mountains,
+                    Icon::Palette,
+                    Icon::Speaker,
+                    Icon::Memory,
+                ][i];
                 if action_button(ui, palette, icon, label, i == demo as usize).clicked() {
                     next = Some(i);
                 }
@@ -668,7 +822,78 @@ mod tests {
             assert_eq!(press(ArrowRight), (Demo::Volume, 0));
             press(Tab);
             assert_eq!(press(Enter), (Demo::Volume, 1));
-            assert!(matches!(actions.as_slice(), [UiAction::OpenTabManager]));
+            for _ in 0..5 {
+                press(Tab);
+            }
+            assert_eq!(press(Enter), (Demo::Memory, 1));
+            let sample = ctx
+                .memory(egui::Memory::focused)
+                .unwrap()
+                .with("sample-asleep");
+            for asleep in [true, false] {
+                assert_eq!(press(Enter), (Demo::Memory, 1));
+                assert_eq!(ctx.data(|d| d.get_temp::<bool>(sample)), Some(asleep));
+            }
+            press(Tab);
+            assert_eq!(press(Enter), (Demo::Memory, 2));
+            assert!(matches!(
+                actions.as_slice(),
+                [UiAction::OpenTabManager, UiAction::OpenTabManager]
+            ));
+        }
+    }
+
+    #[test]
+    fn memory_sample_changes_the_ready_count_and_keeps_music_active() {
+        use egui::{Event, Modifiers, PointerButton};
+        let ctx = egui::Context::default();
+        crate::redraw::install_fonts(&ctx);
+        let palette = theme::resolve(
+            theme::ThemeMode::Light,
+            false,
+            theme::AccentColor::Sky,
+            &theme::Appearance::default(),
+        );
+        let pos = egui::pos2(116., 125.);
+        let click = |pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        for (events, asleep) in [
+            (vec![Event::PointerMoved(pos)], false),
+            (vec![click(true)], false),
+            (vec![click(false)], true),
+            (vec![click(true)], true),
+            (vec![click(false)], false),
+        ] {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                ui.set_width(232.);
+                memory_preview(ui, &palette);
+            });
+            output.textures_delta.clear();
+            let has = |label: &str| {
+                output
+                    .shapes
+                    .iter()
+                    .any(|s| matches!(&s.shape, Shape::Text(t) if t.galley.text() == label))
+            };
+            assert!(has(tr("tabs-state-playing")));
+            assert!(has(tr(if asleep {
+                "tabs-state-asleep"
+            } else {
+                "tabs-state-awake"
+            })));
+            assert!(has(&format!(
+                "{} · {}",
+                tr("tabs-sleep-ready"),
+                usize::from(!asleep)
+            )));
         }
     }
 

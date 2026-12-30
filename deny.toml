@@ -64,4 +64,4 @@ confidence-threshold = 0.9
 unknown-registry = "deny"
 # These revisions carry fixes that haven't shipped in the upstream releases.
 unknown-git = "deny"
-allow-git = ["https://github.com/Goddv/servo", "https://github.com/emilk/egui", "https://github.com/servo/stylo"]
+allow-git = ["https://github.com/anomalyco/rune", "https://github.com/Goddv/servo", "https://github.com/emilk/egui", "https://github.com/servo/stylo"]
