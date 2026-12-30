@@ -824,12 +824,17 @@ holds permission. Any local file with a few buttons on it does.
 - [ ] Allow a site's notification prompt, reload and ask again: no prompt,
       and the page reads `granted`. The answer is in the profile's
       `site-permissions.json` under the page's origin.
-- [ ] The connection popover lists it under Permissions, with a note that a
-      forgotten answer applies once the page reloads. Websites lists it
-      under Site permissions with its origin, kind and answer.
-- [ ] Forget it from either place: the row goes, and after a reload the site
-      asks again. Block it this time: after another reload the page reads
-      `denied` with no prompt.
+- [ ] The connection popover lists it under Permissions, with a note to
+      reload the page after a change. Websites lists it under Site
+      permissions. Both show Block, Ask each time and Allow, and a change in
+      one shows in the other.
+- [ ] Choose Block: after a reload the page reads `denied` with no prompt.
+      Choose Ask each time: every reload brings the prompt back, and the row
+      stays. Restart Heion: the choice is still there.
+- [ ] Forget it in Websites: the row goes, and after a reload the site asks
+      again.
+- [ ] In a private window the popover shows no saved permissions for the
+      same site, and the site asks.
 - [ ] Escape on the prompt denies that request only; the next page load
       asks again.
 - [ ] A frame from another origin asking is kept under its own origin, not

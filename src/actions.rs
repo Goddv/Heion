@@ -479,6 +479,13 @@ impl RunningApp {
                 state.site_permissions.borrow_mut().forget(&origin, kind);
                 state.window.request_redraw();
             },
+            UiAction::SetPermission(origin, kind, decision) => {
+                state
+                    .site_permissions
+                    .borrow_mut()
+                    .remember(&origin, kind, decision);
+                state.window.request_redraw();
+            },
             // Every password in plaintext: written only where the user
             // chooses, through the system's save dialog, which asks before
             // replacing anything.

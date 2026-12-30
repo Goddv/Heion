@@ -942,11 +942,10 @@ extensions-load = Carregar sem compactação…
 extensions-error = Erro na extensão · { $reason }
 extensions-details = v{ $version } · Manifesto { $manifest } · Estilos { $styles } · Regras { $rules }
 extensions-sites = Acesso a sites
-site-permissions-description = Veja o que você permitiu ou bloqueou a pedido de cada site. Se apagar uma resposta, o site voltará a perguntar na próxima visita.
+site-permissions-description = Escolha o que cada site pode fazer. Com “Perguntar”, o site pede permissão sempre que quiser acesso.
 site-permissions-empty = Nenhum site solicitou permissão ainda.
 site-permissions-forget = Esquecer a decisão sobre { $kind } para { $site }
-site-permissions-forget-here = Esquecer a decisão sobre { $kind } para este site
-site-permissions-reload = A alteração entra em vigor ao recarregar a página.
+site-permissions-reload = Recarregue a página para aplicar uma alteração.
 protocol-handlers-title = Links abertos por sites
 protocol-handlers-description = Veja quais sites você autorizou ou impediu de abrir certos links, como endereços de e-mail. Ao esquecer uma escolha, os links voltam a abrir como antes. Sites bloqueados podem pedir permissão novamente.
 protocol-handlers-empty = Nenhum site se ofereceu para abrir links.
@@ -957,6 +956,9 @@ site-permission-camera = Câmera
 site-permission-microphone = Microfone
 site-permission-allowed = Permitido
 site-permission-blocked = Bloqueado
+site-permission-block = Bloquear
+site-permission-ask = Perguntar
+site-permission-allow = Permitir
 
 # New Tab customization
 newtab-customize-page = Personalizar nova aba

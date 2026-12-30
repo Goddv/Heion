@@ -22,14 +22,14 @@ interface language. To find a login or site, use the list in its section.
 | **Tabs & Sidebar** | Arrange toolbar controls and sidebar sections, change tab previews and set when idle tabs go to sleep. |
 | **Privacy & Data** | Review sites with stored data, remove cookies and web storage, or clear this profile’s history. |
 | **Passwords** | Find, add, remove, import or export saved logins. |
-| **Websites** | Review site permissions and links opened by sites. Manage compatibility and developer tools. |
+| **Websites** | Choose what each site may do: block, ask each time or allow. Review links opened by sites. Manage compatibility and developer tools. |
 | **About & Updates** | Check Heion and Servo versions, graphics information, update status and release notes. |
 
 ## Moving from 0.2
 
 **Privacy & Passwords** has split into three categories. To make a site ask
-for camera or microphone access again, open **Websites**, forget its saved
-answer and reload the site. Manage saved logins in **Passwords**. An exported
+for camera or microphone access again, open **Websites**, choose **Ask each
+time** and reload the site. Manage saved logins in **Passwords**. An exported
 password file contains readable passwords. Keep it private and delete it
 after use.
 

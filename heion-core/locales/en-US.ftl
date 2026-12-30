@@ -942,11 +942,10 @@ extensions-load = Load unpacked…
 extensions-error = Extension error · { $reason }
 extensions-details = v{ $version } · Manifest { $manifest } · Styles { $styles } · Rules { $rules }
 extensions-sites = Site access
-site-permissions-description = What you allowed or blocked when a site asked. Forget an answer and the site asks again the next time it loads.
+site-permissions-description = Choose what each site may do. With Ask each time, the site asks again whenever it wants access.
 site-permissions-empty = No site has asked for anything yet.
 site-permissions-forget = Forget { $kind } for { $site }
-site-permissions-forget-here = Forget { $kind } for this site
-site-permissions-reload = A forgotten answer applies once the page reloads.
+site-permissions-reload = Reload the page to apply a change.
 protocol-handlers-title = Links opened by sites
 protocol-handlers-description = Sites you let open a kind of link, such as email addresses, and those you turned down. Forget one and its links open as before; a site you turned down may ask again.
 protocol-handlers-empty = No site has offered to open links yet.
@@ -957,6 +956,9 @@ site-permission-camera = Camera
 site-permission-microphone = Microphone
 site-permission-allowed = Allowed
 site-permission-blocked = Blocked
+site-permission-block = Block
+site-permission-ask = Ask each time
+site-permission-allow = Allow
 
 # New Tab customization
 newtab-customize-page = Customize New Tab

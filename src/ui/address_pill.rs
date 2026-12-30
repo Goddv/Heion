@@ -206,8 +206,11 @@ pub(super) fn draw_address_pill(
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
         let certificate = chrome.certificate.clone();
         let origin = crate::site_permissions::origin_of(&url);
+        // A private window goes by no saved answer, and saves none.
+        let private = chrome.browser.workspaces[chrome.browser.active_workspace].private;
         let permissions: Vec<_> = origin
             .as_deref()
+            .filter(|_| !private)
             .map(|origin| {
                 chrome
                     .site_permissions
@@ -1025,8 +1028,8 @@ fn site_compat_rows(
     }
 }
 
-/// What this site was allowed or blocked from, in the connection popover,
-/// each with a way to forget it.
+/// What this site may do, in the connection popover: every choice in view,
+/// the same as in Settings.
 fn site_permissions_rows(
     ui: &mut Ui,
     palette: &Palette,
@@ -1037,6 +1040,7 @@ fn site_permissions_rows(
     )],
     actions: &mut Vec<UiAction>,
 ) {
+    use crate::site_permissions::Decision;
     ui.add_space(6.0);
     ui.separator();
     ui.label(
@@ -1044,55 +1048,26 @@ fn site_permissions_rows(
             .size(11.5)
             .color(palette.text_muted),
     );
+    let labels = Decision::CHOICES.map(Decision::choice);
     for &(kind, decision) in permissions {
-        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
-        ui.painter().text(
-            pos2(row.min.x, row.center().y),
-            Align2::LEFT_CENTER,
-            kind.label(),
-            FontId::proportional(12.0),
-            palette.text_muted,
-        );
-        ui.painter().text(
-            pos2(row.min.x + 92.0, row.center().y),
-            Align2::LEFT_CENTER,
-            decision.label(),
-            FontId::proportional(12.0),
-            palette.text,
-        );
-        let forget =
-            Rect::from_center_size(pos2(row.max.x - 10.0, row.center().y), vec2(18.0, 18.0));
-        let response = ui.interact(
-            forget,
-            egui::Id::unique("heion_connection_forget").with(kind),
-            Sense::click(),
-        );
-        if response.hovered() {
-            ui.painter().rect_filled(
-                forget,
-                palette.rounding(Tier::Pill, forget),
-                palette.surface_hover,
-            );
-        }
-        icons::draw_icon(
-            ui.painter(),
-            forget.shrink(4.0),
-            Icon::Trash,
-            palette.text_muted,
-        );
-        let hint = crate::l10n::message(
-            "site-permissions-forget-here",
-            [("kind", kind.label().into())],
-        );
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hint));
-        if response
-            .on_hover_text(hint)
-            .on_hover_cursor(CursorIcon::PointingHand)
-            .clicked()
-        {
-            actions.push(UiAction::ForgetPermission(origin.to_owned(), kind));
+        ui.add_space(4.0);
+        ui.label(RichText::new(kind.label()).size(12.0).color(palette.text));
+        let now = Decision::CHOICES
+            .iter()
+            .position(|&choice| choice == decision)
+            .unwrap_or(0);
+        let chosen = ui.push_id(kind, |ui| {
+            crate::widgets::segmented(ui, now, &labels, palette)
+        });
+        if let Some(index) = chosen.inner {
+            actions.push(UiAction::SetPermission(
+                origin.to_owned(),
+                kind,
+                Decision::CHOICES[index],
+            ));
         }
     }
+    ui.add_space(2.0);
     ui.label(
         RichText::new(tr("site-permissions-reload"))
             .size(11.5)

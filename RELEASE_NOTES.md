@@ -18,6 +18,9 @@
 - Tabs that show the same large picture can use less memory. Open
   Tab Management to see which tabs are awake and how many can sleep.
   Try sleeping a sample tab in Updates.
+- Decide what each site may do, such as send notifications or see your
+  location: block it, ask each time or allow it. Open the lock in the
+  address bar or go to Websites in Settings.
 - The active tab marker moves smoothly when you change direction.
   Reduce Motion keeps it still.
 - Web pages can exchange WebRTC data on this device. Connections to

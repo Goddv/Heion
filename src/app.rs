@@ -1439,7 +1439,7 @@ impl servo::WebViewDelegate for AppState {
         match self.protocol_handlers.borrow().decision(&scheme, &template) {
             Some(crate::protocol_handlers::Decision::Allow) => return request.allow(),
             Some(crate::protocol_handlers::Decision::Block) => return request.deny(),
-            None => {},
+            Some(crate::protocol_handlers::Decision::Ask) | None => {},
         }
         let this_page = || crate::l10n::text("dialog-this-page").to_owned();
         let host = registration
@@ -1530,7 +1530,7 @@ impl servo::WebViewDelegate for AppState {
                     .allow_permission(webview.id(), request);
             },
             Some(crate::site_permissions::Decision::Block) => return request.deny(),
-            None => {},
+            Some(crate::site_permissions::Decision::Ask) | None => {},
         }
         // Named by the document that asked, which for a frame is not the
         // page in the address bar. An opaque origin has no name to give.

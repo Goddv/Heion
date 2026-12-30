@@ -36,6 +36,11 @@ left and right arrow keys or drag the handle. Your own sidebar stays put.
 - Filter by awake tabs and show how many results can sleep. Try the
   Tab memory demo in Updates. Use a Rune spring for the active tab
   marker and respect Reduce Motion.
+- Offer Block, Ask each time and Allow for every saved site permission,
+  in Settings › Websites and the connection popover. The new answer is
+  `ask` in `site-permissions.json`, which earlier versions can’t read:
+  they start without saved answers. The popover shows no saved answers
+  in private windows.
 - Route WebRTC data channels through GStreamer and settle description
   promises from the backend. Limit ICE to loopback UDP pending private
   host candidate support. Stop workers when their page is discarded and

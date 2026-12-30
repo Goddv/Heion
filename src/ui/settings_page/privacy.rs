@@ -226,7 +226,7 @@ fn nothing_yet(ui: &mut Ui, palette: &Palette, text: &str) {
     ui.label(RichText::new(text).size(13.5).color(palette.text));
 }
 
-/// What each site was allowed or blocked from, each with a way to forget it.
+/// What each site may do, with the choices in view and a way to forget it.
 fn site_permission_settings(
     ui: &mut Ui,
     chrome: &ChromeContext,
@@ -255,7 +255,8 @@ fn site_permission_settings(
                     .to_owned();
                 let kind = grant.kind.label();
                 Kept {
-                    detail: format!("{kind} · {}", grant.decision.label()),
+                    // What the row shows, for the filter to go by.
+                    detail: format!("{kind} · {}", grant.decision.choice()),
                     remove: crate::l10n::message(
                         "site-permissions-forget",
                         [("kind", kind.into()), ("site", name.clone().into())],
@@ -264,10 +265,21 @@ fn site_permission_settings(
                 }
             })
             .collect();
-        if let Some(gone) = kept_list(ui, palette, chrome.browser.active_tab, &kept) {
-            let grant = &grants[gone];
-            actions.push(UiAction::ForgetPermission(grant.origin.clone(), grant.kind));
-        }
+        let tab = chrome.browser.active_tab;
+        kept_rows(ui, palette, tab, &kept, |ui, index| {
+            let grant = &grants[index];
+            let now = (grant.kind, grant.decision);
+            let Some(change) = permission_row(ui, palette, &kept[index], now) else {
+                return;
+            };
+            let origin = grant.origin.clone();
+            actions.push(match change {
+                PermissionChange::Choose(decision) => {
+                    UiAction::SetPermission(origin, grant.kind, decision)
+                },
+                PermissionChange::Forget => UiAction::ForgetPermission(origin, grant.kind),
+            });
+        });
     });
 }
 
