@@ -382,8 +382,14 @@ Heion includes Servo's default web feature group and enables its experimental
 web preferences for layout, storage, workers, and other implemented APIs.
 In GStreamer builds, the [WebRTC patch](../patches/servo/webrtc-data-channels.patch)
 selects the native controller and resolves or rejects SDP promises on the
-script thread. ICE gathers UDP candidates only on `127.0.0.1`. Builds missing
-the required ICE controls fail the operation. [Raster pixel sharing](../patches/servo/share-raster-pixels.patch)
+script thread. The [media patch](../patches/servo/webrtc-media.patch)
+keeps ICE on loopback by default. A page can supply STUN or TURN servers
+for calls across devices. The sender resamples microphone audio for Opus
+independently of the site's capture rate. The receiving player waits until
+it can accept stream metadata before forwarding decoded frames.
+Builds missing the required ICE controls fail the operation.
+
+[Raster pixel sharing](../patches/servo/share-raster-pixels.patch)
 uses a bounded index of weak references within each image cache factory.
 Private event loops have a separate factory. For current
 implementation and platform gaps, see [browser parity](PARITY.md).

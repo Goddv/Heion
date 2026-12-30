@@ -1367,7 +1367,7 @@ index 0e8f1870e01..9c2e91bfd5d 100644
 +    ))
  }
 diff --git a/components/media/backends/gstreamer/media_stream.rs b/components/media/backends/gstreamer/media_stream.rs
-index aec7a64bb59..b7022614525 100644
+index aec7a64bb59..e65dade29b4 100644
 --- a/components/media/backends/gstreamer/media_stream.rs
 +++ b/components/media/backends/gstreamer/media_stream.rs
 @@ -14,8 +14,9 @@ use servo_media_streams::registry::{
@@ -1445,7 +1445,7 @@ index aec7a64bb59..b7022614525 100644
          match self.type_ {
              MediaStreamType::Audio => &RTP_CAPS_OPUS,
              MediaStreamType::Video => &RTP_CAPS_VP8,
-@@ -126,36 +162,90 @@ impl GStreamerMediaStream {
+@@ -126,53 +162,112 @@ impl GStreamerMediaStream {
              .unwrap();
          Self::create_video_from(videotestsrc)
      }
@@ -1540,18 +1540,34 @@ index aec7a64bb59..b7022614525 100644
                  rtpvp8pay.sync_state_with_parent()?;
                  queue2.sync_state_with_parent()?;
                  capsfilter.sync_state_with_parent()?;
-@@ -167,9 +257,9 @@ impl GStreamerMediaStream {
+                 Ok(capsfilter)
+             },
+             MediaStreamType::Audio => {
++                // A site may capture at 44.1 kHz, which Opus cannot encode.
++                // Negotiate on the sender branch so the preview and Web Audio
++                // still receive the rate reported by getSettings().
++                let resample = gstreamer::ElementFactory::make("audioresample").build()?;
+                 let opusenc = gstreamer::ElementFactory::make("opusenc").build()?;
+                 let rtpopuspay = gstreamer::ElementFactory::make("rtpopuspay")
                      .property("mtu", 1200u32)
                      .build()?;
                  let queue3 = gstreamer::ElementFactory::make("queue").build()?;
-                 pipeline.add_many([&opusenc, &rtpopuspay, &queue3, &capsfilter])?;
+-                pipeline.add_many([&opusenc, &rtpopuspay, &queue3, &capsfilter])?;
 -                gstreamer::Element::link_many([&src, &opusenc, &rtpopuspay, &queue3, &capsfilter])?;
-+                gstreamer::Element::link_many([src, &opusenc, &rtpopuspay, &queue3, &capsfilter])?;
-                 opusenc.sync_state_with_parent()?;
-                 rtpopuspay.sync_state_with_parent()?;
-                 queue3.sync_state_with_parent()?;
+-                opusenc.sync_state_with_parent()?;
+-                rtpopuspay.sync_state_with_parent()?;
+-                queue3.sync_state_with_parent()?;
++                let chain = [&resample, &opusenc, &rtpopuspay, &queue3, &capsfilter];
++                pipeline.add_many(chain)?;
++                gstreamer::Element::link_many(std::iter::once(src).chain(chain))?;
++                for element in chain.into_iter().rev() {
++                    element.sync_state_with_parent()?;
++                }
                  Ok(capsfilter)
-@@ -233,8 +323,13 @@ impl GStreamerMediaStream {
+             },
+         }
+     }
+@@ -233,8 +328,13 @@ impl GStreamerMediaStream {
  }
 
  impl Drop for GStreamerMediaStream {
@@ -1565,7 +1581,7 @@ index aec7a64bb59..b7022614525 100644
              unregister_stream(id);
          }
      }
-@@ -246,9 +341,11 @@ pub struct MediaSink {
+@@ -246,9 +346,11 @@ pub struct MediaSink {
  }
 
  impl MediaOutput for MediaSink {

@@ -48,14 +48,18 @@ async function meter(stream, sampleRate) {
 async function call() {
   const {caller, config, webAudio} = await (await fetch("/config")).json();
   const echo = caller;
+  // Opus cannot consume 44.1 kHz directly. Only the encoder branch should
+  // convert the signal. Keep the requested sample rate on the live track.
+  const rate = caller ? 48000 : 44100;
   const stream = await navigator.mediaDevices.getUserMedia({
-    video: true, audio: {echoCancellation: {exact: echo}}
+    video: true, audio: {sampleRate: {exact: rate}, echoCancellation: {exact: echo}}
   });
   const pc = new RTCPeerConnection(config);
   const audio = stream.getAudioTracks()[0];
   const video = stream.getVideoTracks()[0];
   try {
     assert(audio && video, "Missing input");
+    assert(audio.getSettings().sampleRate === rate, "Wrong microphone sample rate");
     assert(audio.getSettings().echoCancellation === echo, "Wrong echo cancellation setting");
     const clone = video.clone();
     clone.stop();
@@ -63,7 +67,7 @@ async function call() {
     audio.enabled = false;
     assert(!audio.enabled, "Cannot mute");
     audio.enabled = true;
-    const checkMeter = webAudio && await meter(stream, caller ? 48000 : 44100);
+    const checkMeter = webAudio && await meter(stream, caller ? 44100 : 48000);
     preview.srcObject = stream;
     for (const track of stream.getTracks()) pc.addTrack(track, stream);
     assert(pc.getSenders().length === 2, "Wrong sender count");

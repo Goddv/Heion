@@ -240,7 +240,8 @@ place of ⌘ for these shortcuts on Windows and Linux.
       hosted runner. Both processes must receive audio and video, advance
       both clocks and stop capture. The caller attaches the first remote
       track immediately. The answerer waits 700 ms so the decoder starts
-      before the player. The harness uses synthetic devices only.
+      before the player. The two synthetic microphones request 48 and
+      44.1 kHz. Both must keep their requested rate while sending Opus.
       Add `--turn-port 34987` with a loopback-only coturn server using the
       test account `test` and password `testpass` to require relay candidates.
       With an audio output available, add `--web-audio` to check the
