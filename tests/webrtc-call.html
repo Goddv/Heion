@@ -19,8 +19,34 @@ function report(text) {
 function assert(ok, message) {
   if (!ok) throw Error(message);
 }
+async function meter(stream, sampleRate) {
+  const context = new AudioContext({sampleRate});
+  const analyser = context.createAnalyser();
+  const output = context.createGain();
+  output.gain.value = 0;
+  context.createMediaStreamSource(stream).connect(analyser);
+  analyser.connect(output);
+  output.connect(context.destination);
+  await context.resume();
+  const samples = new Float32Array(analyser.fftSize);
+  function peak() {
+    analyser.getFloatTimeDomainData(samples);
+    return Math.max(...samples.map(Math.abs));
+  }
+  // Sample the tone before hanging up, and check again after a complete
+  // analyser ring has elapsed. A stalled context must not count as silent.
+  return async () => {
+    const level = peak(), time = context.currentTime;
+    stream.getAudioTracks()[0].stop();
+    await sleep(900);
+    assert(level > 0 && peak() === 0, "Microphone meter did not fall silent");
+    assert(context.currentTime > time + 0.3, "Audio clock stopped with the microphone");
+    await context.close();
+    await report("Web Audio stopped cleanly at " + sampleRate + " Hz");
+  };
+}
 async function call() {
-  const {caller, config} = await (await fetch("/config")).json();
+  const {caller, config, webAudio} = await (await fetch("/config")).json();
   const echo = caller;
   const stream = await navigator.mediaDevices.getUserMedia({
     video: true, audio: {echoCancellation: {exact: echo}}
@@ -37,6 +63,7 @@ async function call() {
     audio.enabled = false;
     assert(!audio.enabled, "Cannot mute");
     audio.enabled = true;
+    const checkMeter = webAudio && await meter(stream, caller ? 48000 : 44100);
     preview.srcObject = stream;
     for (const track of stream.getTracks()) pc.addTrack(track, stream);
     assert(pc.getSenders().length === 2, "Wrong sender count");
@@ -89,6 +116,7 @@ async function call() {
     }
     assert(ready && peerReady, [pc.connectionState, ...tracks, preview.videoWidth,
       remote.videoWidth, remote.currentTime, candidates, "call timed out"].join(" "));
+    if (checkMeter) await checkMeter();
   } finally {
     pc.close();
     for (const track of stream.getTracks()) track.stop();

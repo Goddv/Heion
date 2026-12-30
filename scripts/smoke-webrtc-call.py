@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGE = (ROOT / "tests/webrtc-call.html").read_bytes()
 
 
-def handler(peer, config, inbox, outbox, reports):
+def handler(peer, config, inbox, outbox, reports, web_audio=False):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass
@@ -32,7 +32,7 @@ def handler(peer, config, inbox, outbox, reports):
             if self.path == "/call":
                 return self.respond(PAGE, "text/html; charset=utf-8")
             if self.path == "/config":
-                result = dict(caller=peer == 0, config=config)
+                result = dict(caller=peer == 0, config=config, webAudio=web_audio)
             elif self.path.startswith("/messages?"):
                 result = []
                 try:
@@ -133,7 +133,7 @@ def run(args, stack):
     channels, reports, clients = [Queue(), Queue()], Queue(), []
     servers = []
     for peer in range(2):
-        endpoint = handler(peer, config, channels[peer], channels[1 - peer], reports)
+        endpoint = handler(peer, config, channels[peer], channels[1 - peer], reports, args.web_audio)
         server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), endpoint))
         servers.append(server)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -175,5 +175,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable")
     parser.add_argument("--turn-port", type=int)
+    parser.add_argument("--web-audio", action="store_true",
+                        help="Check microphone levels and hang-up with a working audio output")
     with ExitStack() as stack:
         run(parser.parse_args(), stack)

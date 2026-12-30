@@ -29,6 +29,8 @@
 - Video calls can use a site’s relay server. Echo cancellation helps keep
   the other person’s voice out of your microphone. Compatibility with
   calling services and hardware is still being tested.
+- Stopping the microphone clears the site's level meter and lets other
+  sounds on the page keep playing.
 - Heion blocks many ads and trackers. If a site breaks, open the site
   panel, turn blocking off for that site and reload. Try it in the
   Protection demo in Updates.

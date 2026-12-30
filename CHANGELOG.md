@@ -49,6 +49,8 @@ left and right arrow keys or drag the handle. Your own sidebar stays put.
   devices in the tab list, let people stop sharing and keep capturing tabs
   awake. Process microphone echo with Sonora using the same document’s
   remote playback as a reference. Respect `echoCancellation: false`.
+- Bound the Web Audio microphone queue and resample to the context rate.
+  Keep the audio graph running after capture ends and clear stale meter samples.
 - Use Brave’s adblock-rust with bundled EasyList and EasyPrivacy rules.
   Block matching subrequests and redirects and hide matching page elements.
   Add per-site exceptions and session counts to Websites and the site panel.

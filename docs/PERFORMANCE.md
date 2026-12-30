@@ -38,6 +38,30 @@ times over six seconds. It terminates only the process it started.
   A fourth page opens none. Compare process thread counts before setup
   and after the fourth page settles. Some system workers may stay warm.
 
+## Open text tabs with calls and blocking enabled
+
+On the same Apple Silicon Mac, we compared the previous packaged runtime
+at `f100997` with `74a4ad8`. Both ran the open tabs workload above. The
+new build had the bundled blocker on, with no active call or extension.
+All twelve pages and the control stayed awake. Each value is the median
+of three runs per build.
+
+| Whole-process measurement | Previous | With calls and blocking |
+| --- | ---: | ---: |
+| Physical footprint with tabs open | 283.5 MiB | 275.7 MiB |
+| RSS with tabs open | 271.4 MiB | 270.0 MiB |
+| Physical footprint after close requests | 269.1 MiB | 261.1 MiB |
+| RSS after close requests | 267.7 MiB | 266.2 MiB |
+| Time from first to last page | 11.47 s | 11.53 s |
+| CPU time | 1.86 s | 2.03 s |
+
+The open process used 7.8 MiB less physical memory (2.8%). CPU time
+increased by 0.17 seconds. The build reclaims idle allocator pages sooner,
+keeps short lists of text fragments inline and reads compiled filters
+directly from the bundled bytes. This comparison measures all of those
+changes together. It does not predict savings for individual sites or
+memory use during a call.
+
 ## Live tabs during 0.3.1 development
 
 The first column is the initial 0.3.1 build at `b1057dc`. The second is a
