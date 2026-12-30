@@ -138,7 +138,7 @@ webpki-roots = "1.0"
 # brings its own small runtime, which `zbus::block_on` drives on the threads the
 # portal code already uses; futures-util only reads the signals one by one.
 futures-util = { version = "0.3", default-features = false }
-zbus = { version = "6.9", default-features = false, features = ["default-rt", "proxy"] }
+zbus = { version = "6.11", default-features = false, features = ["default-rt", "proxy"] }
 # The window's shadow on Wayland, a subsurface under winit's own surface on
 # winit's own connection — see `window_shadow`. Both are already in the build
 # through winit, which also turns on `client_system`; asking for it here only

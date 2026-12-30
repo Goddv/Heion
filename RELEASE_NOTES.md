@@ -15,6 +15,8 @@
   tab previews use less memory.
 - Sleeping background tabs leaves pinned tabs, loading pages and playing
   media alone. Save edits before putting a tab to sleep.
+- On Linux, Heion handles malformed desktop messages that could interrupt
+  desktop services or consume excessive memory.
 
 ## 0.3.0 — 29 December 2026
 

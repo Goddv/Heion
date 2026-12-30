@@ -22,10 +22,6 @@ yanked = "deny"
 unmaintained = "workspace"
 ignore = [
     { id = "RUSTSEC-2026-0594", reason = "WebDriver pins cookie 0.16 for parsing. The affected PrivateJar feature is disabled and banned below. Servo uses the fixed 0.18.3." },
-    # A message with an unknown header field stops zbus 5 reading from D-Bus.
-    # Heion and Servo use the fixed zbus 6. AccessKit's screen reader support
-    # still needs zbus 5 and has no release without it (Servo #51168).
-    "RUSTSEC-2026-0724",
 ]
 
 [bans]

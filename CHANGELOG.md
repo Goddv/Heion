@@ -30,6 +30,10 @@ left and right arrow keys or drag the handle. Your own sidebar stays put.
   Read the Windows working set and Linux resident memory in Tab Management.
 - Use Servo’s Cache.add and Cache.addAll implementation alongside Heion’s
   CacheStorage.match support.
+- Update Linux D-Bus dependencies to zbus 6.11.0, zbus 5.19.2 and
+  zvariant 5.15.2. Remove the earlier zbus audit exception. See
+  [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html)
+  and [RUSTSEC-2026-0741](https://rustsec.org/advisories/RUSTSEC-2026-0741.html).
 
 ## 0.3.0 — 29 December 2026
 
