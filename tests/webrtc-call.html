@@ -98,6 +98,15 @@ async function call() {
       await post("/signal", {description});
     }
     if (caller) await send(await pc.createOffer());
+    const playerState = element => ({
+      width: element.videoWidth, time: element.currentTime, state: element.readyState,
+      paused: element.paused, error: element.error?.code
+    });
+    const callState = () => JSON.stringify({
+      connection: pc.connectionState, ice: pc.iceConnectionState,
+      tracks: [...tracks], candidates, ready, peerReady,
+      preview: playerState(preview), remote: playerState(remote)
+    });
     let first = null;
     for (let i = 0; i < 450; i++) {
       const messages = await (await fetch("/messages?" + i)).json();
@@ -122,16 +131,12 @@ async function call() {
         }
       }
       if (ready && peerReady) break;
+      // The runner stops both peers on the first failure. Record both states
+      // before a timeout so the slower peer's diagnostics survive as well.
+      if (i === 100 || i === 350) await report("Waiting for media " + callState());
       await sleep(100);
     }
-    const playerState = element => ({
-      width: element.videoWidth, time: element.currentTime, state: element.readyState,
-      paused: element.paused, error: element.error?.code
-    });
-    assert(ready && peerReady, "call timed out " + JSON.stringify({
-      connection: pc.connectionState, tracks: [...tracks], candidates, ready, peerReady,
-      preview: playerState(preview), remote: playerState(remote)
-    }));
+    assert(ready && peerReady, "call timed out " + callState());
     if (checkMeter) await checkMeter();
   } finally {
     pc.close();
