@@ -38,7 +38,8 @@ use crate::state::SettingsNavigation;
 pub(crate) use search::{setting_destination, settings_address};
 mod sidebar_window;
 
-use about::*;
+use about::settings_about;
+pub(in crate::ui) use about::update_icon;
 pub(in crate::ui) use appearance::*;
 use choices::*;
 use downloads::*;

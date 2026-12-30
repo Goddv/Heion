@@ -156,35 +156,6 @@ pub(crate) fn new_tab_fills_native_window(root: &Ui, page: Rect) -> bool {
             .contains_rect(root.ctx().content_rect())
 }
 
-/// Smoothstep falloff for a soft gradient.
-fn gradient_falloff(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-/// A vertical gradient with an eased (non-linear) colour ramp, emitted as a
-/// stack of strips so the curve is actually followed.
-pub(crate) fn eased_gradient(painter: &egui::Painter, rect: Rect, top: Color32, bottom: Color32) {
-    // NOTE: interpolate in PREMULTIPLIED space, alpha included. `theme::mix`
-    // returns an opaque colour, so using it here would make the strip fully
-    // opaque with darkened (already premultiplied) RGB — a black band.
-    const STRIPS: usize = 32;
-    let mut mesh = Mesh::default();
-    for strip in 0..=STRIPS {
-        let t = strip as f32 / STRIPS as f32;
-        let color = top.lerp_to_gamma(bottom, gradient_falloff(t));
-        let y = rect.min.y + rect.height() * t;
-        mesh.colored_vertex(pos2(rect.min.x, y), color);
-        mesh.colored_vertex(pos2(rect.max.x, y), color);
-    }
-    for strip in 0..STRIPS as u32 {
-        let base = strip * 2;
-        mesh.add_triangle(base, base + 1, base + 3);
-        mesh.add_triangle(base, base + 3, base + 2);
-    }
-    painter.add(Shape::mesh(mesh));
-}
-
 /// Keep dark ink legible over a dark desktop in light mode. Basic has
 /// no gradient above this layer, so it needs more of its own plain grey.
 /// Windows materials already follow the theme.

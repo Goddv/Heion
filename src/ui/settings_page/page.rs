@@ -356,7 +356,7 @@ pub(super) fn led_row(
 }
 
 /// The same for the one thing a card is about, whose name is set larger.
-pub(super) fn headline_row(
+pub(in crate::ui) fn headline_row(
     ui: &mut Ui,
     palette: &Palette,
     picture: (Vec2, impl FnOnce(&mut Ui)),

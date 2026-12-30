@@ -788,7 +788,6 @@ updates-failed = La mise à jour a échoué. Vous pouvez réessayer depuis À pr
 updates-history = Historique des versions
 updates-installed-badge = Installée
 updates-github = Voir les versions sur GitHub
-updates-installed = Version installée
 updates-next-version = Version { $version }
 updates-download-size = Mise à jour incrémentielle de { $size }
 updates-install-now = Installer la mise à jour
@@ -1017,7 +1016,6 @@ updates-permission-summary = En appel, la caméra et le micro partagent un bouto
 updates-permission-once = Autorisé une fois
 updates-rain = Pluie
 updates-chimes = Carillon
-updates-more-demos = Autres démos
 
 ## Outils de développement
 
@@ -1090,25 +1088,7 @@ settings-updates-installed = Version installée
 settings-updates-latest = Dernière version
 settings-updates-preferences = Recherche et installation
 settings-open-updates = Mises à jour…
-updates-whats-new = Nouveautés de Heion
-updates-save-summary = Les sites peuvent relire les fichiers en cache. Si un fichier ne se charge pas, Heion conserve tout le lot précédent. Modifiez les deux valeurs, puis simulez un échec.
-updates-save-demo = Simulation hors ligne
-updates-save-original = Préférences enregistrées
-updates-save-edited = Modifications non enregistrées
-updates-save-restored = Les deux valeurs ont été restaurées
-updates-save-change = Modifier les deux valeurs
-updates-save-fail = Simuler un échec de sauvegarde
-updates-save-retry = Réessayer
-updates-save-blue = Bleu · 16 px
-updates-save-amber = Ambre · 20 px
-updates-save-settings = Après un déplacement ou une copie, les sites utilisent les données du profil concerné. Vérifiez ici les cookies et le stockage web.
-updates-youtube-heading = Lecture vidéo
-updates-youtube-summary = Les lecteurs vidéo peuvent afficher la durée d’un fichier dès le chargement de ses informations. Essayez les commandes ou ouvrez une vidéo pour vérifier sa durée.
-updates-preview-play = Afficher l’icône de pause
-updates-preview-pause = Afficher l’icône de lecture
-updates-try-youtube = Essayer dans un nouvel onglet
-updates-youtube-watch = Lire une vidéo
-updates-youtube-menu = Ouvrir l’accueil de YouTube
+updates-offline-demo = Simulation hors ligne
 updates-install-required = Copiez Heion dans Applications et ouvrez-le depuis ce dossier pour recevoir les mises à jour.
 updates-store = Votre boutique d’applications tient Heion à jour.
 

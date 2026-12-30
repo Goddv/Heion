@@ -431,12 +431,17 @@ place of ⌘ for these shortcuts on Windows and Linux.
       keeps its own base. Adjust Rain and Chimes separately and mute one.
       The demo stays silent. Check that a playing tab keeps its original
       volume and the link to tab overview opens the right page.
-- [ ] Expand **More demos**, change both sample values, simulate
-      a failed save and check both return to their original values. Try
-      **Privacy & Data** and verify it opens the site data controls.
-      Expand **Video playback**. Toggle the play and pause icons offline.
-      Once online, use both links with a pointer and with Tab and Enter.
-      Each link opens a new tab.
+- [ ] In **06 Camera & mic**, choose **Allow once** for the sample camera
+      and block the microphone. In **07 Protection**, toggle blocking
+      and the reading style. Open Site permissions and Extensions by
+      pointer and keyboard. Confirm no device or real setting changes.
+- [ ] The update status immediately follows the seven previews. Check its
+      icon and message against Settings. On a local build, Tab from the
+      last chapter to the GitHub releases link. On an updatable build,
+      check any available install, restart and reminder controls.
+- [ ] Check that the newest notes have topic headings in Release History
+      and plain titles in the update feed. Expand a previous version,
+      then close it by keyboard. Repeat in a narrow window.
 - [ ] Hover over the scrollbar next to the release cards. Drag it to the
       bottom and return to the top. Check that the card outlines, corners
       and focus rings remain visible at normal and narrow widths. Repeat

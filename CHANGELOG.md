@@ -23,6 +23,9 @@ offline and leave your permissions and sites unchanged.
 
 ### Changes
 
+- Keep the seven current previews together in Updates. Remove the older
+  save and video demos, share the update status styling with Settings
+  and group the 0.3.1 notes by topic in Release History.
 - Give the sidebar resize handle a keyboard stop, visible grip and arrow
   key controls. Keep the focussed tab and its sound control in view.
 - Improve focus rings and label contrast on accent buttons, selected
