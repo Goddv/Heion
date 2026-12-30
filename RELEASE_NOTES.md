@@ -31,9 +31,9 @@
   calling services and hardware is still being tested.
 - Stopping the microphone clears the site's level meter and lets other
   sounds on the page keep playing.
-- Heion blocks many ads and trackers. If a site breaks, open the site
-  panel, turn blocking off for that site and reload. Try it in the
-  Protection demo in Updates.
+- Heion blocks many ads and trackers. Select the shield beside the
+  connection icon to see the count. If a site breaks, turn blocking off
+  for that site and reload. Try the Protection demo in Updates.
 - In Settings → Websites, try an unpacked extension that changes a
   site’s style or blocks selected requests. Only a limited set of
   Manifest V2 and V3 features is supported.

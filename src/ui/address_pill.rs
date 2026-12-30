@@ -1,4 +1,4 @@
-//! The address pill and the connection panel its lock opens.
+//! The address pill, with separate connection and ad blocking controls.
 
 use super::*;
 
@@ -224,7 +224,6 @@ pub(super) fn draw_address_pill(
             .as_deref()
             .and_then(|site| chrome.site_compat.identity(site));
         let compat_default = chrome.settings.user_agent_compat;
-        let private = chrome.browser.workspaces[chrome.browser.active_workspace].private;
         let height = (ui.ctx().content_rect().height() - 112.).clamp(144., 620.);
         crate::overlay_glass::popup(popup, ui.ctx(), |ui| {
             ui.set_width(310.);
@@ -237,7 +236,6 @@ pub(super) fn draw_address_pill(
                         (&url, certificate),
                         (icon, tint, hint),
                         (origin.as_deref(), &permissions),
-                        (chrome.blocking, private),
                         actions,
                     );
                     if let Some(site) = &site {
@@ -247,6 +245,11 @@ pub(super) fn draw_address_pill(
         });
     }
     lead.add_space(22.0);
+    // Keep the shield beside the connection badge in both layouts. It
+    // shares the same fade and hit testing when the zoom controls expand.
+    if !hint.is_empty() {
+        settings_page::protection_button(&mut lead, chrome, actions);
+    }
     let capturing = capture::menu(&mut lead, chrome.browser, &palette, actions);
 
     // ── The bell, beside the security badge, and only once a page has
@@ -378,12 +381,31 @@ pub(super) fn draw_address_pill(
     } else {
         site.as_deref().unwrap_or(address)
     };
-    let result = inner.add_sized(
-        vec2(width, height - 4.0),
-        egui::Button::new(RichText::new(label).size(13.0).color(palette.text))
-            .truncate()
-            .frame(false),
+    // Keep the title centred in the pill as tools appear on either side.
+    // In the sidebar, slide it just enough to clear those controls. The
+    // entire space between the tools still opens the address editor.
+    let (field, result) = inner.allocate_exact_size(vec2(width, height - 4.0), Sense::click());
+    result.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, result.enabled(), label));
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        label.to_owned(),
+        FontId::proportional(13.),
+        palette.text,
     );
+    let text_area = field.shrink2(vec2(4., 0.));
+    if text_area.width() > 0. {
+        job.wrap = egui::text::TextWrapping::truncate_at_width(text_area.width());
+        let title = inner.painter().layout_job(job);
+        let mut pos = pill_rect.center() - title.size() * 0.5;
+        pos.x = pos
+            .x
+            .min(text_area.right() - title.size().x)
+            .max(text_area.left());
+        inner
+            .painter()
+            .with_clip_rect(inner.clip_rect().intersect(text_area))
+            .galley(pos, title, palette.text);
+    }
+    let result = result.on_hover_cursor(CursorIcon::PointingHand);
     if result.has_focus() {
         icons::paint_focus(&inner, &palette, result.rect, Tier::Field);
     }
@@ -810,7 +832,6 @@ pub(super) fn connection_panel(
             crate::site_permissions::Decision,
         )],
     ),
-    (blocking, private): (&crate::blocking::Blocker, bool),
     actions: &mut Vec<UiAction>,
 ) {
     use crate::site_security::Lookup;
@@ -849,13 +870,6 @@ pub(super) fn connection_panel(
     });
     ui.add_space(4.0);
     ui.label(RichText::new(hint).size(12.0).color(palette.text_muted));
-    if let Some(host) = parsed
-        .as_ref()
-        .filter(|url| matches!(url.scheme(), "http" | "https"))
-        .and_then(url::Url::host_str)
-    {
-        settings_page::site_controls(ui, palette, blocking, host, private, actions);
-    }
     if let Some(origin) = origin
         && !permissions.is_empty()
     {

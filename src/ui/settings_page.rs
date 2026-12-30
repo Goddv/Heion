@@ -31,7 +31,7 @@ mod new_tab;
 mod page;
 mod privacy;
 mod protection;
-pub(in crate::ui) use protection::site_controls;
+pub(in crate::ui) use protection::protection_button;
 mod rail;
 mod search;
 use crate::state::SettingsNavigation;

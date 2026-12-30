@@ -61,7 +61,9 @@ offline and leave your permissions and sites unchanged.
   Keep the audio graph running after capture ends and clear stale meter samples.
 - Use Brave’s adblock-rust with bundled EasyList and EasyPrivacy rules.
   Block matching subrequests and redirects and hide matching page elements.
-  Add per-site exceptions and session counts to Websites and the site panel.
+  Add a shield beside the connection icon in both address bar layouts.
+  Show per-host session counts and exceptions there, with a shortcut to
+  the global controls on built-in pages.
 - Import [unpacked Manifest V2 and V3 extensions](docs/EXTENSIONS.md)
   with scoped styles and a subset of V3 static domain blocking rules.
   Require a separate action to enable them and keep them out of private Spaces.

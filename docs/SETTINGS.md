@@ -106,10 +106,15 @@ In **Websites**, choose **Ask each time** to revoke a permanent grant.
 To stop a current call’s camera and microphone immediately, use the device
 indicator in the tab list. Private Spaces never save grants.
 
-**Ads & trackers** applies to regular and private Spaces. To make an
-exception for one host, open its site panel in a regular Space, disable
-blocking there and reload. Private Spaces ignore these exceptions and
-do not record counts. Counts cover blocked requests during this session.
+The **shield** beside the connection icon opens **Ads & trackers**. A
+check mark means blocking is on. On a website, select the shield to see
+how many requests Heion blocked for that host this session. To make an
+exception, turn off **Block on this site** and select **Reload**. The
+connection icon still opens certificate details and site permissions.
+
+On a built-in page such as Updates, the shield takes you straight to the
+global setting. Private Spaces follow that setting, ignore site exceptions
+and keep no counts.
 
 Use **Extensions** to load a [supported unpacked extension](EXTENSIONS.md).
 Check the listed sites, enable it, then reload the page. These rules and

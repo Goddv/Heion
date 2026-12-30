@@ -10,26 +10,61 @@ fn count_label(count: u64) -> String {
     message("blocking-count", [("count", count.into())])
 }
 
-pub(in crate::ui) fn site_controls(
+/// Use the actual host, including `www.`, rather than the shortened
+/// address label. A panel must never move its exception to another tab.
+pub(in crate::ui) fn protection_button(
     ui: &mut Ui,
-    palette: &Palette,
-    blocker: &Blocker,
-    host: &str,
-    private: bool,
+    chrome: &ChromeContext,
     actions: &mut Vec<UiAction>,
 ) {
-    let state = if private {
-        SiteState::Private(blocker.enabled())
-    } else if blocker.enabled() {
-        SiteState::Site {
-            host,
-            excepted: blocker.excepted(host),
-            blocked: blocker.blocked_for(host),
-        }
-    } else {
-        SiteState::Off
+    let Some(tab) = chrome.browser.active_tab() else {
+        return;
     };
-    site_row(ui, palette, state, actions);
+    let page = url::Url::parse(&tab.url).ok().filter(crate::blocking::web);
+    let host = page.as_ref().and_then(url::Url::host_str);
+    let private = chrome.browser.workspaces[chrome.browser.active_workspace].private;
+    let state = host.map(|host| SiteState::new(chrome.blocking, host, private));
+    let enabled = state.map_or_else(|| chrome.blocking.enabled(), SiteState::enabled);
+    let id = ui.scope_id().with(("blocking", tab.id, host, private));
+    let (_, rect) = ui.allocate_space(vec2(25., 25.));
+    let button = ui.interact(rect, id, Sense::click());
+    let palette = &chrome.palette;
+    let (icon, status, ink) = if enabled {
+        (Icon::ShieldCheck, tr("blocking-on"), palette.accent_ink())
+    } else {
+        (Icon::ShieldWarning, tr("blocking-off"), palette.text_muted)
+    };
+    let label = format!("{} · {status}", tr("blocking-title"));
+    let tint = Palette {
+        text_muted: ink,
+        ..*palette
+    };
+    icons::paint_icon_button(ui, &button, icon, 16., &tint);
+    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, button.enabled(), &label));
+    let button = crate::overlay_glass::tooltip(button, palette, label);
+    let (Some(host), Some(state)) = (host, state) else {
+        // Built-in pages and local files have no per-site blocking policy.
+        if button.clicked() {
+            actions.push(UiAction::OpenSetting("blocking-title"));
+        }
+        return;
+    };
+    let popup = egui::Popup::menu(&button)
+        .gap(8.)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    crate::overlay_glass::popup(popup, ui.ctx(), |ui| {
+        ui.set_width((ui.ctx().content_rect().width() - 48.).clamp(180., 290.));
+        ui.horizontal(|ui| {
+            let (badge, _) = ui.allocate_exact_size(vec2(18., 18.), Sense::hover());
+            icons::draw_icon(ui.painter(), badge, icon, ink);
+            ui.label(weighted(tr("blocking-title"), 14., 600., palette.text));
+        });
+        ui.add(egui::Label::new(RichText::new(host).size(12.).color(palette.text_muted)).wrap());
+        site_row(ui, palette, state, button.clicked(), actions);
+        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+            button.request_focus();
+        }
+    });
 }
 
 /// In a private Space the control has no address to save and no counter to show.
@@ -44,21 +79,58 @@ enum SiteState<'a> {
     },
 }
 
-fn site_row(ui: &mut Ui, palette: &Palette, state: SiteState, actions: &mut Vec<UiAction>) {
+impl<'a> SiteState<'a> {
+    fn new(blocker: &Blocker, host: &'a str, private: bool) -> Self {
+        if private {
+            Self::Private(blocker.enabled())
+        } else if blocker.enabled() {
+            Self::Site {
+                host,
+                excepted: blocker.excepted(host),
+                blocked: blocker.blocked_for(host),
+            }
+        } else {
+            Self::Off
+        }
+    }
+
+    fn enabled(self) -> bool {
+        matches!(
+            self,
+            Self::Private(true)
+                | Self::Site {
+                    excepted: false,
+                    ..
+                }
+        )
+    }
+}
+
+fn site_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    state: SiteState,
+    opening: bool,
+    actions: &mut Vec<UiAction>,
+) {
     ui.add_space(6.);
     ui.separator();
-    let (mut enabled, hint) = match state {
-        SiteState::Private(enabled) => (enabled, tr("blocking-private").to_owned()),
-        SiteState::Off => (false, tr("blocking-global-off").to_owned()),
-        SiteState::Site {
-            excepted, blocked, ..
-        } => (!excepted, count_label(blocked)),
+    let mut enabled = state.enabled();
+    let hint = match state {
+        SiteState::Private(_) => tr("blocking-private").to_owned(),
+        SiteState::Off => tr("blocking-global-off").to_owned(),
+        SiteState::Site { blocked, .. } => count_label(blocked),
     };
     let editable = matches!(state, SiteState::Site { .. });
     ui.add_enabled_ui(editable, |ui| {
-        if widgets::toggle_row(ui, &mut enabled, tr("blocking-for-site"), None, palette)
-            && let SiteState::Site { host, .. } = state
-        {
+        let toggle = ui.next_auto_id();
+        let changed = widgets::toggle_row(ui, &mut enabled, tr("blocking-for-site"), None, palette);
+        // Transfer focus after drawing so the Enter that opened the panel
+        // cannot change a site's policy.
+        if opening && editable {
+            ui.memory_mut(|memory| memory.request_focus(toggle));
+        }
+        if changed && let SiteState::Site { host, .. } = state {
             actions.push(UiAction::SetBlockingException {
                 host: host.to_owned(),
                 excepted: !enabled,
@@ -67,14 +139,32 @@ fn site_row(ui: &mut Ui, palette: &Palette, state: SiteState, actions: &mut Vec<
     });
     ui.add(egui::Label::new(RichText::new(hint).size(12.).color(palette.text_muted)).wrap());
     if editable {
-        if action_button(ui, palette, Icon::Reload, tr("chrome-reload"), false).clicked() {
+        ui.add(
+            egui::Label::new(
+                RichText::new(tr("blocking-reload"))
+                    .size(12.)
+                    .color(palette.text_muted),
+            )
+            .wrap(),
+        );
+    }
+    ui.add_space(4.);
+    ui.horizontal_wrapped(|ui| {
+        if editable
+            && action_button(ui, palette, Icon::Reload, tr("chrome-reload"), false).clicked()
+        {
             actions.push(UiAction::Reload);
             ui.close();
         }
-    } else if action_button(ui, palette, Icon::Gear, tr("blocking-title"), false).clicked() {
-        actions.push(UiAction::OpenSetting("blocking-title"));
-        ui.close();
-    }
+        let settings = action_button(ui, palette, Icon::Gear, tr("blocking-settings"), false);
+        if opening && !editable {
+            settings.request_focus();
+        }
+        if settings.clicked() {
+            actions.push(UiAction::OpenSetting("blocking-title"));
+            ui.close();
+        }
+    });
 }
 
 pub(super) fn protection_settings(
@@ -266,7 +356,7 @@ mod tests {
     fn only_a_regular_site_can_change_its_exception() {
         let toggle = |state| {
             click(tr("blocking-for-site"), |ui, palette, actions| {
-                site_row(ui, palette, state, actions);
+                site_row(ui, palette, state, false, actions);
             })
         };
         for excepted in [false, true] {
@@ -281,6 +371,37 @@ mod tests {
             assert!(toggle(SiteState::Private(!excepted)).is_empty());
         }
         assert!(toggle(SiteState::Off).is_empty());
+    }
+
+    #[test]
+    fn shield_opens_settings_even_when_the_site_switch_is_unavailable() {
+        for state in [
+            SiteState::Private(true),
+            SiteState::Private(false),
+            SiteState::Off,
+        ] {
+            let actions = click(tr("blocking-settings"), |ui, palette, actions| {
+                site_row(ui, palette, state, false, actions);
+            });
+            assert!(matches!(
+                actions.as_slice(),
+                [UiAction::OpenSetting("blocking-title")]
+            ));
+        }
+    }
+
+    #[test]
+    fn shield_reload_leaves_the_host_policy_alone() {
+        let site = SiteState::Site {
+            host: "www.example.org",
+            excepted: true,
+            blocked: 2,
+        };
+        assert!(!site.enabled());
+        let actions = click(tr("chrome-reload"), |ui, palette, actions| {
+            site_row(ui, palette, site, false, actions);
+        });
+        assert!(matches!(actions.as_slice(), [UiAction::Reload]));
     }
 
     #[test]

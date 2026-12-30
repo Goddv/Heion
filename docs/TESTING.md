@@ -259,6 +259,12 @@ place of ⌘ for these shortcuts on Windows and Linux.
       and keyboard in both themes. They must leave real permissions and
       settings unchanged. Follow each link to the corresponding setting.
       With Reduce Motion on, switch tabs and check the marker jumps directly.
+- [ ] In both address bar layouts, activate the shield beside the connection
+      icon with a pointer and a keyboard. In Updates expect Ads & trackers
+      in Settings. On a site check the host, count, switch and reload.
+      Escape should dismiss the panel. Switch tabs and check the exception
+      stays with its host. The connection icon still opens site information.
+      A private Space must show no counts or editable exceptions.
 - [ ] In Websites check blocking, a per-site exception, counts and reset.
       Reload after each change. Exercise both direct and redirected ad
       requests, ordinary content and a hidden placeholder. Private Spaces
