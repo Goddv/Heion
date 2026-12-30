@@ -41,26 +41,31 @@ times over six seconds. It terminates only the process it started.
 ## Open text tabs with calls and blocking enabled
 
 On the same Apple Silicon Mac, we compared the previous packaged runtime
-at `f100997` with `74a4ad8`. Both ran the open tabs workload above. The
+at `f100997` with `3e4de40`. Both ran the open tabs workload above. The
 new build had the bundled blocker on, with no active call or extension.
 All twelve pages and the control stayed awake. Each value is the median
-of three runs per build.
+of seven runs per build, including the outlier described below.
 
 | Whole-process measurement | Previous | With calls and blocking |
 | --- | ---: | ---: |
-| Physical footprint with tabs open | 283.5 MiB | 275.7 MiB |
-| RSS with tabs open | 271.4 MiB | 270.0 MiB |
-| Physical footprint after close requests | 269.1 MiB | 261.1 MiB |
-| RSS after close requests | 267.7 MiB | 266.2 MiB |
-| Time from first to last page | 11.47 s | 11.53 s |
-| CPU time | 1.86 s | 2.03 s |
+| Physical footprint with tabs open | 283.2 MiB | 274.4 MiB |
+| RSS with tabs open | 271.3 MiB | 269.7 MiB |
+| Physical footprint after close requests | 268.9 MiB | 260.0 MiB |
+| RSS after close requests | 267.7 MiB | 266.1 MiB |
+| Time from first to last page | 11.47 s | 11.52 s |
+| CPU time | 1.98 s | 2.14 s |
 
-The open process used 7.8 MiB less physical memory (2.8%). CPU time
-increased by 0.17 seconds. The build reclaims idle allocator pages sooner,
+The median physical footprint fell by 8.8 MiB (3.1%). CPU time
+increased by 0.16 seconds. The build reclaims idle allocator pages sooner,
 keeps short lists of text fragments inline and reads compiled filters
 directly from the bundled bytes. This comparison measures all of those
 changes together. It does not predict savings for individual sites or
 memory use during a call.
+
+The previous build ranged from 281.9 to 284.3 MiB with tabs open. Six
+runs of the new build ranged from 273.4 to 275.3 MiB. In its first run,
+the new build reached 513.1 MiB with tabs open and 701.9 MiB after close
+requests, while RSS stayed near 270 MiB. We have not isolated the cause.
 
 ## Live tabs during 0.3.1 development
 

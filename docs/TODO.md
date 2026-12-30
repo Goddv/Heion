@@ -58,7 +58,9 @@ regression fixture and run the affected
   cache and active pages in a repeatable browsing test. Test a byte budget
   for cached responses, then consider releasing safe background pages on
   OS memory warnings. Record navigation time and Back/Forward state as well
-  as memory. See [browser comparison](PARITY.md#tab-memory).
+  as memory. Capture a VM map and graphics allocations if the
+  [text tab footprint spike](PERFORMANCE.md#open-text-tabs-with-calls-and-blocking-enabled)
+  recurs with stable RSS. See [browser comparison](PARITY.md#tab-memory).
 - [ ] **Desktop keyboard verification.** Repeat the [focus walk](TESTING.md#keyboard-and-tab-memory)
   on physical Linux and Windows systems and with VoiceOver on macOS. Cover
   high contrast, a dim custom accent, magnification and both split directions.
