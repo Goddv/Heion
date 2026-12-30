@@ -67,6 +67,8 @@ mod library;
 #[cfg(target_os = "macos")]
 mod macos_appearance;
 #[cfg(target_os = "macos")]
+mod macos_capture;
+#[cfg(target_os = "macos")]
 mod macos_drag;
 #[cfg(target_os = "macos")]
 mod macos_location;
@@ -122,6 +124,8 @@ mod redraw;
 mod settings;
 mod shot;
 mod site_compat;
+mod blocking;
+mod extensions;
 mod site_permissions;
 mod site_security;
 mod site_zoom;

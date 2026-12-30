@@ -11,6 +11,7 @@ pub(super) struct TabRowStyle<'a> {
     pub(super) loading: bool,
     /// The tab is playing something that can be heard, so it wears a speaker.
     pub(super) audible: bool,
+    pub(super) capture: Option<crate::state::Capture>,
     pub(super) sound: crate::state::TabSound,
     /// The tab's page has been put to sleep to save memory, so it wears a
     /// moon. It wakes, reloading, when chosen.
@@ -357,6 +358,17 @@ pub(super) fn tab_row(
         scope.with(("tab_close", style.tab_id)),
         Sense::click(),
     );
+    let icon_center = pos2(rect.min.x + 19.0, rect.center().y);
+    let capture = style.capture.map(|devices| {
+        capture::stop_button(
+            ui,
+            palette,
+            Rect::from_center_size(icon_center, vec2(24., 24.)),
+            style.tab_id,
+            devices,
+            actions,
+        )
+    });
     let title_x = rect.min.x + 34.0;
     // Keep the speaker still when the close button appears under the pointer.
     let place = Rect::from_center_size(
@@ -406,7 +418,9 @@ pub(super) fn tab_row(
     }
     tab_context_menu(&response, &style, actions);
     let out = TabRowOut {
-        clicked: response.clicked() && !close_response.clicked(),
+        clicked: response.clicked()
+            && !close_response.clicked()
+            && !capture.as_ref().is_some_and(|stop| stop.clicked()),
         close_clicked: close_response.clicked()
             || close_response.middle_clicked()
             || response.middle_clicked(),
@@ -419,9 +433,10 @@ pub(super) fn tab_row(
         return out;
     }
     note_tab_trace(&ctx, &style, rect);
-    let favicon = load_favicon();
+    let favicon = style.capture.is_none().then(load_favicon).flatten();
     let on_speaker = speaker.as_ref().is_some_and(Speaker::hovered);
-    let hovered = response.hovered() || close_response.hovered() || on_speaker;
+    let on_capture = capture.as_ref().is_some_and(|stop| stop.hovered());
+    let hovered = response.hovered() || close_response.hovered() || on_speaker || on_capture;
     // Keyed by tab identity, not layout position, so closing a tab doesn't
     // shift animation state onto its neighbor.
     let hover_t = glass::ease_out(ui.ctx().animate_bool_with_time(
@@ -462,14 +477,15 @@ pub(super) fn tab_row(
     }
 
     // Favicon slot: loading spinner arc, gear, favicon, or globe placeholder.
-    let icon_center = pos2(rect.min.x + 19.0, rect.center().y);
     let pulse = if duration > 0.0 {
         4.0 * select_t * (1.0 - select_t)
     } else {
         0.0
     };
     let icon_size = 15.0 + hover_t + pulse;
-    if style.loading {
+    if let (Some(devices), Some(stop)) = (style.capture, &capture) {
+        capture::paint(ui, palette, stop, devices, true);
+    } else if style.loading {
         // A throttled background tab can remain loading indefinitely. Limit
         // the spinner to 30 fps and leave the arc still under Reduce Motion.
         let phase = if duration > 0.0 {
@@ -628,7 +644,7 @@ pub(super) fn tab_row(
         None => {},
     }
 
-    if style.dragging.is_none() && !on_speaker {
+    if style.dragging.is_none() && !on_speaker && !on_capture {
         let response = response.on_hover_cursor(CursorIcon::PointingHand);
         match &style.preview {
             Some(preview) => {

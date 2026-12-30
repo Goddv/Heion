@@ -99,6 +99,8 @@ pub struct AppState {
     /// Saved logins. The passwords themselves live in the OS credential store.
     pub vault: RefCell<Vault>,
     /// What each site was allowed or blocked from.
+    pub blocking: RefCell<crate::blocking::Blocker>,
+    pub extensions: RefCell<crate::extensions::Extensions>,
     pub site_permissions: RefCell<crate::site_permissions::SitePermissions>,
     /// The zoom each site was left at.
     pub site_zoom: RefCell<crate::site_zoom::SiteZoom>,
@@ -1496,33 +1498,61 @@ impl servo::WebViewDelegate for AppState {
     /// A page asked for a capability that needs the user's say-so.
     ///
     fn request_permission(&self, webview: WebView, request: servo::PermissionRequest) {
-        // Answered already, on an earlier page from the same origin.
-        let remembered = crate::site_permissions::Kind::of(request.feature())
-            .filter(|_| !self.webview_is_private(&webview))
-            .and_then(|kind| {
-                self.site_permissions
-                    .borrow()
-                    .decision(request.requesting_origin(), kind)
-            });
+        use crate::site_permissions::Kind;
+        let kind = Kind::of(request.feature());
+        let private = self.webview_is_private(&webview);
+        let capture = matches!(kind, Some(Kind::Camera | Kind::Microphone));
+        let origin = if capture {
+            let active = self
+                .active_webview()
+                .is_some_and(|view| view.id() == webview.id());
+            let Some(origin) = crate::site_permissions::capture_origin(
+                webview.url().as_ref(),
+                request.requesting_origin(),
+                active,
+            ) else {
+                return request.deny();
+            };
+            Some(origin)
+        } else {
+            None
+        };
+        let remembered = kind.filter(|_| !private).and_then(|kind| {
+            self.site_permissions
+                .borrow()
+                .decision(request.requesting_origin(), kind)
+        });
         match remembered {
-            Some(crate::site_permissions::Decision::Allow) => return request.allow(),
+            Some(crate::site_permissions::Decision::Allow) => {
+                return self
+                    .controls
+                    .borrow_mut()
+                    .allow_permission(webview.id(), request);
+            },
             Some(crate::site_permissions::Decision::Block) => return request.deny(),
             None => {},
         }
         // Named by the document that asked, which for a frame is not the
         // page in the address bar. An opaque origin has no name to give.
         let this_page = || crate::l10n::text("dialog-this-page").to_owned();
-        let host = Url::parse(request.requesting_origin())
-            .ok()
-            .and_then(|url| url.host_str().map(str::to_owned))
+        let host = origin
+            .clone()
+            .or_else(|| {
+                Url::parse(request.requesting_origin())
+                    .ok()
+                    .and_then(|url| url.host_str().map(str::to_owned))
+            })
             .unwrap_or_else(this_page);
-        let top = webview
-            .url()
-            .and_then(|url| url.host_str().map(str::to_owned))
+        let top = origin
+            .or_else(|| {
+                webview
+                    .url()
+                    .and_then(|url| url.host_str().map(str::to_owned))
+            })
             .unwrap_or_else(this_page);
         self.controls
             .borrow_mut()
-            .push_permission(webview.id(), request, host, top);
+            .push_permission(webview.id(), request, host, top, private);
         self.window.request_redraw();
     }
 
@@ -1530,7 +1560,36 @@ impl servo::WebViewDelegate for AppState {
         self.window.request_redraw();
     }
 
+    fn load_web_resource(&self, webview: WebView, load: servo::WebResourceLoad) {
+        let request = load.request();
+        if request.is_for_main_frame || !crate::blocking::web(request.url.as_url()) {
+            return;
+        }
+        let Some(page) = webview.url().filter(crate::blocking::web) else { return };
+        let private = self.webview_is_private(&webview);
+        if self.blocking.borrow_mut().blocks(&page, request, private)
+            || self.extensions.borrow().blocks(&page, request.url.as_url(), private)
+        {
+            let response = servo::WebResourceResponse::new(request.url.as_url().clone());
+            load.intercept(response).cancel();
+        }
+    }
+
     fn notify_load_status_changed(&self, webview: WebView, status: LoadStatus) {
+        if matches!(status, LoadStatus::HeadParsed | LoadStatus::Complete)
+            && let Some(page) = webview.url().filter(crate::blocking::web)
+        {
+            let private = self.webview_is_private(&webview);
+            let blocker = self.blocking.borrow();
+            if status == LoadStatus::HeadParsed {
+                let mut css = self.extensions.borrow().css_for(&page, private);
+                css.push_str(&blocker.site_css(&page, private));
+                crate::blocking::apply_styles(&webview, &page, &css);
+            } else {
+                blocker.hide_placeholders(&webview, &page, private);
+            }
+        }
+
         // A new load in a tab covered by a failed one — trying again, going
         // back, following a typed address — uncovers the webview. If it fails
         // too, `notify_load_failed` covers it again.
@@ -1991,6 +2050,18 @@ impl servo::WebViewDelegate for AppState {
         browser.mark_session_dirty();
         drop(browser);
         self.window.request_redraw();
+    }
+
+    #[cfg(servo_capture)]
+    fn notify_capture_changed(&self, webview: WebView) {
+        let (camera, microphone) = webview.capture_devices();
+        let capture = crate::state::Capture::from_devices(camera, microphone);
+        if let Some(tab) = self.browser.borrow_mut().tab_for_webview_mut(&webview)
+            && tab.capture != capture
+        {
+            tab.capture = capture;
+            self.window.request_redraw();
+        }
     }
 
     fn notify_media_session_event(&self, webview: WebView, event: servo::MediaSessionEvent) {

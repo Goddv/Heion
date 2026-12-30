@@ -16,13 +16,8 @@
     satisfied without weakening it. Add it only if a signing setup ever puts a
     differently-signed dylib in Contents/MacOS/lib.
 
-    Other com.apple.security.* entitlements are App Sandbox ones, and this
-    bundle is not sandboxed. Camera and microphone access is governed by the
-    NS*UsageDescription strings in Info.plist.
-
-  Location is the exception: under the hardened runtime, Core Location only
-  answers an app that also carries the personal-information.location
-  entitlement, so pages could not be given a position without it.
+  The hardened runtime requires device access entitlements as well as the
+  usage descriptions in Info.plist. macOS still asks for permission.
 -->
 <plist version="1.0">
 <dict>
@@ -31,6 +26,10 @@
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
     <true/>
     <key>com.apple.security.personal-information.location</key>
+    <true/>
+    <key>com.apple.security.device.camera</key>
+    <true/>
+    <key>com.apple.security.device.audio-input</key>
     <true/>
 </dict>
 </plist>

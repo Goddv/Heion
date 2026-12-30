@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Text layout after wrapping</title>
+<style>
+  #sample { width: 40ch; font: 16px/24px monospace; white-space: pre-wrap; }
+  textarea { font: 16px/24px monospace; }
+</style>
+<p id="result">Checking text layout…</p>
+<div id="sample"><span>alpha beta gamma</span></div>
+<p>In the editor, the caret should start at the beginning of the blank second line.</p>
+<textarea rows="4" cols="32"></textarea>
+<script>
+  const sample = document.querySelector('#sample');
+  const text = sample.firstElementChild;
+  const failures = [];
+
+  function checkLines(label, count) {
+    const height = sample.getBoundingClientRect().height;
+    if (height !== count * 24) failures.push(`${label} was ${height}px high`);
+  }
+
+  // Keep the same inline box while it changes from one fragment to several and back.
+  checkLines('single line', 1);
+  sample.style.width = '6ch';
+  checkLines('wrapped words', 3);
+  sample.style.width = '40ch';
+  checkLines('widened', 1);
+  text.textContent = 'abc\n\nשורה\t123\nlast';
+  checkLines('preserved breaks, tab and bidi text', 4);
+  text.textContent = 'plain text';
+  checkLines('back to a single segment', 1);
+
+  const editor = document.querySelector('textarea');
+  const firstLine = 'A 🌿\n';
+  editor.value = firstLine + '\nLast line';
+  editor.focus();
+  editor.setSelectionRange(firstLine.length, firstLine.length);
+  document.title = document.querySelector('#result').textContent =
+    failures.length ? 'FAIL — ' + failures.join(', ') : 'PASS — inline fragments';
+</script>
+</html>

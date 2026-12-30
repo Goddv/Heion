@@ -1413,8 +1413,8 @@ impl ApplicationHandler<WakerEvent> for App {
             layout_css_writing_mode_enabled: true,
             mathml_core_enabled: true,
 
-            // Servo's device capture paths still need permission checks.
-            dom_media_devices_enabled: false,
+            // Only the media backend supports permission-gated capture.
+            dom_media_devices_enabled: cfg!(all(servo_capture, feature = "media")),
             #[cfg(feature = "media")]
             dom_webrtc_enabled: true,
             #[cfg(feature = "media")]
@@ -1484,6 +1484,8 @@ impl ApplicationHandler<WakerEvent> for App {
             controls: RefCell::new(controls::Controls::default()),
             library: RefCell::new(library::Library::load()),
             vault: RefCell::new(passwords::Vault::load()),
+            blocking: RefCell::new(crate::blocking::Blocker::load()),
+            extensions: RefCell::new(crate::extensions::Extensions::load()),
             site_permissions: RefCell::new(crate::site_permissions::SitePermissions::load()),
             site_zoom: RefCell::new(crate::site_zoom::SiteZoom::load()),
             protocol_handlers: RefCell::new(crate::protocol_handlers::ProtocolHandlers::load()),

@@ -69,7 +69,15 @@ unnecessary_wraps = "warn"
 [lints]
 workspace = true
 
+[build-dependencies]
+adblock = "=0.14.0"
+flate2 = "1"
+
 [dependencies]
+adblock = "=0.14.0"
+content-security-policy = "0.9"
+cssparser = "0.38"
+psl = "2.1"
 # ── The engine ────────────────────────────────────────────────────────────
 # The version follows Servo's published release. .cargo/config.toml pins the
 # corresponding source with Heion's patches. See docs/SERVO.md.

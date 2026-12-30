@@ -1,0 +1,367 @@
+//! Strict import. Refuse an unsupported condition instead of dropping a
+//! restriction and silently applying the extension more broadly.
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::Read;
+use std::path::Path;
+
+use serde::Deserialize;
+use url::Url;
+
+use super::scope::{Pattern, at_or_below, domain};
+use super::{Entry, Files, css};
+
+const MAX_BYTES: usize = 256 * 1024;
+const MAX_FILES: usize = 32;
+const MAX_PATTERNS: usize = 64;
+const MAX_RULES: usize = 256;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Manifest {
+    manifest_version: u8,
+    name: String,
+    version: String,
+    #[serde(rename = "description")]
+    _description: Option<String>,
+    #[serde(rename = "icons")]
+    _icons: Option<serde::de::IgnoredAny>,
+    #[serde(default)]
+    permissions: Vec<String>,
+    #[serde(default)]
+    host_permissions: Vec<String>,
+    #[serde(default)]
+    content_scripts: Vec<ContentScript>,
+    declarative_net_request: Option<Rulesets>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContentScript {
+    matches: Vec<String>,
+    #[serde(default)]
+    exclude_matches: Vec<String>,
+    css: Vec<String>,
+    #[serde(default)]
+    all_frames: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Rulesets {
+    rule_resources: Vec<Resource>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Resource {
+    id: String,
+    enabled: bool,
+    path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StaticRule {
+    id: u32,
+    priority: Option<u32>,
+    action: Action,
+    condition: Condition,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Action {
+    #[serde(rename = "type")]
+    kind: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Condition {
+    request_domains: Option<Vec<String>>,
+    initiator_domains: Option<Vec<String>>,
+    url_filter: Option<String>,
+}
+
+#[derive(Debug)]
+pub(super) struct Rule {
+    targets: Vec<String>,
+    initiators: Vec<String>,
+}
+
+impl Rule {
+    pub fn matches(&self, page: &Url, request: &Url) -> bool {
+        let matches_host = |url: &Url, domains: &[String]| {
+            url.host_str()
+                .is_some_and(|host| domains.iter().any(|d| at_or_below(host, d)))
+        };
+        matches_host(request, &self.targets)
+            && (self.initiators.is_empty() || matches_host(page, &self.initiators))
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Content {
+    include: Vec<Pattern>,
+    exclude: Vec<Pattern>,
+    pub css: Vec<String>,
+}
+
+impl Content {
+    pub fn matches(&self, page: &Url) -> bool {
+        self.include.iter().any(|p| p.matches(page))
+            && !self.exclude.iter().any(|p| p.matches(page))
+    }
+}
+
+fn file_name(name: &str, suffix: &str) -> Result<(), String> {
+    if name.len() > 240
+        || !name.ends_with(suffix)
+        || name.split('/').any(|part| {
+            part.is_empty()
+                || part.starts_with('.')
+                || part.ends_with('.')
+                || !part
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+        })
+    {
+        return Err(format!(
+            "Use a relative {suffix} file inside the extension folder."
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn local_file(directory: &Path, name: &str) -> Result<String, String> {
+    let mut path = directory.to_owned();
+    for piece in std::iter::once("").chain(name.split('/')) {
+        if !piece.is_empty() {
+            path.push(piece);
+        }
+        let meta = fs::symlink_metadata(&path).map_err(|e| format!("Cannot open {name}: {e}"))?;
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if meta.file_attributes() & 0x400 != 0 {
+                return Err("Extensions cannot use Windows reparse points.".into());
+            }
+        }
+        if meta.is_symlink() || !(meta.is_dir() || meta.is_file()) {
+            return Err("Extensions cannot use linked or special files.".into());
+        }
+    }
+    let mut data = String::new();
+    fs::File::open(&path)
+        .and_then(|f| f.take(MAX_BYTES as u64 + 1).read_to_string(&mut data))
+        .map_err(|e| format!("Cannot read {name} as UTF-8: {e}"))?;
+    Ok(data)
+}
+
+fn rule_list(source: &str, grants: &[Pattern], rules: &mut Vec<Rule>) -> Result<(), String> {
+    let raw: Vec<StaticRule> = serde_json::from_str(source)
+        .map_err(|e| format!("Unsupported static request rule: {e}"))?;
+    if raw.is_empty() || rules.len() + raw.len() > MAX_RULES {
+        return Err("Provide 1 to 256 static rules across all rule files.".into());
+    }
+    let mut ids = BTreeSet::new();
+    for rule in raw {
+        if rule.id == 0
+            || !ids.insert(rule.id)
+            || rule.priority == Some(0)
+            || rule.action.kind != "block"
+        {
+            return Err("Only block actions with unique positive rule IDs and positive priorities are supported.".into());
+        }
+        let condition = rule.condition;
+        let targets = match (condition.request_domains, condition.url_filter) {
+            (Some(list), None) => list,
+            (None, Some(filter)) => vec![
+                filter
+                    .strip_prefix("||")
+                    .and_then(|v| v.strip_suffix('^'))
+                    .ok_or("Only ||domain.example^ URL filters are supported.")?
+                    .to_owned(),
+            ],
+            _ => {
+                return Err(
+                    "Each block rule requires requestDomains or one ||domain.example^ filter."
+                        .into(),
+                );
+            },
+        };
+        if targets.is_empty()
+            || condition
+                .initiator_domains
+                .as_ref()
+                .is_some_and(Vec::is_empty)
+        {
+            return Err("Domain lists cannot be empty.".into());
+        }
+        let initiators = condition.initiator_domains.unwrap_or_default();
+        for host in targets.iter().chain(&initiators) {
+            domain(host)?;
+        }
+        if targets
+            .iter()
+            .any(|host| !grants.iter().any(|grant| grant.permits_host(host)))
+        {
+            return Err("Every blocked domain needs a matching host_permissions entry.".into());
+        }
+        rules.push(Rule {
+            targets,
+            initiators,
+        });
+    }
+    Ok(())
+}
+
+pub(super) fn read(
+    id: u64,
+    enabled: bool,
+    mut read_file: impl FnMut(&str) -> Result<String, String>,
+) -> Result<Entry, String> {
+    let mut files = Files::new();
+    let mut remaining = MAX_BYTES;
+    let mut load = |name: &str, suffix: &str| -> Result<String, String> {
+        file_name(name, suffix)?;
+        if files.len() == MAX_FILES {
+            return Err("Choose an extension using at most 32 files.".into());
+        }
+        let source = read_file(name)?;
+        remaining = remaining
+            .checked_sub(source.len())
+            .ok_or("Extension files must total at most 256 KiB.")?;
+        if files.insert(name.to_owned(), source.clone()).is_some() {
+            return Err(format!("Repeated file reference: {name}."));
+        }
+        Ok(source)
+    };
+    let json = load("manifest.json", ".json")?;
+    let manifest: Manifest = serde_json::from_str(&json).map_err(|error| {
+        format!("Unsupported manifest.json. Only CSS and static block rules are supported. JavaScript and background pages are unavailable. {error}")
+    })?;
+    let mv = manifest.manifest_version;
+    if !matches!(mv, 2 | 3) {
+        return Err("Only Manifest V2 and V3 are supported.".into());
+    }
+    let name = manifest.name.trim();
+    let version = &manifest.version;
+    if name.is_empty()
+        || name.len() > 100
+        || name.chars().any(|c| {
+            c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        || version.split('.').count() > 4
+        || version.split('.').any(|part| {
+            part.is_empty()
+                || part.len() > 5
+                || !part.bytes().all(|c| c.is_ascii_digit())
+                || part.parse::<u16>().is_err()
+        })
+    {
+        return Err("Provide a short extension name and a numeric version such as 1.0.".into());
+    }
+    let hosts = match mv {
+        2 if manifest.host_permissions.is_empty() && manifest.declarative_net_request.is_none() => {
+            manifest.permissions
+        },
+        2 => {
+            return Err(
+                "Use permissions for V2 site access. Static rules require Manifest V3.".into(),
+            );
+        },
+        _ => {
+            let wants_rules = manifest.declarative_net_request.is_some();
+            let valid = match manifest.permissions.as_slice() {
+                [] => !wants_rules,
+                [permission] => {
+                    wants_rules
+                        && matches!(
+                            permission.as_str(),
+                            "declarativeNetRequest" | "declarativeNetRequestWithHostAccess"
+                        )
+                },
+                _ => false,
+            };
+            if !valid {
+                return Err("Remove unused permissions. Static rules require only declarativeNetRequest and specific host_permissions.".into());
+            }
+            manifest.host_permissions
+        },
+    };
+    let mut patterns = hosts.len();
+    let grants: Vec<_> = hosts
+        .iter()
+        .map(|s| Pattern::parse(s, true))
+        .collect::<Result<_, _>>()?;
+    let mut hosts: BTreeSet<_> = hosts.into_iter().collect();
+    let mut content = Vec::new();
+    let mut styles = 0;
+    for group in manifest.content_scripts {
+        if group.all_frames || group.matches.is_empty() || group.css.is_empty() {
+            return Err("Use CSS with explicit matches on the top page only.".into());
+        }
+        patterns += group.matches.len() + group.exclude_matches.len();
+        let mut include = Vec::new();
+        for raw in group.matches {
+            let pattern = Pattern::parse(&raw, false)?;
+            if !grants.is_empty() && !grants.iter().any(|g| g.covers(&pattern)) {
+                return Err(format!(
+                    "The CSS match {raw} is outside the requested host permissions."
+                ));
+            }
+            hosts.insert(raw);
+            include.push(pattern);
+        }
+        let exclude = group
+            .exclude_matches
+            .iter()
+            .map(|s| Pattern::parse(s, false))
+            .collect::<Result<_, _>>()?;
+        for file in &group.css {
+            let source = load(file, ".css")?;
+            css::validate(&source).map_err(|reason| format!("{file}: {reason}"))?;
+        }
+        styles += group.css.len();
+        content.push(Content {
+            include,
+            exclude,
+            css: group.css,
+        });
+    }
+    if patterns > MAX_PATTERNS {
+        return Err("Use at most 64 site patterns.".into());
+    }
+    let mut network = Vec::new();
+    if let Some(spec) = manifest.declarative_net_request {
+        let mut ids = BTreeSet::new();
+        if spec.rule_resources.is_empty() || grants.is_empty() {
+            return Err("Static rules require a file and specific host_permissions.".into());
+        }
+        for file in spec.rule_resources {
+            if !file.enabled || file.id.is_empty() || !ids.insert(file.id) {
+                return Err("Provide enabled static rulesets with unique IDs.".into());
+            }
+            rule_list(&load(&file.path, ".json")?, &grants, &mut network)?;
+        }
+    }
+    if content.is_empty() && network.is_empty() {
+        return Err("No supported CSS or static block rules were found.".into());
+    }
+    Ok(Entry {
+        id,
+        enabled,
+        name: name.into(),
+        version: version.clone(),
+        manifest_version: mv,
+        hosts: hosts.into_iter().collect(),
+        styles,
+        rules: network.len(),
+        content,
+        grants,
+        network,
+        files,
+    })
+}

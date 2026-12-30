@@ -186,7 +186,7 @@ impl TabSound {
 }
 
 mod tab;
-pub use tab::Tab;
+pub use tab::{Capture, Tab};
 
 mod settings_navigation;
 pub use settings_navigation::{SettingsNavigation, SettingsSection};
@@ -245,6 +245,7 @@ pub struct BrowserState {
     pub password_notice: String,
     /// What the last bookmark import or export did.
     pub bookmark_notice: String,
+    pub extension_error: Option<String>,
     pub command_bar: Option<crate::ui::CommandBar>,
     /// Search box on the tab management page.
     pub tabs_query: String,
@@ -312,6 +313,7 @@ impl BrowserState {
             password_draft: (String::new(), String::new(), String::new()),
             password_notice: String::new(),
             bookmark_notice: String::new(),
+            extension_error: None,
             command_bar: None,
             tabs_query: String::new(),
             tabs_space: None,
@@ -710,14 +712,14 @@ impl BrowserState {
     /// Let go of a background web tab's engine view, so the page stops
     /// running and its memory is returned. The tab keeps its place, title and
     /// address and loads again when it is next chosen. Visible tabs and tabs
-    /// playing media stay awake.
+    /// playing media or using the camera or microphone stay awake.
     pub fn suspend_tab(&mut self, id: TabId) -> Option<WebView> {
         if self.protected_from_sleep(id) {
             return None;
         }
         let tab = self
             .tab_mut(id)
-            .filter(|tab| tab.kind == TabKind::Web && !tab.playing)?;
+            .filter(|tab| tab.kind == TabKind::Web && !tab.playing && tab.capture.is_none())?;
         tab.loading = false;
         tab.webview.take()
     }
@@ -783,7 +785,7 @@ impl BrowserState {
                     continue;
                 }
                 let first = seen.insert(duplicate_tab_key(&tab.url));
-                if !first && !tab.pinned && tab.folder.is_none() {
+                if !first && !tab.pinned && tab.folder.is_none() && tab.capture.is_none() {
                     duplicates.push(tab.id);
                 }
             }
@@ -1427,6 +1429,8 @@ mod tests {
 
         assert_eq!(state.duplicate_tabs(), vec![copy]);
         assert!(!state.duplicate_tabs().contains(&first));
+        state.tab_mut(copy).unwrap().capture = Some(Capture::Microphone);
+        assert!(state.duplicate_tabs().is_empty());
     }
 
     #[test]

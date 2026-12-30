@@ -404,6 +404,8 @@ impl RunningApp {
             let mut library = state.library.borrow_mut();
             let mut vault = state.vault.borrow_mut();
             let site_permissions = state.site_permissions.borrow();
+            let blocking = state.blocking.borrow();
+            let extensions = state.extensions.borrow();
             let protocol_handlers = state.protocol_handlers.borrow();
             let site_compat = state.site_compat.borrow();
             // Cloned rather than borrowed across the pass: `ui.rs` holds four
@@ -474,6 +476,8 @@ impl RunningApp {
                 library: &mut library,
                 vault: &mut vault,
                 site_permissions: &site_permissions,
+                blocking: &blocking,
+                extensions: &extensions,
                 protocol_handlers: &protocol_handlers,
                 site_compat: &site_compat,
                 tab_previews: self.tab_previews.ids(),

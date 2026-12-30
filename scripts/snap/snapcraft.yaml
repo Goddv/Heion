@@ -27,6 +27,8 @@ apps:
       - home
       - network
       - audio-playback
+      - audio-record
+      - camera
       - removable-media
       - browser-support
       - password-manager-service

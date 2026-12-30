@@ -1,6 +1,8 @@
 //! Interactive, offline tour. Only the explicit navigation buttons send app actions.
 use super::*;
+use crate::site_permissions::{Decision, Kind};
 use crate::state::TabSound;
+use crate::ui::permission::{Prompt, Retention};
 use crate::ui::{afterglow, settings_page::weighted, show_card, tab_volume};
 use crate::widgets;
 
@@ -531,6 +533,148 @@ fn memory_preview(ui: &mut Ui, palette: &Palette) {
     response.on_hover_cursor(CursorIcon::PointingHand);
 }
 
+/// Cycle through two separate device requests. The example stores only
+/// local UI state and cannot submit the answer to a site.
+fn permission_preview(ui: &mut Ui, palette: &Palette, focus_block: bool) {
+    let id = ui.make_persistent_id("permission-demo");
+    let last = ui.ctx().data(|d| d.get_temp::<(Kind, Decision)>(id));
+    let (kind, feature) = if matches!(last, Some((Kind::Camera, _))) {
+        (Kind::Microphone, servo::PermissionFeature::Microphone)
+    } else {
+        (Kind::Camera, servo::PermissionFeature::Camera)
+    };
+    let choice = id.with("choice");
+    let retention = ui
+        .ctx()
+        .data(|d| d.get_temp(choice))
+        .unwrap_or(Retention::Optional(false));
+    let mut prompt = Prompt::new(feature, "https://meet.example", None, retention);
+    Frame::NONE
+        .fill(palette.surface)
+        .stroke(Stroke::new(1., palette.hairline()))
+        .corner_radius(palette.corner(Tier::Card))
+        .inner_margin(14)
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 8.;
+            badge(ui, palette, tr("updates-save-demo"));
+            if let Some(decision) = prompt.show(ui, palette, focus_block) {
+                ui.ctx().data_mut(|d| {
+                    d.insert_temp(id, (kind, decision));
+                    d.remove::<Retention>(choice);
+                });
+                ui.ctx().request_repaint();
+            } else if prompt.retention != retention {
+                ui.ctx()
+                    .data_mut(|d| d.insert_temp(choice, prompt.retention));
+            }
+            if let Some((device, decision)) = last {
+                ui.label(
+                    RichText::new(format!("{} · {}", device.label(), decision.label()))
+                        .size(13.)
+                        .strong()
+                        .color(palette.text),
+                );
+            }
+        });
+}
+
+/// A made-up article with three ad slots and a local reading style.
+/// Both toggles stay in this example, independent of the profile.
+fn protection_preview(ui: &mut Ui, palette: &Palette, keyboard: bool) {
+    let id = ui.make_persistent_id("protection-demo");
+    let (mut blocking, mut reading) = ui.ctx().data(|d| d.get_temp(id)).unwrap_or((true, false));
+    let time = palette.material.animation.min(0.18);
+    let clean = ui
+        .ctx()
+        .animate_bool_with_time(id.with("ads"), blocking, time);
+    let reader = ui
+        .ctx()
+        .animate_bool_with_time(id.with("reading"), reading, time);
+    let (page, _) = ui.allocate_exact_size(vec2(ui.available_width(), 116.), Sense::hover());
+    let painter = ui.painter_at(page);
+    let fill = theme::mix(palette.surface, palette.accent, reader * 0.1);
+    painter.rect(
+        page,
+        palette.corner(Tier::Card),
+        fill,
+        Stroke::new(1., palette.hairline()),
+        StrokeKind::Inside,
+    );
+    let page = page.shrink(12.);
+    let center = page.left_top() + vec2(9., 9.);
+    icons::draw_icon(
+        &painter,
+        Rect::from_center_size(center, vec2(17., 17.)),
+        if blocking {
+            Icon::ShieldCheck
+        } else {
+            Icon::ShieldWarning
+        },
+        palette.accent_ink(),
+    );
+    painter.text(
+        center + vec2(16., 0.),
+        egui::Align2::LEFT_CENTER,
+        "news.example",
+        FontId::proportional(13.),
+        palette.text,
+    );
+    let ads = (page.width() * 0.26).min(76.) * (1. - clean);
+    if ads > 1. {
+        for row in 0..3 {
+            let slot = Rect::from_min_size(
+                page.right_top() + vec2(-ads, 28. + row as f32 * 23.),
+                vec2(ads, 18.),
+            );
+            painter.rect_filled(slot, 4., palette.warning.gamma_multiply(0.5 * (1. - clean)));
+        }
+    }
+    let width = page.width() - ads - (1. - clean) * 12.;
+    for (row, fraction) in [0.64, 0.97, 0.92, 0.75].into_iter().enumerate() {
+        let y = if row == 0 {
+            30.
+        } else {
+            40. + row as f32 * (10. + 4. * reader)
+        };
+        let height = if row == 0 { 10. } else { 4. + reader * 2. };
+        let column = Rect::from_min_size(
+            page.left_top() + vec2(0., y),
+            vec2(width * fraction, height),
+        );
+        let ink = if row == 0 {
+            palette.text
+        } else {
+            palette.text_muted
+        };
+        painter.rect_filled(
+            column,
+            height / 2.,
+            ink.gamma_multiply(0.38 + reader * 0.35),
+        );
+    }
+    ui.add_space(6.);
+    if keyboard {
+        ui.memory_mut(|m| m.request_focus(ui.next_auto_id()));
+    }
+    let count = message(
+        "blocking-count",
+        [("count", (if blocking { 3u64 } else { 0 }).into())],
+    );
+    let changed = widgets::toggle_row(
+        ui,
+        &mut blocking,
+        tr("blocking-for-site"),
+        Some(&count),
+        palette,
+    );
+    if widgets::toggle(ui, &mut reading, tr("updates-protection-reading"), palette) || changed {
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(id, (blocking, reading)));
+        ui.ctx().request_repaint();
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Demo {
     Focus,
@@ -538,15 +682,19 @@ enum Demo {
     Window,
     Volume,
     Memory,
+    Permission,
+    Protection,
 }
 
 impl Demo {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 7] = [
         Self::Focus,
         Self::Horizon,
         Self::Window,
         Self::Volume,
         Self::Memory,
+        Self::Permission,
+        Self::Protection,
     ];
     fn label(self) -> &'static str {
         tr(match self {
@@ -555,6 +703,8 @@ impl Demo {
             Self::Window => "newtab-match-window",
             Self::Volume => "sidebar-tab-volume",
             Self::Memory => "updates-memory-title",
+            Self::Permission => "updates-permission-title",
+            Self::Protection => "updates-protection-title",
         })
     }
 
@@ -578,6 +728,8 @@ impl Demo {
             Self::Window => "updates-base-summary",
             Self::Volume => "updates-sound-summary",
             Self::Memory => "updates-memory-summary",
+            Self::Permission => "updates-permission-summary",
+            Self::Protection => "updates-protection-summary",
         };
         ui.label(
             RichText::new(tr(summary))
@@ -585,10 +737,33 @@ impl Demo {
                 .color(palette.text_muted),
         );
         ui.add_space(4.);
+        if self == Self::Protection {
+            for (icon, target, primary) in [
+                (Icon::ShieldCheck, "blocking-title", true),
+                (Icon::Extensions, "extensions-title", false),
+            ] {
+                if action_button(ui, palette, icon, tr(target), primary).clicked() {
+                    actions.push(UiAction::OpenSetting(target));
+                }
+            }
+            return;
+        }
         ui.horizontal_wrapped(|ui| {
             if matches!(self, Self::Focus | Self::Volume | Self::Memory) {
                 if action_button(ui, palette, Icon::Tabs, tr("tabs-title"), true).clicked() {
                     actions.push(UiAction::OpenTabManager);
+                }
+            } else if self == Self::Permission {
+                if action_button(
+                    ui,
+                    palette,
+                    Icon::ShieldCheck,
+                    tr("site-permissions-title"),
+                    true,
+                )
+                .clicked()
+                {
+                    actions.push(UiAction::OpenSetting("site-permissions-title"));
                 }
             } else {
                 for (icon, label, target, primary) in [
@@ -628,7 +803,9 @@ pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAct
             |ui| {
                 ui.push_id(demo as usize, |ui| {
                     // Give keyboard users the first control in the new example.
-                    if ui.ctx().data_mut(|d| d.remove_temp::<bool>(id.with("try"))) == Some(true) {
+                    let keyboard =
+                        ui.ctx().data_mut(|d| d.remove_temp::<bool>(id.with("try"))) == Some(true);
+                    if keyboard && !matches!(demo, Demo::Permission | Demo::Protection) {
                         let first = if demo == Demo::Volume {
                             ui.make_persistent_id("updates-rain").with("mute")
                         } else {
@@ -642,6 +819,8 @@ pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAct
                         Demo::Window => base_preview(ui, palette),
                         Demo::Volume => sound_preview(ui, palette),
                         Demo::Memory => memory_preview(ui, palette),
+                        Demo::Permission => permission_preview(ui, palette, keyboard),
+                        Demo::Protection => protection_preview(ui, palette, keyboard),
                     }
                 });
             },
@@ -672,6 +851,8 @@ pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAct
                     Icon::Palette,
                     Icon::Speaker,
                     Icon::Memory,
+                    Icon::Camera,
+                    Icon::ShieldCheck,
                 ][i];
                 if action_button(ui, palette, icon, label, i == demo as usize).clicked() {
                     next = Some(i);
@@ -836,9 +1017,36 @@ mod tests {
             }
             press(Tab);
             assert_eq!(press(Enter), (Demo::Memory, 2));
+            for _ in 0..6 {
+                press(Tab);
+            }
+            assert_eq!(press(Enter), (Demo::Permission, 2));
+            // Focus starts on Block. The next request is for the microphone.
+            assert_eq!(press(Enter), (Demo::Permission, 2));
+            press(Tab);
+            assert_eq!(press(Enter), (Demo::Permission, 2));
+            press(Tab);
+            assert_eq!(press(Enter), (Demo::Permission, 3));
+            for _ in 0..7 {
+                press(Tab);
+            }
+            assert_eq!(press(Enter), (Demo::Protection, 3));
+            assert_eq!(press(Enter), (Demo::Protection, 3));
+            press(Tab);
+            assert_eq!(press(Enter), (Demo::Protection, 3));
+            press(Tab);
+            assert_eq!(press(Enter), (Demo::Protection, 4));
+            press(Tab);
+            assert_eq!(press(Enter), (Demo::Protection, 5));
             assert!(matches!(
                 actions.as_slice(),
-                [UiAction::OpenTabManager, UiAction::OpenTabManager]
+                [
+                    UiAction::OpenTabManager,
+                    UiAction::OpenTabManager,
+                    UiAction::OpenSetting("site-permissions-title"),
+                    UiAction::OpenSetting("blocking-title"),
+                    UiAction::OpenSetting("extensions-title")
+                ]
             ));
         }
     }

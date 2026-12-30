@@ -1,0 +1,177 @@
+//! Profile-local snapshots of explicitly imported, declarative extensions.
+//! Keep the validated source files so opening a profile never follows a path
+//! from an extension and changing the original folder cannot expand a grant.
+
+mod css;
+mod manifest;
+mod scope;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use url::Url;
+
+use self::manifest::{Content, Rule};
+use self::scope::{Pattern, web};
+
+const MAX_INSTALLED: usize = 16;
+type Files = BTreeMap<String, String>;
+
+#[derive(Serialize, Deserialize)]
+struct Snapshot<T> {
+    id: u64,
+    enabled: bool,
+    files: T,
+}
+
+#[derive(Debug)]
+pub(crate) struct Entry {
+    pub id: u64,
+    pub name: String,
+    pub version: String,
+    pub manifest_version: u8,
+    pub enabled: bool,
+    pub hosts: Vec<String>,
+    pub styles: usize,
+    pub rules: usize,
+    /// The files are the only persisted input. Compile and validate on every load.
+    files: Files,
+    content: Vec<Content>,
+    grants: Vec<Pattern>,
+    network: Vec<Rule>,
+}
+
+#[derive(Default)]
+pub(crate) struct Extensions {
+    path: Option<PathBuf>,
+    entries: Vec<Entry>,
+}
+
+impl Extensions {
+    pub fn load() -> Self {
+        Self::from_path(crate::settings::data_dir().map(|dir| dir.join("extensions.json")))
+    }
+
+    pub(crate) fn from_path(path: Option<PathBuf>) -> Self {
+        let saved: Vec<Snapshot<Files>> = crate::store::load_or_default(path.clone());
+        let mut entries = Vec::new();
+        for snapshot in saved.into_iter().take(MAX_INSTALLED) {
+            let Snapshot { id, enabled, files } = snapshot;
+            if id == 0 || entries.iter().any(|entry: &Entry| entry.id == id) {
+                continue;
+            }
+            match manifest::read(id, enabled, |name| {
+                files
+                    .get(name)
+                    .cloned()
+                    .ok_or_else(|| format!("Missing {name}"))
+            }) {
+                Ok(entry) => entries.push(entry),
+                Err(error) => log::warn!("Skipped invalid extension {id}: {error}"),
+            }
+        }
+        Self { path, entries }
+    }
+
+    pub fn all(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    fn save(&self) -> Result<(), String> {
+        let snapshots: Vec<_> = self
+            .entries
+            .iter()
+            .map(|entry| Snapshot {
+                id: entry.id,
+                enabled: entry.enabled,
+                files: &entry.files,
+            })
+            .collect();
+        if crate::store::save(self.path.clone(), &snapshots) {
+            Ok(())
+        } else {
+            Err("Could not save extensions in this profile.".into())
+        }
+    }
+
+    /// Called only from the user's directory picker. Show the requested sites
+    /// before the separate, explicit Enable action.
+    pub fn install(&mut self, directory: &Path) -> Result<(), String> {
+        if self.entries.len() >= MAX_INSTALLED {
+            return Err("This profile already has 16 extensions. Remove one first.".into());
+        }
+        let id = self
+            .entries
+            .iter()
+            .map(|entry| entry.id)
+            .max()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or("Could not assign an extension ID.")?;
+        let entry = manifest::read(id, false, |name| manifest::local_file(directory, name))?;
+        if self.entries.iter().any(|old| old.name == entry.name) {
+            return Err("An extension with this name is already installed. Remove it before importing a new copy.".into());
+        }
+        self.entries.push(entry);
+        self.save().inspect_err(|_| {
+            self.entries.pop();
+        })
+    }
+
+    fn index(&self, id: u64) -> Result<usize, String> {
+        self.entries
+            .iter()
+            .position(|entry| entry.id == id)
+            .ok_or_else(|| "This extension is no longer installed.".into())
+    }
+
+    pub fn set_enabled(&mut self, id: u64, enabled: bool) -> Result<(), String> {
+        let index = self.index(id)?;
+        let old = std::mem::replace(&mut self.entries[index].enabled, enabled);
+        self.save()
+            .inspect_err(|_| self.entries[index].enabled = old)
+    }
+
+    pub fn remove(&mut self, id: u64) -> Result<(), String> {
+        let index = self.index(id)?;
+        let entry = self.entries.remove(index);
+        self.save()
+            .inspect_err(|_| self.entries.insert(index, entry))
+    }
+
+    pub fn css_for(&self, page: &Url, private: bool) -> String {
+        let mut css = String::new();
+        if private || !web(page) {
+            return css;
+        }
+        for entry in self.entries.iter().filter(|entry| entry.enabled) {
+            for group in &entry.content {
+                if group.matches(page) {
+                    for file in &group.css {
+                        css.push_str(&entry.files[file]);
+                        css.push('\n');
+                    }
+                }
+            }
+        }
+        css
+    }
+
+    /// The embedder supplies only subresource requests with a known top page.
+    pub fn blocks(&self, page: &Url, request: &Url, private: bool) -> bool {
+        !private
+            && web(page)
+            && web(request)
+            && page != request
+            && self.entries.iter().any(|entry| {
+                entry.enabled
+                    && !entry.network.is_empty()
+                    && entry.grants.iter().any(|grant| grant.matches(request))
+                    && entry.network.iter().any(|rule| rule.matches(page, request))
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -30,6 +30,8 @@ mod layout;
 mod new_tab;
 mod page;
 mod privacy;
+mod protection;
+pub(in crate::ui) use protection::site_controls;
 mod rail;
 mod search;
 use crate::state::SettingsNavigation;

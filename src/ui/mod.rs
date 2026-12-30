@@ -19,6 +19,7 @@ use crate::settings::{Settings, SidebarTool};
 use crate::state::{BrowserState, TabId, TabKind};
 use crate::theme::{self, Palette, Surface, Tier};
 
+mod capture;
 mod command;
 mod frame;
 mod motion;
@@ -37,6 +38,7 @@ mod downloads_page;
 mod favourites_card;
 mod history_page;
 mod notifications_ui;
+pub(crate) mod permission;
 mod sidebar;
 mod sidebar_tools;
 mod tab_preview;
@@ -100,6 +102,7 @@ pub enum UiAction {
     ReopenClosedTab,
     TogglePin(TabId),
     SetTabSound(TabId, crate::state::TabSound),
+    StopCapture(TabId),
     /// The tab management page, in the active Space.
     OpenTabManager,
     /// Put a background tab to sleep.
@@ -264,6 +267,18 @@ pub enum UiAction {
     RemovePassword(String, String),
     /// Forget what an origin was allowed or blocked from, so it asks again.
     ForgetPermission(String, crate::site_permissions::Kind),
+    SetBlockingEnabled(bool),
+    SetBlockingException {
+        host: String,
+        excepted: bool,
+    },
+    ResetBlockingExceptions,
+    ChooseExtensionFolder,
+    SetExtensionEnabled {
+        id: u64,
+        enabled: bool,
+    },
+    RemoveExtension(u64),
     /// Forget a site's offer to open links of a scheme: the scheme and the
     /// handler address.
     ForgetProtocolHandler(String, String),
@@ -390,6 +405,8 @@ pub struct ChromeContext<'a> {
     pub vault: &'a mut crate::passwords::Vault,
     /// What each site was allowed or blocked from.
     pub site_permissions: &'a crate::site_permissions::SitePermissions,
+    pub blocking: &'a crate::blocking::Blocker,
+    pub extensions: &'a crate::extensions::Extensions,
     /// Sites that open links of a scheme, and those turned down.
     pub protocol_handlers: &'a crate::protocol_handlers::ProtocolHandlers,
     pub site_compat: &'a crate::site_compat::SiteCompat,

@@ -57,12 +57,14 @@ const TASKS: &[Task] = &[
     task!(Privacy, "storage", "site-data-title", "storage"),
     task!(Privacy, "history", "chrome-clear-all-history", "history"; "history-clear-button"),
     task!(Passwords, "passwords/logins", "settings-saved-logins", "passwords"; "settings-add-a-login","settings-password"),
+    task!(Websites, "blocking", "blocking-title", "blocking"; "blocking-enabled","blocking-exceptions"),
     task!(
         Websites,
         "permissions",
         "site-permissions-title",
         "permissions"
     ),
+    task!(Websites, "extensions", "extensions-title", "extensions"; "extensions-load"),
     task!(
         Websites,
         "protocols",
@@ -266,6 +268,8 @@ mod tests {
             ("change download folder", "settings-download-folder"),
             ("devtools", "settings-developer-tools"),
             ("site permissions", "site-permissions-title"),
+            ("ad blocker", "blocking-title"),
+            ("load unpacked", "extensions-title"),
             ("motion", "settings-motion"),
         ] {
             let hits = rank(q, &entries, true, true);

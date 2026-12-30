@@ -1046,6 +1046,18 @@ fn pinned_tile(
             ink,
         );
     }
+    let capture = style.capture.map(|devices| {
+        let button = capture::stop_button(
+            ui,
+            palette,
+            Rect::from_min_size(rect.min, vec2(20., 20.)),
+            style.tab_id,
+            devices,
+            actions,
+        );
+        capture::paint(ui, palette, &button, devices, true);
+        button
+    });
     let place = Rect::from_center_size(rect.right_bottom() - vec2(10.0, 10.0), vec2(20.0, 20.0));
     let colour = if style.sound.muted {
         palette.text
@@ -1119,12 +1131,12 @@ fn pinned_tile(
         );
     }
     let out = TabRowOut {
-        clicked: response.clicked(),
+        clicked: response.clicked() && !capture.as_ref().is_some_and(|stop| stop.clicked()),
         close_clicked: response.middle_clicked(),
         drag_started: response.drag_started(),
         drop_at,
     };
-    if style.dragging.is_none() && !on_speaker {
+    if style.dragging.is_none() && !on_speaker && !capture.is_some_and(|stop| stop.hovered()) {
         crate::overlay_glass::tooltip(response, palette, style.title);
     }
     out
@@ -1343,6 +1355,7 @@ pub(super) fn body(
             selected: chrome.browser.active_tab == Some(tab.id),
             loading: tab.loading,
             audible: tab.playing && tab.audible,
+            capture: tab.capture,
             sound: tab.sound,
             asleep: tab.kind == TabKind::Web && tab.webview.is_none() && !tab.pinned,
             web: tab.kind == TabKind::Web,
@@ -2111,6 +2124,7 @@ mod tests {
                     selected: false,
                     loading: false,
                     audible: true,
+                    capture: self.browser.active_tab().unwrap().capture,
                     sound,
                     asleep: false,
                     web: true,
@@ -2165,6 +2179,35 @@ mod tests {
             let mut actions = self.frame(sound, vec![event(true)]);
             actions.extend(self.frame(sound, vec![event(false)]));
             actions
+        }
+    }
+
+    #[test]
+    fn stop_capture_targets_the_background_tab_without_switching_or_muting() {
+        let sound = TabSound::default();
+        for pinned in [false, true] {
+            let mut stage = Stage::new(pinned);
+            let id = stage.tab();
+            stage.browser.tab_mut(id).unwrap().capture = Some(crate::state::Capture::Both);
+            let pos = if pinned {
+                pos2(50., 50.)
+            } else {
+                pos2(59., 58.)
+            };
+            assert!(
+                matches!(stage.click(sound, pos)[..], [UiAction::StopCapture(target)] if target == id)
+            );
+
+            let mut stage = Stage::new(pinned);
+            let id = stage.tab();
+            stage.browser.tab_mut(id).unwrap().capture = Some(crate::state::Capture::Microphone);
+            stage.frame(sound, Vec::new());
+            // The row and its close button precede Stop. Pins have no close button.
+            for _ in 0..if pinned { 2 } else { 3 } {
+                stage.press(sound, egui::Key::Tab);
+            }
+            assert!(matches!(stage.press(sound, egui::Key::Enter)[..],
+                [UiAction::StopCapture(target)] if target == id));
         }
     }
 

@@ -27,6 +27,7 @@ use servo::{
 
 use crate::glass::{self, Glass};
 use crate::theme::{Palette, Tier};
+use crate::ui::permission::{Prompt, Retention, permission_prompt};
 
 /// An HTTP authentication challenge that a saved login matches.
 ///
@@ -135,14 +136,15 @@ struct Unload {
     request: AllowOrDenyRequest,
 }
 
-/// A capability a page asked for: the tab it belongs to, the host of the
-/// document that asked, and the host of the tab's page when that is a
-/// different one, as it is for a frame.
+/// Keep the requesting document and the embedding page distinct. A frame
+/// cannot borrow its parent's identity or the choice on a different tab.
 struct Permission {
     webview: WebViewId,
     request: servo::PermissionRequest,
     host: String,
     top: Option<String>,
+    retention: Retention,
+    first_frame: bool,
 }
 
 /// A site offering to open links of a scheme, from a page in `webview`.
@@ -274,6 +276,8 @@ pub struct Controls {
     unload: Vec<Unload>,
     /// Permissions pages asked for, oldest first, one shown at a time.
     permissions: Vec<Permission>,
+    #[cfg(target_os = "macos")]
+    system_prompts: crate::macos_capture::SystemPrompts,
     /// Answers to remember, for `main.rs` to store.
     decided: Vec<Decided>,
     /// Sites offering to open links, oldest first, one shown at a time.
@@ -328,7 +332,20 @@ enum Resolution {
 impl Controls {
     /// Say which tab is on screen, before drawing.
     pub fn set_active(&mut self, webview: Option<WebViewId>) {
-        self.active = webview;
+        if self.active != webview {
+            #[cfg(target_os = "macos")]
+            if let Some(old) = self.active {
+                self.system_prompts.cancel(old);
+            }
+            self.active = webview;
+            if let Some(request) = self
+                .permissions
+                .iter_mut()
+                .find(|p| Some(p.webview) == webview)
+            {
+                request.first_frame = true;
+            }
+        }
     }
 
     fn shows(&self, webview: WebViewId) -> bool {
@@ -366,6 +383,8 @@ impl Controls {
             .retain(|control| control.id().webview_id != webview);
         self.permissions
             .retain(|permission| permission.webview != webview);
+        #[cfg(target_os = "macos")]
+        self.system_prompts.cancel(webview);
         self.handler_offers.retain(|offer| offer.webview != webview);
         self.external.retain(|external| external.webview != webview);
         self.auth.retain(|auth| auth.webview != webview);
@@ -943,6 +962,17 @@ impl Controls {
         }
     }
 
+    /// Both a remembered grant and an explicit Allow still need the OS's consent.
+    pub fn allow_permission(&mut self, webview: WebViewId, request: servo::PermissionRequest) {
+        #[cfg(target_os = "macos")]
+        self.system_prompts.authorize(webview, request);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = webview;
+            request.allow();
+        }
+    }
+
     /// Queue a permission request from `host`, in a tab showing `top`.
     pub fn push_permission(
         &mut self,
@@ -950,9 +980,17 @@ impl Controls {
         request: servo::PermissionRequest,
         host: String,
         top: String,
+        private: bool,
     ) {
         let top = (top != host).then_some(top);
+        let retention = Retention::for_request(
+            crate::site_permissions::Kind::of(request.feature()),
+            private,
+            top.is_some(),
+        );
         self.permissions.push(Permission {
+            retention,
+            first_frame: true,
             webview,
             request,
             host,
@@ -1270,94 +1308,74 @@ impl Controls {
         else {
             return;
         };
-        let pending = &self.permissions[index];
+        let pending = &mut self.permissions[index];
         let ctx = root.ctx().clone();
-        // Escape turns the page down this once; only a button is remembered.
-        let escaped = ctx.input(|input| input.key_pressed(egui::Key::Escape));
-        let mut deny = false;
-        let mut allow = false;
-        let host = pending.host.clone();
-        // A frame asking is named as itself, with the page it sits in under
-        // it, so a frame cannot borrow the trust the page has earned.
-        let frame_on = pending.top.clone();
-        let prompt = permission_prompt(pending.request.feature());
+        let escaped =
+            ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        let feature = pending.request.feature();
+        let mut prompt = Prompt::new(
+            feature,
+            &pending.host,
+            pending.top.as_deref(),
+            pending.retention,
+        );
+        let width = (content_rect.width() - 24.).clamp(PANEL_PADDING * 2. + 1., 440.);
+        let height = prompt.height(root, palette, width - PANEL_PADDING * 2.) + PANEL_PADDING * 2.;
         let rect = Rect::from_center_size(
             content_rect.center(),
             vec2(
-                420.0_f32.min(content_rect.width() - 48.0),
-                if frame_on.is_some() { 168.0 } else { 148.0 },
+                width,
+                height.min((content_rect.height() - 24.).max(PANEL_PADDING * 2. + 1.)),
             ),
         );
-        panel(
+        let answer = panel(
             &ctx,
             "heion_permission",
             palette,
             Some(content_rect),
             rect,
             |ui| {
-                let top = ui.max_rect().min;
-                ui.painter().text(
-                    top,
-                    Align2::LEFT_TOP,
-                    crate::l10n::message(prompt, [("host", host.into())]),
-                    FontId::proportional(14.0),
-                    palette.text,
-                );
-                let mut line = top + vec2(0.0, 26.0);
-                if let Some(page) = frame_on {
-                    ui.painter().text(
-                        line,
-                        Align2::LEFT_TOP,
-                        crate::l10n::message("dialog-asked-by-a-frame-on", [("host", page.into())]),
-                        FontId::proportional(12.5),
-                        palette.text_muted,
-                    );
-                    line.y += 20.0;
-                }
-                ui.painter().text(
-                    line,
-                    Align2::LEFT_TOP,
-                    tr("dialog-you-can-change-your-mind-later-in"),
-                    FontId::proportional(12.5),
-                    palette.text_muted,
-                );
-                let row = Rect::from_min_max(
-                    pos2(ui.max_rect().min.x, ui.max_rect().max.y - 28.0),
-                    ui.max_rect().max,
-                );
-                let mut child = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(row)
-                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
-                );
-                allow = button(&mut child, tr("dialog-allow"), palette);
-                child.add_space(8.0);
-                deny |= button(&mut child, tr("dialog-block"), palette);
+                ui.push_id((pending.webview, permission_prompt(feature)), |ui| {
+                    let first_frame = pending.first_frame;
+                    let mut show = |ui: &mut Ui| prompt.show(ui, palette, first_frame);
+                    let answer = if rect.height() + 0.5 < height {
+                        egui::ScrollArea::vertical().show(ui, show).inner
+                    } else {
+                        show(ui)
+                    };
+                    // A queued request must never inherit the last Allow click
+                    // or the Enter press that opened the page.
+                    pending.first_frame &= ui.is_sizing_pass();
+                    answer.filter(|_| !first_frame)
+                })
+                .inner
             },
         );
-        if !(allow || deny || escaped) {
+        pending.retention = prompt.retention;
+        let decision = if escaped {
+            crate::site_permissions::Decision::Block
+        } else if let Some(answer) = answer {
+            answer
+        } else {
             return;
-        }
+        };
         let pending = self.permissions.remove(index);
-        if (allow || deny)
+        if !escaped
+            && pending.retention.save()
             && let Some(kind) = crate::site_permissions::Kind::of(pending.request.feature())
         {
-            use crate::site_permissions::Decision;
             self.decided.push(Decided {
                 webview: pending.webview,
                 origin: pending.request.requesting_origin().to_owned(),
                 kind,
-                decision: if allow {
-                    Decision::Allow
-                } else {
-                    Decision::Block
-                },
+                decision,
             });
         }
-        if allow {
-            pending.request.allow();
-        } else {
-            pending.request.deny();
+        match decision {
+            crate::site_permissions::Decision::Allow => {
+                self.allow_permission(pending.webview, pending.request);
+            },
+            crate::site_permissions::Decision::Block => pending.request.deny(),
         }
     }
 
@@ -2540,30 +2558,6 @@ fn clicked_outside(ctx: &egui::Context, rect: Rect) -> bool {
                 .interact_pos()
                 .is_some_and(|pos| !rect.contains(pos))
     })
-}
-
-/// What to call a capability on screen. Phrased to finish "example.com
-/// wants …", so a person reads a sentence rather than a spec term.
-fn permission_prompt(feature: servo::PermissionFeature) -> &'static str {
-    use servo::PermissionFeature as F;
-    match feature {
-        F::Geolocation => "dialog-permission-location",
-        F::Notifications => "dialog-permission-notifications",
-        F::Push => "dialog-permission-push",
-        F::Midi => "dialog-permission-midi",
-        F::Camera => "dialog-permission-camera",
-        F::Microphone => "dialog-permission-microphone",
-        F::Speaker => "dialog-permission-speaker",
-        F::DeviceInfo => "dialog-permission-device-info",
-        F::BackgroundSync => "dialog-permission-background-sync",
-        F::Bluetooth => "dialog-permission-bluetooth",
-        F::PersistentStorage => "dialog-permission-persistent-storage",
-        F::ScreenWakeLock(_) => "dialog-permission-screen-wake-lock",
-        F::Gamepad => "dialog-permission-gamepad",
-        // Deliberately exhaustive, with no catch-all: when Servo adds a
-        // feature this stops compiling, which is the moment to decide what to
-        // call it rather than shipping "a permission".
-    }
 }
 
 /// The oldest of `items` raised by the tab `active`. Another tab's waits its

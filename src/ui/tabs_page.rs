@@ -762,12 +762,16 @@ fn tab_controls(
     };
     let primary = match state {
         State::Asleep => Some((Icon::Sun, tr("tabs-wake"), UiAction::WakeTab(tab.id))),
-        State::Awake if !chrome.browser.protected_from_sleep(tab.id) => {
+        State::Awake if tab.capture.is_none() && !chrome.browser.protected_from_sleep(tab.id) => {
             Some((Icon::Moon, tr("tabs-suspend"), UiAction::SuspendTab(tab.id)))
         },
         _ => None,
     };
-    if state == State::Playing {
+    if let Some(devices) = tab.capture {
+        let rect = Rect::from_center_size(slot(0).center(), vec2(24., 24.));
+        let button = super::capture::stop_button(ui, &palette, rect, tab.id, devices, actions);
+        super::capture::paint(ui, &palette, &button, devices, true);
+    } else if state == State::Playing {
         let source = Source {
             id: speaker_id(tab.id),
             tab: tab.id,

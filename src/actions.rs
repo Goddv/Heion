@@ -92,6 +92,11 @@ impl RunningApp {
                     );
                 }
             },
+            Picked::ExtensionFolder => {
+                let result = state.extensions.borrow_mut().install(&path);
+                state.browser.borrow_mut().extension_error = result.err();
+                state.window.request_redraw();
+            },
             Picked::DownloadsFolder => {
                 downloads::set_folder(Some(path.clone()));
                 self.settings.downloads_folder = Some(path);
@@ -445,6 +450,29 @@ impl RunningApp {
                     .protocol_handlers
                     .borrow_mut()
                     .forget(&scheme, &template);
+                state.window.request_redraw();
+            },
+            UiAction::SetBlockingEnabled(enabled) => {
+                state.blocking.borrow_mut().set_enabled(enabled);
+                state.window.request_redraw();
+            },
+            UiAction::SetBlockingException { host, excepted } => {
+                state.blocking.borrow_mut().set_excepted(&host, excepted);
+                state.window.request_redraw();
+            },
+            UiAction::ResetBlockingExceptions => {
+                state.blocking.borrow_mut().reset_exceptions();
+                state.window.request_redraw();
+            },
+            UiAction::ChooseExtensionFolder => self.pick_folder(Picked::ExtensionFolder),
+            UiAction::SetExtensionEnabled { id, enabled } => {
+                let result = state.extensions.borrow_mut().set_enabled(id, enabled);
+                state.browser.borrow_mut().extension_error = result.err();
+                state.window.request_redraw();
+            },
+            UiAction::RemoveExtension(id) => {
+                let result = state.extensions.borrow_mut().remove(id);
+                state.browser.borrow_mut().extension_error = result.err();
                 state.window.request_redraw();
             },
             UiAction::ForgetPermission(origin, kind) => {
@@ -971,6 +999,22 @@ impl RunningApp {
                     }
                 }
             },
+            UiAction::StopCapture(tab_id) => {
+                // Release the browser borrow before Servo reports the change.
+                #[cfg(servo_capture)]
+                {
+                    let view = state
+                        .browser
+                        .borrow()
+                        .tab(tab_id)
+                        .and_then(|tab| tab.webview.clone());
+                    if let Some(view) = view {
+                        view.stop_capture();
+                    }
+                }
+                #[cfg(not(servo_capture))]
+                let _ = tab_id;
+            },
             UiAction::SetTabSound(tab_id, sound) => {
                 let live = state.browser.borrow_mut().set_tab_sound(tab_id, sound);
                 #[cfg(servo_tab_volume)]
@@ -1406,6 +1450,7 @@ pub(super) enum Picked {
     PasswordExport,
     Bookmarks,
     DownloadsFolder,
+    ExtensionFolder,
 }
 
 #[cfg(test)]

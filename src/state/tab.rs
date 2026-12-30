@@ -4,6 +4,26 @@ use super::{FolderId, SettingsNavigation, TabId, TabKind, TabSound, internal_res
 use servo::WebView;
 use std::time::Instant;
 
+/// Live capture is distinct from media playback. A silent call still
+/// needs a visible indicator and must keep the document awake.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Capture {
+    Camera,
+    Microphone,
+    Both,
+}
+
+impl Capture {
+    pub fn from_devices(camera: bool, microphone: bool) -> Option<Self> {
+        match (camera, microphone) {
+            (false, false) => None,
+            (true, false) => Some(Self::Camera),
+            (false, true) => Some(Self::Microphone),
+            (true, true) => Some(Self::Both),
+        }
+    }
+}
+
 pub struct Tab {
     pub id: TabId,
     pub kind: TabKind,
@@ -22,6 +42,8 @@ pub struct Tab {
     pub playing: bool,
     /// Whether what is playing can be heard, so that the tab wears a speaker.
     pub audible: bool,
+    /// Updated by Servo, never restored from a session or inferred from a grant.
+    pub capture: Option<Capture>,
     /// The user's choice for this tab, across loads, sleep and restarts.
     pub sound: TabSound,
     pub loading: bool,
@@ -48,6 +70,7 @@ impl Tab {
             webview: None,
             playing: false,
             audible: false,
+            capture: None,
             sound: TabSound::default(),
             loading: false,
             can_go_back: false,
@@ -95,13 +118,19 @@ impl Tab {
     pub fn clear_playback(&mut self) {
         self.playing = false;
         self.audible = false;
+        self.capture = None;
     }
 
     /// The saved address is enough to reload a tab, but not to restore a
     /// form or a document created by a POST. Never auto-sleep a pin or an
     /// in-flight load. The individual sleep button is still an explicit choice.
     pub(super) fn bulk_sleep_candidate(&self) -> bool {
-        self.kind == TabKind::Web && !self.pinned && !self.loading && !self.playing && !self.audible
+        self.kind == TabKind::Web
+            && !self.pinned
+            && !self.loading
+            && !self.playing
+            && !self.audible
+            && self.capture.is_none()
     }
 
     /// A web page whose engine view has been let go, to be made again the
@@ -127,6 +156,13 @@ mod tests {
             assert!(!tab.bulk_sleep_candidate());
         }
         tab.clear_playback();
+        assert!(tab.bulk_sleep_candidate());
+        for (camera, microphone) in [(true, false), (false, true), (true, true)] {
+            tab.capture = Capture::from_devices(camera, microphone);
+            assert!(!tab.bulk_sleep_candidate());
+        }
+        tab.clear_playback();
+        assert_eq!(tab.capture, Capture::from_devices(false, false));
         assert!(tab.bulk_sleep_candidate());
         let settings = Tab::new_settings(TabId::default());
         assert!(!settings.bulk_sleep_candidate());

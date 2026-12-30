@@ -34,7 +34,7 @@ PLAY_LIBRARY = "libgstplay-1.0.0.dylib"
 # playback breaks after a Servo update, check these against the crate again.
 PLUGINS = [
     # common
-    "gstcoreelements", "gstnice", "gstapp", "gstaudioconvert", "gstaudioresample",
+    "gstcoreelements", "gstnice", "gstapp", "gstvideorate", "gstvideotestsrc", "gstaudiotestsrc", "gstaudioconvert", "gstaudioresample",
     "gstgio", "gstogg", "gstopengl", "gstopus", "gstplayback", "gsttheora",
     "gsttypefindfunctions", "gstvideoconvertscale", "gstvolume", "gstvorbis",
     "gstaudiofx", "gstaudioparsers", "gstautodetect", "gstdeinterlace",

@@ -94,5 +94,7 @@
     <rescap:Capability Name="runFullTrust" />
     <!-- For the two virtualization switches above. -->
     <rescap:Capability Name="unvirtualizedResources" />
+    <DeviceCapability Name="webcam" />
+    <DeviceCapability Name="microphone" />
   </Capabilities>
 </Package>

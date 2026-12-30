@@ -85,7 +85,7 @@ OPTIONS_gst_plugins_good=(
     -Ddeinterlace=enabled -Dequalizer=enabled -Did3demux=enabled
     -Dicydemux=enabled -Dinterleave=enabled -Disomp4=enabled -Dlevel=enabled
     -Dmatroska=enabled -Drtp=enabled -Drtpmanager=enabled
-    -Dvideofilter=enabled -Dwavparse=enabled -Dvpx=enabled -Dpulse=enabled
+    -Dv4l2=enabled -Dvideofilter=enabled -Dwavparse=enabled -Dvpx=enabled -Dpulse=enabled
     -Dorc=enabled
 )
 # shellcheck disable=SC2034 # read through ${!options} below
@@ -211,7 +211,7 @@ done
     die "the prefix has no GStreamer MSE $VERSION_GST"
 # Test the new prefix in isolation. A system plugin must not hide a missing
 # transport element in the packages.
-for element in webrtcbin nicesrc nicesink dtlssrtpenc dtlssrtpdec srtpenc srtpdec sctpenc sctpdec; do
+for element in v4l2src videorate vp8enc opusenc rtpopuspay rtpvp8pay webrtcbin nicesrc nicesink dtlssrtpenc dtlssrtpdec srtpenc srtpdec sctpenc sctpdec; do
     GST_PLUGIN_SYSTEM_PATH_1_0="$PREFIX/lib/gstreamer-1.0" GST_PLUGIN_PATH_1_0="" \
         GST_REGISTRY_1_0="$SCRATCH/registry.bin" "$PREFIX/bin/gst-inspect-1.0" "$element" >/dev/null ||
         die "the GStreamer prefix cannot load $element"

@@ -221,21 +221,30 @@ pub(super) fn draw_address_pill(
             .as_deref()
             .and_then(|site| chrome.site_compat.identity(site));
         let compat_default = chrome.settings.user_agent_compat;
+        let private = chrome.browser.workspaces[chrome.browser.active_workspace].private;
+        let height = (ui.ctx().content_rect().height() - 112.).clamp(144., 620.);
         crate::overlay_glass::popup(popup, ui.ctx(), |ui| {
-            connection_panel(
-                ui,
-                &palette,
-                (&url, certificate),
-                (icon, tint, hint),
-                (origin.as_deref(), &permissions),
-                actions,
-            );
-            if let Some(site) = &site {
-                site_compat_rows(ui, &palette, site, identity, compat_default, actions);
-            }
+            ui.set_width(310.);
+            egui::ScrollArea::vertical()
+                .max_height(height)
+                .show(ui, |ui| {
+                    connection_panel(
+                        ui,
+                        &palette,
+                        (&url, certificate),
+                        (icon, tint, hint),
+                        (origin.as_deref(), &permissions),
+                        (chrome.blocking, private),
+                        actions,
+                    );
+                    if let Some(site) = &site {
+                        site_compat_rows(ui, &palette, site, identity, compat_default, actions);
+                    }
+                });
         });
     }
     lead.add_space(22.0);
+    let capturing = capture::menu(&mut lead, chrome.browser, &palette, actions);
 
     // ── The bell, beside the security badge, and only once a page has
     // actually raised something. A permanently dead bell is furniture.
@@ -340,7 +349,7 @@ pub(super) fn draw_address_pill(
     let lead_width = lead.min_rect().width() + lead.spacing().item_spacing.x;
     // The static grid belongs to the field. Let a click on it open the
     // command bar too, without covering an interactive badge or the bell.
-    if !new_tab || chrome.notifications.count > 0 || chrome.quiet.is_some() {
+    if !new_tab || capturing || chrome.notifications.count > 0 || chrome.quiet.is_some() {
         inner.add_space((lead_width * (1.0 - zoom_open)).round());
     }
 
@@ -798,6 +807,7 @@ pub(super) fn connection_panel(
             crate::site_permissions::Decision,
         )],
     ),
+    (blocking, private): (&crate::blocking::Blocker, bool),
     actions: &mut Vec<UiAction>,
 ) {
     use crate::site_security::Lookup;
@@ -836,6 +846,13 @@ pub(super) fn connection_panel(
     });
     ui.add_space(4.0);
     ui.label(RichText::new(hint).size(12.0).color(palette.text_muted));
+    if let Some(host) = parsed
+        .as_ref()
+        .filter(|url| matches!(url.scheme(), "http" | "https"))
+        .and_then(url::Url::host_str)
+    {
+        settings_page::site_controls(ui, palette, blocking, host, private, actions);
+    }
     if let Some(origin) = origin
         && !permissions.is_empty()
     {

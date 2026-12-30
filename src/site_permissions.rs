@@ -10,9 +10,9 @@
 //! before. An opaque origin has no name to keep an answer under, so it is
 //! never remembered either.
 //!
-//! Forgetting an answer takes effect from the site's next page load: a page
-//! already open keeps what it was told, because Servo holds that answer for
-//! the document.
+//! Camera and microphone access is checked on every new request. Forgetting
+//! a decision doesn't stop an existing stream. Other features can cache the
+//! answer until the site loads another document.
 
 use serde::{Deserialize, Serialize};
 
@@ -89,6 +89,23 @@ fn path() -> Option<std::path::PathBuf> {
 /// Whether an origin has a name to remember an answer under.
 fn nameable(origin: &str) -> bool {
     !origin.is_empty() && origin != "null"
+}
+
+/// Keep the capture boundary independent of the remembered decision. A
+/// grant can't authorise a background tab, an opaque origin or another site.
+pub fn capture_origin(page: Option<&url::Url>, requester: &str, active: bool) -> Option<String> {
+    let page = page?;
+    let secure = match page.scheme() {
+        "https" => true,
+        "http" => match page.host()? {
+            url::Host::Ipv4(address) => address.is_loopback(),
+            url::Host::Ipv6(address) => address.is_loopback(),
+            url::Host::Domain(host) => host == "localhost" || host.ends_with(".localhost"),
+        },
+        _ => false,
+    };
+    let origin = page.origin().ascii_serialization();
+    (active && secure && origin != "null" && origin == requester).then_some(origin)
 }
 
 impl SitePermissions {
@@ -263,5 +280,36 @@ mod tests {
         assert!(json.contains("\"allow\""));
         let back: SitePermissions = serde_json::from_str(&json).unwrap();
         assert_eq!(back.all(), permissions.all());
+    }
+
+    #[test]
+    fn capture_requires_a_secure_active_origin_including_the_port() {
+        for origin in [
+            "https://example.com:8443",
+            "http://127.0.0.1:8000",
+            "http://localhost",
+            "http://[::1]",
+        ] {
+            let url = url::Url::parse(&format!("{origin}/meeting")).unwrap();
+            assert_eq!(
+                super::capture_origin(Some(&url), origin, true).as_deref(),
+                Some(origin)
+            );
+            assert!(super::capture_origin(Some(&url), origin, false).is_none());
+            assert!(super::capture_origin(Some(&url), "https://example.com", true).is_none());
+        }
+        for page in [
+            "http://example.com",
+            "http://localhost.example.com",
+            "data:,test",
+            "file:///call.html",
+        ] {
+            let url = url::Url::parse(page).unwrap();
+            assert!(
+                super::capture_origin(Some(&url), &url.origin().ascii_serialization(), true)
+                    .is_none()
+            );
+        }
+        assert!(super::capture_origin(None, "null", true).is_none());
     }
 }

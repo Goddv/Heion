@@ -8,9 +8,32 @@ fn version<'a>(lock: &'a str, name: &str) -> &'a str {
         .unwrap_or_else(|| panic!("missing {name} version in Cargo.lock"))
 }
 
+/// Parse and optimise the two upstream lists once on the build machine.
+/// Every tab shares the resulting read-only rules, with no first-run download.
+fn build_filter_lists() {
+    use std::io::Read;
+    let mut filters = adblock::FilterSet::new(false);
+    for list in ["easylist", "easyprivacy"] {
+        let path = format!("assets/filter-lists/{list}.txt.gz");
+        println!("cargo:rerun-if-changed={path}");
+        let mut text = String::new();
+        let file = fs::File::open(&path).expect("bundled filter list");
+        flate2::read::GzDecoder::new(file)
+            .read_to_string(&mut text)
+            .expect("decompress filter list");
+        assert!(text.starts_with("[Adblock Plus") && text.lines().count() > 10_000);
+        filters.add_filter_list(text, Default::default());
+    }
+    let engine = adblock::Engine::new_with_filter_set(filters);
+    let output = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("filters.dat");
+    fs::write(output, engine.serialize()).expect("write content filters");
+}
+
 fn main() {
+    build_filter_lists();
     println!("cargo:rustc-check-cfg=cfg(servo_tooltip)");
     println!("cargo:rustc-check-cfg=cfg(servo_tab_volume)");
+    println!("cargo:rustc-check-cfg=cfg(servo_capture)");
     println!("cargo:rerun-if-env-changed=HEION_SERVO_CHECKOUT");
     // The release key the Linux updater checks feeds against.
     println!("cargo:rerun-if-env-changed=HEION_UPDATE_PUBLIC_KEY");
@@ -28,8 +51,13 @@ fn main() {
     }
     let webview = servo.join("webview.rs");
     println!("cargo:rerun-if-changed={}", webview.display());
-    if fs::read_to_string(webview).is_ok_and(|source| source.contains("pub fn set_volume(")) {
-        println!("cargo:rustc-cfg=servo_tab_volume");
+    if let Ok(source) = fs::read_to_string(webview) {
+        if source.contains("pub fn set_volume(") {
+            println!("cargo:rustc-cfg=servo_tab_volume");
+        }
+        if source.contains("pub fn capture_devices(") && source.contains("pub fn stop_capture(") {
+            println!("cargo:rustc-cfg=servo_capture");
+        }
     }
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
@@ -39,10 +67,12 @@ fn main() {
     #[cfg(target_os = "macos")]
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=src/aerial/player.m");
+        println!("cargo:rerun-if-changed=src/macos_capture.m");
         cc::Build::new()
             .file("src/aerial/player.m")
+            .file("src/macos_capture.m")
             .flag("-fobjc-arc")
-            .compile("heion_aerial");
+            .compile("heion_avfoundation");
         for framework in [
             "AVFoundation",
             "CoreMedia",

@@ -94,7 +94,9 @@ pub(super) fn settings_websites(
     palette: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
+    protection::protection_settings(ui, chrome, palette, actions);
     site_permission_settings(ui, chrome, palette, actions);
+    protection::extension_settings(ui, chrome, palette, actions);
     protocol_handler_settings(ui, chrome, palette, actions);
     settings_section(ui, palette, "settings-compatibility", |ui| {
         if switch(
