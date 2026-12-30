@@ -1003,19 +1003,14 @@ menu-bring-all-to-front = Tout ramener au premier plan
 updates-focus-short = Focus
 updates-focus-title = Focus clavier
 updates-focus-summary = La touche Tab met désormais en évidence la poignée de la barre latérale. Faites-la glisser ici ou utilisez les flèches gauche et droite pour ajuster sa largeur dans l’aperçu.
-updates-fjord-summary = Sélectionnez l’image pour passer du lever du soleil sur Terre aux aurores polaires de la nuit.
-updates-base-summary = Sélectionnez la fenêtre pour comparer Simple et Neutre. « Comme la fenêtre » reprend ce style dans un nouvel onglet.
-updates-sound-summary = Réglez un curseur ou coupez le son. Cet essai silencieux ne modifie pas vos onglets.
 updates-memory-title = Mémoire des onglets
-updates-memory-summary = Mettez Horizon en veille, puis réveillez-le. Pluie reste actif dans cet essai silencieux. La gestion des onglets indique combien peuvent être mis en veille et la mémoire totale utilisée par Heion.
+updates-memory-summary = Mettez l’onglet d’actualités en veille, puis réveillez-le. L’onglet de musique reste actif. Cette démo est silencieuse et ne modifie pas vos onglets.
 updates-protection-title = Protection
 updates-protection-summary = Bloquez les requêtes d’un site fictif, puis activez un style de lecture. Cette simulation hors ligne ne modifie ni vos sites ni vos réglages.
 updates-protection-reading = Style de lecture
 updates-permission-title = Caméra et micro
 updates-permission-summary = En appel, la caméra et le micro partagent un bouton de la couleur de votre Espace. Essayez une autorisation ici sans activer d’appareil ni modifier vos réglages.
 updates-permission-once = Autorisé une fois
-updates-rain = Pluie
-updates-chimes = Carillon
 
 ## Outils de développement
 

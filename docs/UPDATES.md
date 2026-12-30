@@ -1,29 +1,19 @@
 # Updates
 
 Open `heion://updates` to see your installed version and bundled release
-notes. In **Heion 0.3**, codenamed **Fjord**, **Settings → About & Updates
-→ Release Notes** opens the same page. The preview and notes work offline.
+notes. In **Heion 0.3.1**, codenamed **Fjord**, **Settings → About & Updates
+→ Release Notes** opens the same page. All four previews work offline.
 
-1. **Keyboard focus** — New in 0.3.1. Press Tab to highlight the handle
+1. **Keyboard focus** — Press Tab to highlight the handle
    beside the sample sidebar. Drag it or use the left and right arrow
    keys. Your real sidebar stays the same width. Open **Tab Management**
    to review open tabs and memory usage.
-2. **Horizon** — Switch between sunrise over Earth and the night sky.
-   The preview leaves your theme and New Tab unchanged. Select
-   **Backdrop** to choose a scene for your own tabs.
-3. **Match window** — Compare the plain Basic window with Neutral, which
-   adds a hint of your accent. Open **Appearance** to set your preferred
-   base. [Match window](SETTINGS.md#match-new-tab-to-the-window) carries
-   that look into New Tab.
-4. **Tab volume** — Adjust Rain and Chimes separately and try muting one.
-   This is a silent preview. Your open tabs keep their volume. Open
-   **Tab Management** to find a playing tab.
-5. **Tab memory** — Put Horizon to sleep and wake it again. The count
-   changes while the Rain sample keeps playing silently. Open **Tab
-   Management** to see how many real tabs in your current results can sleep.
-6. **Camera & mic** — Try allowing the camera once and blocking the
+2. **Tab memory** — Put the news tab to sleep and wake it again.
+   The count changes while the music tab stays active. The demo is
+   silent. Open **Tab Management** to see how many real tabs can sleep.
+3. **Camera & mic** — Try allowing the camera once and blocking the
    microphone. The example uses no devices and saves no permissions.
-7. **Protection** — Switch ad blocking and a reading style on a sample
+4. **Protection** — Switch ad blocking and a reading style on a sample
    article. Open **Ads & trackers** or **Extensions** to change your
    real settings.
 
@@ -31,7 +21,7 @@ Below the previews, check the update status. Open **Release History**
 to read what changed in each version. The current notes are grouped
 by topic. Select a version or press Enter on its heading to expand it.
 
-The [interactive web demo](https://goddv.github.io/Heion/#whats-new)
+The [original 0.3.0 web demo](https://goddv.github.io/Heion/#whats-new)
 also works before you install Heion. Choose **Play samples** there to
 hear the difference between the two volume levels.
 [Compare the same window in 0.2.9.3 and 0.3](https://goddv.github.io/Heion/#compare),
@@ -43,7 +33,7 @@ How you receive updates depends on your platform and installation. Local
 builds without an updater show a link to the published releases. A newer
 version in the source tree may still be awaiting publication.
 
-[![In Updates, Rain is muted while Chimes keeps its own volume.](preview/Heion-0.3-volume.webp)](https://goddv.github.io/Heion/#tab-volume)
+[![Heion 0.3.1 with the sidebar handle selected in the first of four previews.](preview/Heion-0.3.1-focus-day.webp)](https://goddv.github.io/Heion/#tour)
 
 ## macOS updates
 
@@ -196,10 +186,10 @@ earlier Zervo builds. For example, `0.1.0.1` uses Cargo
 version `0.1.0+1`, tag `heion-v0.1.0.1`, and Sparkle build `1.1.1`. The next
 fix release `0.1.1` uses Sparkle build `1.1.100`.
 
-Test the 0.3.1 candidate from the public 0.3.0 release. These are the
-expected identifiers when preparing the next release.
+To test an update from 0.3.0 to 0.3.1, compare the installed build and
+the update feed against these identifiers.
 
-| Identifier | Before Fjord | Fjord | Next fix |
+| Identifier | Before Fjord | Fjord | Fjord 0.3.1 |
 | --- | --- | --- | --- |
 | Public version and update feeds | `0.2.9.3` | `0.3.0` | `0.3.1` |
 | Git tag | `heion-v0.2.9.3` | `heion-v0.3.0` | `heion-v0.3.1` |

@@ -675,19 +675,14 @@ menu-bring-all-to-front = すべてを手前に移動
 updates-focus-short = フォーカス
 updates-focus-title = キーボード操作
 updates-focus-summary = Tab キーでサイドバーのハンドルが強調表示されます。プレビューでハンドルをドラッグするか、左右の矢印キーを押して幅を調整してみましょう。
-updates-fjord-summary = 画像を選んで、地球の夜明けと夜空のオーロラを切り替えてみましょう。
-updates-base-summary = ウインドウを選んでベーシックとニュートラルを比較できます。「ウインドウと同じ」で新しいタブにも同じ外観が適用されます。
-updates-sound-summary = スライダーやスピーカーで音量を調整できます。このデモは無音で、開いているタブの音量には影響しません。
 updates-memory-title = タブとメモリ
-updates-memory-summary = 「地平線」をスリープさせてから起こしてみましょう。この無音のデモでは「雨」は再生を続けます。タブ管理でスリープできるタブの数と Heion 全体のメモリ使用量を確認できます。
+updates-memory-summary = ニュースのタブをスリープさせてから起こしてみましょう。音楽のタブは再生を続けます。このデモでは音は鳴らず、実際のタブにも影響しません。
 updates-protection-title = 保護
 updates-protection-summary = サンプルサイトのリクエストをブロックし、閲覧用スタイルをオンにしてみましょう。このオフラインのデモで実際のサイトや設定が変わることはありません。
 updates-protection-reading = 閲覧用スタイル
 updates-permission-title = カメラとマイク
 updates-permission-summary = 通話中は、カメラとマイクがスペースの色のボタンにまとまります。ここでは機器を起動したり、設定を変更したりせずに、許可の選択肢を試せます。
 updates-permission-once = 今回のみ許可しました
-updates-rain = 雨
-updates-chimes = チャイム
 
 ## 設定とウインドウ
 

@@ -126,11 +126,17 @@ class WebsiteTests(unittest.TestCase):
         self.assertNotIn("0.2 interface", page)
         self.assertNotIn("data-focus-preview", page)
         self.assertIn("Updates <span>Tab volume</span>", page)
+        self.assertFalse((self.output / "site/fjord-focus-day.webp").exists())
 
     def test_keyboard_preview_follows_public_release(self):
         page = self.stage("0.3.1")
+        self.assertIn("Heion 0.3.1 · Codename Fjord", page)
         self.assertIn('id="tour-stage" data-focus-preview', page)
         self.assertIn("Updates <span>Keyboard focus</span>", page)
+        self.assertNotIn("Updates <span>Tab volume</span>", page)
+        self.assertIn('id="highlights-title">Try the controls from 0.3.0', page)
+        for topic in ("whats-new", "appearance", "tab-volume"):
+            self.assertIn(f'data-link="{topic}"', page)
         for theme in ("day", "night"):
             source = ROOT / "docs/preview" / f"Heion-0.3.1-focus-{theme}.webp"
             staged = self.output / "site" / f"fjord-focus-{theme}.webp"

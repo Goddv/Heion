@@ -43,9 +43,7 @@ fn releases(history: &str) -> impl Iterator<Item = (&str, &str)> {
 }
 
 mod tour;
-use tour::fjord_news;
-#[cfg(test)]
-use tour::fjord_preview;
+use tour::release_tour;
 
 pub(super) fn draw(
     root: &mut Ui,
@@ -67,7 +65,7 @@ pub(super) fn draw(
     pane.shrink_clip_rect(super::builtin_clip(bounds));
 
     super::builtin_scroll(&mut pane, ScrollArea::vertical(), |ui| {
-        fjord_news(ui, palette, actions);
+        release_tour(ui, palette, actions);
         ui.add_space(16.0);
         let updates = chrome.updates;
         status_card(ui, palette, updates, actions);
@@ -493,120 +491,6 @@ mod tests {
     }
 
     #[test]
-    fn a_pointer_click_switches_the_fjord_picture_once() {
-        use crate::theme::{self, ThemeMode};
-
-        let ctx = egui::Context::default();
-        crate::redraw::install_fonts(&ctx);
-        let palette = theme::resolve(
-            ThemeMode::Dark,
-            true,
-            theme::AccentColor::Sky,
-            &theme::Appearance::default(),
-        );
-        let pos = egui::pos2(80.0, 60.0);
-        let button = |pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        };
-        for (events, expected) in [
-            (vec![egui::Event::PointerMoved(pos)], true),
-            (vec![button(true)], true),
-            (vec![button(false)], false),
-            (vec![], false),
-            (vec![button(true)], false),
-            (vec![button(false)], true),
-        ] {
-            let input = egui::RawInput {
-                events,
-                ..Default::default()
-            };
-            let mut output = ctx.run_ui(input, |ui| {
-                let id = ui.next_auto_id().with(palette.dark);
-                super::fjord_preview(ui, &palette);
-                assert_eq!(ctx.data(|d| d.get_temp::<bool>(id)), Some(expected));
-            });
-            output.textures_delta.clear();
-        }
-    }
-
-    #[test]
-    fn fjord_preview_switches_locally_and_opens_new_tab_settings_and_appearance() {
-        use crate::theme::{self, ThemeMode};
-        use egui::Key::{Enter, Tab};
-
-        for (mode, width) in [(ThemeMode::Light, 320.0), (ThemeMode::Dark, 720.0)] {
-            let ctx = egui::Context::default();
-            crate::redraw::install_fonts(&ctx);
-            let mut palette = theme::resolve(
-                mode,
-                true,
-                theme::AccentColor::Custom(63, 182, 135),
-                &theme::Appearance::default(),
-            );
-            palette.material.animation = 0.0;
-            let mut actions = Vec::new();
-            // Grip, Tab Management, the first two chapters. Choosing Horizon
-            // transfers focus to its picture so Return can switch day/night.
-            let keys = [Tab, Tab, Tab, Tab, Enter, Enter, Tab, Enter, Tab, Enter];
-            for (step, key) in keys.into_iter().enumerate() {
-                for pressed in [true, false] {
-                    let input = egui::RawInput {
-                        events: vec![egui::Event::Key {
-                            key,
-                            physical_key: None,
-                            pressed,
-                            repeat: false,
-                            modifiers: egui::Modifiers::NONE,
-                        }],
-                        ..Default::default()
-                    };
-                    let mut output = ctx.run_ui(input, |ui| {
-                        let area =
-                            egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 800.0));
-                        let mut pane = ui.new_child(egui::UiBuilder::new().max_rect(area));
-                        super::fjord_news(&mut pane, &palette, &mut actions);
-                        assert!(pane.min_rect().width() <= width + 1.0);
-                    });
-                    if step == 4 && !pressed {
-                        assert!(
-                            output.shapes.iter().any(|shape| matches!(
-                                &shape.shape, egui::Shape::Rect(r)
-                                    if r.fill == palette.accent && r.rect.width() > 64.0
-                                        && (28.0..=44.0).contains(&r.rect.height())
-                            )),
-                            "Backdrop should use the current accent"
-                        );
-                    }
-                    output.textures_delta.clear();
-                }
-                if matches!(step, 4 | 5) {
-                    let preview = ctx.memory(egui::Memory::focused).unwrap();
-                    let dark = ctx.data(|d| d.get_temp::<bool>(preview.with(palette.dark)));
-                    assert_eq!(
-                        dark,
-                        Some(if step == 4 {
-                            palette.dark
-                        } else {
-                            !palette.dark
-                        })
-                    );
-                    assert!(actions.is_empty());
-                }
-            }
-            assert!(matches!(
-                actions.as_slice(),
-                [
-                    super::UiAction::OpenSetting("newtab-backdrop"),
-                    super::UiAction::OpenSetting("settings-base")
-                ]
-            ));
-        }
-    }
-
-    #[test]
     fn update_preview_fits_both_widths_without_opening_a_site() {
         use crate::theme;
         let ctx = egui::Context::default();
@@ -624,7 +508,7 @@ mod tests {
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 let area = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 800.0));
                 let mut pane = ui.new_child(egui::UiBuilder::new().max_rect(area));
-                super::fjord_news(&mut pane, &palette, &mut actions);
+                super::release_tour(&mut pane, &palette, &mut actions);
                 assert!(pane.min_rect().width() <= width + 1.0);
                 height = pane.min_rect().height();
             });

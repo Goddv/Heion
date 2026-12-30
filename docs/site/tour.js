@@ -18,8 +18,8 @@
   } : {
     newtab: "Switch themes to see the Fjord landscape by day or night.",
     updates: focusPreview
-      ? "In Heion’s Updates page, press Tab to reach the sidebar handle and use the arrow keys to resize the preview."
-      : "Mix two sample tabs in Updates. Try the sound controls below.",
+      ? "In Heion 0.3.1, open Updates and try Focus with Tab and the arrow keys. Explore Tab memory, Camera & mic and Protection offline."
+      : "In Heion 0.3.0, mix two sample tabs in Updates. Try the sound controls below.",
     command: "Try a tab name, then press Enter or pick a result.",
     settings: "Choose a plain or tinted base and set the window material in Appearance.",
   };
@@ -42,7 +42,7 @@
     if (focusPreview && scene === "updates") {
       return {
         src: `site/fjord-focus-${time}.webp`,
-        alt: "The keyboard focus demo in Heion Updates, with a movable sidebar handle and a link to Tab Management.",
+        alt: "The Focus demo in Heion Updates, with a movable sidebar handle and a link to Tab Management.",
       };
     }
     const name = scene === "newtab" || scene === "command" ? time : scene;
