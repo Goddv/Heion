@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Testing WebRTC data channels</title>
+<style>
+  :root { color-scheme: light dark; font: 1rem/1.6 system-ui }
+  body { max-width: 42rem; margin: 10vh auto; padding: 1rem }
+</style>
+<h1>Local WebRTC data channels</h1>
+<p>Two peers on this page exchange messages without a signalling server, microphone or camera.</p>
+<output aria-live="polite">Starting…</output>
+<script type="module">
+const output = document.querySelector("output");
+const peers = [];
+let done = false;
+let stage = "creating peers";
+const timer = setTimeout(() => finish("FAIL timed out " + stage), 20000);
+
+function finish(result) {
+  if (done) return;
+  done = true;
+  clearTimeout(timer);
+  document.title = output.textContent = result;
+  for (const peer of peers) peer.close();
+  if (new URLSearchParams(location.search).has("report")) {
+    fetch("/result", { method: "POST", body: result });
+  }
+}
+function fail(error) {
+  finish("FAIL " + stage + " (" + error + ")");
+}
+
+// Trickle ICE, holding early candidates until the other side has its SDP.
+function route(source, target) {
+  let pending = [];
+  source.onicecandidate = ({candidate}) => {
+    if (!candidate || !candidate.candidate) return;
+    if (pending) pending.push(candidate);
+    else target.addIceCandidate(candidate).catch(fail);
+  };
+  return async description => {
+    const fingerprint = /^a=fingerprint:sha-256 (?:[0-9a-f]{2}:){31}[0-9a-f]{2}\r?$/im;
+    if (!description.sdp.includes("m=application") || !fingerprint.test(description.sdp)) {
+      throw new Error("Missing data channel or DTLS fingerprint");
+    }
+    await source.setLocalDescription(description);
+    await target.setRemoteDescription(description);
+    for (const candidate of pending) await target.addIceCandidate(candidate);
+    pending = null;
+  };
+}
+
+try {
+  const local = new RTCPeerConnection({ iceServers: [] });
+  peers.push(local);
+  const remote = new RTCPeerConnection({ iceServers: [] });
+  peers.push(remote);
+  const offer = route(local, remote);
+  const answer = route(remote, local);
+  remote.ondatachannel = ({channel}) => {
+    channel.onerror = fail;
+    channel.onmessage = ({data}) => {
+      if (data !== "ping") return fail("wrong request");
+      stage = "receiving reply";
+      channel.send("pong");
+    };
+  };
+  const channel = local.createDataChannel("loopback");
+  channel.onerror = fail;
+  channel.onopen = () => {
+    stage = "receiving request";
+    channel.send("ping");
+  };
+  channel.onmessage = ({data}) => {
+    if (data !== "pong") return fail("wrong reply");
+    finish("PASS WebRTC offer, answer and bidirectional data");
+  };
+  stage = "exchanging offer";
+  await offer(await local.createOffer());
+  stage = "exchanging answer";
+  await answer(await remote.createAnswer());
+  stage = "opening channel";
+} catch (error) {
+  fail(error);
+}
+</script>

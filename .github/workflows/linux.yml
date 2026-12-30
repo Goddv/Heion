@@ -39,6 +39,10 @@ on:
         default: ""
   workflow_dispatch:
     inputs:
+      preview:
+        description: Test WebRTC in the packaged app. Keep artifacts here without release signing or publishing.
+        type: boolean
+        default: false
       profile:
         description: Cargo profile
         type: choice
@@ -223,7 +227,8 @@ jobs:
             python3-venv ninja-build flex bison liborc-0.4-dev liborc-0.4-dev-bin \
             libasound2-dev libpulse-dev libopus-dev libvorbis-dev libogg-dev \
             libtheora-dev libvpx-dev libx11-xcb-dev libxv-dev wayland-protocols \
-            libegl-dev libgles-dev libgbm-dev libdrm-dev zlib1g-dev libbz2-dev
+            libegl-dev libgles-dev libgbm-dev libdrm-dev zlib1g-dev libbz2-dev \
+            libssl-dev libsrtp2-dev
 
       # The GStreamer the packages carry (scripts/build-gstreamer-linux.sh):
       # 1.28 for Media Source Extensions, which Ubuntu's own is too old for. A quarter of an hour to build, so it is kept between runs; the
@@ -388,6 +393,13 @@ jobs:
         # desktop, and the package is checked by installing it above.
         continue-on-error: true
         run: ./scripts/smoke-linux-package.sh heion
+
+      - name: Exchange WebRTC data in the installed .deb
+        if: inputs.preview
+        timeout-minutes: 5
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' python3 scripts/smoke-webrtc.py heion
 
       - name: .rpm
         # Runs even when the .deb failed: one broken format does not cost
@@ -582,7 +594,7 @@ jobs:
 
       - name: AppImage
         env:
-          HEION_APPIMAGE_UPDATES: ${{ (inputs.release-assets || inputs.release-tag != '') && '1' || '0' }}
+          HEION_APPIMAGE_UPDATES: ${{ !inputs.preview && (inputs.release-assets || inputs.release-tag != '') && '1' || '0' }}
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
           ./scripts/package-linux.sh --profile "$PROFILE" --binary target/portable/heion \
@@ -623,7 +635,7 @@ jobs:
     name: Attach to ${{ inputs.release-tag }}
     needs: [build, native, universal, appimage]
     # Attaches whatever was built: one broken format does not hold back the rest.
-    if: ${{ !cancelled() && inputs.release-tag != '' }}
+    if: ${{ !cancelled() && !inputs.preview && inputs.release-tag != '' }}
     # macOS, for Sparkle's signing tool, which signs the Linux update feed with
     # the same key as the macOS feeds.
     runs-on: macos-26

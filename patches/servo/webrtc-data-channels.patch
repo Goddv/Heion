@@ -1,0 +1,626 @@
+diff --git a/components/media/backends/dummy/lib.rs b/components/media/backends/dummy/lib.rs
+index 9df0afc1ee9..e8b95b60b94 100644
+--- a/components/media/backends/dummy/lib.rs
++++ b/components/media/backends/dummy/lib.rs
+@@ -245,10 +245,10 @@ impl WebRtcBackend for DummyBackend {
+     type Controller = DummyWebRtcController;
+     fn construct_webrtc_controller(
+         _: Box<dyn WebRtcSignaller>,
+         _: WebRtcController,
+-    ) -> Self::Controller {
+-        DummyWebRtcController
++    ) -> Option<Self::Controller> {
++        Some(DummyWebRtcController)
+     }
+ }
+
+ pub struct DummyAudioDecoder;
+diff --git a/components/media/backends/gstreamer/datachannel.rs b/components/media/backends/gstreamer/datachannel.rs
+index 1b0d244e903..b6bd794c06d 100644
+--- a/components/media/backends/gstreamer/datachannel.rs
++++ b/components/media/backends/gstreamer/datachannel.rs
+@@ -34,18 +34,18 @@ impl GStreamerWebRtcDataChannel {
+
+         if let Some(max_packet_life_time) = init.max_packet_life_time {
+             init_struct.set_value(
+                 "max-packet-lifetime",
+-                (max_packet_life_time as u32).to_send_value(),
++                (max_packet_life_time as i32).to_send_value(),
+             );
+         }
+
+         if let Some(max_retransmits) = init.max_retransmits {
+-            init_struct.set_value("max-retransmits", (max_retransmits as u32).to_send_value());
++            init_struct.set_value("max-retransmits", (max_retransmits as i32).to_send_value());
+         }
+
+         if let Some(id) = init.id {
+-            init_struct.set_value("id", (id as u32).to_send_value());
++            init_struct.set_value("id", (id as i32).to_send_value());
+         }
+
+         let channel = webrtc
+             .emit_by_name::<Option<WebRTCDataChannel>>(
+diff --git a/components/media/backends/gstreamer/lib.rs b/components/media/backends/gstreamer/lib.rs
+index 2140f5649db..8001cbadf15 100644
+--- a/components/media/backends/gstreamer/lib.rs
++++ b/components/media/backends/gstreamer/lib.rs
+@@ -393,15 +393,17 @@ impl AudioBackend for GStreamerBackend {
+     }
+ }
+
+ impl WebRtcBackend for GStreamerBackend {
+-    type Controller = ::webrtc::GenericWebRtcController;
++    type Controller = crate::webrtc::GStreamerWebRtcController;
+
+     fn construct_webrtc_controller(
+         signaller: Box<dyn WebRtcSignaller>,
+         controller: WebRtcController,
+-    ) -> Self::Controller {
+-        ::webrtc::construct(signaller, controller).expect("WebRTC creation failed")
++    ) -> Option<Self::Controller> {
++        crate::webrtc::construct(signaller, controller)
++            .inspect_err(|error| warn!("WebRTC unavailable: {error:?}"))
++            .ok()
+     }
+ }
+
+ impl BackendInit for GStreamerBackend {
+diff --git a/components/media/backends/gstreamer/webrtc.rs b/components/media/backends/gstreamer/webrtc.rs
+index 615ca72d96f..f6609f8ff4e 100644
+--- a/components/media/backends/gstreamer/webrtc.rs
++++ b/components/media/backends/gstreamer/webrtc.rs
+@@ -120,10 +120,11 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
+     ) -> WebRtcResult {
+         self.flush_pending_streams(true)?;
+         self.pipeline.set_state(gstreamer::State::Playing)?;
+         let promise = gstreamer::Promise::with_change_func(move |res| {
+-            res.map(|s| on_offer_or_answer_created(SdpType::Offer, s.unwrap(), cb))
+-                .unwrap();
++            if let Ok(Some(reply)) = res {
++                on_offer_or_answer_created(SdpType::Offer, reply, cb);
++            }
+         });
+
+         self.webrtc
+             .emit_by_name::<()>("create-offer", &[&None::<gstreamer::Structure>, &promise]);
+@@ -134,10 +135,11 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
+         &mut self,
+         cb: Box<dyn FnOnce(SessionDescription) + Send + 'static>,
+     ) -> WebRtcResult {
+         let promise = gstreamer::Promise::with_change_func(move |res| {
+-            res.map(|s| on_offer_or_answer_created(SdpType::Answer, s.unwrap(), cb))
+-                .unwrap();
++            if let Ok(Some(reply)) = res {
++                on_offer_or_answer_created(SdpType::Answer, reply, cb);
++            }
+         });
+
+         self.webrtc
+             .emit_by_name::<()>("create-answer", &[&None::<gstreamer::Structure>, &promise]);
+@@ -162,9 +164,15 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
+
+     fn create_data_channel(&mut self, init: &DataChannelInit) -> WebRtcDataChannelResult {
+         let id = self.next_data_channel_id.fetch_add(1, Ordering::Relaxed);
+         match GStreamerWebRtcDataChannel::new(&id, &self.webrtc, &self.thread, init) {
+-            Ok(channel) => register_data_channel(self.data_channels.clone(), id, channel),
++            Ok(channel) => {
++                let id = register_data_channel(self.data_channels.clone(), id, channel)?;
++                if mem::take(&mut self.delayed_negotiation) {
++                    self.signaller.on_negotiation_needed(&self.thread);
++                }
++                Ok(id)
++            },
+             Err(error) => Err(WebRtcError::Backend(error)),
+         }
+     }
+
+@@ -214,9 +222,11 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
+
+     fn internal_event(&mut self, e: thread::InternalEvent) -> WebRtcResult {
+         match e {
+             InternalEvent::OnNegotiationNeeded => {
+-                if self.streams.is_empty() && self.pending_streams.is_empty() {
++                if self.streams.is_empty() && self.pending_streams.is_empty() &&
++                    self.data_channels.lock().unwrap().is_empty()
++                {
+                     // we have no streams
+
+                     // If the pipeline starts playing and on-negotiation-needed is present before there are any
+                     // media streams, an invalid SDP offer will be created. Therefore, delay emitting the signal
+@@ -336,9 +346,11 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
+
+     fn quit(&mut self) {
+         self.signaller.close();
+
+-        self.pipeline.set_state(gstreamer::State::Null).unwrap();
++        if let Err(error) = self.pipeline.set_state(gstreamer::State::Null) {
++            warn!("Could not stop WebRTC pipeline: {error:?}");
++        }
+     }
+ }
+
+ impl GStreamerWebRtcController {
+@@ -359,17 +371,22 @@ impl GStreamerWebRtcController {
+             DescriptionType::Local => "set-local-description",
+             DescriptionType::Remote => "set-remote-description",
+         };
+
+-        let sdp = gstreamer_sdp::SDPMessage::parse_buffer(desc.sdp.as_bytes()).unwrap();
++        let sdp = gstreamer_sdp::SDPMessage::parse_buffer(desc.sdp.as_bytes())?;
+         if description_type == DescriptionType::Remote {
+             self.remote_offer_generation += 1;
+             self.store_remote_mline_info(&sdp);
+         }
+         let answer = gstreamer_webrtc::WebRTCSessionDescription::new(ty, sdp);
+         let thread = self.thread.clone();
+         let remote_offer_generation = self.remote_offer_generation;
+-        let promise = gstreamer::Promise::with_change_func(move |_promise| {
++        let promise = gstreamer::Promise::with_change_func(move |result| {
++            match result {
++                Ok(Some(reply)) if reply.has_field("error") => return,
++                Err(_) => return,
++                _ => {},
++            }
+             // remote_offer_generation here ensures that DescriptionAdded doesn't
+             // flush pending_remote_mline_info for stale remote offer callbacks
+             thread.internal_event(InternalEvent::DescriptionAdded(
+                 cb,
+@@ -386,21 +403,22 @@ impl GStreamerWebRtcController {
+         self.pending_remote_mline_info.clear();
+         for media in sdp.medias() {
+             let mut caps = gstreamer::Caps::new_empty();
+             let caps_mut = caps.get_mut().expect("Fresh caps should be uniquely owned");
+-            for format in media.formats() {
+-                if format == "webrtc-datachannel" {
+-                    return;
++            // Data channels do not have RTP payload numbers. Do not let a
++            // malformed media section panic the controller or shift pad indices.
++            let mut payload = None;
++            if matches!(media.media(), Some("audio" | "video")) {
++                for format in media.formats() {
++                    let Ok(pt @ 0..=127) = format.parse::<i32>() else {
++                        continue;
++                    };
++                    if let Some(format_caps) = media.caps_from_media(pt) {
++                        caps_mut.append(format_caps);
++                        payload.get_or_insert(pt);
++                        self.pt_counter = cmp::max(self.pt_counter, pt + 1);
++                    }
+                 }
+-                let pt = format
+-                    .parse()
+-                    .expect("Gstreamer provided noninteger format");
+-                caps_mut.append(
+-                    media
+-                        .caps_from_media(pt)
+-                        .expect("get_format() did not return a format from the SDP"),
+-                );
+-                self.pt_counter = cmp::max(self.pt_counter, pt + 1);
+             }
+             for s in caps_mut.iter_mut() {
+                 // the caps are application/x-unknown by default, which will fail
+                 // to intersect
+@@ -414,17 +432,10 @@ impl GStreamerWebRtcController {
+             self.pending_remote_mline_info.push(MLineInfo {
+                 caps,
+                 // XXXManishearth in the (yet unsupported) case of dynamic stream addition and renegotiation
+                 // this will need to be checked against the current set of streams
+-                is_used: false,
+-                // XXXManishearth ideally, we keep track of all payloads and have the capability of picking
+-                // the appropriate decoder. For this, a bunch of the streams code will have to be moved into
+-                // a webrtc-specific abstraction.
+-                payload: media
+-                    .format(0)
+-                    .expect("Gstreamer reported incorrect formats_len()")
+-                    .parse()
+-                    .expect("Gstreamer provided noninteger format"),
++                is_used: payload.is_none(),
++                payload: payload.unwrap_or_default(),
+             });
+         }
+     }
+
+@@ -599,43 +610,23 @@ impl GStreamerWebRtcController {
+                     .map_err(|e| e.to_string())
+                     .expect("Invalid data channel");
+                 let id = next_data_channel_id.fetch_add(1, Ordering::Relaxed);
+                 let thread_ = thread.lock().unwrap().clone();
++                let label = channel.label().unwrap_or_default().to_string();
+                 match GStreamerWebRtcDataChannel::from(&id, channel, &thread_) {
+                     Ok(channel) => {
+-                        let mut closed_channel = false;
+-                        {
+-                            thread_.internal_event(InternalEvent::OnDataChannelEvent(
+-                                id,
+-                                DataChannelEvent::NewChannel,
+-                            ));
+-
+-                            let mut data_channels = data_channels.lock().unwrap();
+-                            if let Some(ref mut channel) = data_channels.get_mut(&id) {
+-                                match channel {
+-                                    &mut &mut DataChannelEventTarget::Buffered(ref mut events) => {
+-                                        for event in events.drain(0..) {
+-                                            if let DataChannelEvent::Close = event {
+-                                                closed_channel = true
+-                                            }
+-                                            thread_.internal_event(
+-                                                InternalEvent::OnDataChannelEvent(id, event),
+-                                            );
+-                                        }
+-                                    },
+-                                    _ => debug_assert!(
+-                                        false,
+-                                        "Trying to register a data channel with an existing ID"
+-                                    ),
+-                                }
++                        // Publish the channel before dispatching its events. A
++                        // fast peer may already have sent its first message.
++                        let mut channels = data_channels.lock().unwrap();
++                        let buffered = channels.insert(id, DataChannelEventTarget::Created(channel));
++                        thread_.internal_event(InternalEvent::OnDataChannelEvent(
++                            id,
++                            DataChannelEvent::NewChannel(label),
++                        ));
++                        if let Some(DataChannelEventTarget::Buffered(events)) = buffered {
++                            for event in events {
++                                thread_.internal_event(InternalEvent::OnDataChannelEvent(id, event));
+                             }
+-                            data_channels.remove(&id);
+-                        }
+-                        if !closed_channel &&
+-                            register_data_channel(data_channels.clone(), id, channel).is_err()
+-                        {
+-                            warn!("Could not register data channel {:?}", id);
+-                            return None;
+                         }
+                     },
+                     Err(error) => {
+                         warn!("Could not create data channel {:?}", error);
+@@ -687,29 +678,14 @@ fn on_offer_or_answer_created(
+     ty: SdpType,
+     reply: &gstreamer::StructureRef,
+     cb: Box<dyn FnOnce(SessionDescription) + Send + 'static>,
+ ) {
+-    debug_assert!(ty == SdpType::Offer || ty == SdpType::Answer);
+-    let reply = reply
+-        .value(ty.as_str())
+-        .unwrap()
+-        .get::<gstreamer_webrtc::WebRTCSessionDescription>()
+-        .expect("Invalid argument");
+-
+-    let type_ = match reply.type_() {
+-        gstreamer_webrtc::WebRTCSDPType::Answer => SdpType::Answer,
+-        gstreamer_webrtc::WebRTCSDPType::Offer => SdpType::Offer,
+-        gstreamer_webrtc::WebRTCSDPType::Pranswer => SdpType::Pranswer,
+-        gstreamer_webrtc::WebRTCSDPType::Rollback => SdpType::Rollback,
+-        _ => panic!("unknown sdp response"),
+-    };
+-
+-    let desc = SessionDescription {
+-        sdp: reply.sdp().as_text().unwrap(),
+-        type_,
++    let Ok(description) = reply.get::<gstreamer_webrtc::WebRTCSessionDescription>(ty.as_str()) else {
++        return;
+     };
+-
+-    cb(desc);
++    if let Ok(sdp) = description.sdp().as_text() {
++        cb(SessionDescription { sdp, type_: ty });
++    }
+ }
+
+ fn on_incoming_stream(
+     pipe: &gstreamer::Pipeline,
+diff --git a/components/media/webrtc/datachannel.rs b/components/media/webrtc/datachannel.rs
+index 2075061c90d..996c95fe505 100644
+--- a/components/media/webrtc/datachannel.rs
++++ b/components/media/webrtc/datachannel.rs
+@@ -23,9 +23,9 @@ pub enum DataChannelState {
+     __Unknown(i32),
+ }
+
+ pub enum DataChannelEvent {
+-    NewChannel,
++    NewChannel(String),
+     Open,
+     Close,
+     Error(WebRtcError),
+     OnMessage(DataChannelMessage),
+diff --git a/components/media/webrtc/lib.rs b/components/media/webrtc/lib.rs
+index 544df5a64df..0b7e6deb9a3 100644
+--- a/components/media/webrtc/lib.rs
++++ b/components/media/webrtc/lib.rs
+@@ -89,9 +89,9 @@ pub trait WebRtcBackend {
+
+     fn construct_webrtc_controller(
+         signaller: Box<dyn WebRtcSignaller>,
+         thread: WebRtcController,
+-    ) -> Self::Controller;
++    ) -> Option<Self::Controller>;
+ }
+
+ /// <https://www.w3.org/TR/webrtc/#rtcsdptype>
+ #[derive(Copy, Clone, Hash, Debug, PartialEq, Eq)]
+diff --git a/components/media/webrtc/thread.rs b/components/media/webrtc/thread.rs
+index 1046d98bbe6..504b3f82263 100644
+--- a/components/media/webrtc/thread.rs
++++ b/components/media/webrtc/thread.rs
+@@ -14,8 +14,31 @@ use crate::{
+     BundlePolicy, DescriptionType, IceCandidate, MediaStreamId, SdpType, SessionDescription,
+     WebRtcBackend, WebRtcControllerBackend, WebRtcSignaller,
+ };
+
++// A backend can reject an operation synchronously, interrupt its promise,
++// or fail to start (for example if a plugin is missing). All three paths
++// drop the callback. Complete the DOM operation exactly once in that case.
++type Completion<T> = Box<dyn FnOnce(Option<T>) + Send + 'static>;
++
++struct Pending<T>(Option<Completion<T>>);
++
++impl<T> Pending<T> {
++    fn resolve(mut self, value: T) {
++        if let Some(cb) = self.0.take() {
++            cb(Some(value));
++        }
++    }
++}
++
++impl<T> Drop for Pending<T> {
++    fn drop(&mut self) {
++        if let Some(cb) = self.0.take() {
++            cb(None);
++        }
++    }
++}
++
+ #[derive(Clone, MallocSizeOf)]
+ /// Entry point for all client webrtc interactions.
+ pub struct WebRtcController {
+     sender: Sender<RtcThreadEvent>,
+@@ -26,9 +49,12 @@ impl WebRtcController {
+         let (sender, receiver) = channel();
+
+         let t = WebRtcController { sender };
+
+-        let mut controller = T::construct_webrtc_controller(signaller, t.clone());
++        let Some(mut controller) = T::construct_webrtc_controller(signaller, t.clone()) else {
++            // Dropping the receiver makes subsequent calls fail immediately.
++            return t;
++        };
+
+         thread::spawn(move || {
+             while let Ok(event) = receiver.recv() {
+                 if !handle_rtc_event(&mut controller, event) {
+@@ -47,31 +73,41 @@ impl WebRtcController {
+     }
+     pub fn set_remote_description(
+         &self,
+         desc: SessionDescription,
+-        cb: Box<dyn FnOnce() + Send + 'static>,
++        cb: Completion<()>,
+     ) {
+-        let _ = self
+-            .sender
+-            .send(RtcThreadEvent::SetRemoteDescription(desc, cb));
++        let pending = Pending(Some(cb));
++        let _ = self.sender.send(RtcThreadEvent::SetRemoteDescription(
++            desc,
++            Box::new(move || pending.resolve(())),
++        ));
+     }
+     pub fn set_local_description(
+         &self,
+         desc: SessionDescription,
+-        cb: Box<dyn FnOnce() + Send + 'static>,
++        cb: Completion<()>,
+     ) {
+-        let _ = self
+-            .sender
+-            .send(RtcThreadEvent::SetLocalDescription(desc, cb));
++        let pending = Pending(Some(cb));
++        let _ = self.sender.send(RtcThreadEvent::SetLocalDescription(
++            desc,
++            Box::new(move || pending.resolve(())),
++        ));
+     }
+     pub fn add_ice_candidate(&self, candidate: IceCandidate) {
+         let _ = self.sender.send(RtcThreadEvent::AddIceCandidate(candidate));
+     }
+-    pub fn create_offer(&self, cb: Box<dyn FnOnce(SessionDescription) + Send + 'static>) {
+-        let _ = self.sender.send(RtcThreadEvent::CreateOffer(cb));
++    pub fn create_offer(&self, cb: Completion<SessionDescription>) {
++        let pending = Pending(Some(cb));
++        let _ = self.sender.send(RtcThreadEvent::CreateOffer(Box::new(move |desc| {
++            pending.resolve(desc);
++        })));
+     }
+-    pub fn create_answer(&self, cb: Box<dyn FnOnce(SessionDescription) + Send + 'static>) {
+-        let _ = self.sender.send(RtcThreadEvent::CreateAnswer(cb));
++    pub fn create_answer(&self, cb: Completion<SessionDescription>) {
++        let pending = Pending(Some(cb));
++        let _ = self.sender.send(RtcThreadEvent::CreateAnswer(Box::new(move |desc| {
++            pending.resolve(desc);
++        })));
+     }
+     pub fn add_stream(&self, stream: &MediaStreamId) {
+         let _ = self.sender.send(RtcThreadEvent::AddStream(*stream));
+     }
+diff --git a/components/script/dom/webrtc/rtcdatachannel.rs b/components/script/dom/webrtc/rtcdatachannel.rs
+index 55c98253b56..2be893944d0 100644
+--- a/components/script/dom/webrtc/rtcdatachannel.rs
++++ b/components/script/dom/webrtc/rtcdatachannel.rs
+@@ -139,8 +139,9 @@ impl RTCDataChannel {
+         self.droppable.get_servo_media_id()
+     }
+
+     pub(crate) fn on_open(&self, cx: &mut JSContext) {
++        self.ready_state.set(RTCDataChannelState::Open);
+         let event = Event::new(
+             cx,
+             &self.global(),
+             atom!("open"),
+@@ -150,8 +151,9 @@ impl RTCDataChannel {
+         event.upcast::<Event>().fire(cx, self.upcast());
+     }
+
+     pub(crate) fn on_close(&self, cx: &mut JSContext) {
++        self.ready_state.set(RTCDataChannelState::Closed);
+         let event = Event::new(
+             cx,
+             &self.global(),
+             atom!("close"),
+diff --git a/components/script/dom/webrtc/rtcpeerconnection.rs b/components/script/dom/webrtc/rtcpeerconnection.rs
+index d67f8838707..1ca15262337 100644
+--- a/components/script/dom/webrtc/rtcpeerconnection.rs
++++ b/components/script/dom/webrtc/rtcpeerconnection.rs
+@@ -518,14 +518,14 @@ impl RTCPeerConnection {
+             return;
+         }
+
+         match event {
+-            DataChannelEvent::NewChannel => {
++            DataChannelEvent::NewChannel(label) => {
+                 let channel = RTCDataChannel::new(
+                     cx,
+                     &self.global(),
+                     self,
+-                    USVString::from(String::new()),
++                    USVString::from(label),
+                     &RTCDataChannelInit::empty(),
+                     channel_id,
+                 );
+
+@@ -556,9 +556,9 @@ impl RTCPeerConnection {
+                     DataChannelEvent::Close => channel.on_close(cx),
+                     DataChannelEvent::Error(error) => channel.on_error(cx, error),
+                     DataChannelEvent::OnMessage(message) => channel.on_message(cx, message),
+                     DataChannelEvent::StateChange(state) => channel.on_state_change(cx, state),
+-                    DataChannelEvent::NewChannel => unreachable!(),
++                    DataChannelEvent::NewChannel(_) => unreachable!(),
+                 }
+             },
+         };
+     }
+@@ -765,9 +765,12 @@ impl RTCPeerConnection {
+                 networking_task_source.queue(task!(created_offer_at_backend: move |cx| {
+                     let connection = trusted_connection.root();
+                     let promise = trusted_promise.root(cx);
+
+-                    // TODO: Sub-steps of Step 3.
++                    let Some(session_description) = session_description else {
++                        promise.reject_error(cx, Error::Operation(None));
++                        return;
++                    };
+
+                     // Step 4. Let offer be a newly created RTCSessionDescriptionInit dictionary
+                     // with its type member initialized to the string "offer" and its sdp member
+                     // initialized to sdpString.
+@@ -884,9 +887,12 @@ impl RTCPeerConnection {
+                 networking_task_source.queue(task!(created_answer_at_backend: move |cx| {
+                     let connection = trusted_connection.root();
+                     let promise = trusted_promise.root(cx);
+
+-                    // TODO: Sub-steps of Step 3.
++                    let Some(session_description) = session_description else {
++                        promise.reject_error(cx, Error::Operation(None));
++                        return;
++                    };
+
+                     // Step 4. Let answer be a newly created RTCSessionDescriptionInit dictionary
+                     // with its type member initialized to the string "answer" and its sdp member
+                     // initialized to sdpString.
+@@ -1068,10 +1074,13 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+         &self,
+         current_realm: &mut CurrentRealm,
+         desc: &RTCSessionDescriptionInit,
+     ) -> RootedPromise {
+-        // XXXManishearth validate the current state
+         let p = Promise::new_in_realm(current_realm);
++        if self.is_closed.get() {
++            p.reject_error(current_realm, Error::InvalidState(None));
++            return p;
++        }
+         let this = Trusted::new(self);
+         let desc: SessionDescription = desc.convert();
+         let trusted_promise = TrustedPromise::from(&p);
+         let task_source = self
+@@ -1084,10 +1093,15 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+             .as_ref()
+             .unwrap()
+             .set_local_description(
+                 desc.clone(),
+-                Box::new(move || {
++                Box::new(move |result| {
+                     task_source.queue(task!(local_description_set: move |current_realm| {
++                        if result.is_none() {
++                            trusted_promise.root(current_realm)
++                                .reject_error(current_realm, Error::Operation(None));
++                            return;
++                        }
+                         // XXXManishearth spec actually asks for an intricate
+                         // dance between pending/current local/remote descriptions
+                         let this = this.root();
+                         let desc = desc.convert();
+@@ -1103,14 +1117,8 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+                     }));
+                 }),
+             );
+
+-        // FIXME: Remove this promise rejection when implementing the backend part of this method.
+-        p.reject_error(
+-            current_realm,
+-            Error::NotSupported(Some("Not supported this method".into())),
+-        );
+-
+         p
+     }
+
+     /// <https://w3c.github.io/webrtc-pc/#dom-peerconnection-localdescription>
+@@ -1141,10 +1149,13 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+         &self,
+         current_realm: &mut CurrentRealm,
+         desc: &RTCSessionDescriptionInit,
+     ) -> RootedPromise {
+-        // XXXManishearth validate the current state
+         let p = Promise::new_in_realm(current_realm);
++        if self.is_closed.get() {
++            p.reject_error(current_realm, Error::InvalidState(None));
++            return p;
++        }
+         let this = Trusted::new(self);
+         let desc: SessionDescription = desc.convert();
+         let trusted_promise = TrustedPromise::from(&p);
+         let task_source = self
+@@ -1157,10 +1168,15 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+             .as_ref()
+             .unwrap()
+             .set_remote_description(
+                 desc.clone(),
+-                Box::new(move || {
++                Box::new(move |result| {
+                     task_source.queue(task!(remote_description_set: move |current_realm| {
++                        if result.is_none() {
++                            trusted_promise.root(current_realm)
++                                .reject_error(current_realm, Error::Operation(None));
++                            return;
++                        }
+                         // XXXManishearth spec actually asks for an intricate
+                         // dance between pending/current local/remote descriptions
+                         let this = this.root();
+                         let desc = desc.convert();
+@@ -1176,14 +1192,8 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+                     }));
+                 }),
+             );
+
+-        // FIXME: Remove this promise rejection when implementing the backend part of this method.
+-        p.reject_error(
+-            current_realm,
+-            Error::NotSupported(Some("Not supported this method".into())),
+-        );
+-
+         p
+     }
+
+     /// <https://w3c.github.io/webrtc-pc/#dom-peerconnection-remotedescription>

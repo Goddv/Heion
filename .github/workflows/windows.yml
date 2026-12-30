@@ -56,6 +56,10 @@ on:
         required: false
   workflow_dispatch:
     inputs:
+      preview:
+        description: Test WebRTC in the packaged app. Keep artifacts here without release signing or publishing.
+        type: boolean
+        default: false
       profile:
         description: Cargo profile
         type: choice
@@ -256,8 +260,8 @@ jobs:
           # The release key the updater checks feeds against, as on Linux.
           # Forks have none, and their builds do not update themselves.
           HEION_UPDATE_PUBLIC_KEY: ${{ github.repository == 'Goddv/Heion' && vars.HEION_SPARKLE_PUBLIC_KEY || '' }}
-          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_CERTIFICATE: ${{ !inputs.preview && secrets.WINDOWS_CERTIFICATE || '' }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ !inputs.preview && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
         run: |
           $features = @()
           if ($env:FEATURES_ENGINE_DOWNLOADS -eq 'true') { $features += 'engine-downloads' }
@@ -307,7 +311,7 @@ jobs:
         # signature is checked by installing it, below.
         shell: pwsh
         env:
-          SIGNED: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+          SIGNED: ${{ !inputs.preview && secrets.WINDOWS_CERTIFICATE != '' }}
         run: |
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
             Where-Object { $_.FullName -like '*\x64\*' } | Sort-Object FullName -Descending | Select-Object -First 1
@@ -417,6 +421,12 @@ jobs:
           } finally {
             Remove-AppxPackage -Package $package.PackageFullName
           }
+
+      - name: Exchange WebRTC data in the packaged Heion
+        if: inputs.preview
+        timeout-minutes: 5
+        shell: pwsh
+        run: python scripts/smoke-webrtc.py (Join-Path $env:HEION_STAGE 'Heion.exe')
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}

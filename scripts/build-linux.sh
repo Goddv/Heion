@@ -131,13 +131,14 @@ case ",${HEION_FEATURES:-}," in
                 orc-devel orc-compiler alsa-lib-devel pulseaudio-libs-devel opus-devel \
                 libvorbis-devel libogg-devel libtheora-devel libvpx-devel libX11-devel \
                 libXv-devel wayland-protocols-devel mesa-libEGL-devel mesa-libGLES-devel \
-                mesa-libgbm-devel libdrm-devel zlib-devel bzip2-devel patchelf
+                mesa-libgbm-devel libdrm-devel zlib-devel bzip2-devel patchelf \
+                openssl-devel libsrtp-devel
         elif command -v apt-get >/dev/null 2>&1; then
             sudo apt-get install -y python3-venv ninja-build flex bison liborc-0.4-dev \
                 liborc-0.4-dev-bin libasound2-dev libpulse-dev libopus-dev libvorbis-dev \
                 libogg-dev libtheora-dev libvpx-dev libx11-xcb-dev libxv-dev \
                 wayland-protocols libegl-dev libgles-dev libgbm-dev libdrm-dev \
-                zlib1g-dev libbz2-dev patchelf
+                zlib1g-dev libbz2-dev patchelf libssl-dev libsrtp2-dev
         fi
         gstreamer="$(scripts/build-gstreamer-linux.sh)"
         export PKG_CONFIG_PATH="$gstreamer/lib/pkgconfig"

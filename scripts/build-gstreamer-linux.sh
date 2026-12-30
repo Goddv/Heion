@@ -33,6 +33,9 @@ VERSION_GST=1.28.10
 PREFIX="${1:-${CARGO_TARGET_DIR:-$PWD/target}/gstreamer-linux}"
 PATCH="$PWD/patches/gstreamer/$VERSION_GST-media-source.patch"
 MODULES=(gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad)
+# webrtcbin needs libnice >= 0.1.23, newer than Ubuntu 22.04 and 24.04.
+VERSION_NICE=0.1.23
+SHA256_NICE=618fc4e8de393b719b1641c1d8eec01826d4d39d15ade92679d221c7f5e4e70d
 VERSION_ORC=0.4.44
 SHA256_ORC=4aeb97aea2b58224029dc2b23d7d064cfa990cb4fb8c4da440bcbe9c95bc5d2d
 declare -A SHA256=(
@@ -51,7 +54,6 @@ COMMON=(
     --prefix="$PREFIX" --libdir=lib --buildtype=release -Db_ndebug=if-release
     -Dc_link_args="-Wl,-rpath,$PREFIX/lib"
     -Dauto_features=disabled -Dtests=disabled -Dexamples=disabled
-    -Ddoc=disabled -Dnls=disabled
 )
 # shellcheck disable=SC2034 # read through ${!options} below
 OPTIONS_gstreamer=(
@@ -61,10 +63,7 @@ OPTIONS_gstreamer=(
     -Dlibunwind=disabled -Dlibdw=disabled -Dbash-completion=disabled
 )
 # Servo's plugin list (components/servo/gstreamer_plugin_lists), plus the
-# elements playbin and the sinks it picks need on Linux, less gst-libav (see
-# above) and the WebRTC elements: webrtcbin needs a newer libnice than Ubuntu
-# 24.04 has, and dtls, srtp and sctp serve only it. The WebRTC library the
-# engine links is part of gst-plugins-bad either way.
+# elements playbin and the sinks it picks need on Linux, less gst-libav.
 # shellcheck disable=SC2034,SC2054 # read through ${!options}; meson takes comma lists
 OPTIONS_gst_plugins_base=(
     -Dintrospection=disabled
@@ -94,6 +93,8 @@ OPTIONS_gst_plugins_bad=(
     -Dintrospection=disabled
     -Dmse=enabled -Daudiobuffersplit=enabled -Did3tag=enabled -Dproxy=enabled
     -Dopus=enabled -Dvideoparsers=enabled -Dorc=enabled
+    -Dwebrtc=enabled -Ddtls=enabled -Dsrtp=enabled -Dsctp=enabled
+    -Dsctp-internal-usrsctp=enabled
 )
 
 # Every input that changes what lands in the prefix.
@@ -102,6 +103,7 @@ fingerprint="$(
         sha256sum "$0" "$PATCH"
         for module in "${MODULES[@]}"; do printf '%s %s\n' "$module" "${SHA256[$module]}"; done
         printf 'orc %s\n' "$SHA256_ORC"
+        printf 'libnice %s\n' "$SHA256_NICE"
         uname -m
         cc --version | head -1
         if [ -r /etc/os-release ]; then grep -E '^(ID|VERSION_ID)=' /etc/os-release; fi
@@ -173,11 +175,32 @@ done
 (cd "$SCRATCH/gst-plugins-bad-$VERSION_GST" && patch -p3 --forward --quiet < "$PATCH") ||
     die "could not apply ${PATCH##*/}"
 
+# libnice builds its ICE plugin against the new GStreamer core. The WebRTC
+# plugin in gst-plugins-bad then links back to this same libnice.
+build_libnice() {
+    local archive="$DOWNLOADS/libnice-$VERSION_NICE.tar.gz"
+    if [ ! -f "$archive" ]; then
+        say "downloading libnice $VERSION_NICE"
+        curl -fLsS --retry 5 --retry-all-errors -o "$archive.part" \
+            "https://libnice.freedesktop.org/releases/libnice-$VERSION_NICE.tar.gz"
+        mv "$archive.part" "$archive"
+    fi
+    printf '%s  %s\n' "$SHA256_NICE" "$archive" | sha256sum -c --quiet - ||
+        die "$archive does not match its checksum"
+    tar -xzf "$archive" -C "$SCRATCH"
+    say "building libnice $VERSION_NICE"
+    "$MESON" setup "$SCRATCH/build-nice" "$SCRATCH/libnice-$VERSION_NICE" \
+        "${COMMON[@]}" -Dgstreamer=enabled -Dcrypto-library=openssl >&2
+    ninja -C "$SCRATCH/build-nice" >&2
+    "$MESON" install -C "$SCRATCH/build-nice" --quiet >&2
+}
+
 for module in "${MODULES[@]}"; do
+    if [ "$module" = gst-plugins-bad ]; then build_libnice; fi
     say "building $module $VERSION_GST"
     options="OPTIONS_${module//-/_}[@]"
     "$MESON" setup "$SCRATCH/build-$module" "$SCRATCH/$module-$VERSION_GST" \
-        "${COMMON[@]}" "${!options}" >&2
+        "${COMMON[@]}" -Ddoc=disabled -Dnls=disabled "${!options}" >&2
     ninja -C "$SCRATCH/build-$module" >&2
     "$MESON" install -C "$SCRATCH/build-$module" --quiet >&2
 done
@@ -186,6 +209,13 @@ done
 # pkg-config files and tools stay in the prefix for building against.
 [ "$(pkg-config --modversion gstreamer-mse-1.0)" = "$VERSION_GST" ] ||
     die "the prefix has no GStreamer MSE $VERSION_GST"
+# Test the new prefix in isolation. A system plugin must not hide a missing
+# transport element in the packages.
+for element in webrtcbin nicesrc nicesink dtlssrtpenc dtlssrtpdec srtpenc srtpdec sctpenc sctpdec; do
+    GST_PLUGIN_SYSTEM_PATH_1_0="$PREFIX/lib/gstreamer-1.0" GST_PLUGIN_PATH_1_0="" \
+        GST_REGISTRY_1_0="$SCRATCH/registry.bin" "$PREFIX/bin/gst-inspect-1.0" "$element" >/dev/null ||
+        die "the GStreamer prefix cannot load $element"
+done
 printf '%s\n' "$fingerprint" > "$PREFIX/.heion-inputs"
 note "GStreamer $VERSION_GST built in $PREFIX"
 printf '%s\n' "$PREFIX"
