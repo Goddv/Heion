@@ -262,7 +262,13 @@ pub enum UiAction {
     ClearSite(String),
     SavePassword,
     RemovePassword(String, String),
-    /// Forget what an origin was allowed or blocked from, so it asks again.
+    /// Choose what an origin may do from now on.
+    SetPermission(
+        String,
+        crate::site_permissions::Kind,
+        crate::site_permissions::Decision,
+    ),
+    /// Take an origin's answer off the list, so it asks again.
     ForgetPermission(String, crate::site_permissions::Kind),
     /// Forget a site's offer to open links of a scheme: the scheme and the
     /// handler address.

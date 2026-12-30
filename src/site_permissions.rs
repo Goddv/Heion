@@ -1,9 +1,10 @@
-//! What each site was allowed or blocked from, kept in the profile.
+//! What each site may do, kept in the profile.
 //!
 //! Servo asks the embedder every time a new document wants a capability and
 //! remembers the answer only for that document's life. Heion keeps the
-//! answer per origin and per capability, so a site asks once, and Privacy
-//! settings and the connection popover can show and forget each answer.
+//! answer per origin and per capability, so a site asks once unless it is
+//! set to ask each time. Website settings and the connection popover can
+//! change each answer.
 //!
 //! Only the capabilities a person would recognise are kept: notifications,
 //! location, camera and microphone. Anything else is asked every time, as
@@ -55,13 +56,29 @@ impl Kind {
 pub enum Decision {
     Allow,
     Block,
+    /// Nothing is settled: the site is on the list, and asks every time.
+    Ask,
 }
 
 impl Decision {
+    /// The choices for a site, the most careful first.
+    pub const CHOICES: [Self; 3] = [Self::Block, Self::Ask, Self::Allow];
+
+    /// How things stand, for a list.
     pub fn label(self) -> &'static str {
         crate::l10n::text(match self {
             Self::Allow => "site-permission-allowed",
             Self::Block => "site-permission-blocked",
+            Self::Ask => "site-permission-ask",
+        })
+    }
+
+    /// The same as something to choose.
+    pub fn choice(self) -> &'static str {
+        crate::l10n::text(match self {
+            Self::Allow => "site-permission-allow",
+            Self::Block => "site-permission-block",
+            Self::Ask => "site-permission-ask",
         })
     }
 }
@@ -158,8 +175,8 @@ impl SitePermissions {
         }
     }
 
-    /// Forget an answer, so the site asks again. Returns whether there was
-    /// one.
+    /// Take a site's answer off the list, so it asks as if for the first
+    /// time. Returns whether there was one.
     fn unset(&mut self, origin: &str, kind: Kind) -> bool {
         let before = self.grants.len();
         self.grants
@@ -230,6 +247,23 @@ mod tests {
             permissions.decision("https://a.example", Kind::Location),
             None
         );
+    }
+
+    #[test]
+    fn asking_each_time_is_kept_like_an_answer_and_can_be_changed() {
+        let site = "https://meet.example";
+        let mut permissions = SitePermissions::default();
+        for decision in Decision::CHOICES {
+            assert!(permissions.set(site, Kind::Camera, decision));
+            assert_eq!(permissions.decision(site, Kind::Camera), Some(decision));
+        }
+        assert!(permissions.set(site, Kind::Camera, Decision::Ask));
+        assert_eq!(permissions.all().len(), 1);
+        let json = serde_json::to_string(&permissions).unwrap();
+        assert!(json.contains("\"ask\""));
+        let back: SitePermissions = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.decision(site, Kind::Camera), Some(Decision::Ask));
+        assert_eq!(back.decision(site, Kind::Microphone), None);
     }
 
     #[test]

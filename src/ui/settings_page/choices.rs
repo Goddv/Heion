@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::settings::Layout;
+use crate::site_permissions::{Decision, Kind};
 use crate::widgets::Controls as _;
 
 /// A segmented control over a fixed set of variants. True when it moved.
@@ -27,18 +28,15 @@ fn choose<T: PartialEq + Copy>(
     }
 }
 
-/// A row with a few options, all of them in view. True when it moved.
-pub(super) fn choice_row<T: PartialEq + Copy>(
+/// The options side by side, as wide as the longest of them asks for, so
+/// that none wraps while there is room. True when it moved.
+fn options_in_view<T: PartialEq + Copy>(
     ui: &mut Ui,
     palette: &Palette,
-    title: &str,
-    description: Option<&str>,
     value: &mut T,
     options: &[T],
     label: impl Fn(T) -> &'static str,
 ) -> bool {
-    // As wide as the longest option asks for, so that none of them wraps
-    // while there is room.
     let widest = options
         .iter()
         .map(|&option| {
@@ -53,13 +51,27 @@ pub(super) fn choice_row<T: PartialEq + Copy>(
         })
         .fold(0.0, f32::max);
     let natural = (widest + 30.0) * options.len() as f32;
+    // What is left on this line, also where the row may take another.
+    let room = ui.available_size_before_wrap().x.floor();
+    let size = vec2(natural.min(room), 34.0);
+    let down = egui::Layout::top_down(egui::Align::Min);
+    ui.allocate_ui_with_layout(size, down, |ui| choose(ui, palette, value, options, label))
+        .inner
+}
+
+/// A row with a few options, all of them in view. True when it moved.
+pub(super) fn choice_row<T: PartialEq + Copy>(
+    ui: &mut Ui,
+    palette: &Palette,
+    title: &str,
+    description: Option<&str>,
+    value: &mut T,
+    options: &[T],
+    label: impl Fn(T) -> &'static str,
+) -> bool {
     let mut moved = false;
     setting_row(ui, palette, title, description, |ui| {
-        let size = vec2(natural.min(ui.available_width()), 34.0);
-        let down = egui::Layout::top_down(egui::Align::Min);
-        ui.allocate_ui_with_layout(size, down, |ui| {
-            moved = choose(ui, palette, value, options, label);
-        });
+        moved = options_in_view(ui, palette, value, options, label);
     });
     moved
 }
@@ -229,14 +241,32 @@ fn matching_records(kept: &[Kept], filter: &str) -> Vec<usize> {
         .collect()
 }
 
-/// Only filter records inside their own card, never in the Settings index.
-/// The query and disclosure are transient and scoped to the current tab.
+/// The things kept, each with a button that takes it away: which one was.
 pub(super) fn kept_list(
     ui: &mut Ui,
     palette: &Palette,
     tab: Option<TabId>,
     kept: &[Kept],
 ) -> Option<usize> {
+    let mut gone = None;
+    kept_rows(ui, palette, tab, kept, |ui, index| {
+        if kept_row(ui, palette, &kept[index]) {
+            gone = Some(index);
+        }
+    });
+    gone
+}
+
+/// Only filter records inside their own card, never in the Settings index.
+/// The query and disclosure are transient and scoped to the current tab.
+/// `row` draws one of them, by its place in the unfiltered list.
+pub(super) fn kept_rows(
+    ui: &mut Ui,
+    palette: &Palette,
+    tab: Option<TabId>,
+    kept: &[Kept],
+    mut row: impl FnMut(&mut Ui, usize),
+) {
     const FEW: usize = 6;
     let ctx = ui.ctx().clone();
     let id = ui.scope_id().with(("kept", tab));
@@ -248,7 +278,7 @@ pub(super) fn kept_list(
             data.remove::<String>(id);
             data.remove::<bool>(id.with("all"));
         });
-        return None;
+        return;
     }
     let previous = filter.clone();
     ui.add_space(6.0);
@@ -271,19 +301,15 @@ pub(super) fn kept_list(
     }
     if listed.is_empty() {
         note(ui, palette, tr("find-no-matches"));
-        return None;
+        return;
     }
     let all = ctx
         .data(|data| data.get_temp::<bool>(id.with("all")))
         .unwrap_or_default();
     let long = listed.len() > FEW + 2;
     let shown = if long && !all { FEW } else { listed.len() };
-    let mut gone = None;
     for &index in &listed[..shown] {
-        let row = ui.push_id(index, |ui| kept_row(ui, palette, &kept[index]));
-        if row.inner {
-            gone = Some(index);
-        }
+        ui.push_id(index, |ui| row(ui, index));
     }
     if long {
         let label = if all {
@@ -297,15 +323,53 @@ pub(super) fn kept_list(
             ctx.data_mut(|data| data.insert_temp(id.with("all"), !all));
         }
     }
-    gone
+}
+
+/// The button at the end of a row that takes it off its list. True when it
+/// was pressed.
+fn remove_button(ui: &Ui, palette: &Palette, button: Rect, kept: &Kept) -> bool {
+    let id = ui.scope_id().with(("remove", &kept.name));
+    let response = ui.interact(button, id, Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &kept.remove));
+    icons::paint_icon_button(ui, &response, Icon::Trash, 14.0, palette);
+    crate::overlay_glass::tooltip(response, palette, &kept.remove).clicked()
+}
+
+/// What a person did to a site's row in the permissions list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PermissionChange {
+    Choose(Decision),
+    Forget,
+}
+
+/// What one site may do: the three choices, and a way to take the site off
+/// the list.
+pub(super) fn permission_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    kept: &Kept,
+    (kind, mut decision): (Kind, Decision),
+) -> Option<PermissionChange> {
+    let mut change = None;
+    setting_row(ui, palette, &kept.name, Some(kind.label()), |ui| {
+        // Placed from the right, but reached with Tab after the choices.
+        let (button, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
+        let choices = &Decision::CHOICES;
+        if options_in_view(ui, palette, &mut decision, choices, Decision::choice) {
+            change = Some(PermissionChange::Choose(decision));
+        }
+        // In a narrow row the choices can take two lines: stay beside them.
+        let beside = pos2(button.center().x, ui.min_rect().center().y);
+        let button = Rect::from_center_size(beside, button.size());
+        if remove_button(ui, palette, button, kept) {
+            change = Some(PermissionChange::Forget);
+        }
+    });
+    change
 }
 
 fn kept_row(ui: &mut Ui, palette: &Palette, kept: &Kept) -> bool {
-    let Kept {
-        name,
-        detail,
-        remove,
-    } = kept;
+    let Kept { name, detail, .. } = kept;
     on_row(ui, palette, name, Some(detail), |ui| {
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
         let button =
@@ -330,10 +394,7 @@ fn kept_row(ui: &mut Ui, palette: &Palette, kept: &Kept) -> bool {
             detail,
             palette.text_muted,
         );
-        let response = ui.interact(button, ui.scope_id().with(("remove", name)), Sense::click());
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, remove));
-        icons::paint_icon_button(ui, &response, Icon::Trash, 14.0, palette);
-        crate::overlay_glass::tooltip(response, palette, remove).clicked()
+        remove_button(ui, palette, button, kept)
     })
 }
 
@@ -352,5 +413,90 @@ mod tests {
         assert_eq!(matching_records(&records, "example  MÉLIE"), [2]);
         assert_eq!(matching_records(&records, "aki"), [1]);
         assert!(matching_records(&records, "forget").is_empty());
+    }
+
+    #[test]
+    fn a_site_is_changed_by_pointer_or_keyboard_in_a_wide_or_narrow_row() {
+        use egui::{Event, Modifiers, PointerButton, RawInput};
+        for width in [640.0, 260.0] {
+            let ctx = egui::Context::default();
+            crate::redraw::install_fonts(&ctx);
+            let palette = theme::resolve(
+                ThemeMode::Dark,
+                true,
+                AccentColor::Sky,
+                &theme::Appearance::default(),
+            );
+            let kept = Kept {
+                name: "conference.meet.example".into(),
+                detail: String::new(),
+                remove: "Forget Camera".into(),
+            };
+            let draw = |events: Vec<Event>| {
+                let (mut change, mut wide) = (None, 0.0);
+                let input = RawInput {
+                    events,
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    ui.set_width(width);
+                    let now = (Kind::Camera, Decision::Ask);
+                    change = permission_row(ui, &palette, &kept, now);
+                    wide = ui.min_rect().width();
+                });
+                output.textures_delta.clear();
+                (change, output, wide)
+            };
+            // Where the control goes is settled once it has been drawn.
+            draw(vec![]);
+            draw(vec![]);
+            assert!(draw(vec![]).2 <= width + 1.0, "{width}");
+            for (decision, expected) in [
+                (Decision::Allow, Some(Decision::Allow)),
+                (Decision::Ask, None),
+                (Decision::Block, Some(Decision::Block)),
+            ] {
+                let (_, output, _) = draw(vec![]);
+                let pos = output
+                    .shapes
+                    .iter()
+                    .find_map(|shape| match &shape.shape {
+                        Shape::Text(text) if text.galley.text() == decision.choice() => {
+                            Some(text.pos + text.galley.size() * 0.5)
+                        },
+                        _ => None,
+                    })
+                    .expect("every choice is in view");
+                let click = |pressed| Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                };
+                draw(vec![Event::PointerMoved(pos), click(true)]);
+                let (change, ..) = draw(vec![click(false)]);
+                assert_eq!(change, expected.map(PermissionChange::Choose), "{width}");
+            }
+            ctx.memory_mut(|memory| memory.stop_text_input());
+            let press = |key| {
+                let (change, ..) = draw(vec![Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                }]);
+                change
+            };
+            for expected in [
+                Some(PermissionChange::Choose(Decision::Block)),
+                None,
+                Some(PermissionChange::Choose(Decision::Allow)),
+                Some(PermissionChange::Forget),
+            ] {
+                press(Key::Tab);
+                assert_eq!(press(Key::Enter), expected, "{width}");
+            }
+        }
     }
 }
