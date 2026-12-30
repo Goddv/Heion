@@ -674,7 +674,7 @@ impl Eraser {
     ///
     /// `rect` and `clip` are in physical pixels with a bottom-left origin, as
     /// a viewport is; `radius` is in the same units. Nothing outside `clip` is
-    /// touched.
+    /// touched. `share` is how much of what is there goes, from 0 to 1.
     #[cfg(target_os = "windows")]
     pub fn erase_rounded_rect(
         &mut self,
@@ -682,6 +682,7 @@ impl Eraser {
         rect: [i32; 4],
         radius: f32,
         clip: [i32; 4],
+        share: f32,
     ) {
         let [x, y, width, height] = rect;
         if width <= 0 || height <= 0 {
@@ -723,7 +724,7 @@ impl Eraser {
         let mut vertices: Vec<f32> = Vec::with_capacity(ring.len() * 27);
         let mut push = |p: (f32, f32), alpha: f32| {
             let (nx, ny) = to_ndc(p.0, p.1);
-            vertices.extend_from_slice(&[nx, ny, alpha]);
+            vertices.extend_from_slice(&[nx, ny, alpha * share]);
         };
         for index in 0..ring.len() {
             let (a, b) = (ring[index], ring[(index + 1) % ring.len()]);

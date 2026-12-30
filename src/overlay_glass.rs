@@ -489,6 +489,10 @@ mod windows {
             }
             let rect = role.paint_rect(rect);
             let radius = f32::from(role.radius());
+            // What floats is all material. A field belongs to what it stands
+            // on, so it keeps most of the tint there: bare material turned it
+            // into a block in the wallpaper's colour.
+            let share = opacity * if role == Role::Field { 0.3 } else { 1.0 };
             let eraser = self.eraser;
             painter.set(
                 self.start,
@@ -515,6 +519,7 @@ mod windows {
                                 clip.width_px,
                                 clip.height_px,
                             ],
+                            share,
                         );
                     })),
                 },
