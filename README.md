@@ -37,29 +37,26 @@ Linux and Windows using [Servo][servo], an independent web engine written
 in Rust. Switch projects from the sidebar, find a tab from the address bar
 or adjust the volume of just one tab.
 
-**Fjord** is the codename for Heion 0.3. Open `heion://updates` in 0.3 to switch between
-sunrise and night, compare window styles and try the tab volume controls
-offline. The previews leave your settings and playing tabs alone.
+**Fjord** is the codename for Heion 0.3. In **0.3.1**, open
+`heion://updates` to try four features offline. The examples leave your
+own tabs, devices and settings alone.
 
-**In Heion 0.3.1**, press Tab to find the sidebar handle and resize it
-with the arrow keys. Preview the controls in
-[light](docs/preview/Heion-0.3.1-focus-day.webp) or
-[dark](docs/preview/Heion-0.3.1-focus-night.webp) mode and see
-[how we measured tab memory](docs/PERFORMANCE.md).
-
-Try these offline demos in **Updates**.
-
+- **Keyboard focus** lets you resize a sample sidebar. Press Tab to
+  highlight the handle and use the arrow keys. See it in
+  [light](docs/preview/Heion-0.3.1-focus-day.webp) or
+  [dark](docs/preview/Heion-0.3.1-focus-night.webp) mode.
 - **Tab memory** puts a sample tab to sleep. In **Tab Management** you
   can filter your own awake tabs and see how many can sleep.
+  [See how we measured tab memory](docs/PERFORMANCE.md).
 - [**Camera & mic**](docs/preview/Heion-0.3.1-permissions.webp) lets you
   try allowing a call once without turning on either device.
 - [**Protection**](docs/preview/Heion-0.3.1-protection.webp) shows how
   blocking requests and applying a reading style change a sample page.
   Open **Settings → Websites** to manage these features on real sites.
 
-[01 · Compare day and night](https://goddv.github.io/Heion/#whats-new) ·
-[02 · See Basic and Neutral](https://goddv.github.io/Heion/#appearance) ·
-[03 · Mix Rain and Chimes](https://goddv.github.io/Heion/#tab-volume)
+Explore the original **0.3.0** controls on the website. [Compare day and night](https://goddv.github.io/Heion/#whats-new),
+[try Basic and Neutral](https://goddv.github.io/Heion/#appearance) or
+[mix Rain and Chimes](https://goddv.github.io/Heion/#tab-volume).
 
 > [!NOTE]
 > Some sites display incorrectly or cannot play video. Heion 0.3.1

@@ -6,8 +6,9 @@
 
 ### Appearance and keyboard controls
 
-- The seven previews in Updates work offline. Select a number to try a
-  feature. Earlier versions are in Release History.
+- In Updates, try the new keyboard controls, put a sample tab to sleep,
+  answer a camera or microphone request and test ad blocking. All four
+  previews work offline. Find earlier versions in Release History.
 - Press Tab to find the sidebar handle, then use the left and right arrow
   keys to resize it. Try it in the Updates preview.
 - Keyboard focus is easier to see. Selected buttons and tools keep their
@@ -85,9 +86,8 @@
   settles.
 - If a photo is missing, Settings now shows the same Grid as New Tab.
   Your photo returns as soon as it loads.
-- In Updates, switch Horizon from day to night, compare Basic and Neutral
-  and try the volume sliders on two silent sample tabs. Your settings and
-  the sound in your own tabs stay as they were.
+- The 0.3.0 previews showed Horizon by day and night, compared Basic and
+  Neutral, and let you adjust the volume of two silent sample tabs.
 - Look for sunlight on the ocean in Horizon and fine threads of light
   in Wave. In light mode, your Space colour stands out against a softer
   sky. Aurora, Tidelight and Afterglow have new layers of light and motion.

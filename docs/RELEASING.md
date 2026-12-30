@@ -32,9 +32,11 @@ latest published version.
      changes with the names macOS, Linux or Windows.
    - `RELEASE_NOTES.md` supplies the in-browser history and signed update
      feeds. Explain what people can now do and where to find it. Keep the
-     notes in plain text so Sparkle can display them without markup.
+     notes in plain language. Group related changes with `###` headings.
+     Feed generation strips the heading markers for Sparkle.
    - Update the interactive feature on `heion://updates` and bundle its
-     assets. Match the title and actions in the [website demo](https://goddv.github.io/Heion/#whats-new)
+     assets. Feature only changes in this version. Keep older entries in
+     Release History. Match the title and actions in the [website tour](https://goddv.github.io/Heion/#tour)
      and [README](../README.md). Check the [website staging rules](PACKAGING.md#project-website)
      before changing any download links.
    - Update the Linux [AppStream entry](../assets/linux/io.github.Goddv.Heion.metainfo.xml)
