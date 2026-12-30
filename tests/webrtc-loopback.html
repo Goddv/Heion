@@ -67,35 +67,62 @@ try {
   );
   const offer = route(local, remote);
   const answer = route(remote, local);
-  remote.ondatachannel = ({channel}) => {
-    if (channel.label !== "loopback" || channel.protocol !== "heion" ||
-        channel.maxRetransmits !== 3 || channel.ordered || channel.id === null) {
-      return fail("incorrect channel metadata");
+  let round = 0;
+  let received;
+  let opens;
+  let closes;
+  function openChannel() {
+    const label = "loopback-" + ++round;
+    received = new Set();
+    opens = closes = 0;
+    function closed() {
+      if (++closes !== 2) return;
+      if (round < 3) openChannel();
+      else finish("PASS WebRTC offer, answer, local ICE, text and binary replies, channel reuse");
     }
-    channel.onerror = fail;
-    channel.onmessage = ({data}) => {
-      if (data !== "ping") return fail("wrong request");
-      stage = "receiving reply";
-      channel.send(new Uint8Array([0, 7, 255]));
+    const localChannel = local.createDataChannel(label, {
+      ordered: false, maxRetransmits: 3, protocol: "heion"
+    });
+    localChannel.binaryType = "arraybuffer";
+    localChannel.onerror = fail;
+    localChannel.onclose = closed;
+    localChannel.onopen = () => {
+      stage = "receiving request";
+      if (localChannel.readyState !== "open" || localChannel.id === null) {
+        return fail("channel not ready");
+      }
+      localChannel.send("ping");
     };
-  };
-  const channel = local.createDataChannel("loopback", {
-    ordered: false, maxRetransmits: 3, protocol: "heion"
-  });
-  channel.binaryType = "arraybuffer";
-  channel.onerror = fail;
-  channel.onopen = () => {
-    stage = "receiving request";
-    if (channel.readyState !== "open" || channel.id === null) return fail("channel not ready");
-    channel.send("ping");
-  };
-  channel.onmessage = ({data}) => {
-    if (!(data instanceof ArrayBuffer) || new Uint8Array(data).join() !== "0,7,255") {
-      return fail("wrong binary reply");
-    }
-    if (candidates === 0) return fail("no ICE candidates");
-    finish("PASS WebRTC offer, answer, local ICE, text and binary replies");
-  };
+    localChannel.onmessage = ({data}) => {
+      if (data === "hello") received.add("greeting");
+      else if (data instanceof ArrayBuffer && new Uint8Array(data).join() === "0,7,255") {
+        received.add("binary");
+      } else return fail("wrong reply");
+      if (received.size !== 2) return;
+      if (opens !== 1 || candidates === 0) return fail("missing open or ICE candidate");
+      stage = "closing channel " + round;
+      localChannel.close();
+      localChannel.close();
+      if (localChannel.readyState !== "closing") return fail("channel still open");
+    };
+    remote.ondatachannel = ({channel}) => {
+      if (channel.label !== label || channel.protocol !== "heion" ||
+          channel.maxRetransmits !== 3 || channel.ordered || channel.id === null) {
+        return fail("incorrect channel metadata");
+      }
+      if (channel.readyState !== "open") return fail("remote channel not ready");
+      channel.onerror = fail;
+      channel.onclose = closed;
+      channel.onopen = () => { if (++opens !== 1) fail("duplicate open event"); };
+      channel.onmessage = ({data}) => {
+        if (data !== "ping") return fail("wrong request");
+        stage = "receiving reply " + round;
+        channel.send(new Uint8Array([0, 7, 255]));
+      };
+      channel.send("hello");
+    };
+  }
+  openChannel();
   stage = "exchanging offer";
   await offer(await local.createOffer());
   stage = "exchanging answer";

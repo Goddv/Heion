@@ -229,7 +229,9 @@ place of ⌘ for these shortcuts on Windows and Linux.
 - [ ] Open [the local WebRTC test](http://127.0.0.1:8000/tests/webrtc-loopback.html)
       in another tab. Expect a pass after rejecting an empty description,
       exchanging an offer and answer, checking the label and channel options,
-      sending text and receiving binary data. Only loopback UDP candidates
+      sending a greeting immediately in the incoming channel handler and
+      exchanging text and binary data. The same peers open and close three
+      channels, one at a time. Only loopback UDP candidates
       should appear. No camera, microphone or third-party server is needed.
       On disposable Linux and Windows runners, dispatch the package workflows
       with `preview=true` to run this test in the staged browser.
