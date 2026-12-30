@@ -16,7 +16,7 @@ index 9df0afc1ee9..e8b95b60b94 100644
 
  pub struct DummyAudioDecoder;
 diff --git a/components/media/backends/gstreamer/datachannel.rs b/components/media/backends/gstreamer/datachannel.rs
-index 1b0d244e903..b6bd794c06d 100644
+index 1b0d244e903..a2005393a8a 100644
 --- a/components/media/backends/gstreamer/datachannel.rs
 +++ b/components/media/backends/gstreamer/datachannel.rs
 @@ -34,18 +34,18 @@ impl GStreamerWebRtcDataChannel {
@@ -41,6 +41,24 @@ index 1b0d244e903..b6bd794c06d 100644
 
          let channel = webrtc
              .emit_by_name::<Option<WebRTCDataChannel>>(
+@@ -63,15 +63,15 @@ impl GStreamerWebRtcDataChannel {
+         thread: &WebRtcThread,
+     ) -> Result<Self, String> {
+         let id_ = *id;
+         let thread_ = Mutex::new(thread.clone());
+-        channel.connect_on_open(move |_| {
++        channel.connect_on_open(move |channel| {
+             thread_
+                 .lock()
+                 .unwrap()
+                 .internal_event(InternalEvent::OnDataChannelEvent(
+                     id_,
+-                    DataChannelEvent::Open,
++                    DataChannelEvent::Open(channel.id().try_into().ok()),
+                 ));
+         });
+
+         let id_ = *id;
 diff --git a/components/media/backends/gstreamer/lib.rs b/components/media/backends/gstreamer/lib.rs
 index 2140f5649db..8001cbadf15 100644
 --- a/components/media/backends/gstreamer/lib.rs
@@ -67,7 +85,7 @@ index 2140f5649db..8001cbadf15 100644
 
  impl BackendInit for GStreamerBackend {
 diff --git a/components/media/backends/gstreamer/webrtc.rs b/components/media/backends/gstreamer/webrtc.rs
-index 615ca72d96f..f6609f8ff4e 100644
+index 615ca72d96f..f92c030145d 100644
 --- a/components/media/backends/gstreamer/webrtc.rs
 +++ b/components/media/backends/gstreamer/webrtc.rs
 @@ -120,10 +120,11 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
@@ -221,12 +239,20 @@ index 615ca72d96f..f6609f8ff4e 100644
          }
      }
 
-@@ -599,43 +610,23 @@ impl GStreamerWebRtcController {
+@@ -599,43 +610,31 @@ impl GStreamerWebRtcController {
                      .map_err(|e| e.to_string())
                      .expect("Invalid data channel");
                  let id = next_data_channel_id.fetch_add(1, Ordering::Relaxed);
                  let thread_ = thread.lock().unwrap().clone();
-+                let label = channel.label().unwrap_or_default().to_string();
++                let options = DataChannelInit {
++                    label: channel.label().unwrap_or_default().to_string(),
++                    protocol: channel.protocol().unwrap_or_default().to_string(),
++                    ordered: channel.is_ordered(),
++                    negotiated: channel.is_negotiated(),
++                    id: channel.id().try_into().ok(),
++                    max_retransmits: channel.max_retransmits().try_into().ok(),
++                    max_packet_life_time: channel.max_packet_lifetime().try_into().ok(),
++                };
                  match GStreamerWebRtcDataChannel::from(&id, channel, &thread_) {
                      Ok(channel) => {
 -                        let mut closed_channel = false;
@@ -260,7 +286,7 @@ index 615ca72d96f..f6609f8ff4e 100644
 +                        let buffered = channels.insert(id, DataChannelEventTarget::Created(channel));
 +                        thread_.internal_event(InternalEvent::OnDataChannelEvent(
 +                            id,
-+                            DataChannelEvent::NewChannel(label),
++                            DataChannelEvent::NewChannel(options),
 +                        ));
 +                        if let Some(DataChannelEventTarget::Buffered(events)) = buffered {
 +                            for event in events {
@@ -277,7 +303,34 @@ index 615ca72d96f..f6609f8ff4e 100644
                      },
                      Err(error) => {
                          warn!("Could not create data channel {:?}", error);
-@@ -687,29 +678,14 @@ fn on_offer_or_answer_created(
+@@ -661,8 +660,26 @@ pub fn construct(
+     let webrtc = gstreamer::ElementFactory::make("webrtcbin")
+         .name("sendrecv")
+         .build()
+         .map_err(|error| format!("webrtcbin element not found: {error:?}"))?;
++    // Until host candidates can use mDNS, constrain the agent itself.
++    // Filtering JS events alone would still bind sockets on real interfaces.
++    if webrtc.find_property("ice-agent").is_none() {
++        return Err("WebRTC requires a configurable ICE agent".into());
++    }
++    let ice = webrtc
++        .property::<Option<glib::Object>>("ice-agent")
++        .ok_or("Missing ICE agent")?;
++    if ice.find_property("ice-tcp").is_none() ||
++        glib::subclass::SignalId::lookup("add-local-ip-address", ice.type_()).is_none()
++    {
++        return Err("Cannot restrict ICE to local connections".into());
++    }
++    ice.set_property("ice-tcp", false);
++    if !ice.emit_by_name::<bool>("add-local-ip-address", &[&"127.0.0.1"]) {
++        return Err("Cannot bind ICE to loopback".into());
++    }
++
+     let mut controller = GStreamerWebRtcController {
+         webrtc,
+         pipeline,
+         signaller,
+@@ -687,29 +704,14 @@ fn on_offer_or_answer_created(
      ty: SdpType,
      reply: &gstreamer::StructureRef,
      cb: Box<dyn FnOnce(SessionDescription) + Send + 'static>,
@@ -313,20 +366,22 @@ index 615ca72d96f..f6609f8ff4e 100644
  fn on_incoming_stream(
      pipe: &gstreamer::Pipeline,
 diff --git a/components/media/webrtc/datachannel.rs b/components/media/webrtc/datachannel.rs
-index 2075061c90d..996c95fe505 100644
+index 2075061c90d..df35db5bed0 100644
 --- a/components/media/webrtc/datachannel.rs
 +++ b/components/media/webrtc/datachannel.rs
-@@ -23,9 +23,9 @@ pub enum DataChannelState {
+@@ -23,10 +23,10 @@ pub enum DataChannelState {
      __Unknown(i32),
  }
 
  pub enum DataChannelEvent {
 -    NewChannel,
-+    NewChannel(String),
-     Open,
+-    Open,
++    NewChannel(DataChannelInit),
++    Open(Option<u16>),
      Close,
      Error(WebRtcError),
      OnMessage(DataChannelMessage),
+     StateChange(DataChannelState),
 diff --git a/components/media/webrtc/lib.rs b/components/media/webrtc/lib.rs
 index 544df5a64df..0b7e6deb9a3 100644
 --- a/components/media/webrtc/lib.rs
@@ -447,20 +502,45 @@ index 1046d98bbe6..504b3f82263 100644
          let _ = self.sender.send(RtcThreadEvent::AddStream(*stream));
      }
 diff --git a/components/script/dom/webrtc/rtcdatachannel.rs b/components/script/dom/webrtc/rtcdatachannel.rs
-index 55c98253b56..2be893944d0 100644
+index 55c98253b56..38e598b56fa 100644
 --- a/components/script/dom/webrtc/rtcdatachannel.rs
 +++ b/components/script/dom/webrtc/rtcdatachannel.rs
-@@ -139,8 +139,9 @@ impl RTCDataChannel {
+@@ -79,9 +79,9 @@ pub(crate) struct RTCDataChannel {
+     max_packet_life_time: Option<u16>,
+     max_retransmits: Option<u16>,
+     protocol: USVString,
+     negotiated: bool,
+-    id: Option<u16>,
++    id: Cell<Option<u16>>,
+     ready_state: Cell<RTCDataChannelState>,
+     binary_type: DomRefCell<TracedDOMString>,
+     peer_connection: Dom<RTCPeerConnection>,
+     droppable: DroppableRTCDataChannel,
+@@ -101,9 +101,9 @@ impl RTCDataChannel {
+             max_packet_life_time: options.maxPacketLifeTime,
+             max_retransmits: options.maxRetransmits,
+             protocol: options.protocol.clone(),
+             negotiated: options.negotiated,
+-            id: options.id,
++            id: Cell::new(options.id),
+             ready_state: Cell::new(RTCDataChannelState::Connecting),
+             binary_type: DomRefCell::new(DOMString::from_static("blob").traced()),
+             peer_connection: Dom::from_ref(peer_connection),
+             droppable: DroppableRTCDataChannel::new(WeakRef::new(peer_connection), servo_media_id),
+@@ -138,9 +138,11 @@ impl RTCDataChannel {
+     pub(crate) fn get_servo_media_id(&self) -> DataChannelId {
          self.droppable.get_servo_media_id()
      }
 
-     pub(crate) fn on_open(&self, cx: &mut JSContext) {
+-    pub(crate) fn on_open(&self, cx: &mut JSContext) {
++    pub(crate) fn on_open(&self, cx: &mut JSContext, id: Option<u16>) {
++        self.id.set(id);
 +        self.ready_state.set(RTCDataChannelState::Open);
          let event = Event::new(
              cx,
              &self.global(),
              atom!("open"),
-@@ -150,8 +151,9 @@ impl RTCDataChannel {
+@@ -150,8 +152,9 @@ impl RTCDataChannel {
          event.upcast::<Event>().fire(cx, self.upcast());
      }
 
@@ -470,28 +550,54 @@ index 55c98253b56..2be893944d0 100644
              cx,
              &self.global(),
              atom!("close"),
+@@ -326,9 +329,9 @@ impl RTCDataChannelMethods<crate::DomTypeHolder> for RTCDataChannel {
+     }
+
+     /// <https://www.w3.org/TR/webrtc/#dom-rtcdatachannel-id>
+     fn GetId(&self) -> Option<u16> {
+-        self.id
++        self.id.get()
+     }
+
+     /// <https://www.w3.org/TR/webrtc/#dom-datachannel-readystate>
+     fn ReadyState(&self) -> RTCDataChannelState {
 diff --git a/components/script/dom/webrtc/rtcpeerconnection.rs b/components/script/dom/webrtc/rtcpeerconnection.rs
-index d67f8838707..1ca15262337 100644
+index d67f8838707..fb0361cbf77 100644
 --- a/components/script/dom/webrtc/rtcpeerconnection.rs
 +++ b/components/script/dom/webrtc/rtcpeerconnection.rs
-@@ -518,14 +518,14 @@ impl RTCPeerConnection {
+@@ -518,15 +518,22 @@ impl RTCPeerConnection {
              return;
          }
 
          match event {
 -            DataChannelEvent::NewChannel => {
-+            DataChannelEvent::NewChannel(label) => {
++            DataChannelEvent::NewChannel(options) => {
                  let channel = RTCDataChannel::new(
                      cx,
                      &self.global(),
                      self,
 -                    USVString::from(String::new()),
-+                    USVString::from(label),
-                     &RTCDataChannelInit::empty(),
+-                    &RTCDataChannelInit::empty(),
++                    USVString::from(options.label),
++                    &RTCDataChannelInit {
++                        id: options.id,
++                        protocol: USVString::from(options.protocol),
++                        ordered: options.ordered,
++                        negotiated: options.negotiated,
++                        maxPacketLifeTime: options.max_packet_life_time,
++                        maxRetransmits: options.max_retransmits,
++                    },
                      channel_id,
                  );
 
-@@ -556,9 +556,9 @@ impl RTCPeerConnection {
+                 let event = RTCDataChannelEvent::new(
+@@ -551,14 +558,14 @@ impl RTCPeerConnection {
+                         return;
+                     };
+
+                 match event {
+-                    DataChannelEvent::Open => channel.on_open(cx),
++                    DataChannelEvent::Open(id) => channel.on_open(cx, id),
                      DataChannelEvent::Close => channel.on_close(cx),
                      DataChannelEvent::Error(error) => channel.on_error(cx, error),
                      DataChannelEvent::OnMessage(message) => channel.on_message(cx, message),
@@ -502,7 +608,7 @@ index d67f8838707..1ca15262337 100644
              },
          };
      }
-@@ -765,9 +765,12 @@ impl RTCPeerConnection {
+@@ -765,9 +772,12 @@ impl RTCPeerConnection {
                  networking_task_source.queue(task!(created_offer_at_backend: move |cx| {
                      let connection = trusted_connection.root();
                      let promise = trusted_promise.root(cx);
@@ -516,7 +622,7 @@ index d67f8838707..1ca15262337 100644
                      // Step 4. Let offer be a newly created RTCSessionDescriptionInit dictionary
                      // with its type member initialized to the string "offer" and its sdp member
                      // initialized to sdpString.
-@@ -884,9 +887,12 @@ impl RTCPeerConnection {
+@@ -884,9 +894,12 @@ impl RTCPeerConnection {
                  networking_task_source.queue(task!(created_answer_at_backend: move |cx| {
                      let connection = trusted_connection.root();
                      let promise = trusted_promise.root(cx);
@@ -530,7 +636,7 @@ index d67f8838707..1ca15262337 100644
                      // Step 4. Let answer be a newly created RTCSessionDescriptionInit dictionary
                      // with its type member initialized to the string "answer" and its sdp member
                      // initialized to sdpString.
-@@ -1068,10 +1074,13 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+@@ -1068,10 +1081,13 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
          &self,
          current_realm: &mut CurrentRealm,
          desc: &RTCSessionDescriptionInit,
@@ -545,7 +651,7 @@ index d67f8838707..1ca15262337 100644
          let desc: SessionDescription = desc.convert();
          let trusted_promise = TrustedPromise::from(&p);
          let task_source = self
-@@ -1084,10 +1093,15 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+@@ -1084,10 +1100,15 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
              .as_ref()
              .unwrap()
              .set_local_description(
@@ -562,7 +668,7 @@ index d67f8838707..1ca15262337 100644
                          // dance between pending/current local/remote descriptions
                          let this = this.root();
                          let desc = desc.convert();
-@@ -1103,14 +1117,8 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+@@ -1103,14 +1124,8 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
                      }));
                  }),
              );
@@ -577,7 +683,7 @@ index d67f8838707..1ca15262337 100644
      }
 
      /// <https://w3c.github.io/webrtc-pc/#dom-peerconnection-localdescription>
-@@ -1141,10 +1149,13 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+@@ -1141,10 +1156,13 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
          &self,
          current_realm: &mut CurrentRealm,
          desc: &RTCSessionDescriptionInit,
@@ -592,7 +698,7 @@ index d67f8838707..1ca15262337 100644
          let desc: SessionDescription = desc.convert();
          let trusted_promise = TrustedPromise::from(&p);
          let task_source = self
-@@ -1157,10 +1168,15 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+@@ -1157,10 +1175,15 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
              .as_ref()
              .unwrap()
              .set_remote_description(
@@ -609,7 +715,7 @@ index d67f8838707..1ca15262337 100644
                          // dance between pending/current local/remote descriptions
                          let this = this.root();
                          let desc = desc.convert();
-@@ -1176,14 +1192,8 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+@@ -1176,14 +1199,8 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
                      }));
                  }),
              );

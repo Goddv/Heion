@@ -11,6 +11,7 @@
 <script type="module">
 const output = document.querySelector("output");
 const peers = [];
+let candidates = 0;
 let done = false;
 let stage = "creating peers";
 const timer = setTimeout(() => finish("FAIL timed out " + stage), 20000);
@@ -34,6 +35,11 @@ function route(source, target) {
   let pending = [];
   source.onicecandidate = ({candidate}) => {
     if (!candidate || !candidate.candidate) return;
+    const fields = candidate.candidate.split(/\s+/);
+    if (fields[2].toLowerCase() !== "udp" || fields[4] !== "127.0.0.1") {
+      return fail("expected only loopback UDP candidates");
+    }
+    candidates++;
     if (pending) pending.push(candidate);
     else target.addIceCandidate(candidate).catch(fail);
   };
@@ -57,22 +63,33 @@ try {
   const offer = route(local, remote);
   const answer = route(remote, local);
   remote.ondatachannel = ({channel}) => {
+    if (channel.label !== "loopback" || channel.protocol !== "heion" ||
+        channel.maxRetransmits !== 3 || channel.ordered || channel.id === null) {
+      return fail("incorrect channel metadata");
+    }
     channel.onerror = fail;
     channel.onmessage = ({data}) => {
       if (data !== "ping") return fail("wrong request");
       stage = "receiving reply";
-      channel.send("pong");
+      channel.send(new Uint8Array([0, 7, 255]));
     };
   };
-  const channel = local.createDataChannel("loopback");
+  const channel = local.createDataChannel("loopback", {
+    ordered: false, maxRetransmits: 3, protocol: "heion"
+  });
+  channel.binaryType = "arraybuffer";
   channel.onerror = fail;
   channel.onopen = () => {
     stage = "receiving request";
+    if (channel.readyState !== "open" || channel.id === null) return fail("channel not ready");
     channel.send("ping");
   };
   channel.onmessage = ({data}) => {
-    if (data !== "pong") return fail("wrong reply");
-    finish("PASS WebRTC offer, answer and bidirectional data");
+    if (!(data instanceof ArrayBuffer) || new Uint8Array(data).join() !== "0,7,255") {
+      return fail("wrong binary reply");
+    }
+    if (candidates === 0) return fail("no ICE candidates");
+    finish("PASS WebRTC offer, answer, local ICE, text and binary replies");
   };
   stage = "exchanging offer";
   await offer(await local.createOffer());
