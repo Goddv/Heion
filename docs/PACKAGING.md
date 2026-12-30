@@ -325,6 +325,13 @@ certificate bundle. Minimal X11 installations on Debian and Ubuntu need
 `libx11-xcb1`, `libxcursor1`, `libxi6` and `libxkbcommon-x11-0`. The Fedora
 equivalents are `libX11-xcb`, `libXcursor`, `libXi` and `libxkbcommon-x11`.
 
+The AppImage uses the host’s NSS and NSPR libraries with their matching
+runtime modules for encrypted call media. On minimal Debian and Ubuntu
+systems install `libnss3`. On Fedora install `nss`. The host also supplies
+Cairo, Pixman and libpng for compatibility with its GTK plugins. Preview
+builds test a two-way call in the AppImage as well as the installed Debian
+package on both architectures.
+
 For builds using system GStreamer, the AppImage relies on the host’s GLib,
 plugin scanner and plugins. On Debian-family systems with media enabled,
 install `gstreamer1.0-gl`, `gstreamer1.0-plugins-{base,good,bad,ugly}`,

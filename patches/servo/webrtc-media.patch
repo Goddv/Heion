@@ -1953,7 +1953,7 @@ index 5a991bc1f4a..8b70abbbd6a 100644
              play_state: gstreamer_play::PlayState::Stopped,
              paused: Cell::new(DEFAULT_PAUSED),
 diff --git a/components/media/backends/gstreamer/webrtc.rs b/components/media/backends/gstreamer/webrtc.rs
-index 0fab33cbe96..31fcb783607 100644
+index 0fab33cbe96..6f1d9c01289 100644
 --- a/components/media/backends/gstreamer/webrtc.rs
 +++ b/components/media/backends/gstreamer/webrtc.rs
 @@ -2,21 +2,23 @@
@@ -1963,7 +1963,8 @@ index 0fab33cbe96..31fcb783607 100644
  use std::collections::HashMap;
 +use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, UdpSocket};
  use std::sync::atomic::{AtomicUsize, Ordering};
- use std::sync::{Arc, Mutex};
+-use std::sync::{Arc, Mutex};
++use std::sync::{Arc, Mutex, Weak};
  use std::{cmp, mem};
 
  use glib;
@@ -1981,7 +1982,7 @@ index 0fab33cbe96..31fcb783607 100644
  use servo_media_webrtc::thread::InternalEvent;
  use servo_media_webrtc::{WebRtcController as WebRtcThread, *};
 
-@@ -36,9 +38,145 @@ pub struct MLineInfo {
+@@ -36,9 +38,163 @@ pub struct MLineInfo {
      /// The payload value of the given m-line
      payload: i32,
  }
@@ -2121,23 +2122,41 @@ index 0fab33cbe96..31fcb783607 100644
 +    }
 +}
 +
++// Own each registry entry as soon as the decoder creates it. A hang-up can
++// discard a queued OnAddStream event before the signalling thread sees it.
++struct RemoteTrack {
++    id: MediaStreamId,
++    source: AppSrc,
++}
++
++impl Drop for RemoteTrack {
++    fn drop(&mut self) {
++        // Setting the decoder to NULL does not send EOS to a separate player
++        // that still has the track attached.
++        let _ = self.source.end_of_stream();
++        unregister_stream(&self.id);
++    }
++}
++
++type RemoteTracks = Mutex<Vec<RemoteTrack>>;
++
  pub struct GStreamerWebRtcController {
 +    ice: Option<CandidatePolicy>,
      webrtc: gstreamer::Element,
      pipeline: gstreamer::Pipeline,
      /// We can't trigger a negotiation-needed event until we have streams, or otherwise
      /// a createOffer() call will lead to bad SDP. Instead, we delay negotiation.
-@@ -49,8 +187,9 @@ pub struct GStreamerWebRtcController {
+@@ -49,8 +205,9 @@ pub struct GStreamerWebRtcController {
      signaller: Box<dyn WebRtcSignaller>,
      /// All the streams that are actually connected to the webrtcbin (i.e., their presence has already
      /// been negotiated)
      streams: Vec<MediaStreamId>,
-+    receivers: Vec<MediaStreamId>,
++    receivers: Arc<RemoteTracks>,
      /// Disconnected streams that are waiting to be linked. Streams are
      /// only linked when:
      ///
      /// - An offer is made (all pending streams are flushed)
-@@ -71,13 +210,8 @@ pub struct GStreamerWebRtcController {
+@@ -71,13 +228,8 @@ pub struct GStreamerWebRtcController {
      request_pad_counter: usize,
      /// Streams need to be connected to the relevant sink pad, and we figure this out
      /// by keeping track of the caps of each m-line in the SDP.
@@ -2151,7 +2170,7 @@ index 0fab33cbe96..31fcb783607 100644
      remote_offer_generation: u32,
      _main_loop: glib::MainLoop,
      data_channels: Arc<Mutex<HashMap<DataChannelId, GStreamerWebRtcDataChannel>>>,
-@@ -141,17 +275,16 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
+@@ -141,17 +293,16 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
          Ok(())
      }
 
@@ -2171,7 +2190,7 @@ index 0fab33cbe96..31fcb783607 100644
              self.signaller.on_negotiation_needed(&self.thread);
          }
          Ok(())
-@@ -181,21 +314,64 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
+@@ -181,21 +332,64 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
          self.channel(id)?.send(message);
          Ok(())
      }
@@ -2242,7 +2261,7 @@ index 0fab33cbe96..31fcb783607 100644
                      // we have no streams
 
                      // If the pipeline starts playing and on-negotiation-needed is present before there are any
-@@ -204,13 +380,20 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
+@@ -204,10 +398,16 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
                  } else {
                      self.signaller.on_negotiation_needed(&self.thread);
                  }
@@ -2260,12 +2279,8 @@ index 0fab33cbe96..31fcb783607 100644
              },
              InternalEvent::OnAddStream(stream, ty) => {
                  self.pipeline.set_state(gstreamer::State::Playing)?;
-+                self.receivers.push(stream);
                  self.signaller.on_add_stream(&stream, ty);
-             },
-             InternalEvent::OnDataChannelEvent(channel_id, event) => {
-                 // Late notifications must not recreate a closed channel.
-@@ -225,17 +408,12 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
+@@ -225,17 +425,12 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
                  self.signaller
                      .on_data_channel_event(channel_id, event, &self.thread);
              },
@@ -2286,7 +2301,7 @@ index 0fab33cbe96..31fcb783607 100644
                  }
                  self.pipeline.set_state(gstreamer::State::Playing)?;
                  cb();
-@@ -278,8 +456,22 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
+@@ -278,8 +473,22 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
                      },
                  };
                  self.signaller.update_gathering_state(state);
@@ -2309,19 +2324,17 @@ index 0fab33cbe96..31fcb783607 100644
                  use gstreamer_webrtc::WebRTCICEConnectionState::*;
                  let val = self
                      .webrtc
-@@ -306,8 +498,11 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
+@@ -306,9 +515,8 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
      }
 
      fn quit(&mut self) {
          self.signaller.close();
-+        for stream in self.receivers.drain(..) {
-+            unregister_stream(&stream);
-+        }
-
+-
          if let Err(error) = self.pipeline.set_state(gstreamer::State::Null) {
              warn!("Could not stop WebRTC pipeline: {error:?}");
          }
-@@ -349,9 +544,14 @@ impl GStreamerWebRtcController {
+     }
+@@ -349,9 +557,14 @@ impl GStreamerWebRtcController {
          }
          let sdp = gstreamer_sdp::SDPMessage::parse_buffer(desc.sdp.as_bytes())?;
          if description_type == DescriptionType::Remote {
@@ -2337,7 +2350,7 @@ index 0fab33cbe96..31fcb783607 100644
          let answer = gstreamer_webrtc::WebRTCSessionDescription::new(ty, sdp);
          let thread = self.thread.clone();
          let remote_offer_generation = self.remote_offer_generation;
-@@ -361,9 +561,9 @@ impl GStreamerWebRtcController {
+@@ -361,9 +574,9 @@ impl GStreamerWebRtcController {
                  Err(_) => return,
                  _ => {},
              }
@@ -2348,7 +2361,7 @@ index 0fab33cbe96..31fcb783607 100644
                  cb,
                  description_type,
                  desc.type_,
-@@ -374,9 +574,9 @@ impl GStreamerWebRtcController {
+@@ -374,9 +587,9 @@ impl GStreamerWebRtcController {
          Ok(())
      }
 
@@ -2359,7 +2372,7 @@ index 0fab33cbe96..31fcb783607 100644
              let mut caps = gstreamer::Caps::new_empty();
              let caps_mut = caps.get_mut().expect("Fresh caps should be uniquely owned");
              // Data channels do not have RTP payload numbers. Do not let a
-@@ -387,11 +587,26 @@ impl GStreamerWebRtcController {
+@@ -387,11 +600,26 @@ impl GStreamerWebRtcController {
                      let Ok(pt @ 0..=127) = format.parse::<i32>() else {
                          continue;
                      };
@@ -2386,7 +2399,7 @@ index 0fab33cbe96..31fcb783607 100644
                  }
              }
              for s in caps_mut.iter_mut() {
-@@ -403,9 +618,9 @@ impl GStreamerWebRtcController {
+@@ -403,9 +631,9 @@ impl GStreamerWebRtcController {
              }
              // This info is not current until the promise from set-remote-description is resolved,
              // to avoid any races where we attempt to link streams before the promise resolves we
@@ -2397,7 +2410,7 @@ index 0fab33cbe96..31fcb783607 100644
                  // XXXManishearth in the (yet unsupported) case of dynamic stream addition and renegotiation
                  // this will need to be checked against the current set of streams
                  is_used: payload.is_none(),
-@@ -456,10 +671,9 @@ impl GStreamerWebRtcController {
+@@ -456,10 +684,9 @@ impl GStreamerWebRtcController {
                          .ok_or("Cannot request sink pad")?;
                  }
                  self.request_pad_counter = idx + 1;
@@ -2409,7 +2422,7 @@ index 0fab33cbe96..31fcb783607 100644
              })?;
              self.remote_mline_info[idx].is_used = true;
              let caps = stream.caps_with_payload(self.remote_mline_info[idx].payload);
-@@ -471,10 +685,9 @@ impl GStreamerWebRtcController {
+@@ -471,10 +698,9 @@ impl GStreamerWebRtcController {
                  .ok_or("Cannot request sink pad")?;
              src.link(&sink)?;
              self.streams.push(*stream_id);
@@ -2421,7 +2434,7 @@ index 0fab33cbe96..31fcb783607 100644
              })?;
              let caps = stream.caps_with_payload(self.pt_counter);
              self.pt_counter += 1;
-@@ -496,10 +709,9 @@ impl GStreamerWebRtcController {
+@@ -496,10 +722,9 @@ impl GStreamerWebRtcController {
      /// link_stream, but for all pending streams
      fn flush_pending_streams(&mut self, request_new_pads: bool) -> WebRtcResult {
          let pending_streams = std::mem::take(&mut self.pending_streams);
@@ -2433,7 +2446,25 @@ index 0fab33cbe96..31fcb783607 100644
              let stream = stream
                  .as_mut_any()
                  .downcast_mut::<GStreamerMediaStream>()
-@@ -557,8 +769,17 @@ impl GStreamerWebRtcController {
+@@ -525,15 +750,16 @@ impl GStreamerWebRtcController {
+             });
+
+         let thread = Arc::new(Mutex::new(self.thread.clone()));
+         self.webrtc.connect_pad_added({
++            let receivers = Arc::downgrade(&self.receivers);
+             let pipeline_weak = self.pipeline.downgrade();
+             move |_element, pad| {
+                 let Some(pipe) = pipeline_weak.upgrade() else {
+                     warn!("Pipeline already deallocated");
+                     return;
+                 };
+-                process_new_stream(pad, &pipe, thread.clone());
++                process_new_stream(pad, &pipe, thread.clone(), receivers.clone());
+             }
+         });
+
+         // gstreamer needs Sync on these callbacks for some reason
+@@ -557,8 +783,17 @@ impl GStreamerWebRtcController {
                      .internal_event(InternalEvent::UpdateSignalingState);
                  None
              });
@@ -2451,7 +2482,7 @@ index 0fab33cbe96..31fcb783607 100644
              .connect("notify::ice-connection-state", false, move |_values| {
                  thread
                      .lock()
-@@ -602,9 +823,12 @@ impl GStreamerWebRtcController {
+@@ -602,9 +837,12 @@ impl GStreamerWebRtcController {
                  thread_.internal_event(InternalEvent::OnDataChannelEvent(
                      id,
                      DataChannelEvent::NewChannel(options),
@@ -2465,7 +2496,7 @@ index 0fab33cbe96..31fcb783607 100644
              });
 
          self.pipeline.set_state(gstreamer::State::Ready)?;
-@@ -624,34 +848,17 @@ pub fn construct(
+@@ -624,34 +862,17 @@ pub fn construct(
      let webrtc = gstreamer::ElementFactory::make("webrtcbin")
          .name("sendrecv")
          .build()
@@ -2497,12 +2528,12 @@ index 0fab33cbe96..31fcb783607 100644
          remote_mline_info: vec![],
 -        pending_remote_mline_info: vec![],
          streams: vec![],
-+        receivers: vec![],
++        receivers: Arc::default(),
          pending_streams: vec![],
          pt_counter: 96,
          request_pad_counter: 0,
          remote_offer_generation: 0,
-@@ -668,94 +875,151 @@ fn on_offer_or_answer_created(
+@@ -668,94 +889,157 @@ fn on_offer_or_answer_created(
      ty: SdpType,
      reply: &gstreamer::StructureRef,
      cb: Box<dyn FnOnce(SessionDescription) + Send + 'static>,
@@ -2556,6 +2587,7 @@ index 0fab33cbe96..31fcb783607 100644
      pipe: &gstreamer::Pipeline,
      thread: Arc<Mutex<WebRtcThread>>,
 -    pad: &gstreamer::Pad,
++    receivers: Weak<RemoteTracks>,
  ) {
 -    let decodebin = gstreamer::ElementFactory::make("decodebin")
 -        .build()
@@ -2582,10 +2614,13 @@ index 0fab33cbe96..31fcb783607 100644
 +        let pipeline = pipe.downgrade();
 +        move |_, pad| {
 +            let Some(pipe) = pipeline.upgrade() else {
++                return;
++            };
++            let Some(receivers) = receivers.upgrade() else {
                  return;
              };
 -            on_incoming_decodebin_stream(pad, &pipe, thread.clone(), &name);
-+            if let Err(error) = on_incoming_decodebin_stream(pad, &pipe, &thread) {
++            if let Err(error) = on_incoming_decodebin_stream(pad, &pipe, &thread, &receivers) {
 +                warn!("Could not receive a media track: {error:?}");
 +            }
          }
@@ -2636,6 +2671,7 @@ index 0fab33cbe96..31fcb783607 100644
 -            MediaStreamType::Audio,
 -        )
 +    thread: &Mutex<WebRtcThread>,
++    receivers: &RemoteTracks,
 +) -> WebRtcResult {
 +    // The incoming RTP pad can still have template caps. Only once the
 +    // decoder exposes a raw pad can we reliably identify what it carries.
@@ -2644,7 +2680,7 @@ index 0fab33cbe96..31fcb783607 100644
 +        Some("video/x-raw") => MediaStreamType::Video,
 +        Some("audio/x-raw") => MediaStreamType::Audio,
 +        _ => return Err("Unsupported remote media".into()),
-     };
++    };
 +    // Playback and decoding have independent state transitions. Pairing
 +    // proxy pads mid-stream can deliver a frame before stream-start or
 +    // segment, leaving playbin with audio and a permanently blank picture.
@@ -2661,7 +2697,7 @@ index 0fab33cbe96..31fcb783607 100644
 +        MediaStreamType::Audio => gstreamer_audio::AudioInfo::from_caps(&caps)
 +            .map(|info| (u64::from(info.rate()) * u64::from(info.bpf()) / 25).max(1))
 +            .unwrap_or(1),
-+    };
+     };
 +    let receiver = source.downgrade();
 +    let end = receiver.clone();
 +    let callbacks = AppSinkCallbacks::builder()
@@ -2695,7 +2731,8 @@ index 0fab33cbe96..31fcb783607 100644
 +    let sinkpad = sink.static_pad("sink").ok_or("Missing decoded track sink")?;
 +    pad.link(&sinkpad)?;
 +    sink.sync_state_with_parent()?;
-+    let stream = GStreamerMediaStream::create_remote(ty, source.upcast());
++    let stream = GStreamerMediaStream::create_remote(ty, source.clone().upcast());
++    receivers.lock().unwrap().push(RemoteTrack { id: stream, source });
      thread
          .lock()
          .unwrap()

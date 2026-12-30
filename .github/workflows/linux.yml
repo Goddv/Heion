@@ -614,6 +614,14 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: ./scripts/smoke-linux-package.sh "$PWD"/target/linux/*.AppImage
 
+      - name: Test a two-way synthetic call in the AppImage
+        if: inputs.preview
+        timeout-minutes: 5
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' python3 scripts/smoke-webrtc-call.py "$PWD"/target/linux/*.AppImage
+
       - name: Store screenshots
         # The new tab page in light and dark, as Linux draws it, for the
         # AppStream metadata and the store listings. Advisory, like the launch.

@@ -37,6 +37,8 @@
 - Video calls can use a site’s relay server. Echo cancellation helps keep
   the other person’s voice out of your microphone. Compatibility with
   calling services and hardware is still being tested.
+- On Linux, the AppImage fixes a problem where calls connected but
+  nobody could hear or see the other person.
 - Stopping the microphone clears the site's level meter and lets other
   sounds on the page keep playing. Calls now work when a site requests
   44.1 kHz microphone input.

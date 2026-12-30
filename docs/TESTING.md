@@ -261,6 +261,9 @@ place of ⌘ for these shortcuts on Windows and Linux.
       on a host with only OpenSSL 4 by default. Check the Debian package's
       runtime dependencies. Run a relayed call using the AppImage, then
       repeat using the tarball with its required system libraries.
+      Verify that each side receives sound and a moving picture. A connected
+      status alone can hide a missing NSS module. Hang up while the other
+      side is still starting its camera, then call again in the same tab.
 - [ ] On **each** physical device run `python3 -m http.server 8000 --bind 127.0.0.1 --directory tests`
       and open [Test a call](http://127.0.0.1:8000/webrtc-devices.html) in Heion.
       This [standalone page](../tests/webrtc-devices.html) needs only a

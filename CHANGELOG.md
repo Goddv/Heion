@@ -72,7 +72,11 @@ offline and leave your permissions and sites unchanged.
 - Attach both inputs before starting a local call preview. Preserve the
   device indicator when capture starts before the page body arrives.
 - Send stream metadata before decoded call frames, even when the remote
-  player attaches late. Queue at most one video frame or 40 ms of audio.
+  player attaches late. Limit the queue to one video frame or about 40 ms
+  of audio. Release incoming tracks even if a call ends during setup.
+- Keep the AppImage’s NSS and NSPR libraries with their host modules so
+  calls can exchange media after connecting. Use the host’s Cairo, Pixman
+  and libpng for GTK plugins. Test calls in the AppImage on both Linux CPUs.
 - Bound the Web Audio microphone queue and resample to the context rate.
   Keep the audio graph running after capture ends and clear stale meter samples.
 - Use Brave’s adblock-rust with bundled EasyList and EasyPrivacy rules.

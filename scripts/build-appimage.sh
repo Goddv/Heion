@@ -151,6 +151,12 @@ HOST_LIBRARIES=(
     'libsystemd.so*' 'libdbus-1.so*' 'libgcrypt.so*' 'libgpg-error.so*'
     'libcap.so*' 'libapparmor.so*' 'liblz4.so*' 'liblzma.so*' 'libzstd.so*'
     'libbz2.so*' 'libz.so*'
+    # libsrtp loads NSS, which in turn loads its crypto modules at runtime.
+    # Mixing the build host's NSS with the user's modules connects ICE but
+    # stops SRTP. Keep NSS and NSPR together on the host.
+    'libnss3.so' 'libnssutil3.so' 'libnspr4.so' 'libplc4.so' 'libplds4.so'
+    # Host GTK plugins need the host's Cairo and PNG symbols.
+    'libcairo.so*' 'libpixman-1.so*' 'libpng16.so*'
     'libGL.so*' 'libEGL.so*' 'libGLdispatch.so*' 'libGLX.so*' 'libOpenGL.so*'
     'libglapi.so*' 'libgbm.so*' 'libdrm.so*' 'libvulkan.so*'
     'libX11.so*' 'libX11-xcb.so*' 'libxcb*.so*' 'libwayland-*.so*'
