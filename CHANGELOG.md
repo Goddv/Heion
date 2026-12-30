@@ -38,7 +38,8 @@ left and right arrow keys or drag the handle. Your own sidebar stays put.
   marker and respect Reduce Motion.
 - Route WebRTC data channels through GStreamer and settle description
   promises from the backend. Limit ICE to loopback UDP pending private
-  host candidate support. Bundle libnice and the transports on Linux.
+  host candidate support. Stop workers when their page is discarded and
+  bundle libnice and the transports on Linux.
 - Update Linux D-Bus dependencies to zbus 6.11.0, zbus 5.19.2 and
   zvariant 5.15.2. Remove the earlier zbus audit exception. See
   [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html)

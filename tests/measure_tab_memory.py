@@ -4,6 +4,7 @@ Run from any directory with Python 3.10+ and a path to Heion.app.
 By default the page replaces itself to exclude Back history. Pass --tabs to
 open twelve pages together and measure again after asking them to close.
 Add --image to load the same full-resolution image in each of those tabs.
+Use --peers alone to check that discarding a page stops its WebRTC workers.
 """
 
 import argparse
@@ -42,6 +43,29 @@ addEventListener('load', () => {
         location.replace(url);
     }, 350);
 });
+</script>"""
+
+
+# Deliberately keep peers alive until document teardown. The fourth page
+# opens none so we can count workers after three rounds of navigation.
+PEERS = """<!doctype html><title>WebRTC worker lifetime</title>
+<script type="module">
+const url = new URL(location);
+const step = Number(url.searchParams.get("step"));
+await new Promise(resolve => setTimeout(resolve, 1700));
+await fetch('/seen/' + step);
+if (step < 4) {
+    window.peers = [];
+    for (let n = 0; n < 5; n++) {
+        const peer = new RTCPeerConnection({iceServers: []});
+        peers.push(peer);
+        peer.createDataChannel('lifetime');
+        const offer = await peer.createOffer();
+        if (!offer.sdp.includes("m=application")) throw Error("No data channel");
+    }
+    url.searchParams.set("step", step + 1);
+    location.replace(url);
+}
 </script>"""
 
 
@@ -88,15 +112,17 @@ if (picture) {
 </script>"""
 
 
-def handler(seen, closing, close, image=False):
+def handler(seen, closing, close, image=False, peers=False):
     tab = TAB
     if image:
         # Count a tab only after the browser has actually loaded its image.
         picture = (ROOT / "assets/screenshots/heion-page-light.png").read_bytes()
         tab = TAB.replace("<main>", '<img width="220" height="160" alt=""><main>')
     index = (OPENER if closing else PAGE + ARTICLES + NEXT).encode()
+    if peers:
+        index = PEERS.encode()
     responses = {**seen, **closing}
-    wait_for = {f"/ready/{i}": seen[f"/seen/{i}"] for i in range(1, 13)}
+    wait_for = {f"/ready/{i}": seen[f"/seen/{i}"] for i in range(1, len(seen) + 1)}
     # Sequence acknowledgements so a burst of simultaneous requests cannot
     # overflow the local HTTP server's listen queue.
     for path, event in closing.items():
@@ -171,7 +197,12 @@ def wait_for_pages(browser, events):
         print(f"First to last page  {time.monotonic() - start:.2f} s")
 
 
-def measure(app, home, server, seen, closing, close):
+def worker_count(browser):
+    lines = subprocess.check_output(["ps", "-M", str(browser.pid)]).splitlines()
+    return len(lines) - 1  # omit the column headings
+
+
+def measure(app, home, server, seen, closing, close, peers=False):
     profile = home / "Library/Application Support/Heion"
     profile.mkdir(parents=True)
     settings = json.loads((ROOT / "assets/default-settings.json").read_text())
@@ -203,8 +234,15 @@ def measure(app, home, server, seen, closing, close):
     print(app, flush=True)
     with subprocess.Popen([app / "Contents/MacOS/Heion"], cwd=home, env=env) as browser:
         try:
+            if peers:
+                if not seen["/seen/1"].wait(timeout=30):
+                    raise RuntimeError("The first WebRTC page did not load")
+                first = worker_count(browser)
             wait_for_pages(browser, seen)
             snapshot(browser, "12 tabs open" if closing else "Last page")
+            if peers:
+                last = worker_count(browser)
+                print(f"Threads before {first}, after discard {last}")
             if closing:
                 close.set()
                 wait_for_pages(browser, closing)
@@ -225,25 +263,28 @@ def measure(app, home, server, seen, closing, close):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
-    parser.add_argument("--tabs", action="store_true", help="open and close 12 tabs")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--peers", action="store_true", help="discard pages with open peers")
+    mode.add_argument("--tabs", action="store_true", help="open and close 12 tabs")
     parser.add_argument("--image", action="store_true", help="repeat a PNG across tabs")
     args = parser.parse_args()
     if args.image and not args.tabs:
         parser.error("--image requires --tabs")
     if sys.platform != "darwin" or not (args.app / "Contents/MacOS/Heion").is_file():
         parser.error("Pass the path to a local Heion.app on macOS")
-    events = {f"/seen/{n}": threading.Event() for n in range(1, 13)}
+    pages = 4 if args.peers else 12
+    events = {f"/seen/{n}": threading.Event() for n in range(1, pages + 1)}
     closing = (
         {f"/closing/{n}": threading.Event() for n in range(1, 13)} if args.tabs else {}
     )
     close = threading.Event()
-    page_handler = handler(events, closing, close, args.image)
+    page_handler = handler(events, closing, close, args.image, args.peers)
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), page_handler) as local:
         threading.Thread(target=local.serve_forever, daemon=True).start()
         try:
             with tempfile.TemporaryDirectory() as directory:
                 measure(
-                    args.app.resolve(), Path(directory), local, events, closing, close
+                    args.app.resolve(), Path(directory), local, events, closing, close, args.peers
                 )
         finally:
             local.shutdown()

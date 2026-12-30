@@ -21,7 +21,8 @@
 - The active tab marker moves smoothly when you change direction.
   Reduce Motion keeps it still.
 - Web pages can exchange WebRTC data on this device. Connections to
-  other devices are still unavailable.
+  other devices are still unavailable. Leaving a page releases any local
+  connections it left open.
 - On Linux, Heion handles malformed desktop messages that could interrupt
   desktop services or consume excessive memory.
 

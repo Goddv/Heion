@@ -1,8 +1,9 @@
 # Tab memory in Heion 0.3.1
 
-The biggest saving came after navigating away from a document that the
-browser could discard. Keeping twelve pages open saved less. The numbers
-below measure the whole Heion process on one Apple Silicon Mac.
+Two workloads showed substantial savings on one Apple Silicon Mac. One
+replaced a document repeatedly. The other kept twelve pages showing the
+same large picture open. Twelve text-only tabs changed very little.
+The numbers below measure the whole Heion process.
 
 ## Repeat the comparison
 
@@ -13,6 +14,8 @@ Avoid unrelated workloads and keep the window state consistent.
 ```sh
 python3 tests/measure_tab_memory.py /path/to/Heion.app
 python3 tests/measure_tab_memory.py --tabs /path/to/Heion.app
+python3 tests/measure_tab_memory.py --tabs --image /path/to/Heion.app
+python3 tests/measure_tab_memory.py --peers /path/to/Heion.app
 ```
 
 [The benchmark](../tests/measure_tab_memory.py) starts a loopback server
@@ -27,8 +30,39 @@ times over six seconds. It terminates only the process it started.
   the control page asks them to close. The script waits for all twelve
   acknowledgements before the next idle interval. An acknowledgement
   means the page received the request. Reclaiming the memory takes longer.
+- **Repeated picture** uses the same open tabs, each loading the same
+  2200 × 1600 PNG from one origin. Each must finish loading before it
+  reports ready. A single decoded RGBA copy takes about 13.4 MiB.
+- **Peer lifetime** creates five local WebRTC data channels on each of
+  three successive pages. Each page navigates away without closing them.
+  A fourth page opens none. Compare process thread counts before setup
+  and after the fourth page settles. Some system workers may stay warm.
 
-## What changed on this Mac
+## Live tabs during 0.3.1 development
+
+The first column is the initial 0.3.1 build at `b1057dc`. The second is a
+development build with shared raster pixels. Both use the same Servo
+revisions, features and screen scale. These are medians of three trials
+per workload. All twelve tabs stayed awake alongside the control page.
+Some runs overlapped with compilation.
+
+| Whole-process measurement | Initial 0.3.1 | Shared pixels |
+| --- | ---: | ---: |
+| RSS with repeated picture | 459.7 MiB | 312.1 MiB |
+| Physical footprint with repeated picture | 493.2 MiB | 346.1 MiB |
+| RSS with text only | 269.3 MiB | 270.2 MiB |
+| Physical footprint with text only | 282.0 MiB | 283.0 MiB |
+
+Repeated pictures saved 147.6 MiB of RSS (32.1%). The text-only change
+was under 1 MiB. Expect less benefit when each page has different images.
+The [image cache patch](../patches/servo/share-raster-pixels.patch) checks the
+requesting origin, URL and CORS mode, then compares every byte outside the
+cache lock. Only readable, identical raster buffers of at least 64 KiB can
+share storage. A separate pool handles private pages. Each pool holds at
+most 1,024 weak references. The page still owns its request, render key
+and animation state.
+
+## Earlier comparison with 0.3.0
 
 These are medians of three trials per build on macOS 27.4 arm64, using
 optimised local bundles with Media Source Extensions and engine downloads.

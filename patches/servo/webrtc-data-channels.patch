@@ -577,10 +577,51 @@ index 55c98253b56..bc5ff1958b2 100644
          *self.binary_type.borrow_mut() = value.traced();
          Ok(())
 diff --git a/components/script/dom/webrtc/rtcpeerconnection.rs b/components/script/dom/webrtc/rtcpeerconnection.rs
-index d67f8838707..fb0361cbf77 100644
+index d67f8838707..188cfa77173 100644
 --- a/components/script/dom/webrtc/rtcpeerconnection.rs
 +++ b/components/script/dom/webrtc/rtcpeerconnection.rs
-@@ -518,15 +518,22 @@ impl RTCPeerConnection {
+@@ -169,9 +169,8 @@ impl WebRtcSignaller for RTCSignaller {
+         channel: DataChannelId,
+         event: DataChannelEvent,
+         _: &WebRtcController,
+     ) {
+-        // XXX(ferjm) get label and options from channel properties.
+         let this = self.trusted.clone();
+         self.task_source
+             .queue(task!(on_data_channel_event: move |cx| {
+                 let this = this.root();
+@@ -216,18 +215,24 @@ impl RTCPeerConnection {
+         cx: &mut JSContext,
+         window: &Window,
+         proto: Option<HandleObject>,
+     ) -> DomRoot<RTCPeerConnection> {
+-        let peer_connection = reflect_weak_referenceable_dom_object_with_proto(
++        reflect_weak_referenceable_dom_object_with_proto(
+             cx,
+             Rc::new(RTCPeerConnection::new_inherited()),
+             window,
+             proto,
+-        );
+-        let signaller = peer_connection.make_signaller();
+-        *peer_connection.controller.safe_borrow_mut(cx) =
+-            Some(ServoMedia::get().create_webrtc(signaller));
+-        peer_connection
++        )
++    }
++
++    /// The signaller holds a Trusted peer until its worker exits. A discarded
++    /// document will never call close(), so end the worker without firing JS.
++    pub(crate) fn stop_on_discard(&self) {
++        if !self.is_closed.replace(true) {
++            if let Some(controller) = self.controller.borrow().as_ref() {
++                controller.quit();
++            }
++        }
+     }
+
+     /// <https://w3c.github.io/webrtc-pc/#chain-an-asynchronous-operation>
+     fn chain_operation(&self, cx: &mut CurrentRealm, operation: Operation) -> RootedPromise {
+@@ -518,15 +523,22 @@ impl RTCPeerConnection {
              return;
          }
 
@@ -606,7 +647,7 @@ index d67f8838707..fb0361cbf77 100644
                  );
 
                  let event = RTCDataChannelEvent::new(
-@@ -551,14 +558,14 @@ impl RTCPeerConnection {
+@@ -551,14 +563,14 @@ impl RTCPeerConnection {
                          return;
                      };
 
@@ -623,7 +664,7 @@ index d67f8838707..fb0361cbf77 100644
              },
          };
      }
-@@ -765,9 +772,12 @@ impl RTCPeerConnection {
+@@ -765,9 +777,12 @@ impl RTCPeerConnection {
                  networking_task_source.queue(task!(created_offer_at_backend: move |cx| {
                      let connection = trusted_connection.root();
                      let promise = trusted_promise.root(cx);
@@ -637,7 +678,7 @@ index d67f8838707..fb0361cbf77 100644
                      // Step 4. Let offer be a newly created RTCSessionDescriptionInit dictionary
                      // with its type member initialized to the string "offer" and its sdp member
                      // initialized to sdpString.
-@@ -884,9 +894,12 @@ impl RTCPeerConnection {
+@@ -884,9 +899,12 @@ impl RTCPeerConnection {
                  networking_task_source.queue(task!(created_answer_at_backend: move |cx| {
                      let connection = trusted_connection.root();
                      let promise = trusted_promise.root(cx);
@@ -651,7 +692,22 @@ index d67f8838707..fb0361cbf77 100644
                      // Step 4. Let answer be a newly created RTCSessionDescriptionInit dictionary
                      // with its type member initialized to the string "answer" and its sdp member
                      // initialized to sdpString.
-@@ -1068,10 +1081,13 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+@@ -947,8 +965,14 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+         //
+         // NOTE: Internal slots are initialized by `RTCPeerConnection::new` in Step 2.
+         connection.set_configuration(cx, configuration.clone())?;
+
++        // Invalid configurations must not start a self-retaining controller.
++        let signaller = connection.make_signaller();
++        *connection.controller.safe_borrow_mut(cx) =
++            Some(ServoMedia::get().create_webrtc(signaller));
++        window.track_peer_connection(&connection);
++
+         // TODO: The list of internal slots is incomplete.
+         // Step 9. Let connection have an [[IsClosed]] internal slot, initialized to false.
+         // Step 10. Let connection have a [[NegotiationNeeded]] internal slot, initialized to false.
+         // Step 11. Let connection have an [[SctpTransport]] internal slot, initialized to null.
+@@ -1068,10 +1092,13 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
          &self,
          current_realm: &mut CurrentRealm,
          desc: &RTCSessionDescriptionInit,
@@ -666,7 +722,7 @@ index d67f8838707..fb0361cbf77 100644
          let desc: SessionDescription = desc.convert();
          let trusted_promise = TrustedPromise::from(&p);
          let task_source = self
-@@ -1084,10 +1100,15 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+@@ -1084,10 +1111,15 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
              .as_ref()
              .unwrap()
              .set_local_description(
@@ -683,7 +739,7 @@ index d67f8838707..fb0361cbf77 100644
                          // dance between pending/current local/remote descriptions
                          let this = this.root();
                          let desc = desc.convert();
-@@ -1103,14 +1124,8 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+@@ -1103,14 +1135,8 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
                      }));
                  }),
              );
@@ -698,7 +754,7 @@ index d67f8838707..fb0361cbf77 100644
      }
 
      /// <https://w3c.github.io/webrtc-pc/#dom-peerconnection-localdescription>
-@@ -1141,10 +1156,13 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+@@ -1141,10 +1167,13 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
          &self,
          current_realm: &mut CurrentRealm,
          desc: &RTCSessionDescriptionInit,
@@ -713,7 +769,7 @@ index d67f8838707..fb0361cbf77 100644
          let desc: SessionDescription = desc.convert();
          let trusted_promise = TrustedPromise::from(&p);
          let task_source = self
-@@ -1157,10 +1175,15 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+@@ -1157,10 +1186,15 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
              .as_ref()
              .unwrap()
              .set_remote_description(
@@ -730,7 +786,7 @@ index d67f8838707..fb0361cbf77 100644
                          // dance between pending/current local/remote descriptions
                          let this = this.root();
                          let desc = desc.convert();
-@@ -1176,14 +1199,8 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
+@@ -1176,14 +1210,8 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
                      }));
                  }),
              );
@@ -745,3 +801,54 @@ index d67f8838707..fb0361cbf77 100644
      }
 
      /// <https://w3c.github.io/webrtc-pc/#dom-peerconnection-remotedescription>
+diff --git a/components/script/dom/window/window.rs b/components/script/dom/window/window.rs
+index 515f7601cdd..3363c543d98 100644
+--- a/components/script/dom/window/window.rs
++++ b/components/script/dom/window/window.rs
+@@ -184,8 +184,9 @@ use crate::dom::performance::performance::Performance;
+ use crate::dom::performanceresourcetiming::InitiatorType;
+ use crate::dom::promise::RootedPromise;
+ use crate::dom::reporting::reportingendpoint::{ReportingEndpoint, SendReportsToEndpoints};
+ use crate::dom::reporting::reportingobserver::ReportingObserver;
++use crate::dom::rtcpeerconnection::RTCPeerConnection;
+ use crate::dom::scrolling_box::ScrollAxisState;
+ use crate::dom::selection::Selection;
+ use crate::dom::selection_range::RootedSelectionBoundary;
+ use crate::dom::serviceworker::cachestorage::CacheStorage;
+@@ -399,8 +400,11 @@ pub(crate) struct Window {
+     current_state: Cell<WindowState>,
+
+     error_reporter: CSSErrorReporter,
+
++    /// Stop peer workers on teardown, without retaining closed peers.
++    peer_connections: DOMTracker<RTCPeerConnection>,
++
+     /// All the MediaQueryLists we need to update
+     media_query_lists: DOMTracker<MediaQueryList>,
+
+     #[cfg(feature = "bluetooth")]
+@@ -591,9 +595,14 @@ impl Window {
+     pub(crate) fn set_exists_mut_observer(&self) {
+         self.exists_mut_observer.set(true);
+     }
+
++    pub(crate) fn track_peer_connection(&self, peer: &RTCPeerConnection) {
++        self.peer_connections.track(peer);
++    }
++
+     fn clear_js_runtime_common(&self) {
++        self.peer_connections.for_each(|peer| peer.stop_on_discard());
+         self.stop_geolocation_watches();
+         self.as_global_scope()
+             .remove_web_messaging_and_dedicated_workers_infra();
+         self.current_state.set(WindowState::Zombie);
+@@ -4485,8 +4494,9 @@ impl Window {
+             devtools_marker_sender: Default::default(),
+             #[cfg(feature = "devtools")]
+             devtools_markers: Default::default(),
+             error_reporter,
++            peer_connections: DOMTracker::new(),
+             media_query_lists: DOMTracker::new(),
+             #[cfg(feature = "bluetooth")]
+             test_runner: Default::default(),
+             #[cfg(feature = "webgl")]
