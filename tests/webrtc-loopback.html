@@ -68,26 +68,40 @@ try {
   const offer = route(local, remote);
   const answer = route(remote, local);
   let round = 0;
-  let received;
-  let opens;
-  let closes;
   function openChannel() {
-    const label = "loopback-" + ++round;
-    received = new Set();
-    opens = closes = 0;
-    function closed() {
-      if (++closes !== 2) return;
-      if (round < 3) openChannel();
-      else finish("PASS WebRTC offer, answer, local ICE, text and binary replies, channel reuse");
+    const number = ++round;
+    const label = "loopback-" + number;
+    stage = "opening channel " + number;
+    const received = new Set();
+    const opens = new Set();
+    const closes = new Set();
+    let remoteClosing = false;
+    function opened(side) {
+      if (opens.has(side)) return fail("duplicate " + side + " open on " + label);
+      opens.add(side);
+    }
+    function closed(side, channel) {
+      if (side === "remote" && !remoteClosing) return fail("missing remote closing event");
+      if (channel.readyState !== "closed") return fail(side + " close fired too early");
+      if (closes.has(side)) return fail("duplicate " + side + " close on " + label);
+      closes.add(side);
+      if (closes.size !== 2) {
+        stage = "closing channel " + number + " (" + side + " closed)";
+        return;
+      }
+      if (number < 3) openChannel();
+      else closeWhileConnecting();
     }
     const localChannel = local.createDataChannel(label, {
       ordered: false, maxRetransmits: 3, protocol: "heion"
     });
     localChannel.binaryType = "arraybuffer";
     localChannel.onerror = fail;
-    localChannel.onclose = closed;
+    localChannel.onclosing = () => fail("unexpected local closing event");
+    localChannel.onclose = () => closed("local", localChannel);
     localChannel.onopen = () => {
-      stage = "receiving request";
+      opened("local");
+      stage = "receiving request " + number;
       if (localChannel.readyState !== "open" || localChannel.id === null) {
         return fail("channel not ready");
       }
@@ -99,8 +113,8 @@ try {
         received.add("binary");
       } else return fail("wrong reply");
       if (received.size !== 2) return;
-      if (opens !== 1 || candidates === 0) return fail("missing open or ICE candidate");
-      stage = "closing channel " + round;
+      if (opens.size !== 2 || candidates === 0) return fail("missing open or ICE candidate");
+      stage = "closing channel " + number + " (neither closed)";
       localChannel.close();
       localChannel.close();
       if (localChannel.readyState !== "closing") return fail("channel still open");
@@ -112,22 +126,39 @@ try {
       }
       if (channel.readyState !== "open") return fail("remote channel not ready");
       channel.onerror = fail;
-      channel.onclose = closed;
-      channel.onopen = () => { if (++opens !== 1) fail("duplicate open event"); };
+      channel.onclosing = () => {
+        if (remoteClosing || channel.readyState !== "closing") return fail("remote closing state");
+        remoteClosing = true;
+      };
+      channel.onclose = () => closed("remote", channel);
+      channel.onopen = () => opened("remote");
       channel.onmessage = ({data}) => {
         if (data !== "ping") return fail("wrong request");
-        stage = "receiving reply " + round;
+        stage = "receiving reply " + number;
         channel.send(new Uint8Array([0, 7, 255]));
       };
       channel.send("hello");
     };
+  }
+  function closeWhileConnecting() {
+    stage = "closing a connecting channel";
+    remote.ondatachannel = () => {};
+    const channel = local.createDataChannel("cancel");
+    channel.onopen = () => fail("cancelled channel opened");
+    channel.onclosing = () => fail("unexpected local closing event");
+    channel.onclose = () => {
+      if (channel.readyState !== "closed") return fail("cancelled channel still open");
+      finish("PASS WebRTC offer, answer, local ICE, text and binary replies, channel reuse");
+    };
+    channel.close();
+    if (channel.readyState !== "closing") return fail("cancelled channel still connecting");
   }
   openChannel();
   stage = "exchanging offer";
   await offer(await local.createOffer());
   stage = "exchanging answer";
   await answer(await remote.createAnswer());
-  stage = "opening channel";
+  if (stage === "exchanging answer") stage = "opening channel 1";
 } catch (error) {
   fail(error);
 }

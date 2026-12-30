@@ -16,9 +16,20 @@ index 9df0afc1ee9..e8b95b60b94 100644
 
  pub struct DummyAudioDecoder;
 diff --git a/components/media/backends/gstreamer/datachannel.rs b/components/media/backends/gstreamer/datachannel.rs
-index 1b0d244e903..f1a81b7ed6b 100644
+index 1b0d244e903..55b1462aa2c 100644
 --- a/components/media/backends/gstreamer/datachannel.rs
 +++ b/components/media/backends/gstreamer/datachannel.rs
+@@ -1,9 +1,9 @@
+ /* This Source Code Form is subject to the terms of the Mozilla Public
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+-use std::sync::Mutex;
++use std::sync::{Arc, Mutex, Once};
+
+ use glib::prelude::*;
+ use gstreamer_webrtc::{WebRTCDataChannel, WebRTCDataChannelState};
+ use servo_media_webrtc::thread::InternalEvent;
 @@ -11,12 +11,11 @@ use servo_media_webrtc::{
      DataChannelEvent, DataChannelId, DataChannelInit, DataChannelMessage, DataChannelState,
      WebRtcController as WebRtcThread, WebRtcError,
@@ -33,7 +44,7 @@ index 1b0d244e903..f1a81b7ed6b 100644
 
  impl GStreamerWebRtcDataChannel {
      pub fn new(
-@@ -34,18 +33,18 @@ impl GStreamerWebRtcDataChannel {
+@@ -34,127 +33,120 @@ impl GStreamerWebRtcDataChannel {
 
          if let Some(max_packet_life_time) = init.max_packet_life_time {
              init_struct.set_value(
@@ -53,64 +64,207 @@ index 1b0d244e903..f1a81b7ed6b 100644
 +            init_struct.set_value("id", (id as i32).to_send_value());
          }
 
-         let channel = webrtc
-             .emit_by_name::<Option<WebRTCDataChannel>>(
-@@ -53,28 +52,28 @@ impl GStreamerWebRtcDataChannel {
-                 &[&label, &init_struct],
-             )
-             .ok_or_else(|| "GStreamer did not create the data channel".to_owned())?;
-
--        GStreamerWebRtcDataChannel::from(servo_channel_id, channel, thread)
--    }
+-        let channel = webrtc
+-            .emit_by_name::<Option<WebRTCDataChannel>>(
+-                "create-data-channel",
+-                &[&label, &init_struct],
+-            )
+-            .ok_or_else(|| "GStreamer did not create the data channel".to_owned())?;
 -
+-        GStreamerWebRtcDataChannel::from(servo_channel_id, channel, thread)
++        // A second channel on an established SCTP association can open
++        // before create-data-channel returns. GStreamer 1.22+ emits
++        // prepare-data-channel synchronously before starting negotiation.
++        // Our controller serializes local creates. Remote channels can
++        // arrive concurrently and are announced separately by webrtcbin.
++        let id = *servo_channel_id;
++        let thread = thread.clone();
++        let installed = Arc::new(Once::new());
++        let install = move |channel: &WebRTCDataChannel| {
++            installed.call_once(|| Self::watch(id, channel, &thread, true));
++        };
++        let prepare =
++            glib::subclass::SignalId::lookup("prepare-data-channel", webrtc.type_()).map(|_| {
++                let install = install.clone();
++                webrtc.connect("prepare-data-channel", false, move |values| {
++                    if values[2].get::<bool>().ok()? {
++                        install(&values[1].get::<WebRTCDataChannel>().ok()?);
++                    }
++                    None
++                })
++            });
++
++        let channel = webrtc.emit_by_name::<Option<WebRTCDataChannel>>(
++            "create-data-channel",
++            &[&label, &init_struct],
++        );
++        if let Some(handler) = prepare {
++            webrtc.disconnect(handler);
++        }
++        let channel =
++            channel.ok_or_else(|| "GStreamer did not create the data channel".to_owned())?;
++        // Older GStreamer versions have no preparation signal.
++        install(&channel);
++        Ok(Self { channel })
+     }
+
 -    pub fn from(
 -        id: &DataChannelId,
 -        channel: WebRTCDataChannel,
 -        thread: &WebRtcThread,
 -    ) -> Result<Self, String> {
 -        let id_ = *id;
-+        let id_ = *servo_channel_id;
-         let thread_ = Mutex::new(thread.clone());
+-        let thread_ = Mutex::new(thread.clone());
 -        channel.connect_on_open(move |_| {
-+        channel.connect_on_open(move |channel| {
-             thread_
-                 .lock()
-                 .unwrap()
-                 .internal_event(InternalEvent::OnDataChannelEvent(
-                     id_,
+-            thread_
+-                .lock()
+-                .unwrap()
+-                .internal_event(InternalEvent::OnDataChannelEvent(
+-                    id_,
 -                    DataChannelEvent::Open,
-+                    DataChannelEvent::Open(channel.id().try_into().ok()),
-                 ));
-         });
-
-+        Ok(Self::attach(servo_channel_id, channel, thread))
+-                ));
+-        });
+-
+-        let id_ = *id;
+-        let thread_ = Mutex::new(thread.clone());
+-        channel.connect_on_close(move |_| {
+-            thread_
+-                .lock()
+-                .unwrap()
+-                .internal_event(InternalEvent::OnDataChannelEvent(
+-                    id_,
+-                    DataChannelEvent::Close,
+-                ));
+-        });
++    pub fn attach(id: &DataChannelId, channel: WebRTCDataChannel, thread: &WebRtcThread) -> Self {
++        Self::watch(*id, &channel, thread, false);
++        Self { channel }
 +    }
-+
-+    pub fn attach(
-+        id: &DataChannelId,
-+        channel: WebRTCDataChannel,
-+        thread: &WebRtcThread,
-+    ) -> Self {
-         let id_ = *id;
-         let thread_ = Mutex::new(thread.clone());
-         channel.connect_on_close(move |_| {
-             thread_
-@@ -148,13 +147,9 @@ impl GStreamerWebRtcDataChannel {
-                     DataChannelEvent::StateChange(ready_state),
-                 ));
+
+-        let id_ = *id;
+-        let thread_ = Mutex::new(thread.clone());
+-        channel.connect_on_error(move |_, error| {
+-            thread_
+-                .lock()
+-                .unwrap()
+-                .internal_event(InternalEvent::OnDataChannelEvent(
+-                    id_,
+-                    DataChannelEvent::Error(WebRtcError::Backend(error.to_string())),
+-                ));
++    fn watch(id: DataChannelId, channel: &WebRTCDataChannel, thread: &WebRtcThread, local: bool) {
++        let thread = thread.clone();
++        let post = move |event| {
++            thread.internal_event(InternalEvent::OnDataChannelEvent(id, event));
++        };
++        let error = post.clone();
++        channel.connect_on_error(move |_, reason| {
++            error(DataChannelEvent::Error(WebRtcError::Backend(
++                reason.to_string(),
++            )));
+         });
+-
+-        let id_ = *id;
+-        let thread_ = Mutex::new(thread.clone());
++        let text = post.clone();
+         channel.connect_on_message_string(move |_, message| {
+-            let Some(message) = message.map(|s| s.to_owned()) else {
+-                return;
+-            };
+-            thread_
+-                .lock()
+-                .unwrap()
+-                .internal_event(InternalEvent::OnDataChannelEvent(
+-                    id_,
+-                    DataChannelEvent::OnMessage(DataChannelMessage::Text(message)),
+-                ));
++            if let Some(message) = message {
++                text(DataChannelEvent::OnMessage(DataChannelMessage::Text(
++                    message.to_owned(),
++                )));
++            }
+         });
+-
+-        let id_ = *id;
+-        let thread_ = Mutex::new(thread.clone());
++        let binary = post.clone();
+         channel.connect_on_message_data(move |_, message| {
+-            let Some(message) = message.map(|b| b.to_owned()) else {
+-                return;
+-            };
+-            thread_
+-                .lock()
+-                .unwrap()
+-                .internal_event(InternalEvent::OnDataChannelEvent(
+-                    id_,
+-                    DataChannelEvent::OnMessage(DataChannelMessage::Binary(message.to_vec())),
+-                ));
++            if let Some(message) = message {
++                binary(DataChannelEvent::OnMessage(DataChannelMessage::Binary(
++                    message.to_vec(),
++                )));
++            }
          });
 
+-        let id_ = *id;
+-        let thread_ = Mutex::new(thread.clone());
+-        channel.connect_ready_state_notify(move |channel| {
+-            let ready_state = channel.ready_state();
+-            let ready_state = match ready_state {
+-                WebRTCDataChannelState::Connecting => DataChannelState::Connecting,
+-                WebRTCDataChannelState::Open => DataChannelState::Open,
+-                WebRTCDataChannelState::Closing => DataChannelState::Closing,
+-                WebRTCDataChannelState::Closed => DataChannelState::Closed,
+-                WebRTCDataChannelState::__Unknown(state) => DataChannelState::__Unknown(state),
++        // GStreamer notifies ready-state before emitting on-open/on-close.
++        // Observe just this one sequence and reconcile immediately after
++        // connecting. A racing notification and snapshot must not deliver
++        // duplicate events. The remote browser-side NewChannel handler
++        // already dispatches open after its datachannel event.
++        let last = Arc::new(Mutex::new(if local {
++            WebRTCDataChannelState::Connecting
++        } else {
++            WebRTCDataChannelState::Open
++        }));
++        let observe = move |channel: &WebRTCDataChannel| {
++            let mut last = last.lock().unwrap();
++            let next = channel.ready_state();
++            if next <= *last {
++                return;
++            }
++            let event = match next {
++                WebRTCDataChannelState::Open => {
++                    DataChannelEvent::Open(channel.id().try_into().ok())
++                },
++                WebRTCDataChannelState::Closing => {
++                    DataChannelEvent::StateChange(DataChannelState::Closing)
++                },
++                WebRTCDataChannelState::Closed => DataChannelEvent::Close,
+                 _ => return,
+             };
+-            thread_
+-                .lock()
+-                .unwrap()
+-                .internal_event(InternalEvent::OnDataChannelEvent(
+-                    id_,
+-                    DataChannelEvent::StateChange(ready_state),
+-                ));
+-        });
+-
 -        Ok(Self {
 -            id: *id,
 -            thread: thread.to_owned(),
 -            channel,
 -        })
-+        Self { channel }
++            *last = next;
++            post(event);
++        };
++        channel.connect_ready_state_notify(observe.clone());
++        observe(channel);
      }
 
      pub fn send(&self, message: &DataChannelMessage) {
          match message {
-@@ -168,14 +163,4 @@ impl GStreamerWebRtcDataChannel {
+@@ -168,14 +160,4 @@ impl GStreamerWebRtcDataChannel {
      pub fn close(&self) {
          self.channel.close()
      }
@@ -718,7 +872,7 @@ index 1046d98bbe6..504b3f82263 100644
          let _ = self.sender.send(RtcThreadEvent::AddStream(*stream));
      }
 diff --git a/components/script/dom/webrtc/rtcdatachannel.rs b/components/script/dom/webrtc/rtcdatachannel.rs
-index 55c98253b56..af10376dba0 100644
+index 55c98253b56..a667b2269f6 100644
 --- a/components/script/dom/webrtc/rtcdatachannel.rs
 +++ b/components/script/dom/webrtc/rtcdatachannel.rs
 @@ -79,9 +79,9 @@ pub(crate) struct RTCDataChannel {
@@ -743,18 +897,19 @@ index 55c98253b56..af10376dba0 100644
              binary_type: DomRefCell::new(DOMString::from_static("blob").traced()),
              peer_connection: Dom::from_ref(peer_connection),
              droppable: DroppableRTCDataChannel::new(WeakRef::new(peer_connection), servo_media_id),
-@@ -138,9 +138,17 @@ impl RTCDataChannel {
+@@ -138,9 +138,18 @@ impl RTCDataChannel {
      pub(crate) fn get_servo_media_id(&self) -> DataChannelId {
          self.droppable.get_servo_media_id()
      }
 
 -    pub(crate) fn on_open(&self, cx: &mut JSContext) {
 +    pub(crate) fn on_open(&self, cx: &mut JSContext, id: Option<u16>) {
-+        if matches!(
-+            self.ready_state.get(),
-+            RTCDataChannelState::Closing | RTCDataChannelState::Closed
-+        ) {
-+            return;
++        match self.ready_state.get() {
++            // The backend cannot close a connecting channel. Complete a
++            // pending local close without exposing an open event to script.
++            RTCDataChannelState::Closing => return self.close_backend(),
++            RTCDataChannelState::Closed => return,
++            _ => {},
 +        }
 +        self.id.set(id);
 +        self.ready_state.set(RTCDataChannelState::Open);
@@ -762,7 +917,7 @@ index 55c98253b56..af10376dba0 100644
              cx,
              &self.global(),
              atom!("open"),
-@@ -150,8 +158,9 @@ impl RTCDataChannel {
+@@ -150,8 +159,9 @@ impl RTCDataChannel {
          event.upcast::<Event>().fire(cx, self.upcast());
      }
 
@@ -772,7 +927,45 @@ index 55c98253b56..af10376dba0 100644
              cx,
              &self.global(),
              atom!("close"),
-@@ -326,9 +335,9 @@ impl RTCDataChannelMethods<crate::DomTypeHolder> for RTCDataChannel {
+@@ -229,19 +239,34 @@ impl RTCDataChannel {
+         );
+     }
+
+     pub(crate) fn on_state_change(&self, cx: &mut JSContext, state: DataChannelState) {
+-        if let DataChannelState::Closing = state {
++        // A local close already set Closing synchronously. Only notify
++        // script when the other end initiates the transition.
++        if matches!(
++            self.ready_state.get(),
++            RTCDataChannelState::Closing | RTCDataChannelState::Closed
++        ) {
++            return;
++        }
++        let state = state.convert();
++        self.ready_state.set(state);
++        if state == RTCDataChannelState::Closing {
+             let event = Event::new(
+                 cx,
+                 &self.global(),
+                 atom!("closing"),
+                 EventBubbles::DoesNotBubble,
+                 EventCancelable::NotCancelable,
+             );
+             event.upcast::<Event>().fire(cx, self.upcast());
+-        };
+-        self.ready_state.set(state.convert());
++        }
++    }
++
++    fn close_backend(&self) {
++        if let Some(controller) = self.peer_connection.get_webrtc_controller().borrow().as_ref() {
++            controller.close_data_channel(&self.get_servo_media_id());
++        }
+     }
+
+     fn send(&self, source: &SendSource) -> Fallible<()> {
+         if self.ready_state.get() != RTCDataChannelState::Open {
+@@ -326,9 +351,9 @@ impl RTCDataChannelMethods<crate::DomTypeHolder> for RTCDataChannel {
      }
 
      /// <https://www.w3.org/TR/webrtc/#dom-rtcdatachannel-id>
@@ -783,23 +976,29 @@ index 55c98253b56..af10376dba0 100644
 
      /// <https://www.w3.org/TR/webrtc/#dom-datachannel-readystate>
      fn ReadyState(&self) -> RTCDataChannelState {
-@@ -343,8 +352,15 @@ impl RTCDataChannelMethods<crate::DomTypeHolder> for RTCDataChannel {
+@@ -343,13 +368,16 @@ impl RTCDataChannelMethods<crate::DomTypeHolder> for RTCDataChannel {
      //    fn SetBufferedAmountLowThreshold(&self, value: u32) -> ();
 
      /// <https://www.w3.org/TR/webrtc/#dom-rtcdatachannel-close>
      fn Close(&self) {
-+        if matches!(
-+            self.ready_state.get(),
-+            RTCDataChannelState::Closing | RTCDataChannelState::Closed
-+        ) {
+-        let controller = self.peer_connection.get_webrtc_controller().borrow();
+-        controller
+-            .as_ref()
+-            .unwrap()
+-            .close_data_channel(&self.get_servo_media_id());
++        let state = self.ready_state.get();
++        if matches!(state, RTCDataChannelState::Closing | RTCDataChannelState::Closed) {
 +            return;
 +        }
 +        self.ready_state.set(RTCDataChannelState::Closing);
-         let controller = self.peer_connection.get_webrtc_controller().borrow();
-         controller
-             .as_ref()
-             .unwrap()
-@@ -357,9 +373,9 @@ impl RTCDataChannelMethods<crate::DomTypeHolder> for RTCDataChannel {
++        if state == RTCDataChannelState::Open {
++            self.close_backend();
++        }
+     }
+
+     /// <https://www.w3.org/TR/webrtc/#dom-datachannel-binarytype>
+     fn BinaryType(&self) -> DOMString {
+@@ -357,9 +385,9 @@ impl RTCDataChannelMethods<crate::DomTypeHolder> for RTCDataChannel {
      }
 
      /// <https://www.w3.org/TR/webrtc/#dom-datachannel-binarytype>

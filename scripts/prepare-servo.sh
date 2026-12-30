@@ -95,6 +95,7 @@ resolve_servo_conflict() {
         components/net/http_loader.rs) resolution=http-loader ;;
         components/script/dom/globalscope/globalscope.rs) resolution=global-storage ;;
         components/script/scripting/script_execution.rs) resolution=script-execution ;;
+        components/storage/indexeddb/engines/sqlite.rs) resolution=indexeddb-sqlite ;;
         *) die "unhandled Servo merge conflict in $conflict" ;;
     esac
     servo apply --cached "$PWD/patches/servo/merge-resolutions/$resolution.patch" </dev/null >&2 ||

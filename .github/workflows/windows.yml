@@ -286,6 +286,7 @@ jobs:
           & pwsh -NoProfile -File scripts/package-windows.ps1 @packageArgs
 
       - name: Check the package
+        id: packaged
         shell: pwsh
         # ANGLE is the one that has already gone wrong once: the exe links
         # against libEGL, so a package without it does not start, and the
@@ -429,7 +430,7 @@ jobs:
         run: python scripts/smoke-webrtc.py (Join-Path $env:HEION_STAGE 'Heion.exe')
 
       - name: Test a two-way synthetic call in the packaged Heion
-        if: inputs.preview
+        if: ${{ !cancelled() && inputs.preview && steps.packaged.outcome == 'success' }}
         timeout-minutes: 5
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
