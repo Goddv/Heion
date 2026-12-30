@@ -380,7 +380,12 @@ Servo checkout (for example `../Heion-servo-surfman`) and applies
 
 Heion includes Servo's default web feature group and enables its experimental
 web preferences for layout, storage, workers, and other implemented APIs.
-WebRTC peer connections are available in GStreamer builds. For current
+In GStreamer builds, the [WebRTC patch](../patches/servo/webrtc-data-channels.patch)
+selects the native controller and resolves or rejects SDP promises on the
+script thread. ICE gathers UDP candidates only on `127.0.0.1`. Builds missing
+the required ICE controls fail the operation. [Raster pixel sharing](../patches/servo/share-raster-pixels.patch)
+uses a bounded index of weak references within each image cache factory.
+Private event loops have a separate factory. For current
 implementation and platform gaps, see [browser parity](PARITY.md).
 
 Heion bundles the Apache-2.0 [Web Animations polyfill v2.3.2](https://github.com/web-animations/web-animations-js/tree/2.3.2).

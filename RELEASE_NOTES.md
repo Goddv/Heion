@@ -15,6 +15,13 @@
   tab previews use less memory.
 - Sleeping background tabs leaves pinned tabs, loading pages and playing
   media alone. Save edits before putting a tab to sleep.
+- Tabs that show the same large picture can use less memory. Open
+  Tab Management to see which tabs are awake and how many can sleep.
+  Try sleeping a sample tab in Updates.
+- The active tab marker moves smoothly when you change direction.
+  Reduce Motion keeps it still.
+- Web pages can exchange WebRTC data on this device. Connections to
+  other devices are still unavailable.
 - On Linux, Heion handles malformed desktop messages that could interrupt
   desktop services or consume excessive memory.
 

@@ -248,7 +248,9 @@ Linux packages play media through a GStreamer of their own, because Media
 Source Extensions need GStreamer 1.26 or newer with Heion's MSE patch, and
 Ubuntu 24.04 ships 1.24. `scripts/build-gstreamer-linux.sh` builds GStreamer
 1.28.10 core, base, good and bad from the release tarballs, with the patch and
-only the plugins Servo plays through, into `target/gstreamer-linux`. Build
+libnice 0.1.23, into `target/gstreamer-linux`. The build checks that WebRTC,
+ICE, DTLS, SRTP and SCTP elements load from that prefix. Install the OpenSSL
+and libsrtp2 development headers along with the media build dependencies. Build
 Heion against it, then put its runtime beside the binary:
 
 ```bash
@@ -262,7 +264,7 @@ heion_gstreamer_runtime "$prefix" target/release/lib/heion
 `build-linux.sh` does all of that when `HEION_FEATURES` includes
 `media-source`. Every format then installs the runtime at `lib/heion` beside
 `bin/heion`: GStreamer's libraries, its plugins and scanner, and the few codec
-libraries whose sonames differ between distributions, about 23 MB. At startup
+libraries whose sonames differ between distributions. At startup
 `src/media.rs` points GStreamer at those plugins first and keeps its registry
 in Heion's cache, so the system's registry is never touched. The system's
 plugin directories come after Heion's, for FFmpeg's codecs: the packages leave

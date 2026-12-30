@@ -30,6 +30,15 @@ left and right arrow keys or drag the handle. Your own sidebar stays put.
   Read the Windows working set and Linux resident memory in Tab Management.
 - Use Servo’s Cache.add and Cache.addAll implementation alongside Heion’s
   CacheStorage.match support.
+- Reuse byte-identical decoded images across live tabs from the same
+  origin. Keep private browsing separate and release the pixels when
+  the last reader lets go.
+- Filter by awake tabs and show how many results can sleep. Try the
+  Tab memory demo in Updates. Use a Rune spring for the active tab
+  marker and respect Reduce Motion.
+- Route WebRTC data channels through GStreamer and settle description
+  promises from the backend. Limit ICE to loopback UDP pending private
+  host candidate support. Bundle libnice and the transports on Linux.
 - Update Linux D-Bus dependencies to zbus 6.11.0, zbus 5.19.2 and
   zvariant 5.15.2. Remove the earlier zbus audit exception. See
   [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html)

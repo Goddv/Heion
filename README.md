@@ -47,6 +47,10 @@ with the arrow keys. Preview the controls in
 [dark](docs/preview/Heion-0.3.1-focus-night.webp) mode and see
 [how we measured tab memory](docs/PERFORMANCE.md).
 
+In the 0.3.1 preview, select **Tab memory** in Updates to put a sample
+tab to sleep. Open **Tab Management** to filter your own awake tabs and
+see how many can sleep.
+
 [01 · Compare day and night](https://goddv.github.io/Heion/#whats-new) ·
 [02 · See Basic and Neutral](https://goddv.github.io/Heion/#appearance) ·
 [03 · Mix Rain and Chimes](https://goddv.github.io/Heion/#tab-volume)

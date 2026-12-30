@@ -88,6 +88,12 @@ A popup may already have a title when adopted. The address field borrows
 the active URL. The event loop still checks loading and navigation flags
 because a reload can change them without another notification.
 
+The active tab marker uses a pinned [Rune](https://github.com/anomalyco/rune)
+`SpringTrack` in [the motion module](../src/ui/motion.rs). Retargeting keeps
+its current position and velocity. Reduce Motion snaps to the selected row.
+Only `rune-motion` and `rune-alloc` are linked. The window, event handling and
+rendering still use Heion’s existing egui and Servo integration.
+
 Loaded tabs share the window’s offscreen context. Switching shows and focuses
 the selected view and hides the others. The last reference to a view closes it.
 `favicons.rs` stores small thumbnails keyed by HTTP origin. Restored tabs,

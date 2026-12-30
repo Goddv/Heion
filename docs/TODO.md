@@ -92,11 +92,12 @@ regression fixture and run the affected
   and failures separately per platform. Compare the same sequence against
   a local Media Source fixture and log buffer ranges and player errors.
 
-- [ ] **WebRTC data channels.** The 0.3.0 app and the 0.3.1 candidate on
-  Apple silicon still fail the offer check. In 0.2.9.2 and 0.2.9.3 the [Web API fixture](../tests/rendering/web-apis.html) receives
-  an empty offer from Servo's generic WebRTC backend. Check offer and
-  answer generation and transfer a message between two local peers before
-  claiming data channel support. Keep the device permission checks in place.
+- [ ] **WebRTC across devices.** Keep [local data channels](../tests/webrtc-loopback.html)
+  as a regression check. Before allowing non-loopback candidates, implement
+  private host names, check address handling in SDP and ICE events, honour
+  the site's ICE configuration and relay policy, and test with two machines.
+  Test negotiated channels, interrupted connections and permission prompts
+  for capture separately.
 - [ ] **Lazy images after a jump.** Reduce the case where opening a URL
   with a fragment scrolls to the correct section but leaves its lazy
   images blank. Test two absolutely positioned images inside a clipped

@@ -224,8 +224,19 @@ place of ⌘ for these shortcuts on Windows and Linux.
       and the page has no device access. The Cache Storage check reads a
       saved response twice, distinguishes two similar cache names and checks
       that a duplicate request rejects the entire batch without replacing
-      the old response. The separate WebRTC offer check currently fails
-      with the generic Servo backend.
+      the old response. The WebRTC offer must contain an application
+      media section and a DTLS fingerprint.
+- [ ] Open [the local WebRTC test](http://127.0.0.1:8000/tests/webrtc-loopback.html)
+      in another tab. Expect a pass after rejecting an empty description,
+      exchanging an offer and answer, checking the label and channel options,
+      sending text and receiving binary data. Only loopback UDP candidates
+      should appear. No camera, microphone or third-party server is needed.
+      On disposable Linux and Windows runners, dispatch the package workflows
+      with `preview=true` to run this test in the staged browser.
+- [ ] In Updates use the fifth demo by pointer, then by Tab and Enter.
+      The sample count toggles between zero and one. Tab Management opens
+      the live list. Check the Awake filter and clear a search with no hits.
+      With Reduce Motion on, switch tabs and check the marker jumps directly.
 - [ ] In a GStreamer build, open [initial video duration](http://127.0.0.1:8000/tests/rendering/video-duration.html).
       All nine clips should report two seconds at the first metadata event
       and just one duration change each.

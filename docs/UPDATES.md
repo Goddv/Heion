@@ -18,6 +18,9 @@ notes. In **Heion 0.3**, codenamed **Fjord**, **Settings → About & Updates
 4. **Tab volume** — Adjust Rain and Chimes separately and try muting one.
    This is a silent preview. Your open tabs keep their volume. Open
    **Tab Management** to find a playing tab.
+5. **Tab memory** — Put Horizon to sleep and wake it again. The count
+   changes while the Rain sample keeps playing silently. Open **Tab
+   Management** to see how many real tabs in your current results can sleep.
 
 The [interactive web demo](https://goddv.github.io/Heion/#whats-new)
 also works before you install Heion. Choose **Play samples** there to

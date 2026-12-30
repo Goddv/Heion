@@ -55,8 +55,11 @@ pages are stacked. Inside New Tab layout editing, focus the move or resize
 handle and use the arrow keys to change the widget one grid step at a time.
 
 Automatic sleep starts at **Never**. To change it, open
-`heion://settings/tabs/sleep`. **Sleep Background Tabs** in Tab Management
-keeps active and split pages, pins, loading pages and playing media awake.
+`heion://settings/tabs/sleep`. This timer applies to all Spaces.
+In **Tab Management**, select **Awake** and search or choose a Space to
+narrow the list. **Sleep Background Tabs** shows how many matching tabs
+it can put to sleep. Active and split pages, pins, loading pages and playing
+media stay awake. **Clear Filters** restores the list when nothing matches.
 Save any work first. Sleeping pages reload when you select them and can
 lose text you typed. The memory reading covers Heion as a whole.
 
