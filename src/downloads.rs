@@ -345,6 +345,8 @@ impl DownloadManager {
             transfer: None,
         };
 
+        // A new account may not have a Downloads folder yet.
+        let _ = std::fs::create_dir_all(&directory);
         if let Ok(file) = tempfile::Builder::new()
             .prefix(".heion-")
             .suffix(".part")

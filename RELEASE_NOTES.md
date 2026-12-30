@@ -70,6 +70,8 @@
 
 - The AppImage fixes a problem where calls connected but
   nobody could hear or see the other person.
+- You can save files on a new account that has no Downloads folder yet.
+  Heion creates the folder.
 - Heion handles malformed desktop messages that could interrupt
   desktop services or consume excessive memory.
 
