@@ -509,6 +509,18 @@ impl ChromeContext<'_> {
         room
     }
 
+    /// How much of its own tone the window lays over its base. It comes with
+    /// a docked sidebar, and stays without one where the material behind the
+    /// window still shows: round a New Tab page that is the window's own
+    /// backdrop, and on Windows in the row above a website.
+    pub(crate) fn window_wash(&self) -> f32 {
+        if self.native_glass.new_tab_backdrop || cfg!(target_os = "windows") {
+            1.0
+        } else {
+            self.sidebar_presence
+        }
+    }
+
     /// The window's top row as it stands with the sidebar this far out.
     #[cfg(not(target_os = "macos"))]
     fn window_row(&self, sidebar_presence: f32) -> f32 {
@@ -826,13 +838,7 @@ pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
         chrome.native_glass.window_backdrop,
         chrome.settings.sidebar_material,
     );
-    // The matching backdrop fills the whole window even with the sidebar hidden.
-    let wash = if chrome.native_glass.new_tab_backdrop {
-        1.0
-    } else {
-        present
-    };
-    paint_chrome_base(root, &chrome.palette, chrome_tint, wash);
+    paint_chrome_base(root, &chrome.palette, chrome_tint, chrome.window_wash());
     // The docked and revealed sidebar share widget IDs. Draw only one per frame.
     let sidebar_docked = present > 0.0;
     let toolbar = toolbar::available(root.ctx(), chrome);

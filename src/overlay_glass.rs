@@ -67,6 +67,28 @@ impl Role {
     fn is_sidebar(self) -> bool {
         matches!(self, Self::Sidebar | Self::DockedSidebar)
     }
+
+    /// The wash of the window's own ground under the ink of a surface that
+    /// floats over the page: a menu, a card, a dialog, a notification or a
+    /// tooltip. On macOS these are glass, which blurs the page beneath. An
+    /// effect view in the window does not blur the page, so a busy page
+    /// showed sharp through a menu and competed with its items; plain clear
+    /// glass let it through too. On Windows they show what is behind the
+    /// window, and a vivid wallpaper left a dialog's small print unreadable.
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    fn wash(self, ctx: &Context) -> Option<egui::Color32> {
+        let floats = matches!(
+            self,
+            Self::Menu | Self::Panel | Self::Dialog | Self::Status | Self::Tooltip
+        );
+        floats.then(|| {
+            if ctx.theme() == egui::Theme::Dark {
+                egui::Color32::from_rgba_unmultiplied(28, 28, 31, 168)
+            } else {
+                egui::Color32::from_rgba_unmultiplied(250, 250, 252, 178)
+            }
+        })
+    }
 }
 
 pub(crate) struct Surface {
@@ -451,6 +473,7 @@ mod windows {
     pub(super) struct Capture {
         eraser: Arc<Mutex<Eraser>>,
         start: egui::layers::ShapeIdx,
+        wash: egui::layers::ShapeIdx,
     }
 
     impl Capture {
@@ -466,6 +489,7 @@ mod windows {
             Some(Self {
                 eraser,
                 start: ui.painter().add(Shape::Noop),
+                wash: ui.painter().add(Shape::Noop),
             })
         }
 
@@ -489,10 +513,14 @@ mod windows {
             }
             let rect = role.paint_rect(rect);
             let radius = f32::from(role.radius());
-            // What floats is all material. A field belongs to what it stands
-            // on, so it keeps most of the tint there: bare material turned it
-            // into a block in the wallpaper's colour.
-            let share = opacity * if role == Role::Field { 0.3 } else { 1.0 };
+            // A field or a pinned tab belongs to what it stands on, so it
+            // keeps most of the tint there: bare material turned it into a
+            // block in the wallpaper's colour.
+            let share = opacity
+                * match role {
+                    Role::Field | Role::Tab => 0.3,
+                    _ => 1.0,
+                };
             let eraser = self.eraser;
             painter.set(
                 self.start,
@@ -524,10 +552,27 @@ mod windows {
                     })),
                 },
             );
-            // Fluent's edge: a hairline of light round a flyout. A docked
-            // sidebar meets the window's own edge, and a tab row sits inside
-            // the sidebar's, so neither takes one.
-            if !matches!(role, Role::DockedSidebar | Role::Tab) {
+            if let Some(wash) = role.wash(ctx) {
+                // The outline of a menu egui draws, as light on a pale wash
+                // is no edge. Both belong to the material and are there with
+                // it at once, while the ink over them may still be fading in.
+                let edge = ctx.global_style().visuals.window_stroke;
+                ctx.layer_painter(painter.layer_id())
+                    .with_clip_rect(painter.clip_rect())
+                    .set(
+                        self.wash,
+                        egui::epaint::RectShape::new(
+                            rect,
+                            radius,
+                            wash.gamma_multiply(opacity),
+                            Stroke::new(edge.width, edge.color.gamma_multiply(opacity)),
+                            StrokeKind::Inside,
+                        ),
+                    );
+            } else if !matches!(role, Role::DockedSidebar | Role::Tab) {
+                // Fluent's edge: a hairline of light. A docked sidebar meets
+                // the window's own edge, and a tab row sits inside the
+                // sidebar's, so neither takes one.
                 painter.with_clip_rect(clip).rect_stroke(
                     rect,
                     radius,
@@ -607,19 +652,6 @@ mod macos {
                 Self::Field | Self::Tab => Some(NSVisualEffectMaterial::Popover),
                 _ => None,
             }
-        }
-
-        /// Whether the surface floats over the page: a menu, a card, a
-        /// dialog, a notification or a tooltip. These are glass, which blurs
-        /// the page beneath, frosted with a wash of the window's own ground
-        /// under their ink. An effect view in the window does not blur the
-        /// page, so a busy page showed sharp through a menu and competed with
-        /// its items; plain clear glass let it through too.
-        fn floats(self) -> bool {
-            matches!(
-                self,
-                Self::Menu | Self::Panel | Self::Dialog | Self::Status | Self::Tooltip
-            )
         }
     }
 
@@ -1140,12 +1172,7 @@ mod macos {
             }
             let renderer = self.renderer.clone();
             let painter = ctx.layer_painter(painter.layer_id()).with_clip_rect(screen);
-            if role.floats() {
-                let wash = if ctx.theme() == egui::Theme::Dark {
-                    egui::Color32::from_rgba_unmultiplied(28, 28, 31, 168)
-                } else {
-                    egui::Color32::from_rgba_unmultiplied(250, 250, 252, 178)
-                };
+            if let Some(wash) = role.wash(ctx) {
                 painter.set(
                     self.wash,
                     Shape::rect_filled(rect, f32::from(role.radius()), wash),

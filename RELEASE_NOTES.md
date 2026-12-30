@@ -10,9 +10,9 @@
   labels legible against your accent colour.
 - Windows are calmer in light and dark, with less of your Space colour.
   Text in New Tab stands out on photos.
-- On Windows, the address bar, the tools below your tabs and the search
-  in Settings match the calmer window. They take on less of your
-  wallpaper’s colour.
+- On Windows, the address bar, the tools below your tabs, menus and
+  dialogs match the calmer window. They take on less of your wallpaper’s
+  colour, and small text in them is easier to read.
 - Opening an embedded 3D preview no longer freezes graphics on the
   rest of the page.
 - Use the arrow keys to adjust Split View, move and resize New Tab widgets

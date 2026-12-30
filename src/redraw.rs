@@ -519,7 +519,7 @@ impl RunningApp {
                 page_zoom,
             };
             let mut output = ui::draw(root, &mut chrome);
-            let sidebar_presence = chrome.sidebar_presence;
+            let window_wash = chrome.window_wash();
             // UI knows the actual titlebar height after deciding whether
             // navigation fits. Carry that decision into the webview masks.
             #[cfg(not(target_os = "macos"))]
@@ -828,7 +828,7 @@ impl RunningApp {
                     ui::CardFrame {
                         #[cfg(all(unix, not(target_os = "macos")))]
                         window_cuts_lower: window_cuts_corners,
-                        sidebar_presence,
+                        wash: window_wash,
                         backdrop_tint: ui::window_chrome_tint(
                             &palette,
                             window_glass,

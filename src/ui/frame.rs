@@ -313,7 +313,8 @@ pub struct CardFrame {
     pub window_cuts_lower: bool,
     /// The same backing tint as the surround, for the cut webview corners.
     pub backdrop_tint: f32,
-    pub sidebar_presence: f32,
+    /// How much of the window's own tone the surround has over that.
+    pub wash: f32,
     pub border: bool,
     /// Spread, when the card casts a shadow.
     pub shadow: Option<f32>,
@@ -330,7 +331,7 @@ pub fn finish_content_frame(
         #[cfg(all(unix, not(target_os = "macos")))]
         window_cuts_lower,
         backdrop_tint,
-        sidebar_presence,
+        wash,
         border,
         shadow,
     } = frame;
@@ -420,8 +421,7 @@ pub fn finish_content_frame(
             1.0
         };
         let base_color = palette.bg.gamma_multiply(opacity);
-        let wash =
-            super::afterglow::WindowWash::new(palette, root.ctx().content_rect(), sidebar_presence);
+        let wash = super::afterglow::WindowWash::new(palette, root.ctx().content_rect(), wash);
         let fill = |y| {
             wash.as_ref()
                 .map_or(base_color, |w| base_color.blend(w.at(y)))

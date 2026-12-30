@@ -31,9 +31,14 @@ offline and leave your permissions and sites unchanged.
   of the Space colour. Improve clock and search contrast without tinting
   the wallpaper.
 - (Windows) Keep 70% of the tint under the address field, the sidebar’s
-  tool strip and other text fields, where the bare Mica or Acrylic used
-  to show. It stood out against the quieter base in the wallpaper’s
-  colour.
+  tool strip, pinned tabs and other text fields, where the bare Mica or
+  Acrylic used to show. It stood out against the quieter base in the
+  wallpaper’s colour.
+- (Windows) Lay the wash that menus, panels, dialogs, notices and tooltips
+  have on macOS under their ink, and outline them as on Linux. The small
+  print of a dialog had a contrast of 3.3:1 on a vivid wallpaper.
+- (Windows) Keep the window’s tint in the row above a website while the
+  sidebar is hidden.
 - Give each script event loop its own WebGPU worker on first use. This
   keeps adapter IDs and replies separate when a page opens a sandboxed
   preview from the same host.
