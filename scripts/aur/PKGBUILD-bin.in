@@ -17,8 +17,10 @@ provides=("heion=$pkgver")
 conflicts=('heion')
 
 # Worked out from the shipped binary with `namcap`, and matched against what
-# `servo-bin` depends on, since the engine is the same one.
+# `servo-bin` depends on, since the engine is the same one. The private
+# GStreamer plugins also load ALSA, PulseAudio, OpenSSL and NSS (via libsrtp2).
 depends=(
+    'alsa-lib'
     'ca-certificates'
     'fontconfig'
     'freetype2'
@@ -30,6 +32,7 @@ depends=(
     'hicolor-icon-theme'
     'libgcc'
     'libglvnd'
+    'libpulse'
     'libstdc++'
     'libx11'
     'libxcb'
@@ -37,6 +40,8 @@ depends=(
     'libxi'
     'libxkbcommon'
     'libxkbcommon-x11'
+    'nss'
+    'openssl'
     'systemd-libs'
     'zlib'
 )
@@ -47,10 +52,7 @@ optdepends=(
     'zenity: file chooser for <input type=file>'
     'xdg-utils: opening a finished download'
     'libsecret: storing passwords in the system keyring'
-    'gst-plugins-base: audio and video conversion'
-    'gst-plugins-good: playback and camera capture'
-    'gst-plugins-bad: WebRTC calls and data channels'
-    'libnice: GStreamer ICE transport for WebRTC'
+    'gst-plugins-good: additional media formats'
     'gst-plugins-ugly: additional media formats'
     'gst-libav: additional media formats'
 )

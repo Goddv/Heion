@@ -54,7 +54,7 @@ async function call() {
     };
     pc.ontrack = event => {
       tracks.add(event.track.kind);
-      if (tracks.size === 2) remote.srcObject = event.streams[0];
+      if (!remote.srcObject) remote.srcObject = event.streams[0];
     };
     async function send(description) {
       await pc.setLocalDescription(description);

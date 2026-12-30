@@ -92,12 +92,11 @@ regression fixture and run the affected
   and failures separately per platform. Compare the same sequence against
   a local Media Source fixture and log buffer ranges and player errors.
 
-- [ ] **WebRTC across devices.** Keep [local data channels](../tests/webrtc-loopback.html)
-  as a regression check. Before allowing non-loopback candidates, implement
-  private host names, check address handling in SDP and ICE events, honour
-  the site's ICE configuration and relay policy, and test with two machines.
-  Test negotiated channels, interrupted connections and permission prompts
-  for capture separately.
+- [ ] **WebRTC across devices.** Keep the [data test](../tests/webrtc-loopback.html)
+  and [two-process call](../scripts/smoke-webrtc-call.py) green. Exercise
+  TURN over TLS and UDP between physical machines on different networks.
+  Add private host candidates using mDNS, ICE restart, device switching
+  and coverage for link loss, renegotiation and real calling sites.
 - [ ] **Lazy images after a jump.** Reduce the case where opening a URL
   with a fragment scrolls to the correct section but leaves its lazy
   images blank. Test two absolutely positioned images inside a clipped
@@ -148,9 +147,9 @@ regression fixture and run the affected
 
 - [ ] **Print and Save as PDF.** Servo lays out for the screen only, with no
   paged media, `@page` or print media queries.
-- [ ] **Video and audio calls.** Origin-scoped camera and microphone
-  prompts, a capture indicator, device switching and cleanup when the tab
-  closes. Check one real call.
+- [ ] **Capture on hardware.** Check camera and microphone prompts, unplug,
+  revocation, per-tab stop and speaker echo on each desktop. Add Flatpak
+  camera portal support without exposing all devices.
 - [ ] **WAV files are silent in a Web Audio graph.** A player that a page
   routes through `createMediaElementSource()` can be heard with Ogg and MP3
   files, but not with a WAV file. Seen with 48 kHz mono and stereo files.
@@ -165,8 +164,12 @@ regression fixture and run the affected
   session cannot read the regular profile's data.
 - [ ] **Developer tools.** Servo's DevTools server works with Firefox's
   `about:debugging`. An inspector inside Heion is still to be designed.
-- [ ] **Extensions and sync.** Define the extension API surface and the sync
-  data model before building either.
+- [ ] **Content blocking.** Refresh the bundled lists, measure breakage,
+  and cover dynamically inserted ads without polling every tab.
+- [ ] **Extensions.** Extend the [supported subset](EXTENSIONS.md) with
+  explicit permission review, isolated execution and lifecycle tests before
+  supporting scripts, messaging or background workers.
+- [ ] **Sync.** Define the sync data model and conflict handling.
 
 ## 5. Verify by hand
 

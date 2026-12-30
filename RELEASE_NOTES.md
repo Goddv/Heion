@@ -23,9 +23,18 @@
   address bar or go to Websites in Settings.
 - The active tab marker moves smoothly when you change direction.
   Reduce Motion keeps it still.
-- Web pages can exchange WebRTC data on this device. Connections to
-  other devices are still unavailable. Leaving a page releases any local
-  connections it left open.
+- When a site asks to use your camera or microphone, you can block it,
+  allow it once or always allow it. Use the tab’s camera or microphone
+  button to stop sharing. Try the sample prompt in Updates.
+- Video calls can use a site’s relay server. Echo cancellation helps keep
+  the other person’s voice out of your microphone. Compatibility with
+  calling services and hardware is still being tested.
+- Heion blocks many ads and trackers. If a site breaks, open the site
+  panel, turn blocking off for that site and reload. Try it in the
+  Protection demo in Updates.
+- In Settings → Websites, try an unpacked extension that changes a
+  site’s style or blocks selected requests. Only a limited set of
+  Manifest V2 and V3 features is supported.
 - On Linux, Heion handles malformed desktop messages that could interrupt
   desktop services or consume excessive memory.
 

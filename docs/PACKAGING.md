@@ -248,10 +248,12 @@ Linux packages play media through a GStreamer of their own, because Media
 Source Extensions need GStreamer 1.26 or newer with Heion's MSE patch, and
 Ubuntu 24.04 ships 1.24. `scripts/build-gstreamer-linux.sh` builds GStreamer
 1.28.10 core, base, good and bad from the release tarballs, with the patch and
-libnice 0.1.23, into `target/gstreamer-linux`. The build checks that WebRTC,
-ICE, DTLS, SRTP and SCTP elements load from that prefix. Install the OpenSSL
-and libsrtp2 development headers along with the media build dependencies. Build
-Heion against it, then put its runtime beside the binary:
+libnice 0.1.23, into `target/gstreamer-linux`. The build checks the isolated
+prefix for V4L2, PulseAudio and ALSA capture, audio and video conversion,
+Opus, VP8 and WebRTC transport. These checks do not open devices. Install
+Linux video, PulseAudio, ALSA, OpenSSL and libsrtp2 development headers
+along with the media build dependencies. Build Heion against that prefix
+and put its runtime beside the binary.
 
 ```bash
 prefix="$(./scripts/build-gstreamer-linux.sh)"
@@ -316,9 +318,9 @@ equivalents are `libX11-xcb`, `libXcursor`, `libXi` and `libxkbcommon-x11`.
 
 For builds using system GStreamer, the AppImage relies on the host’s GLib,
 plugin scanner and plugins. On Debian-family systems with media enabled,
-install `gstreamer1.0-gl`, `gstreamer1.0-plugins-{base,good,bad,ugly}`, and
-`gstreamer1.0-libav`. Builds carrying their own GStreamer still use the host
-libav plugin for H.264 and AAC.
+install `gstreamer1.0-gl`, `gstreamer1.0-plugins-{base,good,bad,ugly}`,
+`gstreamer1.0-nice` and `gstreamer1.0-libav`. Builds carrying their own
+GStreamer still use the host libav plugin for H.264 and AAC.
 
 Tagged release AppImages include a `.zsync` file for delta updates. If FUSE is
 unavailable, run the image with `--appimage-extract-and-run`:
@@ -340,17 +342,22 @@ flatpak run io.github.Goddv.Heion
 ```
 
 Flatpak and AppImage reuse the same Linux executable and Cargo features. The
-Flatpak uses the runtime’s graphics and GStreamer libraries and packages
-Zenity for file dialogs. It grants write access to Downloads and uses the
-desktop’s Secret Service for saved passwords. CI tests the installed bundle
-inside its sandbox. The bundle is distributed through GitHub.
+Flatpak uses the runtime’s graphics libraries and includes the private
+GStreamer runtime in media builds. It packages Zenity for file dialogs,
+grants write access to Downloads and uses the desktop’s Secret Service for
+saved passwords. CI tests the installed bundle inside its sandbox.
+
+The Flatpak permits microphone access through PulseAudio. The sandbox
+does not expose V4L2 cameras, so video calls with a physical camera need
+a native package until Heion supports the camera portal.
 
 ### Arch and the AUR
 
 `./scripts/package-linux.sh --pkgbuild` renders two packages from the templates
 in `scripts/aur/`:
 
-- **`heion-bin`** repackages the release tarball. This is the one to install.
+- **`heion-bin`** repackages the release tarball, keeping the private
+  GStreamer runtime and its plugin scanner in `/usr/lib/heion/` when present.
 - **`heion`** builds from source, which means compiling the Servo engine.
 
 Both are rendered with the checksums of the artefacts that were actually built,
@@ -459,8 +466,10 @@ nothing else.
 *flat* beside the exe — flat because the engine looks for plugins next to the
 binary, and a tidier layout means media silently stops working with no error to
 point at. The engine gives up on all of them when one is missing, so the script
-stops if the SDK lacks one, and `smoke-windows-package.ps1 -Media` checks that
-the package streams H.264 and VP9.
+stops if the SDK lacks one. It also checks that the lists include Media
+Foundation for camera capture, WASAPI for microphones and the audio, video
+and transport plugins used on calls. `smoke-windows-package.ps1 -Media`
+checks that the package streams H.264 and VP9.
 
 The release builds with `media-source` and GStreamer 1.28.10, newer than the
 1.22.8 Servo's own Windows builds use, because MSE needs 1.26. Two scripts get

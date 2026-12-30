@@ -175,13 +175,16 @@ documents and describe how to reproduce both cases.
   to public addresses only, so it describes the site rather than the very
   connection that rendered the page. Pages from this computer, files and
   Heion's own pages are named as such rather than "not secure".
-- **Capture and WebRTC.** Builds with GStreamer expose peer connections and
-  transceivers. In 0.3.1, [data channels](../tests/webrtc-loopback.html)
-  use loopback UDP only. They can exchange data on the same machine.
-  Cross-device connectivity, STUN and TURN remain unavailable.
-  Device enumeration and capture need per-origin permission
-  checks, device lifecycle management, and a capture indicator. Servo's
-  canvas capture currently creates a stream without supplying canvas frames.
+- **Capture and WebRTC.** GStreamer builds support local [data channels](../tests/webrtc-loopback.html)
+  and [two-way synthetic calls](../tests/webrtc-call.html). Secure sites can
+  supply a STUN server or TURN relays. Without servers, ICE stays on loopback.
+  The browser filters host addresses and supports a relay-only policy.
+  Camera and microphone grants are separate and require the active top-level
+  origin. Enumeration hides labels until use. Stop capture from the tab.
+  Sonora uses audio from remote tracks in the same document for echo
+  cancellation. Default devices only. Test physical devices, service
+  compatibility and interrupted calls separately. Flatpak camera access
+  still needs a portal. Canvas capture does not yet supply canvas frames.
 - **Partial APIs and devices.** Servo exposes parts of Web Animations,
   Service Workers, MathML, and WebXR. Immersive sessions, physical gamepad
   events, and Web Bluetooth require platform integration. Credential
@@ -197,9 +200,14 @@ documents and describe how to reproduce both cases.
   DevTools server on `127.0.0.1:6080` (⌘⌥I, or Control-Shift-I, opens the
   switch), and Firefox's `about:debugging` inspects pages through it, each
   connection asked about first. Heion has no inspector of its own.
-- **Extensions and sync.** No extension integration or browser sync exists
-  in Heion. Profiles exist: each keeps its own settings, Spaces, history,
-  cookies, storage and logins, and switching profile reopens Heion on it.
+- **Ad and tracker protection.** The browser checks subrequests and redirects
+  against [bundled EasyList and EasyPrivacy snapshots](../assets/filter-lists/README.md).
+  Cosmetic hiding covers site filters and a bounded scan for matching classes
+  and IDs at load. Dynamic ad insertion, scriptlets and automatic list refresh
+  remain gaps. Blocking is independent of extension rules.
+- **Extensions and sync.** [Unpacked extensions](EXTENSIONS.md) can provide
+  scoped styles and selected V3 blocking rules. There is no JavaScript
+  runtime for extensions, store installation or browser sync.
 
 ## Platform validation
 

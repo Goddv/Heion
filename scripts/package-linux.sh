@@ -197,7 +197,7 @@ if [ "$WANT_DEB" = 1 ]; then
     # GStreamer needs none of Ubuntu's.
     if [ -d "$STAGE/usr/lib/heion" ] && [ -n "$DEPENDS" ]; then
         DEPENDS="$(printf '%s\n' "$DEPENDS" | tr ',' '\n' | sed 's/^ *//' |
-            grep -v '^libgstreamer' | paste -sd, - | sed 's/,/, /g')"
+            grep -Ev '^libgstreamer|^(libnice10|libsrtp2-1)(:|[[:space:]]|$)' | paste -sd, - | sed 's/,/, /g')"
     fi
     # An answer without the C library is no answer: dpkg-shlibdeps stopped
     # part-way, and a .deb that installs without its libraries is worse than

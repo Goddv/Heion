@@ -2675,6 +2675,36 @@ index 504b3f82263..10176ced580 100644
              controller.set_remote_description(desc, cb)
          },
          RtcThreadEvent::SetLocalDescription(desc, cb) => controller.set_local_description(desc, cb),
+diff --git a/components/script/dom/html/embedded_content/htmlmediaelement.rs b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+index 68b9ca286bb..e27a77cfbd9 100644
+--- a/components/script/dom/html/embedded_content/htmlmediaelement.rs
++++ b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+@@ -1730,22 +1730,11 @@ impl HTMLMediaElement {
+                                 Some(ServoUrl::parse(&blob_url.str()).expect("infallible"));
+                             self.fetch_request(cx, None, None);
+                         },
+                         SrcObject::MediaStream(stream) => {
+-                            let tracks = &*stream.get_tracks();
+-                            for (pos, track) in tracks.iter().enumerate() {
+-                                if self
+-                                    .player
+-                                    .borrow()
+-                                    .as_ref()
+-                                    .unwrap()
+-                                    .lock()
+-                                    .unwrap()
+-                                    .set_stream(&track.id(), pos == tracks.len() - 1)
+-                                    .is_err()
+-                                {
+-                                    self.resource_selection_algorithm_failure_steps(cx);
+-                                }
++                            let player = self.player.borrow().as_ref().unwrap().clone();
++                            if stream.attach_player(&player).is_err() {
++                                self.resource_selection_algorithm_failure_steps(cx);
+                             }
+                         },
+                         SrcObject::MediaSource(_) => {
+                             unreachable!("Handled by media source selection")
 diff --git a/components/script/dom/media/mediadevices.rs b/components/script/dom/media/mediadevices.rs
 index 0c94fc6f5bb..5d455c35f43 100644
 --- a/components/script/dom/media/mediadevices.rs
@@ -3086,10 +3116,21 @@ index 0c94fc6f5bb..5d455c35f43 100644
                      max: range.parent.max.map(|x| *x),
                      ideal: range.ideal.map(|x| *x),
 diff --git a/components/script/dom/media/mediastream.rs b/components/script/dom/media/mediastream.rs
-index be10270cf7a..6c95de50412 100644
+index be10270cf7a..62bf6dd2649 100644
 --- a/components/script/dom/media/mediastream.rs
 +++ b/components/script/dom/media/mediastream.rs
-@@ -9,8 +9,9 @@ use script_bindings::reflector::reflect_dom_object_with_proto;
+@@ -1,16 +1,20 @@
+ /* This Source Code Form is subject to the terms of the Mozilla Public
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
++use std::sync::{Arc, Mutex, Weak};
++
+ use dom_struct::dom_struct;
+ use js::rust::HandleObject;
+ use script_bindings::cell::{DomRefCell, Ref};
+ use script_bindings::reflector::reflect_dom_object_with_proto;
++use servo_media::player::{Player, PlayerError};
  use servo_media::streams::MediaStreamType;
  use servo_media::streams::registry::MediaStreamId;
 
@@ -3099,7 +3140,7 @@ index be10270cf7a..6c95de50412 100644
  use crate::dom::bindings::reflector::DomGlobal;
  use crate::dom::bindings::root::{Dom, DomRoot};
  use crate::dom::bindings::str::DOMString;
-@@ -21,15 +22,18 @@ use crate::dom::window::Window;
+@@ -21,16 +25,25 @@ use crate::dom::window::Window;
 
  #[dom_struct]
  pub(crate) struct MediaStream {
@@ -3107,6 +3148,11 @@ index be10270cf7a..6c95de50412 100644
 +    #[no_trace]
 +    id: MediaStreamId,
      tracks: DomRefCell<Vec<Dom<MediaStreamTrack>>>,
++    /// A player is specific to one HTMLMediaElement resource load. Do not
++    /// retain either the element or its old player when srcObject changes.
++    #[no_trace]
++    #[ignore_malloc_size_of = "Weak references to external media players"]
++    players: DomRefCell<Vec<Weak<Mutex<dyn Player>>>>,
  }
 
  impl MediaStream {
@@ -3115,10 +3161,55 @@ index be10270cf7a..6c95de50412 100644
              eventtarget: EventTarget::new_inherited(),
 +            id: MediaStreamId::new(),
              tracks: DomRefCell::new(vec![]),
++            players: Default::default(),
          }
      }
 
-@@ -104,8 +108,18 @@ impl MediaStreamMethods<crate::DomTypeHolder> for MediaStream {
+     pub(crate) fn new(
+@@ -63,10 +76,41 @@ impl MediaStream {
+     pub(crate) fn get_tracks(&self) -> Ref<'_, [Dom<MediaStreamTrack>]> {
+         Ref::map(self.tracks.borrow(), |tracks| &**tracks)
+     }
+
++    pub(crate) fn attach_player(&self, player: &Arc<Mutex<dyn Player>>) -> Result<(), PlayerError> {
++        let tracks = self.tracks.borrow();
++        let mut live = tracks.iter().filter(|track| !track.is_ended()).peekable();
++        while let Some(track) = live.next() {
++            player
++                .lock()
++                .unwrap()
++                .set_stream(&track.id(), live.peek().is_none())?;
++        }
++        let weak = Arc::downgrade(player);
++        let mut players = self.players.borrow_mut();
++        players.retain(|entry| entry.strong_count() != 0 && !entry.ptr_eq(&weak));
++        players.push(weak);
++        Ok(())
++    }
++
+     pub(crate) fn add_track(&self, track: &MediaStreamTrack) {
+-        self.tracks.borrow_mut().push(Dom::from_ref(track))
++        self.tracks.borrow_mut().push(Dom::from_ref(track));
++        // WebRTC reports decoded audio and video independently. A page may
++        // assign srcObject on the first track event, or even before it.
++        // Add the late pad to the running player without restarting it.
++        if self.players.borrow().is_empty() || track.is_ended() {
++            return;
++        }
++        self.players.borrow_mut().retain(|entry| {
++            let Some(player) = entry.upgrade() else {
++                return false;
++            };
++            if let Err(error) = player.lock().unwrap().set_stream(&track.id(), true) {
++                log::warn!("Could not attach a new MediaStream track: {error:?}");
++            }
++            true
++        });
+     }
+ }
+
+ impl MediaStreamMethods<crate::DomTypeHolder> for MediaStream {
+@@ -104,8 +148,18 @@ impl MediaStreamMethods<crate::DomTypeHolder> for MediaStream {
          }
          Ok(new)
      }
@@ -3137,7 +3228,7 @@ index be10270cf7a..6c95de50412 100644
      fn GetTracks(&self) -> Vec<DomRoot<MediaStreamTrack>> {
          self.tracks
              .borrow()
-@@ -138,9 +152,9 @@ impl MediaStreamMethods<crate::DomTypeHolder> for MediaStream {
+@@ -138,9 +192,9 @@ impl MediaStreamMethods<crate::DomTypeHolder> for MediaStream {
      fn GetTrackById(&self, id: DOMString) -> Option<DomRoot<MediaStreamTrack>> {
          self.tracks
              .borrow()
@@ -3148,7 +3239,7 @@ index be10270cf7a..6c95de50412 100644
      }
 
      /// <https://w3c.github.io/mediacapture-main/#dom-mediastream-addtrack>
-@@ -159,9 +173,13 @@ impl MediaStreamMethods<crate::DomTypeHolder> for MediaStream {
+@@ -159,9 +213,13 @@ impl MediaStreamMethods<crate::DomTypeHolder> for MediaStream {
      }
 
      /// <https://w3c.github.io/mediacapture-main/#dom-mediastream-clone>

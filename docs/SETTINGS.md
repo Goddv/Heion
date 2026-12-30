@@ -100,6 +100,21 @@ movie. Aerials keep their original colours. Turn off **Animate wallpapers**
 to hold the scene still. The desktop’s reduced motion setting also pauses
 animation. Your preferred animation speed stays saved.
 
+## Calls, ads and extensions
+
+In **Websites**, choose **Ask each time** to revoke a permanent grant.
+To stop a current call’s camera and microphone immediately, use the device
+indicator in the tab list. Private Spaces never save grants.
+
+**Ads & trackers** applies to regular and private Spaces. To make an
+exception for one host, open its site panel in a regular Space, disable
+blocking there and reload. Private Spaces ignore these exceptions and
+do not record counts. Counts cover blocked requests during this session.
+
+Use **Extensions** to load a [supported unpacked extension](EXTENSIONS.md).
+Check the listed sites, enable it, then reload the page. These rules and
+styles are independent of **Ads & trackers** and never run in private Spaces.
+
 ## Keep profiles and Spaces separate
 
 Each profile has its own Spaces, logins, website data and settings. Opening

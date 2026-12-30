@@ -41,10 +41,22 @@ left and right arrow keys or drag the handle. Your own sidebar stays put.
   `ask` in `site-permissions.json`, which earlier versions can’t read:
   they start without saved answers. The popover shows no saved answers
   in private windows.
-- Route WebRTC data channels through GStreamer and settle description
-  promises from the backend. Limit ICE to loopback UDP pending private
-  host candidate support. Stop workers when their page is discarded and
-  bundle libnice and the transports on Linux.
+- Support WebRTC data channels and two-way Opus and VP8 calls with site-provided
+  STUN and TURN servers. Keep calls without a server on loopback, withhold
+  interface addresses and honour relay-only routing. Add synthetic call tests
+  for two browser processes and bundled media plugins.
+- Ask separately before opening the camera and microphone. Show active
+  devices in the tab list, let people stop sharing and keep capturing tabs
+  awake. Process microphone echo with Sonora using the same document’s
+  remote playback as a reference. Respect `echoCancellation: false`.
+- Use Brave’s adblock-rust with bundled EasyList and EasyPrivacy rules.
+  Block matching subrequests and redirects and hide matching page elements.
+  Add per-site exceptions and session counts to Websites and the site panel.
+- Import [unpacked Manifest V2 and V3 extensions](docs/EXTENSIONS.md)
+  with scoped styles and a subset of V3 static domain blocking rules.
+  Require a separate action to enable them and keep them out of private Spaces.
+- Reduce inline layout allocations in regular tabs and adjust how the memory
+  allocator returns unused pages on macOS. Share compiled filter data across tabs.
 - Update Linux D-Bus dependencies to zbus 6.11.0, zbus 5.19.2 and
   zvariant 5.15.2. Remove the earlier zbus audit exception. See
   [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html)

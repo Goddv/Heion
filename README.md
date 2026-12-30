@@ -56,8 +56,10 @@ see how many can sleep.
 [03 · Mix Rain and Chimes](https://goddv.github.io/Heion/#tab-volume)
 
 > [!NOTE]
-> Some sites display incorrectly or cannot play video. Extensions and sync
-> are unavailable. See [browser support and limitations](docs/PARITY.md).
+> Some sites display incorrectly or cannot play video. The 0.3.1 preview
+> adds ad and tracker blocking, [limited unpacked extensions](docs/EXTENSIONS.md)
+> and experimental camera and microphone calls. Browser sync remains unavailable.
+> See [browser support and limitations](docs/PARITY.md).
 
 <div align="center">
 

@@ -235,10 +235,28 @@ place of ⌘ for these shortcuts on Windows and Linux.
       should appear. No camera, microphone or third-party server is needed.
       On disposable Linux and Windows runners, dispatch the package workflows
       with `preview=true` to run this test in the staged browser.
-- [ ] In Updates use the fifth demo by pointer, then by Tab and Enter.
-      The sample count toggles between zero and one. Tab Management opens
-      the live list. Check the Awake filter and clear a search with no hits.
+- [ ] From the checkout run `python3 scripts/smoke-webrtc-call.py /path/to/Heion`
+      with a packaged executable on macOS or Linux. Windows uses a disposable
+      hosted runner. Both processes must receive audio and video, advance
+      both clocks and stop capture. The harness uses synthetic devices only.
+      Add `--turn-port 34987` with a loopback-only coturn server using the
+      test account `test` and password `testpass` to require relay candidates.
+- [ ] On two physical devices use an HTTPS call page. Deny first, then
+      allow once. Check microphone and camera independently, two-way sound,
+      moving video, speaker echo and muted audio. Switch tabs and Spaces.
+      Stop from the tab indicator, reload, unplug and close the tab.
+      The system camera and microphone indicators must clear after last use.
+- [ ] In Updates try Tab memory, Camera & mic and Protection with pointer
+      and keyboard in both themes. They must leave real permissions and
+      settings unchanged. Follow each link to the corresponding setting.
       With Reduce Motion on, switch tabs and check the marker jumps directly.
+- [ ] In Websites check blocking, a per-site exception, counts and reset.
+      Reload after each change. Exercise both direct and redirected ad
+      requests, ordinary content and a hidden placeholder. Private Spaces
+      must ignore exceptions and leave counts unchanged. Import a
+      [sample extension](EXTENSIONS.md), review its sites and verify that
+      enabling it affects only matching regular tabs after a reload.
+
 - [ ] In a GStreamer build, open [initial video duration](http://127.0.0.1:8000/tests/rendering/video-duration.html).
       All nine clips should report two seconds at the first metadata event
       and just one duration change each.
@@ -837,8 +855,8 @@ holds permission. Any local file with a few buttons on it does.
       same site, and the site asks.
 - [ ] Escape on the prompt denies that request only; the next page load
       asks again.
-- [ ] A frame from another origin asking is kept under its own origin, not
-      the page's.
+- [ ] A frame from another origin cannot use a remembered permission.
+      Camera and microphone requests from it are denied.
 - [ ] Location, camera and microphone are remembered the same way; other
       kinds (MIDI, persistent storage and so on) ask every time.
 
