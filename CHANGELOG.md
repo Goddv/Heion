@@ -53,7 +53,8 @@ offline and leave your permissions and sites unchanged.
   in private windows.
 - Support WebRTC data channels and two-way Opus and VP8 calls with site-provided
   STUN and TURN servers. Keep calls without a server on loopback, withhold
-  interface addresses and honour relay-only routing. Add synthetic call tests
+  interface addresses and honour relay-only routing. Limit ICE to the
+  default route per IP family with external servers. Add synthetic call tests
   for two browser processes and bundled media plugins. Resample 44.1 kHz
   microphones on the encoder branch and handle late player attachment.
 - Track data channels before negotiation can open them. Test three
@@ -68,6 +69,7 @@ offline and leave your permissions and sites unchanged.
   Keep the audio graph running after capture ends and clear stale meter samples.
 - Use Brave’s adblock-rust with bundled EasyList and EasyPrivacy rules.
   Block matching subrequests and redirects and hide matching page elements.
+  Use the requesting frame’s referrer for site rules when available.
   Add a shield beside the connection icon in both address bar layouts.
   Show per-host session counts and exceptions there, with a shortcut to
   the global controls on built-in pages. Let F6 focus the connection

@@ -237,6 +237,10 @@ place of ⌘ for these shortcuts on Windows and Linux.
       should appear. No camera, microphone or third-party server is needed.
       On disposable Linux and Windows runners, dispatch the package workflows
       with `preview=true` to run this test in the staged browser.
+- [ ] With two interfaces, check a controlled STUN or TURN server with
+      and without a VPN. Verify that gathering uses only the default
+      route for each available IP family, including before granting
+      permission. Check that offline operation still supports local calls.
 - [ ] From the checkout run `python3 scripts/smoke-webrtc-call.py /path/to/Heion`
       with a packaged executable on macOS or Linux. Windows uses a disposable
       hosted runner. Both processes must receive audio and video, advance

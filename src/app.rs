@@ -98,9 +98,10 @@ pub struct AppState {
     pub library: RefCell<Library>,
     /// Saved logins. The passwords themselves live in the OS credential store.
     pub vault: RefCell<Vault>,
-    /// What each site was allowed or blocked from.
+    /// Shared rules, site exceptions and session counts.
     pub blocking: RefCell<crate::blocking::Blocker>,
     pub extensions: RefCell<crate::extensions::Extensions>,
+    /// What each site was allowed or blocked from.
     pub site_permissions: RefCell<crate::site_permissions::SitePermissions>,
     /// The zoom each site was left at.
     pub site_zoom: RefCell<crate::site_zoom::SiteZoom>,

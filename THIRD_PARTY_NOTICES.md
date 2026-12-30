@@ -14,6 +14,8 @@ licence; nothing here changes those terms.
 | [SpiderMonkey](https://spidermonkey.dev) (through `mozjs`) | JavaScript | MPL-2.0 |
 | [egui](https://github.com/emilk/egui) | The browser's own interface | MIT or Apache-2.0 |
 | [Rune](https://github.com/anomalyco/rune/tree/0bead50b2020cd274365fc88b8ea5d626fec5fc4) (`rune-motion` and `rune-alloc`) | Spring animation for the active tab marker | MIT |
+| [Sonora 0.3.0](https://crates.io/crates/sonora/0.3.0) | Audio echo cancellation for calls | [BSD-3-Clause](#sonora) |
+| [Brave adblock 0.14.0](https://docs.rs/crate/adblock/0.14.0/source/) | Network and cosmetic filter matching | [MPL-2.0](LICENSE) |
 | [winit](https://github.com/rust-windowing/winit) | Windows and input | Apache-2.0 |
 | [rustls](https://github.com/rustls/rustls) and [aws-lc-rs](https://github.com/aws/aws-lc-rs) | TLS | Apache-2.0, ISC and MIT |
 | Other Rust crates | See `Cargo.lock` | Each crate's own; all permissive (see below) |
@@ -97,6 +99,44 @@ SOFTWARE.
 ```
 
 ## WebRTC libraries
+
+### Sonora
+
+The following notice covers Sonora and its audio processing crates.
+
+```text
+Copyright (c) 2011, The WebRTC Project Authors. All rights reserved.
+Copyright (c) 2016, Arun Raghavan and contributors. All rights reserved.
+Copyright (c) 2026, dignifiedquire. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of Google nor the names of its contributors may
+    be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 ### libnice
 

@@ -384,7 +384,14 @@ In GStreamer builds, the [WebRTC patch](../patches/servo/webrtc-data-channels.pa
 selects the native controller and resolves or rejects SDP promises on the
 script thread. The [media patch](../patches/servo/webrtc-media.patch)
 keeps ICE on loopback by default. A page can supply STUN or TURN servers
-for calls across devices. The sender resamples microphone audio for Opus
+for calls across devices. Before gathering, bind libnice to the default
+source address selected by the OS for each available IP family. An empty
+address list would trigger interface enumeration, so fail if no route is
+available. A local relay test uses only loopback. Apply this restriction
+even when the page has capture permission. See [RFC 8828, section 5.2](https://www.rfc-editor.org/rfc/rfc8828.html#section-5.2)
+and [libnice address selection](https://libnice.freedesktop.org/libnice/NiceAgent.html#nice-agent-add-local-address).
+
+The sender resamples microphone audio for Opus
 independently of the site's capture rate. The receiving player waits until
 it can accept stream metadata before forwarding decoded frames.
 Builds missing the required ICE controls fail the operation.

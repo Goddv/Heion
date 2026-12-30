@@ -97,8 +97,14 @@ regression fixture and run the affected
 - [ ] **WebRTC across devices.** Keep the [data test](../tests/webrtc-loopback.html)
   and [two-process call](../scripts/smoke-webrtc-call.py) green. Exercise
   TURN over TLS and UDP between physical machines on different networks.
-  Add private host candidates using mDNS, ICE restart, device switching
-  and coverage for link loss, renegotiation and real calling sites.
+  Add mDNS host candidates and test link loss and renegotiation.
+- [ ] **Calling sites.** Play one remote track in a thumbnail and a main
+  view simultaneously. Detach either view without interrupting the other.
+  Test camera switching with `replaceTrack()`, receiver and statistics
+  queries, sender parameter changes and peer connection track removal.
+- [ ] **ICE negotiation.** Include gathered candidates in `localDescription`
+  for sites that send one description. Keep trickle ICE working. Support
+  `restartIce()` and test refreshing TURN credentials during a call.
 - [ ] **Lazy images after a jump.** Reduce the case where opening a URL
   with a fragment scrolls to the correct section but leaves its lazy
   images blank. Test two absolutely positioned images inside a clipped
@@ -152,6 +158,9 @@ regression fixture and run the affected
 - [ ] **Capture on hardware.** Check camera and microphone prompts, unplug,
   revocation, per-tab stop and speaker echo on each desktop. Add Flatpak
   camera portal support without exposing all devices.
+- [ ] **Allow once.** Test repeated capture requests in one tab, including
+  after stopping a device. Review whether a grant should last for the
+  document. Check navigation, revocation and Private Spaces separately.
 - [ ] **WAV files are silent in a Web Audio graph.** A player that a page
   routes through `createMediaElementSource()` can be heard with Ogg and MP3
   files, but not with a WAV file. Seen with 48 kHz mono and stereo files.
@@ -167,7 +176,10 @@ regression fixture and run the affected
 - [ ] **Developer tools.** Servo's DevTools server works with Firefox's
   `about:debugging`. An inspector inside Heion is still to be designed.
 - [ ] **Content blocking.** Refresh the bundled lists, measure breakage,
-  and cover dynamically inserted ads without polling every tab.
+  and cover dynamically inserted ads without polling every tab. Test
+  cosmetic filters and extension styles under strict `style-src`. Evaluate
+  a browser-owned stylesheet that preserves the site’s policy and avoids
+  reports for browser styles.
 - [ ] **Extensions.** Extend the [supported subset](EXTENSIONS.md) with
   explicit permission review, isolated execution and lifecycle tests before
   supporting scripts, messaging or background workers.

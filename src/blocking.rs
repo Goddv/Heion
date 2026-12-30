@@ -142,24 +142,21 @@ impl Blocker {
         if request.is_for_main_frame || !self.active(page, private) || !web(request.url.as_url()) {
             return false;
         }
-        self.match_request(
-            page,
-            request.url.as_url(),
+        // Match domain and third-party rules against the requesting frame
+        // when referrer policy permits it. Exceptions and counts belong to
+        // the top page. Servo supplies the current target on every redirect.
+        let source = request
+            .referrer_url
+            .as_ref()
+            .map(servo::ServoUrl::as_url)
+            .filter(|url| web(url))
+            .unwrap_or(page);
+        let Ok(request) = Request::new(
+            request.url.as_str(),
+            source.as_str(),
             resource_kind(request.destination),
             request.method.as_str(),
-            private,
-        )
-    }
-
-    fn match_request(
-        &mut self,
-        page: &Url,
-        target: &Url,
-        kind: &str,
-        method: &str,
-        private: bool,
-    ) -> bool {
-        let Ok(request) = Request::new(target.as_str(), page.as_str(), kind, method) else {
+        ) else {
             return false;
         };
         if !self.engine.check_network_request(&request).should_block() {
@@ -261,23 +258,83 @@ pub fn apply_styles(view: &WebView, page: &Url, css: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn shipped_rules_protect_pages_and_keep_private_requests_out_of_counts() {
-        let mut blocker = Blocker {
+
+    fn blocker() -> Blocker {
+        Blocker {
             engine: Rc::new(compiled_rules()),
             policy: Policy::default(),
             total: 0,
             per_host: HashMap::new(),
-        };
+        }
+    }
+
+    fn request(target: &str, destination: Destination, source: Option<&str>) -> WebResourceRequest {
+        WebResourceRequest {
+            method: "GET".parse().unwrap(),
+            headers: Default::default(),
+            url: Url::parse(target).unwrap().into(),
+            destination,
+            referrer_url: source.map(|url| Url::parse(url).unwrap().into()),
+            is_for_main_frame: false,
+            is_redirect: false,
+        }
+    }
+
+    #[test]
+    fn frame_rules_use_the_requesting_site_but_exceptions_and_counts_use_the_tab() {
+        let mut blocker = blocker();
+        let shop = Url::parse("https://shop.example/").unwrap();
+        // EasyPrivacy exempts Stripe's own frame from its third-party rule
+        // for m.stripe.com. A stripe.com frame is first-party to the request.
+        let stripe = |source| request("https://m.stripe.com/6", Destination::None, source);
+        for source in ["https://m.stripe.network/", "https://js.stripe.com/"] {
+            assert!(!blocker.blocks(&shop, &stripe(Some(source)), false));
+        }
+        assert_eq!(blocker.blocked_count(), 0);
+
+        let other = stripe(Some("https://frame.example/"));
+        blocker.policy.exceptions.push("frame.example".into());
+        assert!(blocker.blocks(&shop, &other, false));
+        assert_eq!(blocker.blocked_for("shop.example"), 1);
+        assert_eq!(blocker.blocked_for("frame.example"), 0);
+        blocker.policy.exceptions.push("shop.example".into());
+        assert!(!blocker.blocks(&shop, &other, false));
+        assert!(blocker.blocks(&shop, &other, true));
+        assert_eq!(blocker.blocked_count(), 1);
+    }
+
+    #[test]
+    fn redirects_check_the_current_target_and_fall_back_to_the_tab_without_a_web_referrer() {
+        let mut blocker = blocker();
+        let page = Url::parse("https://shop.example/").unwrap();
+        let mut load = request("https://shop.example/pay", Destination::None, None);
+        assert!(!blocker.blocks(&page, &load, false));
+        load.is_redirect = true;
+        load.url = Url::parse("https://m.stripe.com/6").unwrap().into();
+        assert!(blocker.blocks(&page, &load, false));
+        load.referrer_url = Some(Url::parse("https://m.stripe.network/").unwrap().into());
+        assert!(!blocker.blocks(&page, &load, false));
+        load.referrer_url = Some(Url::parse("about:blank").unwrap().into());
+        assert!(blocker.blocks(&page, &load, false));
+        let stripe = Url::parse("https://m.stripe.network/").unwrap();
+        assert!(!blocker.blocks(&stripe, &load, false));
+        load.is_for_main_frame = true;
+        assert!(!blocker.blocks(&page, &load, false));
+        assert_eq!(blocker.blocked_count(), 2);
+    }
+
+    #[test]
+    fn shipped_rules_protect_pages_and_keep_private_requests_out_of_counts() {
+        let mut blocker = blocker();
         let page = Url::parse("https://news.example/").unwrap();
-        let tracker = Url::parse("https://www.google-analytics.com/analytics.js").unwrap();
-        let advert =
-            Url::parse("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js").unwrap();
-        let normal = page.join("article.js").unwrap();
+        let script = |url| request(url, Destination::Script, None);
+        let tracker = script("https://www.google-analytics.com/analytics.js");
+        let advert = script("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js");
+        let normal = script("https://news.example/article.js");
         assert!(blocker.active(&page, false));
-        assert!(blocker.match_request(&page, &advert, "script", "GET", false));
-        assert!(blocker.match_request(&page, &tracker, "script", "GET", true));
-        assert!(!blocker.match_request(&page, &normal, "script", "GET", false));
+        assert!(blocker.blocks(&page, &advert, false));
+        assert!(blocker.blocks(&page, &tracker, true));
+        assert!(!blocker.blocks(&page, &normal, false));
         assert_eq!(blocker.blocked_count(), 1);
         assert_eq!(blocker.blocked_for("news.example"), 1);
         blocker.policy.exceptions.push("news.example".into());

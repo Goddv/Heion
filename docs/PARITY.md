@@ -144,7 +144,7 @@ documents and describe how to reproduce both cases.
 | Web content accessibility | While an assistive technology is listening, the active tab's page builds Servo's AccessKit tree, grafted into Heion's own, and actions on page nodes go to the engine. Waiting on a check with VoiceOver. |
 | OS links and dropped files | On macOS, Heion takes the `GURL` and `odoc` Apple Events from launch on, so links and HTML files open in new tabs whether Heion is running or not, and a file dropped on the window opens. On Linux and Windows, links and files arrive on the command line. |
 | Site prompts | [The delegate](../src/app.rs) names the requesting view's top-level host, and the fork reports the requesting frame's origin for permissions. Every kind of prompt queues per tab, so one tab's never cancels another's, and a sign-in prompt goes when its tab starts loading another page. A page's own dialogs still go only on navigation, not when a frame that raised one is removed. |
-| Site data controls | [Browsing data](../src/browsing_data.rs) can clear cookies or local/session storage globally or for one site. [Site permissions](../src/site_permissions.rs) keep each origin's answer for notifications, location, camera and microphone: block, ask each time or allow. Settings › Websites and the connection popover change it, and Settings can take a site off the list; a page already open keeps its answer until it reloads. Clearing cookies and web storage leaves IndexedDB and cached files in place. |
+| Site data controls | [Browsing data](../src/browsing_data.rs) can clear cookies or local/session storage globally or for one site. IndexedDB and cached files remain. Change [site permissions](../src/site_permissions.rs) in Settings › Websites or the connection popover. Settings can also forget a site. Camera and microphone permissions are checked on each request. Other features can keep the previous answer until reload. |
 | Connection status and HTTP authentication | The address badge derives its lock from the URL scheme. Connection state needs engine reporting. The HTTPS authentication prompt offers a saved login. Without one it asks for a username and password, and offers to save them once the HTTPS page loads without asking again. A login sent through a page's own form is offered for saving or updating as well, unless the page that follows shows the same sign-in form again, which is how a site turns a login down. |
 | Protocol handlers | A page's `registerProtocolHandler` offer raises a prompt, and the answer is kept ([protocol handlers](../src/protocol_handlers.rs)); a site is not asked twice, and a private Space's pages are turned down. Links of a handled scheme, in a page or typed, open on the handler page, and Settings › Websites lists each site with a way to forget it. A link the engine cannot load and no site handles, such as `mailto:` or `tel:`, goes to the system's app for it once the person says yes ([external links](../src/external_links.rs)). |
 | Native notifications | In the window while Heion is in front; also Notification Centre, the freedesktop notification server, or a Windows toast while it is not. Clicking one shows the tab that raised it. Icons and images go with them. Action buttons and the page's `click` event are unimplemented. |
@@ -180,11 +180,22 @@ documents and describe how to reproduce both cases.
   supply a STUN server or TURN relays. Without servers, ICE stays on loopback.
   The browser filters host addresses and supports a relay-only policy.
   Camera and microphone grants are separate and require the active top-level
-  origin. Enumeration hides labels until use. Stop capture from the tab.
-  Sonora uses audio from remote tracks in the same document for echo
-  cancellation. Default devices only. Test physical devices, service
-  compatibility and interrupted calls separately. Flatpak camera access
-  still needs a portal. Canvas capture does not yet supply canvas frames.
+  origin. **Allow once** covers one `getUserMedia()` request. Reopening a
+  device can prompt again on the same page. Forgetting a grant leaves live
+  tracks running. Use the tab’s stop control to end capture.
+  Only default devices are available. Device labels appear during capture.
+  Sonora uses remote audio in the same document for echo cancellation.
+  Physical devices and calling services need separate tests. Flatpak still
+  needs a camera portal. Canvas capture does not yet supply canvas frames.
+- **Calling site compatibility.** A remote track can play in one media
+  element at a time. A second view of the same participant can fail.
+  The [current engine](../patches/servo/webrtc-media.patch) lacks sender
+  `replaceTrack()` and peer connection `removeTrack()`, `getReceivers()`,
+  `getStats()` and `restartIce()`. Sender `setParameters()` resolves without
+  applying changes. Once negotiation starts, `setConfiguration()` throws
+  `InvalidModificationError` even for updated TURN credentials. Sites need
+  to signal candidates from `icecandidate` events separately because
+  `localDescription` omits newly gathered candidates.
 - **Partial APIs and devices.** Servo exposes parts of Web Animations,
   Service Workers, MathML, and WebXR. Immersive sessions, physical gamepad
   events, and Web Bluetooth require platform integration. Credential
@@ -204,7 +215,10 @@ documents and describe how to reproduce both cases.
   against [bundled EasyList and EasyPrivacy snapshots](../assets/filter-lists/README.md).
   Cosmetic hiding covers site filters and a bounded scan for matching classes
   and IDs at load. Dynamic ad insertion, scriptlets and automatic list refresh
-  remain gaps. Blocking is independent of extension rules.
+  remain gaps. Cosmetic filters and extension styles use an
+  [inline style element](../src/blocking.rs). A site’s Content Security
+  Policy can block these styles and trigger a violation report. Network
+  filtering runs separately.
 - **Extensions and sync.** [Unpacked extensions](EXTENSIONS.md) can provide
   scoped styles and selected V3 blocking rules. There is no JavaScript
   runtime for extensions, store installation or browser sync.
