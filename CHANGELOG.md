@@ -31,9 +31,9 @@ offline and leave your permissions and sites unchanged.
   of the Space colour. Improve clock and search contrast without tinting
   the wallpaper.
 - (Windows) Keep 70% of the tint under the address field, the sidebar’s
-  tool strip, pinned tabs and other text fields, where the bare Mica or
-  Acrylic used to show. It stood out against the quieter base in the
-  wallpaper’s colour.
+  tool strip and other text fields, and under pinned tabs while the
+  sidebar slides out over a page. The bare Mica or Acrylic used to show
+  there and stood out against the quieter base in the wallpaper’s colour.
 - (Windows) Lay the wash that menus, panels, dialogs, notices and tooltips
   have on macOS under their ink, and outline them as on Linux. The small
   print of a dialog had a contrast of 3.3:1 on a vivid wallpaper.
