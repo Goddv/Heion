@@ -263,7 +263,10 @@ place of ⌘ for these shortcuts on Windows and Linux.
       settings unchanged. Follow each link to the corresponding setting.
       With Reduce Motion on, switch tabs and check the marker jumps directly.
 - [ ] In both address bar layouts, activate the shield beside the connection
-      icon with a pointer and a keyboard. In Updates expect Ads & trackers
+      icon with a pointer and a keyboard. Click a page, then press F6, Tab
+      and Enter. Check focus returns to the shield after Escape. Try F6
+      with a menu open or a Settings text field active and check it leaves
+      them alone. In Updates expect Ads & trackers
       in Settings. On a site check the host, count, switch and reload.
       Escape should dismiss the panel. Switch tabs and check the exception
       stays with its host. The connection icon still opens site information.

@@ -721,8 +721,7 @@ fn language_picker(
 pub fn draw(root: &mut Ui, chrome: &mut ChromeContext) -> UiOutput {
     let mut actions = Vec::new();
     // A hidden or half-clipped toolbar cannot anchor the next command.
-    root.ctx()
-        .data_mut(|data| data.remove::<Rect>(address_pill_id()));
+    clear_address_pill(root.ctx());
     crate::rim::Light::follow(root, &chrome.palette, chrome.palette.accent);
 
     #[cfg(target_os = "macos")]

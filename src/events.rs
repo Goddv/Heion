@@ -870,6 +870,17 @@ impl RunningApp {
                 | keyboard_types::Modifiers::CONTROL
                 | keyboard_types::Modifiers::ALT
                 | keyboard_types::Modifiers::SHIFT);
+        // A live page owns Tab until a browser control takes focus.
+        if key_event.event.key == Key::Named(NamedKey::F6)
+            && modifiers.is_empty()
+            && !self.controls_open
+            && !state.page_is_fullscreen()
+            && !state.controls.borrow().login_offer_shown()
+            && ui::focus_address_controls(&self.egui_glow.egui_ctx)
+        {
+            state.window.request_redraw();
+            return true;
+        }
         let character = match &key_event.event.key {
             Key::Character(text) if text.chars().count() == 1 => text.chars().next(),
             _ => None,

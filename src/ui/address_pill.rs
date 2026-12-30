@@ -10,13 +10,38 @@ use super::*;
 /// stack to grow out of. The two are drawn at opposite ends of the frame.
 pub(super) const BELL_ANCHOR: &str = "heion_bell_anchor";
 
-pub(super) fn address_pill_id() -> Id {
+#[derive(Clone, Copy)]
+struct AddressPill {
+    rect: Rect,
+    focus: Id,
+}
+
+fn address_pill_id() -> Id {
     Id::unique("heion_address_pill_rect")
+}
+
+pub(super) fn clear_address_pill(ctx: &egui::Context) {
+    ctx.data_mut(|data| data.remove::<AddressPill>(address_pill_id()));
 }
 
 /// Where the address field was last drawn, if it was.
 pub(crate) fn address_pill_rect(ctx: &egui::Context) -> Option<Rect> {
-    ctx.data(|data| data.get_temp::<Rect>(address_pill_id()))
+    ctx.data(|data| {
+        data.get_temp::<AddressPill>(address_pill_id())
+            .map(|pill| pill.rect)
+    })
+}
+
+/// F6 enters the visible toolbar without opening a menu or changing a site.
+pub(crate) fn focus_address_controls(ctx: &egui::Context) -> bool {
+    if ctx.text_edit_focused() || egui::Popup::is_any_open(ctx) {
+        return false;
+    }
+    let Some(pill) = ctx.data(|data| data.get_temp::<AddressPill>(address_pill_id())) else {
+        return false;
+    };
+    ctx.memory_mut(|memory| memory.request_focus(pill.focus));
+    true
 }
 
 pub(super) fn draw_address_pill(
@@ -36,12 +61,6 @@ pub(super) fn draw_address_pill(
     let pill_id = ui.scope_id().with("heion_address_pill");
 
     let (pill_rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    // Where the address bar is, for the bar that grows out of it when a
-    // new tab is opened.
-    if ui.is_enabled() && ui.clip_rect().contains_rect(pill_rect) {
-        ctx.data_mut(|data| data.insert_temp(address_pill_id(), pill_rect));
-    }
-
     let radius = palette.rounding(Tier::Field, pill_rect);
     let docked_glass = chrome
         .native_glass
@@ -178,8 +197,12 @@ pub(super) fn draw_address_pill(
         Some(engine) => crate::engines::paint(lead.painter(), badge.expand(0.5), engine, 1.0),
         None => icons::draw_icon(lead.painter(), badge, icon, tint),
     }
+    let mut site_info = None;
     if !hint.is_empty() {
         let response = lead.interact(badge.expand(5.0), pill_id.with("security"), Sense::click());
+        if response.enabled() {
+            site_info = Some(response.id);
+        }
         if response.hovered() {
             let under = badge.expand(4.5);
             lead.painter().rect_filled(
@@ -385,6 +408,15 @@ pub(super) fn draw_address_pill(
     // In the sidebar, slide it just enough to clear those controls. The
     // entire space between the tools still opens the address editor.
     let (field, result) = inner.allocate_exact_size(vec2(width, height - 4.0), Sense::click());
+    if ui.is_enabled() && ui.clip_rect().contains_rect(pill_rect) {
+        // Tab moves from site info to the shield. New Tab and expanded
+        // zoom have no active site badge, so focus the address itself.
+        let pill = AddressPill {
+            rect: pill_rect,
+            focus: site_info.unwrap_or(result.id),
+        };
+        ctx.data_mut(|data| data.insert_temp(address_pill_id(), pill));
+    }
     result.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, result.enabled(), label));
     let mut job = egui::text::LayoutJob::simple_singleline(
         label.to_owned(),
@@ -1151,7 +1183,61 @@ pub(super) fn pill_site(address: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_zoom, zoom_label};
+    use super::*;
+
+    #[test]
+    fn address_focus_reaches_the_shield_by_tab_and_respects_editors_and_popups() {
+        let ctx = egui::Context::default();
+        let info = Id::unique("site-info");
+        let shield = Id::unique("shield");
+        let draw = |events, edit| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                let (_, rect) = ui.allocate_space(vec2(25., 25.));
+                ui.interact(rect, info, Sense::click());
+                let (_, next) = ui.allocate_space(vec2(25., 25.));
+                ui.interact(next, shield, Sense::click());
+                ctx.data_mut(|data| {
+                    data.insert_temp(address_pill_id(), AddressPill { rect, focus: info })
+                });
+                if edit {
+                    ui.text_edit_singleline(&mut String::new()).request_focus();
+                }
+            })
+            .textures_delta
+            .clear();
+        };
+        draw(vec![], false);
+        assert!(focus_address_controls(&ctx));
+        assert_eq!(ctx.memory(egui::Memory::focused), Some(info));
+        draw(
+            vec![egui::Event::Key {
+                key: Key::Tab,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            false,
+        );
+        assert_eq!(ctx.memory(egui::Memory::focused), Some(shield));
+
+        let popup = Id::unique("menu");
+        egui::Popup::open_id(&ctx, popup);
+        assert!(!focus_address_controls(&ctx));
+        egui::Popup::close_id(&ctx, popup);
+        draw(vec![], true);
+        assert!(ctx.text_edit_focused());
+        assert!(!focus_address_controls(&ctx));
+        clear_address_pill(&ctx);
+        assert_eq!(address_pill_rect(&ctx), None);
+        draw(vec![], false);
+        clear_address_pill(&ctx);
+        assert!(!focus_address_controls(&ctx));
+    }
 
     #[test]
     fn a_typed_zoom_level_reads_with_or_without_its_percent_sign() {

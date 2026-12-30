@@ -34,7 +34,11 @@ pub(in crate::ui) fn protection_button(
     } else {
         (Icon::ShieldWarning, tr("blocking-off"), palette.text_muted)
     };
-    let label = format!("{} · {status}", tr("blocking-title"));
+    let label = if host.is_some() {
+        format!("{} · {status}", tr("blocking-title"))
+    } else {
+        tr("blocking-settings").to_owned()
+    };
     let tint = Palette {
         text_muted: ink,
         ..*palette

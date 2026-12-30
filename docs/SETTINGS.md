@@ -111,6 +111,9 @@ check mark means blocking is on. On a website, select the shield to see
 how many requests Heion blocked for that host this session. To make an
 exception, turn off **Block on this site** and select **Reload**. The
 connection icon still opens certificate details and site permissions.
+With the address bar visible, press **F6** to focus the connection icon,
+then **Tab** to reach the shield. Press **Enter** to open it and **Esc**
+to close it.
 
 On a built-in page such as Updates, the shield takes you straight to the
 global setting. Private Spaces follow that setting, ignore site exceptions

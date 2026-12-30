@@ -52,7 +52,8 @@ offline and leave your permissions and sites unchanged.
 - Support WebRTC data channels and two-way Opus and VP8 calls with site-provided
   STUN and TURN servers. Keep calls without a server on loopback, withhold
   interface addresses and honour relay-only routing. Add synthetic call tests
-  for two browser processes and bundled media plugins.
+  for two browser processes and bundled media plugins. Resample 44.1 kHz
+  microphones on the encoder branch and handle late player attachment.
 - Ask separately before opening the camera and microphone. Show active
   devices in the tab list, let people stop sharing and keep capturing tabs
   awake. Process microphone echo with Sonora using the same document’s
@@ -63,7 +64,8 @@ offline and leave your permissions and sites unchanged.
   Block matching subrequests and redirects and hide matching page elements.
   Add a shield beside the connection icon in both address bar layouts.
   Show per-host session counts and exceptions there, with a shortcut to
-  the global controls on built-in pages.
+  the global controls on built-in pages. Let F6 focus the connection
+  icon and Tab move to the shield.
 - Import [unpacked Manifest V2 and V3 extensions](docs/EXTENSIONS.md)
   with scoped styles and a subset of V3 static domain blocking rules.
   Require a separate action to enable them and keep them out of private Spaces.

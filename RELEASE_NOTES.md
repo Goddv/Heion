@@ -30,10 +30,12 @@
   the other person’s voice out of your microphone. Compatibility with
   calling services and hardware is still being tested.
 - Stopping the microphone clears the site's level meter and lets other
-  sounds on the page keep playing.
+  sounds on the page keep playing. Calls now work when a site requests
+  44.1 kHz microphone input.
 - Heion blocks many ads and trackers. Select the shield beside the
   connection icon to see the count. If a site breaks, turn blocking off
-  for that site and reload. Try the Protection demo in Updates.
+  for that site and reload. To reach the shield from a web page, press
+  F6, then Tab. Try the Protection demo in Updates.
 - In Settings → Websites, try an unpacked extension that changes a
   site’s style or blocks selected requests. Only a limited set of
   Manifest V2 and V3 features is supported.
