@@ -3,6 +3,7 @@
 Run from any directory with Python 3.10+ and a path to Heion.app.
 By default the page replaces itself to exclude Back history. Pass --tabs to
 open twelve pages together and measure again after asking them to close.
+Add --image to load the same full-resolution image in each of those tabs.
 """
 
 import argparse
@@ -20,7 +21,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-# Keep the entire fixture inline. A failed asset or a changed website would
+# Keep the entire fixture local. A failed asset or a changed website would
 # otherwise change the amount of work between two builds.
 ARTICLES = "".join(
     f"<article><h3>Story {i}</h3><p>A short story from the reading list.</p>"
@@ -77,11 +78,22 @@ addEventListener('storage', async e => {
         window.close();
     }
 });
-fetch('/seen/'+id);
+const picture = document.querySelector('img');
+if (picture) {
+    picture.onload = () => fetch('/seen/'+id);
+    picture.src = '/shared.png';
+} else {
+    fetch('/seen/'+id);
+}
 </script>"""
 
 
-def handler(seen, closing, close):
+def handler(seen, closing, close, image=False):
+    tab = TAB
+    if image:
+        # Count a tab only after the browser has actually loaded its image.
+        picture = (ROOT / "assets/screenshots/heion-page-light.png").read_bytes()
+        tab = TAB.replace("<main>", '<img width="220" height="160" alt=""><main>')
     index = (OPENER if closing else PAGE + ARTICLES + NEXT).encode()
     responses = {**seen, **closing}
     wait_for = {f"/ready/{i}": seen[f"/seen/{i}"] for i in range(1, 13)}
@@ -114,15 +126,19 @@ def handler(seen, closing, close):
                 self.send_response(204)
                 self.end_headers()
                 return
+            content_type = "text/html; charset=utf-8"
             if path == "/":
                 content = index
             elif closing and path.startswith("/page/"):
-                content = TAB.encode()
+                content = tab.encode()
+            elif image and path == "/shared.png":
+                content = picture
+                content_type = "image/png"
             else:
                 self.send_error(404)
                 return
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(content)))
             self.end_headers()
             self.wfile.write(content)
@@ -210,7 +226,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
     parser.add_argument("--tabs", action="store_true", help="open and close 12 tabs")
+    parser.add_argument("--image", action="store_true", help="repeat a PNG across tabs")
     args = parser.parse_args()
+    if args.image and not args.tabs:
+        parser.error("--image requires --tabs")
     if sys.platform != "darwin" or not (args.app / "Contents/MacOS/Heion").is_file():
         parser.error("Pass the path to a local Heion.app on macOS")
     events = {f"/seen/{n}": threading.Event() for n in range(1, 13)}
@@ -218,7 +237,7 @@ if __name__ == "__main__":
         {f"/closing/{n}": threading.Event() for n in range(1, 13)} if args.tabs else {}
     )
     close = threading.Event()
-    page_handler = handler(events, closing, close)
+    page_handler = handler(events, closing, close, args.image)
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), page_handler) as local:
         threading.Thread(target=local.serve_forever, daemon=True).start()
         try:

@@ -1,0 +1,291 @@
+--- a/components/net/image_cache.rs
++++ b/components/net/image_cache.rs
+@@ -6,8 +6,9 @@
+ use std::cmp::min;
+ use std::collections::hash_map::Entry::{Occupied, Vacant};
+ use std::collections::{HashMap, HashSet, VecDeque};
++use std::hash::{BuildHasher, RandomState};
+ use std::panic::AssertUnwindSafe;
+-use std::sync::Arc;
++use std::sync::{Arc, Weak};
+ use std::{mem, thread_local};
+
+ use embedder_traits::resources::ResourceBytes;
+@@ -32,6 +33,7 @@
+ };
+ use profile_traits::mem::{Report, ReportKind};
+ use profile_traits::path;
++use quick_cache::unsync::Cache;
+ use resvg::tiny_skia;
+ use resvg::usvg::{self, roxmltree};
+ use rustc_hash::{FxHashMap, FxHashSet};
+@@ -1222,7 +1224,49 @@
+     }
+ }
+
++/// Deduplicate large, readable raster buffers between documents without sharing a
++/// fetch, decoder, WebRender key, animation state or access decision. A weak entry
++/// cannot keep the pixels alive after the last document and renderer let go.
++struct RasterPixelPool {
++    urls: RandomState,
++    buffers: Mutex<Cache<(ImmutableOrigin, u64), Weak<Vec<u8>>>>,
++}
++
++impl RasterPixelPool {
++    fn new() -> Self {
++        Self {
++            urls: RandomState::new(),
++            buffers: Mutex::new(Cache::new(1024)),
++        }
++    }
++
++    fn share(&self, (url, origin, cors): ImageKey, image: &mut RasterImage) {
++        if image.cors_status != CorsStatus::Safe || image.bytes.len() < 64 * 1024 {
++            return;
++        }
++        // Do not retain URLs (in particular, multi-megabyte data URLs). The
++        // fingerprint only selects a candidate within the requesting origin.
++        let key = (origin, self.urls.hash_one((url, cors)));
++        let candidate = {
++            let mut buffers = self.buffers.lock();
++            let Some(candidate) = buffers.get(&key).and_then(Weak::upgrade) else {
++                buffers.insert(key, Arc::downgrade(&image.bytes));
++                return;
++            };
++            candidate
++        };
++        // A URL may serve different content. Compare every byte on the decoder
++        // thread, outside both the document cache and the shared index locks.
++        if candidate == image.bytes {
++            image.bytes = candidate;
++        } else {
++            self.buffers.lock().insert(key, Arc::downgrade(&image.bytes));
++        }
++    }
++}
++
+ pub struct ImageCacheFactoryImpl {
++    raster_pixels: Arc<RasterPixelPool>,
+     /// The data to use for the broken image icon used when images cannot load.
+     broken_image_icon_data: Arc<ResourceBytes>,
+     /// Thread pool for image decoding
+@@ -1236,6 +1280,7 @@
+         debug!("Creating new ImageCacheFactoryImpl");
+
+         Self {
++            raster_pixels: Arc::new(RasterPixelPool::new()),
+             broken_image_icon_data: Arc::new(broken_image_icon_data),
+             thread_pool: ThreadPool::global(),
+             image_decoder,
+@@ -1283,12 +1328,14 @@
+             thread_pool: self.thread_pool.clone(),
+             usvg_options: Arc::new(opt),
+             usvg_font_resolver: font_resolver,
++            raster_pixels: self.raster_pixels.clone(),
+             image_codec: self.image_decoder.clone(),
+         })
+     }
+ }
+
+ pub struct ImageCacheImpl {
++    raster_pixels: Arc<RasterPixelPool>,
+     /// Per-[`ImageCache`] data.
+     store: Arc<Mutex<ImageCacheStore>>,
+     /// Maps an SVGElement uuid to the images in the store that were made from it, one for
+@@ -1770,7 +1817,7 @@
+                 debug!("Received EOF for {:?}", key);
+                 match result {
+                     Ok(_) => {
+-                        let (bytes, cors_status, content_type) = {
++                        let (bytes, cors_status, content_type, image_key) = {
+                             let mut store = self.store.lock();
+                             if let Some(pending_load) = store.pending_loads.get_by_key_mut(&id) {
+                                 pending_load.result = Some(Ok(()));
+@@ -1782,6 +1829,11 @@
+                                     pending_load.bytes.mark_complete(),
+                                     pending_load.cors_status,
+                                     pending_load.content_type.clone(),
++                                    (
++                                        pending_load.url.clone(),
++                                        pending_load.load_origin.clone(),
++                                        pending_load.cors_setting,
++                                    ),
+                                 )
+                             } else {
+                                 debug!("Pending load for id {:?} already evicted from cache", id);
+@@ -1793,8 +1845,9 @@
+                         let usvg_options = self.usvg_options.clone();
+                         let image_decoder = self.image_codec.clone();
+                         let font_resolver = self.usvg_font_resolver.clone();
++                        let raster_pixels = self.raster_pixels.clone();
+                         self.thread_pool.spawn(move || {
+-                            let msg = decode_bytes_sync(
++                            let mut msg = decode_bytes_sync(
+                                 image_decoder.as_ref(),
+                                 key,
+                                 &bytes,
+@@ -1803,6 +1856,9 @@
+                                 usvg_options,
+                                 font_resolver,
+                             );
++                            if let Some(RasterOrVectorImage::Raster(image)) = &mut msg.image {
++                                raster_pixels.share(image_key, image);
++                            }
+                             local_store.lock().handle_decoder(msg);
+                         });
+                     },
+--- a/components/constellation/constellation.rs
++++ b/components/constellation/constellation.rs
+@@ -563,6 +563,8 @@
+     /// single-process mode. In multi-process mode, each process will create its own
+     /// [`ImageCacheFactoryImpl`].
+     pub(crate) image_cache_factory: Arc<ImageCacheFactoryImpl>,
++    /// Private event loops must not consult the regular raster pixel pool.
++    pub(crate) private_image_cache_factory: Arc<ImageCacheFactoryImpl>,
+
+     /// A map from `UserContentManagerId` to the `UserContents` for that manager.
+     /// Multiple `WebView`s can share the same `UserContentManager` and any mutations
+@@ -800,6 +802,10 @@
+                     async_runtime: state.async_runtime,
+                     event_loop_join_handles: Default::default(),
+                     privileged_urls: state.privileged_urls,
++                    private_image_cache_factory: Arc::new(ImageCacheFactoryImpl::new(
++                        state.image_codec.clone(),
++                        broken_image_icon_data.clone(),
++                    )),
+                     image_cache_factory: Arc::new(ImageCacheFactoryImpl::new(
+                         state.image_codec.clone(),
+                         broken_image_icon_data,
+--- a/components/constellation/event_loop.rs
++++ b/components/constellation/event_loop.rs
+@@ -132,7 +132,11 @@
+         let join_handle = STF::create(
+             initial_script_state,
+             constellation.layout_factory.clone(),
+-            constellation.image_cache_factory.clone(),
++            if is_private {
++                constellation.private_image_cache_factory.clone()
++            } else {
++                constellation.image_cache_factory.clone()
++            },
+             background_hang_monitor_register,
+         );
+         constellation.add_event_loop_join_handle(join_handle);
+--- a/components/net/tests/image_cache.rs
++++ b/components/net/tests/image_cache.rs
+@@ -63,7 +63,18 @@
+     }
+ }
+
++fn test_image_cache_factory() -> ImageCacheFactoryImpl {
++    ImageCacheFactoryImpl::new(
++        Arc::new(DefaultImageCodec::default()),
++        ResourceBytes::from_vec(vec![]),
++    )
++}
++
+ fn create_test_image_cache() -> (Arc<dyn ImageCache>, Receiver<PipelineId>) {
++    create_cache_from(&test_image_cache_factory())
++}
++
++fn create_cache_from(factory: &ImageCacheFactoryImpl) -> (Arc<dyn ImageCache>, Receiver<PipelineId>) {
+     let (sender, receiver) = unbounded();
+     let paint_api = CrossProcessPaintApi::dummy_with_callback(Some(Box::new(move |msg| {
+         if let PaintMessage::GenerateImageKeysForPipeline(_, pipeline_id) = msg {
+@@ -71,9 +82,6 @@
+         }
+     })));
+     let dummy_resolver = Arc::new(DummyFontResolver::new());
+-    let image_decoder = Arc::new(DefaultImageCodec::default());
+-
+-    let factory = ImageCacheFactoryImpl::new(image_decoder, ResourceBytes::from_vec(vec![]));
+     let cache = factory.create(
+         TEST_WEBVIEW_ID,
+         TEST_PIPELINE_ID,
+@@ -519,6 +527,86 @@
+             Err(_) => {},
+         }
+     }
++}
++
++#[test]
++fn raster_buffers_are_shared_only_while_live_and_identical() {
++    fn load(
++        factory: &ImageCacheFactoryImpl,
++        origin: servo_url::ImmutableOrigin,
++        opaque: bool,
++        picture: &resvg::tiny_skia::Pixmap,
++        key: u32,
++    ) -> Arc<pixels::RasterImage> {
++        let (cache, keys) = create_cache_from(factory);
++        let url = ServoUrl::parse("https://example.com/image.png").unwrap();
++        let ImageCacheResult::ReadyForRequest(id) =
++            cache.get_cached_image_status(url.clone(), &origin, None)
++        else {
++            panic!("Each document must fetch its own image");
++        };
++        let (sender, receiver) = unbounded();
++        cache.add_listener(create_test_listener(id, sender));
++        let metadata = if opaque {
++            create_test_metadata(Some(mime::IMAGE_PNG))
++        } else {
++            FetchMetadata::Unfiltered(Metadata::default(url))
++        };
++        cache.notify_pending_response(
++            id,
++            FetchResponseMsg::ProcessResponse(create_request_id(), Ok(metadata)),
++        );
++        cache.notify_pending_response(
++            id,
++            FetchResponseMsg::ProcessResponseChunk(
++                create_request_id(),
++                picture.encode_png().unwrap().into(),
++            ),
++        );
++        cache.notify_pending_response(
++            id,
++            FetchResponseMsg::ProcessResponseEOF(create_request_id(), Ok(()), create_timing()),
++        );
++        let timeout = Duration::from_secs(5);
++        keys.recv_timeout(timeout).unwrap();
++        cache.dispatch_fill_key_cache_with_batch_of_keys(vec![ImageKey::new(
++            webrender_api::IdNamespace(42),
++            key,
++        )]);
++        loop {
++            match receiver.recv_timeout(timeout).unwrap() {
++                ImageResponse::Loaded(image, _) => {
++                    cache.clear();
++                    return image.as_raster_image().unwrap();
++                },
++                ImageResponse::MetadataLoaded(_) => {},
++                ImageResponse::FailedToLoadOrDecode => panic!("PNG decode failed"),
++            }
++        }
++    }
++
++    let factory = test_image_cache_factory();
++    let mut picture = resvg::tiny_skia::Pixmap::new(192, 192).unwrap();
++    picture.fill(resvg::tiny_skia::Color::WHITE);
++    let first = load(&factory, mock_origin(), false, &picture, 1);
++    let second = load(&factory, mock_origin(), false, &picture, 2);
++    assert_ne!(first.id, second.id);
++    assert!(Arc::ptr_eq(&first.bytes, &second.bytes));
++
++    let other = ServoUrl::parse("https://other.example").unwrap().origin();
++    let cross_origin = load(&factory, other, false, &picture, 3);
++    let opaque = load(&factory, mock_origin(), true, &picture, 4);
++    let isolated = load(&test_image_cache_factory(), mock_origin(), false, &picture, 5);
++    for independent in [cross_origin, opaque, isolated] {
++        assert!(!Arc::ptr_eq(&first.bytes, &independent.bytes));
++    }
++
++    picture.data_mut()[0] = 0;
++    let changed = load(&factory, mock_origin(), false, &picture, 6);
++    assert_ne!(first.bytes, changed.bytes);
++    let weak = Arc::downgrade(&changed.bytes);
++    drop(changed);
++    assert!(weak.upgrade().is_none());
+ }
+
+ #[test]
