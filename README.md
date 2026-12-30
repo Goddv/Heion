@@ -47,7 +47,7 @@ with the arrow keys. Preview the controls in
 [dark](docs/preview/Heion-0.3.1-focus-night.webp) mode and see
 [how we measured tab memory](docs/PERFORMANCE.md).
 
-Try these offline demos in **Updates** in the 0.3.1 preview.
+Try these offline demos in **Updates**.
 
 - **Tab memory** puts a sample tab to sleep. In **Tab Management** you
   can filter your own awake tabs and see how many can sleep.
@@ -62,7 +62,7 @@ Try these offline demos in **Updates** in the 0.3.1 preview.
 [03 · Mix Rain and Chimes](https://goddv.github.io/Heion/#tab-volume)
 
 > [!NOTE]
-> Some sites display incorrectly or cannot play video. The 0.3.1 preview
+> Some sites display incorrectly or cannot play video. Heion 0.3.1
 > adds ad and tracker blocking, [limited unpacked extensions](docs/EXTENSIONS.md)
 > and experimental camera and microphone calls. Browser sync remains unavailable.
 > See [browser support and limitations](docs/PARITY.md).

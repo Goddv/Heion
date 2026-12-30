@@ -1,6 +1,6 @@
 # Browser parity
 
-This inventory covers **Heion 0.3.1** (codename Fjord) in development.
+This inventory covers **Heion 0.3.1** (codename Fjord).
 Package and update records below retain their tested versions.
 A tagged build resolves Servo upstream
 and the Heion fork together and records both commits and the patched tree
