@@ -60,7 +60,9 @@ regression fixture and run the affected
   OS memory warnings. Record navigation time and Back/Forward state as well
   as memory. Capture a VM map and graphics allocations if the
   [text tab footprint spike](PERFORMANCE.md#open-text-tabs-with-calls-and-blocking-enabled)
-  recurs with stable RSS. See [browser comparison](PARITY.md#tab-memory).
+  recurs with stable RSS. Profile [repeated embedded previews](PERFORMANCE.md#repeated-embedded-previews)
+  with and without a canvas to identify allocations that outlive frames.
+  See [browser comparison](PARITY.md#tab-memory).
 - [ ] **Desktop keyboard verification.** Repeat the [focus walk](TESTING.md#keyboard-and-tab-memory)
   on physical Linux and Windows systems and with VoiceOver on macOS. Cover
   high contrast, a dim custom accent, magnification and both split directions.

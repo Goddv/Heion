@@ -257,6 +257,10 @@ place of ⌘ for these shortcuts on Windows and Linux.
       With an audio output available, add `--web-audio` to check the
       microphone meter at 44.1 and 48 kHz. After the track stops, the meter
       must read silence and the audio clock must continue to advance.
+- [ ] On Linux, try the [portable packages](PACKAGING.md#media-source-extensions)
+      on a host with only OpenSSL 4 by default. Check the Debian package's
+      runtime dependencies. Run a relayed call using the AppImage, then
+      repeat using the tarball with its required system libraries.
 - [ ] On **each** physical device run `python3 -m http.server 8000 --bind 127.0.0.1 --directory tests`
       and open [Test a call](http://127.0.0.1:8000/webrtc-devices.html) in Heion.
       This [standalone page](../tests/webrtc-devices.html) needs only a
@@ -268,6 +272,10 @@ place of ⌘ for these shortcuts on Windows and Linux.
       HTTPS calling site. Try denial and Allow once for both permissions.
       Switch tabs and Spaces. Stop from the tab indicator, reload, unplug
       and close the tab. System device indicators must clear after last use.
+- [ ] With synthetic inputs and a saved grant on loopback, start camera
+      and microphone in a head script. Hold back the body until both are
+      live. Check that the device indicator stays visible when the page
+      appears and disappears after both tracks stop.
 - [ ] In light and dark windows, set the window accent independently of
       the Space. Start the microphone, then the camera. One button beside
       the shield should show both icons in contrast with the Space colour.

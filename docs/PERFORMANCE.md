@@ -67,6 +67,38 @@ runs of the new build ranged from 273.4 to 275.3 MiB. In its first run,
 the new build reached 513.1 MiB with tabs open and 701.9 MiB after close
 requests, while RSS stayed near 270 MiB. We have not isolated the cause.
 
+Seven more runs with the packaged `63e96a1` build gave a median physical
+footprint of 274.4 MiB open (272.8–307.2 MiB), and 259.5 MiB after close
+requests. The median time to the last page was 11.48 seconds and CPU time
+was 2.34 seconds. The lower median footprint came with higher CPU time
+than in the original comparison.
+
+During a separate run at `0cb77c3`, other browsing overlapped the
+measurement. The process reached 951.2 MiB open and 1,983.9 MiB after
+close requests. WebGPU reported a duplicate adapter ID. The
+[embedded preview fixture](../tests/rendering/webgpu-previews.html)
+reproduced the graphics failure and passed after the fix. We have
+not established what caused that memory spike.
+
+### Repeated embedded previews
+
+In a separate stress test on `63e96a1`, one page opened and removed
+sandboxed frames in batches of 100. We compared the same page with and
+without a WebGPU canvas. Each cell below is one whole-process physical
+footprint sample after 18 seconds idle, in MiB.
+
+| Frames removed | Plain frames | Frames with a canvas |
+| --- | ---: | ---: |
+| 100 | 244.7 | 247.4 |
+| 200 | 278.1 | 278.8 |
+| 300 | 262.7 | 301.5 |
+
+The parent could still request an adapter after all three batches. The process had
+53–54 threads in the canvas run after each idle period. The macOS memory
+maps showed 14 IOSurfaces totalling 39.8 MiB resident across all three
+samples. Memory still grew as frames came and went, including in the
+plain case. The tests do not establish which allocations remain live.
+
 ## Live tabs during 0.3.1 development
 
 The first column is the initial 0.3.1 build at `b1057dc`. The second is a

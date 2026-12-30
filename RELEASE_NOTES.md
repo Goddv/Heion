@@ -33,6 +33,7 @@
   stop sharing. Try the sample prompt in Updates.
 - The camera preview starts more reliably with the microphone on.
   The sharing button stays visible while the page finishes loading.
+  The other person’s video can start even if the page adds the player late.
 - Video calls can use a site’s relay server. Echo cancellation helps keep
   the other person’s voice out of your microphone. Compatibility with
   calling services and hardware is still being tested.

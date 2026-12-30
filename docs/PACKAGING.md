@@ -272,6 +272,15 @@ in Heion's cache, so the system's registry is never touched. The system's
 plugin directories come after Heion's, for FFmpeg's codecs: the packages leave
 H.264 and AAC to the distribution's gst-libav, which they recommend.
 
+The portable Linux tarball expects the OpenSSL runtime used by the
+WebRTC plugins. For the 0.3.1 builds this means `libssl.so.3` and
+`libcrypto.so.3`. On Ubuntu 26.10, the default OpenSSL 4 libraries alone
+leave the call plugins unavailable. Use the AppImage, install the Debian
+package through APT, or install Ubuntu's `libssl3t64` alongside OpenSSL 4.
+Check a tarball from its extracted directory with
+`ldd lib/heion/gstreamer-1.0/libgstdtls.so` and
+`ldd lib/heion/gstreamer-1.0/libgstwebrtc.so` before testing a call.
+
 Build each package on the distribution it targets. A binary linked against
 Ubuntu's libraries will not reliably run on Fedora, and both `dpkg-shlibdeps`
 and `rpmbuild` derive the package's requirements from the binary itself, which
