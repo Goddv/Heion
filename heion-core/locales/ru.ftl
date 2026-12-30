@@ -802,7 +802,6 @@ updates-failed = Не удалось завершить обновление. П
 updates-history = История версий
 updates-installed-badge = Установлена
 updates-github = Посмотреть релизы на GitHub
-updates-installed = Установленная версия
 updates-next-version = Версия { $version }
 updates-download-size = Размер инкрементного обновления: { $size }
 updates-install-now = Установить обновление
@@ -1032,7 +1031,6 @@ updates-permission-summary = Во время звонка камера и мик
 updates-permission-once = Разрешено один раз
 updates-rain = Дождь
 updates-chimes = Колокольчики
-updates-more-demos = Другие примеры
 
 ## Инструменты разработчика
 
@@ -1101,25 +1099,7 @@ newtab-move-down = Переместить вниз
 
 ## Новые возможности и обновления
 
-updates-whats-new = Что нового в Heion
-updates-save-summary = Сайты могут читать файлы из кеша. Если хотя бы один файл не загрузится, Heion сохранит весь предыдущий набор. Измените оба значения и проверьте, что произойдёт при сбое.
-updates-save-demo = Пример без подключения к сети
-updates-save-original = Сохранённые настройки
-updates-save-edited = Несохранённые изменения
-updates-save-restored = Оба значения восстановлены
-updates-save-change = Изменить оба значения
-updates-save-fail = Имитировать сбой записи
-updates-save-retry = Повторить попытку
-updates-save-blue = Синий · 16 пикс.
-updates-save-amber = Янтарный · 20 пикс.
-updates-save-settings = После переноса или копирования профиля сайты используют данные из этого профиля. Здесь можно проверить файлы cookie и хранилище сайтов.
-updates-youtube-heading = Воспроизведение видео
-updates-youtube-summary = Проигрыватель может показать длительность видео сразу после загрузки сведений о файле. Попробуйте кнопки ниже или откройте видео и проверьте шкалу времени.
-updates-preview-play = Показать значок паузы
-updates-preview-pause = Показать значок воспроизведения
-updates-try-youtube = Проверить в новой вкладке
-updates-youtube-watch = Посмотреть видео
-updates-youtube-menu = Открыть главную страницу YouTube
+updates-offline-demo = Пример без подключения к сети
 updates-install-required = Чтобы получать обновления, скопируйте Heion в папку «Программы» и откройте его оттуда.
 updates-store = Heion обновляется через магазин приложений.
 

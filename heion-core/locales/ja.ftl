@@ -688,7 +688,6 @@ updates-permission-summary = 通話中は、カメラとマイクがスペース
 updates-permission-once = 今回のみ許可しました
 updates-rain = 雨
 updates-chimes = チャイム
-updates-more-demos = その他のデモ
 
 ## 設定とウインドウ
 
@@ -960,25 +959,7 @@ widgets-row-height = { $count } 行
 ## アップデートと新機能
 
 updates-title = アップデート
-updates-whats-new = Heion の新機能
-updates-save-summary = サイトでキャッシュしたファイルを読み込めるようになりました。一括更新中にどれか一つでも読み込めない場合は、前の一式を保持します。下の二つの値を変更し、保存の失敗を試してください。
-updates-save-demo = オフラインでのシミュレーション
-updates-save-original = 保存済みの設定
-updates-save-edited = 未保存の変更
-updates-save-restored = 両方の値が元に戻りました
-updates-save-change = 両方の値を変更
-updates-save-fail = 保存の失敗を再現
-updates-save-retry = もう一度試す
-updates-save-blue = ブルー · 16 px
-updates-save-amber = アンバー · 20 px
-updates-save-settings = プロファイルを移動またはコピーした後も、サイトはそのプロファイルのデータを使います。ここで Cookie とウェブストレージを確認できます。
-updates-youtube-heading = 動画の再生
-updates-youtube-summary = 動画の情報が読み込まれると、すぐに再生時間を表示できます。下のボタンを試すか、動画を開いて再生時間を確認してください。
-updates-preview-play = 一時停止アイコンを表示
-updates-preview-pause = 再生アイコンを表示
-updates-try-youtube = 新しいタブで試す
-updates-youtube-watch = 動画を見る
-updates-youtube-menu = YouTube のホームを開く
+updates-offline-demo = オフラインでのシミュレーション
 updates-check = アップデートを確認
 updates-release-notes = リリースノート
 updates-automatic = アップデートを自動的にインストール
@@ -1015,7 +996,6 @@ updates-failed = アップデートを完了できませんでした。「Heion 
 updates-history = リリース履歴
 updates-installed-badge = インストール済み
 updates-github = GitHub でリリースを見る
-updates-installed = インストール済みのバージョン
 updates-next-version = バージョン { $version }
 updates-download-size = 差分ダウンロード { $size }
 updates-install-now = アップデートをインストール

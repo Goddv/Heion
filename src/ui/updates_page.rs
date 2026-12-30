@@ -13,9 +13,8 @@ use crate::ui::{ChromeContext, UiAction, application_icon};
 use crate::updates::Status;
 use crate::widgets::action_button;
 
-use super::frame::{
-    builtin_card, builtin_page_rect, centre_builtin_column, eased_gradient, paint_builtin_page,
-};
+use super::frame::{builtin_card, builtin_page_rect, centre_builtin_column, paint_builtin_page};
+use super::settings_page::{headline_row, icon_tile, update_icon, weighted};
 
 const GITHUB_RELEASES: &str = "https://github.com/Goddv/Heion/releases";
 /// Every release, from the full changelog developers read on GitHub.
@@ -43,280 +42,10 @@ fn releases(history: &str) -> impl Iterator<Item = (&str, &str)> {
         .filter(|(_, body)| !body.trim().is_empty())
 }
 
-/// Keep the actions local to the bundled feature. Downloaded release notes
-/// remain text, even when they contain links.
-const FEATURE_LINKS: [(&str, &str); 2] = [
-    (
-        "updates-youtube-watch",
-        "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
-    ),
-    ("updates-youtube-menu", "https://www.youtube.com/"),
-];
-
-// Deepen the blue and amber labels in the save simulation on light surfaces.
-fn feature_color(accent: theme::AccentColor, palette: &Palette) -> Color32 {
-    let color = accent.color(palette.dark);
-    if palette.dark {
-        color
-    } else {
-        theme::mix(color, palette.text, 0.25)
-    }
-}
-
-fn preview_tile(ui: &mut Ui, palette: &Palette, sky: Color32) -> (Rect, egui::Response) {
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), 128.0), Sense::click());
-    let response = response.on_hover_cursor(CursorIcon::PointingHand);
-    let painter = ui.painter();
-    let base = if palette.dark {
-        theme::mix(Color32::BLACK, sky, 0.06)
-    } else {
-        Color32::WHITE
-    };
-    let top = theme::mix(base, sky, if response.hovered() { 0.24 } else { 0.14 });
-    // Round the solid ends without clipping the gradient mesh.
-    let radius = palette.rounding(Tier::Card, rect);
-    let mut lower = rect;
-    lower.min.y = rect.center().y;
-    painter.rect_filled(rect, radius, top);
-    painter.rect_filled(lower, radius, base);
-    eased_gradient(painter, rect.shrink2(vec2(0.0, radius)), top, base);
-    if response.has_focus() {
-        icons::paint_focus(ui, palette, rect, Tier::Card);
-    }
-    (rect, response)
-}
-
-#[derive(Clone, Copy, Default)]
-enum SampleSave {
-    #[default]
-    Original,
-    Edited,
-    Restored,
-}
-
-/// The example never writes preferences or touches the browser's site data.
-fn save_preview(ui: &mut Ui, palette: &Palette, sky: Color32) {
-    use SampleSave::*;
-    let (rect, response) = preview_tile(ui, palette, sky);
-    let clicked = response.clicked();
-    let step = ui.ctx().data_mut(|data| {
-        let step = data.get_temp_mut_or_default::<SampleSave>(response.id);
-        if clicked {
-            *step = match *step {
-                Original | Restored => Edited,
-                Edited => Restored,
-            };
-        }
-        *step
-    });
-    let (status, action) = match step {
-        Original => (tr("updates-save-original"), tr("updates-save-change")),
-        Edited => (tr("updates-save-edited"), tr("updates-save-fail")),
-        Restored => (tr("updates-save-restored"), tr("updates-save-retry")),
-    };
-    let (values, size, color) = match step {
-        Edited => (
-            tr("updates-save-amber"),
-            20.0,
-            feature_color(theme::AccentColor::Amber, palette),
-        ),
-        Original | Restored => (tr("updates-save-blue"), 16.0, sky),
-    };
-    let demo = tr("updates-save-demo");
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(
-            egui::Role::Button,
-            true,
-            format!("{demo}. {values}. {status}. {action}"),
-        )
-    });
-    for (offset, label, size, color) in [
-        (-43.0, demo, 12.0, sky),
-        (-14.0, values, size, color),
-        (12.0, status, 13.0, palette.text),
-        (41.0, action, 14.0, sky),
-    ] {
-        ui.painter().text(
-            rect.center() + vec2(0.0, offset),
-            egui::Align2::CENTER_CENTER,
-            label,
-            FontId::proportional(size),
-            color,
-        );
-    }
-}
-
-/// A self-contained preview of the play and pause icons. Opening YouTube is
-/// a separate action so that viewing Updates never starts a network request.
-fn player_preview(ui: &mut Ui, palette: &Palette, sky: Color32) {
-    let (rect, response) = preview_tile(ui, palette, sky);
-    let clicked = response.clicked();
-    let playing = ui.ctx().data_mut(|data| {
-        let playing = data.get_temp_mut_or_default::<bool>(response.id);
-        if clicked {
-            *playing = !*playing;
-        }
-        *playing
-    });
-    let (icon, label) = if playing {
-        (Icon::Pause, tr("updates-preview-pause"))
-    } else {
-        (Icon::Play, tr("updates-preview-play"))
-    };
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    let painter = ui.painter();
-    let center = rect.center() - vec2(0.0, 12.0);
-    painter.circle_filled(center, 26.0, sky);
-    icons::draw_icon(
-        painter,
-        Rect::from_center_size(center, vec2(28.0, 28.0)),
-        icon,
-        palette.ink_on(sky).0,
-    );
-    painter.text(
-        center + vec2(0.0, 44.0),
-        egui::Align2::CENTER_CENTER,
-        label,
-        FontId::proportional(13.0),
-        sky,
-    );
-}
-
-fn feature_row(ui: &mut Ui, preview: impl FnOnce(&mut Ui), details: impl FnOnce(&mut Ui)) {
-    if ui.available_width() < 520.0 {
-        preview(ui);
-        ui.add_space(12.0);
-        details(ui);
-    } else {
-        ui.columns_const(|[left, right]| {
-            preview(left);
-            details(right);
-        });
-    }
-}
-
 mod tour;
 use tour::fjord_news;
 #[cfg(test)]
 use tour::fjord_preview;
-
-fn whats_new(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
-    let sky = feature_color(theme::AccentColor::Sky, palette);
-    let surface = if palette.dark {
-        theme::mix(Color32::BLACK, sky, 0.17)
-    } else {
-        theme::mix(Color32::WHITE, sky, 0.05)
-    };
-    let (text, muted) = palette.ink_on(surface);
-    let card = builtin_card(palette).fill(surface);
-    super::show_card(ui, palette, card, |ui| {
-        ui.set_min_width(ui.available_width());
-        ui.horizontal_wrapped(|ui| {
-            if let Some(icon) = application_icon(ui, palette.dark) {
-                ui.image((icon.id(), vec2(38.0, 38.0)));
-            }
-            ui.label(
-                RichText::new(heion_core::APP_NAME)
-                    .size(18.0)
-                    .strong()
-                    .color(text),
-            );
-            ui.label(
-                RichText::new(format!(
-                    "{} · {}",
-                    tr("updates-installed"),
-                    crate::updates::installed_version()
-                ))
-                .size(13.0)
-                .color(muted),
-            );
-        });
-        ui.add_space(10.0);
-        ui.label(
-            RichText::new(tr("updates-whats-new"))
-                .size(28.0)
-                .strong()
-                .color(text),
-        );
-        ui.label(
-            RichText::new(tr("updates-save-summary"))
-                .size(14.0)
-                .color(muted),
-        );
-        ui.add_space(16.0);
-        feature_row(
-            ui,
-            |ui| save_preview(ui, palette, sky),
-            |ui| {
-                ui.label(
-                    RichText::new(tr("site-data-title"))
-                        .size(15.0)
-                        .strong()
-                        .color(text),
-                );
-                ui.label(
-                    RichText::new(tr("updates-save-settings"))
-                        .size(14.0)
-                        .color(muted),
-                );
-                ui.add_space(6.0);
-                if action_button(
-                    ui,
-                    palette,
-                    Icon::ShieldCheck,
-                    tr("settings-nav-privacy"),
-                    true,
-                )
-                .clicked()
-                {
-                    actions.push(UiAction::OpenSetting("site-data-title"));
-                }
-            },
-        );
-        ui.add_space(12.0);
-        let youtube = ui.collapsing(
-            RichText::new(tr("updates-youtube-heading")).color(sky),
-            |ui| {
-                ui.label(
-                    RichText::new(tr("updates-youtube-summary"))
-                        .size(14.0)
-                        .color(muted),
-                );
-                ui.add_space(8.0);
-                feature_row(
-                    ui,
-                    |ui| player_preview(ui, palette, sky),
-                    |ui| {
-                        ui.label(
-                            RichText::new(tr("updates-try-youtube"))
-                                .size(15.0)
-                                .strong()
-                                .color(text),
-                        );
-                        ui.add_space(6.0);
-                        for (index, (key, address)) in FEATURE_LINKS.iter().copied().enumerate() {
-                            let label = format!("{:02}   {}", index + 1, tr(key));
-                            if action_button(ui, palette, Icon::ExternalLink, &label, index == 0)
-                                .clicked()
-                            {
-                                actions.push(UiAction::OpenAddress(address.into()));
-                            }
-                        }
-                    },
-                );
-            },
-        );
-        if youtube.header_response.has_focus() {
-            icons::paint_focus(
-                ui,
-                palette,
-                youtube.header_response.rect.expand(2.0),
-                Tier::Field,
-            );
-        }
-    });
-}
 
 pub(super) fn draw(
     root: &mut Ui,
@@ -339,63 +68,9 @@ pub(super) fn draw(
 
     super::builtin_scroll(&mut pane, ScrollArea::vertical(), |ui| {
         fjord_news(ui, palette, actions);
-        ui.add_space(12.0);
-        ui.collapsing(tr("updates-more-demos"), |ui| {
-            whats_new(ui, palette, actions);
-        });
         ui.add_space(16.0);
         let updates = chrome.updates;
-        super::show_card(ui, palette, builtin_card(palette), |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.label(
-                RichText::new(tr("updates-title"))
-                    .size(18.0)
-                    .strong()
-                    .color(palette.text),
-            );
-            ui.label(
-                RichText::new(updates.label())
-                    .size(13.0)
-                    .color(palette.text),
-            );
-            update_buttons(ui, palette, updates, actions);
-            if matches!(
-                updates.status,
-                Status::Unavailable
-                    | Status::InstallRequired
-                    | Status::Manual
-                    | Status::NoCompatible
-                    | Status::Failed
-            ) && action_button(ui, palette, Icon::ExternalLink, tr("updates-github"), false)
-                .clicked()
-            {
-                actions.push(UiAction::OpenAddress(GITHUB_RELEASES.into()));
-            }
-            if matches!(
-                updates.status,
-                Status::Available | Status::Ready | Status::Manual
-            ) {
-                if updates.reminder_scheduled {
-                    ui.label(
-                        RichText::new(tr("updates-reminder-scheduled"))
-                            .size(12.0)
-                            .color(palette.text_muted),
-                    );
-                } else if action_button(
-                    ui,
-                    palette,
-                    Icon::Clock,
-                    tr("updates-remind-tomorrow"),
-                    false,
-                )
-                .clicked()
-                {
-                    actions.push(UiAction::ConfigureUpdates(
-                        crate::updates::Preference::RemindTomorrow,
-                    ));
-                }
-            }
-        });
+        status_card(ui, palette, updates, actions);
         if !updates.version.is_empty() {
             ui.add_space(16.0);
             ui.label(
@@ -427,12 +102,7 @@ pub(super) fn draw(
             }
         }
         ui.add_space(22.0);
-        ui.label(
-            RichText::new(tr("updates-history"))
-                .size(18.0)
-                .strong()
-                .color(palette.text),
-        );
+        ui.label(weighted(tr("updates-history"), 18.0, 620.0, palette.text));
         ui.add_space(10.0);
         let installed = crate::updates::installed_version();
         for (index, (heading, body)) in releases(HISTORY).enumerate() {
@@ -446,7 +116,7 @@ pub(super) fn draw(
                 palette,
                 version,
                 date,
-                plain_notes(version).unwrap_or(body),
+                body,
                 version == installed,
                 index == 0,
             );
@@ -456,28 +126,76 @@ pub(super) fn draw(
     });
 }
 
-/// Install or restart, where the updater leaves that to the window (Linux and
-/// Windows).
-fn update_buttons(
+fn status_card(
     ui: &mut Ui,
     palette: &Palette,
     updates: &crate::updates::Snapshot,
     actions: &mut Vec<UiAction>,
 ) {
-    if !updates.can_install && !updates.can_restart {
-        return;
-    }
-    ui.add_space(8.0);
-    ui.horizontal_wrapped(|ui| {
-        if updates.can_install
-            && action_button(ui, palette, Icon::Download, tr("updates-install-now"), true).clicked()
-        {
-            actions.push(UiAction::InstallUpdate);
-        }
-        if updates.can_restart
-            && action_button(ui, palette, Icon::Reload, tr("updates-restart-now"), true).clicked()
-        {
-            actions.push(UiAction::RestartToUpdate);
+    let card = builtin_card(palette).inner_margin(Margin::symmetric(18, 10));
+    super::show_card(ui, palette, card, |ui| {
+        ui.set_min_width(ui.available_width());
+        let size = vec2(40.0, 40.0);
+        let picture = |ui: &mut Ui| {
+            let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+            icon_tile(ui.painter(), rect, update_icon(updates.status), palette);
+        };
+        headline_row(
+            ui,
+            palette,
+            (size, picture),
+            tr("updates-title"),
+            Some(updates.label()),
+            |ui| {
+                if updates.can_install
+                    && action_button(ui, palette, Icon::Download, tr("updates-install-now"), true)
+                        .clicked()
+                {
+                    actions.push(UiAction::InstallUpdate);
+                }
+                if updates.can_restart
+                    && action_button(ui, palette, Icon::Reload, tr("updates-restart-now"), true)
+                        .clicked()
+                {
+                    actions.push(UiAction::RestartToUpdate);
+                }
+                if matches!(
+                    updates.status,
+                    Status::Unavailable
+                        | Status::InstallRequired
+                        | Status::Manual
+                        | Status::NoCompatible
+                        | Status::Failed
+                ) && action_button(ui, palette, Icon::ExternalLink, tr("updates-github"), false)
+                    .clicked()
+                {
+                    actions.push(UiAction::OpenAddress(GITHUB_RELEASES.into()));
+                }
+            },
+        );
+        if matches!(
+            updates.status,
+            Status::Available | Status::Ready | Status::Manual
+        ) {
+            if updates.reminder_scheduled {
+                ui.label(
+                    RichText::new(tr("updates-reminder-scheduled"))
+                        .size(12.0)
+                        .color(palette.text_muted),
+                );
+            } else if action_button(
+                ui,
+                palette,
+                Icon::Clock,
+                tr("updates-remind-tomorrow"),
+                false,
+            )
+            .clicked()
+            {
+                actions.push(UiAction::ConfigureUpdates(
+                    crate::updates::Preference::RemindTomorrow,
+                ));
+            }
         }
     });
 }
@@ -504,12 +222,7 @@ fn release_card(
         ui.set_min_width(ui.available_width());
         let header = ui
             .horizontal(|ui| {
-                ui.label(
-                    RichText::new(version)
-                        .size(17.0)
-                        .strong()
-                        .color(palette.text),
-                );
+                ui.label(weighted(version, 17.0, 620.0, palette.text));
                 if installed {
                     ui.add_space(4.0);
                     badge(ui, palette, tr("updates-installed-badge"));
@@ -578,7 +291,8 @@ fn release_card(
                 Stroke::new(1.0, palette.border.gamma_multiply(0.6)),
             );
             ui.add_space(12.0);
-            release_body(ui, palette, body);
+            // Look up the plain notes only for releases the reader has opened.
+            release_body(ui, palette, plain_notes(version).unwrap_or(body));
         });
     });
     if focused {
@@ -629,14 +343,12 @@ fn release_body(ui: &mut Ui, palette: &Palette, body: &str) {
         }
     }
     ui.spacing_mut().item_spacing.y = 8.0;
-    for item in items {
+    for (index, item) in items.into_iter().enumerate() {
         if let Some(heading) = item.strip_prefix("### ") {
-            ui.label(
-                RichText::new(heading)
-                    .size(12.0)
-                    .strong()
-                    .color(palette.text_muted),
-            );
+            if index > 0 {
+                ui.add_space(6.0);
+            }
+            ui.label(weighted(heading, 15.0, 620.0, palette.text));
         } else if let Some(paragraph) = item.strip_prefix('\u{0}') {
             ui.label(rich_text(palette, paragraph));
         } else {
@@ -745,7 +457,7 @@ mod tests {
                             ui,
                             &palette,
                             super::Icon::ShieldCheck,
-                            "Privacy & Passwords",
+                            "Site permissions",
                             true,
                         );
                     },
@@ -912,7 +624,7 @@ mod tests {
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 let area = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 800.0));
                 let mut pane = ui.new_child(egui::UiBuilder::new().max_rect(area));
-                super::whats_new(&mut pane, &palette, &mut actions);
+                super::fjord_news(&mut pane, &palette, &mut actions);
                 assert!(pane.min_rect().width() <= width + 1.0);
                 height = pane.min_rect().height();
             });
@@ -924,64 +636,6 @@ mod tests {
             "the narrow layout stacks its controls"
         );
         assert!(actions.is_empty());
-    }
-
-    #[test]
-    fn tab_and_enter_reach_the_simulation_settings_and_previous_links() {
-        use crate::theme;
-        use egui::Key::{Enter, Tab};
-
-        let ctx = egui::Context::default();
-        crate::redraw::install_fonts(&ctx);
-        let palette = theme::resolve(
-            theme::ThemeMode::Dark,
-            true,
-            theme::AccentColor::Sky,
-            &theme::Appearance::default(),
-        );
-        let mut actions = Vec::new();
-        ctx.global_style_mut(|style| style.animation_time = 0.0);
-        // Change both values, fail the save, open privacy, expand YouTube,
-        // try its icon preview and open each of the two links.
-        let keys = [
-            Tab, Enter, Enter, Tab, Enter, Tab, Enter, Tab, Enter, Tab, Enter, Tab, Enter,
-        ];
-        for (index, key) in keys.into_iter().enumerate() {
-            for pressed in [true, false] {
-                let input = egui::RawInput {
-                    events: vec![egui::Event::Key {
-                        key,
-                        physical_key: None,
-                        pressed,
-                        repeat: false,
-                        modifiers: egui::Modifiers::NONE,
-                    }],
-                    ..Default::default()
-                };
-                let mut output = ctx.run_ui(input, |ui| {
-                    super::whats_new(ui, &palette, &mut actions);
-                });
-                output.textures_delta.clear();
-            }
-            if index < 3 {
-                let id = ctx.memory(egui::Memory::focused).expect("demo focused");
-                let step = ctx.data(|data| data.get_temp::<super::SampleSave>(id));
-                use super::SampleSave::{Edited, Original, Restored};
-                assert!(matches!(
-                    (index, step),
-                    (0, Some(Original)) | (1, Some(Edited)) | (2, Some(Restored))
-                ));
-                assert!(actions.is_empty());
-            }
-        }
-        assert_eq!(actions.len(), super::FEATURE_LINKS.len() + 1);
-        assert!(matches!(
-            actions[0],
-            super::UiAction::OpenSetting("site-data-title")
-        ));
-        for (action, (_, url)) in actions[1..].iter().zip(super::FEATURE_LINKS) {
-            assert!(matches!(action, super::UiAction::OpenAddress(address) if address == url));
-        }
     }
 
     fn versions(file: &str) -> Vec<&str> {

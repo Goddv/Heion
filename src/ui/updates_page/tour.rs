@@ -3,7 +3,7 @@ use super::*;
 use crate::site_permissions::{Decision, Kind};
 use crate::state::TabSound;
 use crate::ui::permission::{Prompt, Retention};
-use crate::ui::{afterglow, settings_page::weighted, show_card, tab_volume};
+use crate::ui::{afterglow, show_card, tab_volume};
 use crate::widgets;
 
 fn stage_size(ui: &Ui) -> egui::Vec2 {
@@ -424,7 +424,7 @@ fn memory_preview(ui: &mut Ui, palette: &Palette) {
             true,
             format!(
                 "{} · {horizon} · {state}. {rain} · {playing}. {ready}. {action}",
-                tr("updates-save-demo")
+                tr("updates-offline-demo")
             ),
         )
     });
@@ -552,7 +552,7 @@ fn permission_preview(ui: &mut Ui, palette: &Palette, focus_block: bool) {
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 8.;
-            badge(ui, palette, tr("updates-save-demo"));
+            badge(ui, palette, tr("updates-offline-demo"));
             if let Some(decision) = prompt.show(ui, palette, focus_block) {
                 ui.ctx().data_mut(|d| d.insert_temp(id, (kind, decision)));
                 ui.ctx().request_repaint();
@@ -782,6 +782,19 @@ impl Demo {
     }
 }
 
+fn feature_row(ui: &mut Ui, preview: impl FnOnce(&mut Ui), details: impl FnOnce(&mut Ui)) {
+    if ui.available_width() < 520.0 {
+        preview(ui);
+        ui.add_space(12.0);
+        details(ui);
+    } else {
+        ui.columns_const(|[left, right]| {
+            preview(left);
+            details(right);
+        });
+    }
+}
+
 pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
     let id = ui.make_persistent_id("fjord-tour");
     let demo = ui.ctx().data(|d| d.get_temp(id)).unwrap_or(Demo::Focus);
@@ -957,6 +970,35 @@ mod tests {
         let end = start + vec2(40., 0.);
         grip(vec![Event::PointerMoved(end)]);
         assert_eq!(grip(vec![pointer(end, false)]), end);
+    }
+
+    #[test]
+    fn tab_from_the_last_demo_reaches_the_update_action() {
+        for width in [320.0, 780.0] {
+            let ctx = egui::Context::default();
+            crate::redraw::install_fonts(&ctx);
+            let palette = theme::resolve(
+                theme::ThemeMode::Dark,
+                true,
+                theme::AccentColor::Sky,
+                &theme::Appearance::default(),
+            );
+            let mut actions = Vec::new();
+            let updates = crate::updates::Snapshot::default();
+            // The preview grip, Tab Management, seven chapters, then the
+            // local build's releases link. No intervening disclosure.
+            for key in std::iter::repeat_n(Tab, Demo::ALL.len() + 3).chain([Enter]) {
+                press_key(&ctx, key, |ui| {
+                    ui.set_width(width);
+                    fjord_news(ui, &palette, &mut actions);
+                    status_card(ui, &palette, &updates, &mut actions);
+                    assert!(ui.min_rect().width() <= width + 1.0);
+                });
+            }
+            assert!(
+                matches!(actions.as_slice(), [UiAction::OpenAddress(url)] if url == GITHUB_RELEASES)
+            );
+        }
     }
 
     #[test]

@@ -21,6 +21,15 @@ notes. In **Heion 0.3**, codenamed **Fjord**, **Settings → About & Updates
 5. **Tab memory** — Put Horizon to sleep and wake it again. The count
    changes while the Rain sample keeps playing silently. Open **Tab
    Management** to see how many real tabs in your current results can sleep.
+6. **Camera & mic** — Try allowing the camera once and blocking the
+   microphone. The example uses no devices and saves no permissions.
+7. **Protection** — Switch ad blocking and a reading style on a sample
+   article. Open **Ads & trackers** or **Extensions** to change your
+   real settings.
+
+Below the previews, check the update status. Open **Release History**
+to read what changed in each version. The current notes are grouped
+by topic. Select a version or press Enter on its heading to expand it.
 
 The [interactive web demo](https://goddv.github.io/Heion/#whats-new)
 also works before you install Heion. Choose **Play samples** there to

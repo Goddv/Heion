@@ -97,7 +97,8 @@ heion_release_notes() {
 
 # The plain notes, for the signed update feeds people see when updating.
 heion_user_notes() {
-    heion_notes_section "$1" RELEASE_NOTES.md
+    # The in-app history styles section headings. Update prompts use plain text.
+    heion_notes_section "$1" RELEASE_NOTES.md | sed 's/^### //'
 }
 
 # Where cargo puts its output. Honours CARGO_TARGET_DIR, which CI sets on
