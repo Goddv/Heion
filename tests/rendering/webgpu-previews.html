@@ -50,7 +50,8 @@ async function adapter() {
 async function preview(isolate) {
   const frame = document.createElement("iframe");
   if (isolate) frame.sandbox = "allow-scripts";
-  frame.src = location.pathname;
+  // A frame with the address of a page around it never loads.
+  frame.src = location.pathname + "?preview";
   const events = new AbortController();
   let deadline;
   try {

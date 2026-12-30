@@ -415,28 +415,27 @@ place of ⌘ for these shortcuts on Windows and Linux.
       `heion://updates`. Check the installed version and the newest
       expanded release. Move the sample sidebar with the pointer and arrow
       keys. Check the browser sidebar stays put. Open Tab Management by
-      click and again with Tab and Enter. Choose **02 Horizon**.
-      Toggle Horizon between sunrise over Earth and
-      night with the pointer and keyboard. Check the theme and New Tab
-      backdrop stay unchanged. Switch the app theme with Updates open.
-      Check the header, icon, preview, text and release history. Repeat
-      offline with the packaged app away from the source checkout.
-- [ ] With a non-blue accent, hover and Tab to **Backdrop** and
-      **Appearance**. Check the accent on the primary action and one
-      continuous outline following the corners in both themes. Activate
-      each link by pointer and keyboard. Confirm they reach the backdrop
-      and base controls. Resize until the actions stack.
-- [ ] Reach each numbered demo by pointer and keyboard. Switch the sample
-      window between Basic and Neutral, then confirm the live window
-      keeps its own base. Adjust Rain and Chimes separately and mute one.
-      The demo stays silent. Check that a playing tab keeps its original
-      volume and the link to tab overview opens the right page.
-- [ ] Expand **More demos**, change both sample values, simulate
-      a failed save and check both return to their original values. Try
-      **Privacy & Data** and verify it opens the site data controls.
-      Expand **Video playback**. Toggle the play and pause icons offline.
-      Once online, use both links with a pointer and with Tab and Enter.
-      Each link opens a new tab.
+      click and again with Tab and Enter. Switch the app theme with Updates
+      open. Check the header, icon, preview, text and release history.
+      Repeat offline with the packaged app away from the source checkout.
+- [ ] With a non-blue accent, hover and Tab to **Tab Management** and
+      **Site permissions**. Check for one continuous outline following
+      each button’s corners. Resize until all four previews are listed
+      vertically. Confirm only the current row has a checkmark.
+- [ ] Activate **02 Tab memory** by keyboard and pointer. Put the sample
+      news tab to sleep and wake it again. The music tab stays active,
+      the preview is silent and actual tabs keep playing.
+- [ ] In **03 Camera & mic**, choose **Allow once** for the sample camera
+      and block the microphone. In **04 Protection**, toggle blocking
+      and the reading style. Open Site permissions and Extensions by
+      pointer and keyboard. Confirm no device or real setting changes.
+- [ ] The update status immediately follows the four previews. Check its
+      icon and message against Settings. On a local build, Tab from the
+      last chapter to the GitHub releases link. On an updatable build,
+      check any available install, restart and reminder controls.
+- [ ] Check that the newest notes have topic headings in Release History
+      and plain titles in the update feed. Expand a previous version,
+      then close it by keyboard. Repeat in a narrow window.
 - [ ] Hover over the scrollbar next to the release cards. Drag it to the
       bottom and return to the top. Check that the card outlines, corners
       and focus rings remain visible at normal and narrow widths. Repeat

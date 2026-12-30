@@ -83,6 +83,21 @@ pub(super) fn settings_about(
     });
 }
 
+pub(in crate::ui) fn update_icon(status: crate::updates::Status) -> Icon {
+    use crate::updates::Status;
+    match status {
+        Status::Current | Status::Store => Icon::CheckCircle,
+        Status::Failed | Status::NoCompatible => Icon::Warning,
+        Status::Available
+        | Status::Downloading
+        | Status::Staging
+        | Status::Ready
+        | Status::Installing
+        | Status::Installed => Icon::Download,
+        _ => Icon::Sync,
+    }
+}
+
 /// Settings › Updates: where the updater stands and the one step it waits
 /// for, then how often and how quietly it does the rest.
 fn settings_updates(
@@ -91,20 +106,8 @@ fn settings_updates(
     updates: &crate::updates::Snapshot,
     actions: &mut Vec<UiAction>,
 ) {
-    use crate::updates::Status;
-
     settings_section(ui, palette, "settings-updates-status", |ui| {
-        let icon = match updates.status {
-            Status::Current | Status::Store => Icon::CheckCircle,
-            Status::Failed | Status::NoCompatible => Icon::Warning,
-            Status::Available
-            | Status::Downloading
-            | Status::Staging
-            | Status::Ready
-            | Status::Installing
-            | Status::Installed => Icon::Download,
-            _ => Icon::Sync,
-        };
+        let icon = update_icon(updates.status);
         let size = Vec2::splat(48.0);
         let picture = |ui: &mut Ui| {
             let (rect, _) = ui.allocate_exact_size(size, Sense::hover());

@@ -23,6 +23,11 @@ offline and leave your permissions and sites unchanged.
 
 ### Changes
 
+- Merge Servo upstream `76604307a60` into the Heion fork. The fork now
+  carries Heion’s engine changes as commits.
+- Limit the Updates tour to the four features introduced or improved in
+  0.3.1. Use the same status controls as Settings and group release notes
+  by topic. Older versions remain in Release History.
 - Give the sidebar resize handle a keyboard stop, visible grip and arrow
   key controls. Keep the focussed tab and its sound control in view.
 - Improve focus rings and label contrast on accent buttons, selected

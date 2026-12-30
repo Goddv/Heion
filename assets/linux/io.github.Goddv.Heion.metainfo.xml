@@ -116,9 +116,14 @@
   -->
   <releases>
     <release version="0.3.1" date="2026-12-30">
+      <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.3.1</url>
       <description>
-        <p>Resize the sidebar from the keyboard, see focus more clearly and
-        use less memory for tab previews on standard-density displays.</p>
+        <p>Decide what each site may do, such as use your camera or send
+        notifications: block it, ask each time or allow it. Heion blocks many
+        ads and trackers. The shield beside the address shows the count.</p>
+        <p>Windows are calmer in light and dark. Resize the sidebar from the
+        keyboard and see focus more clearly. Pages release their memory
+        sooner after you close them.</p>
       </description>
     </release>
     <release version="0.3.0" date="2026-12-29">

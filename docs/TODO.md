@@ -6,7 +6,7 @@ and describe it there. [PARITY.md](PARITY.md) records the current gaps
 against Safari and Firefox, and [TESTING.md](TESTING.md) is the smoke
 checklist.
 
-This roadmap covers the Heion 0.3.1 candidate (Fjord) on macOS, Linux and Windows.
+This roadmap covers Heion 0.3.1 (Fjord) on macOS, Linux and Windows.
 Use the [release checklist](RELEASING.md#review-the-draft) for package
 and update checks before publication.
 For each item, record the Heion build, the OS and architecture, and the

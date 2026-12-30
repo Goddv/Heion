@@ -4,6 +4,11 @@
 
 ## 0.3.1 — 30 December 2026
 
+### Appearance and keyboard controls
+
+- In Updates, try the new keyboard controls, put a sample tab to sleep,
+  answer a camera or microphone request and test ad blocking. All four
+  previews work offline. Find earlier versions in Release History.
 - Press Tab to find the sidebar handle, then use the left and right arrow
   keys to resize it. Try it in the Updates preview.
 - Keyboard focus is easier to see. Selected buttons and tools keep their
@@ -13,10 +18,13 @@
 - On Windows, the address bar, the tools below your tabs, menus and
   dialogs match the calmer window. They take on less of your wallpaper’s
   colour, and small text in them is easier to read.
-- Opening an embedded 3D preview no longer freezes graphics on the
-  rest of the page.
 - Use the arrow keys to adjust Split View, move and resize New Tab widgets
   and position a cropped photo.
+- The active tab marker moves smoothly when you change direction.
+  Reduce Motion keeps it still.
+
+### Tabs and memory
+
 - Heion releases memory sooner when a page is discarded and does less
   work when you switch tabs. On standard-density displays,
   tab previews use less memory.
@@ -25,11 +33,11 @@
 - Tabs that show the same large picture can use less memory. Open
   Tab Management to see which tabs are awake and how many can sleep.
   Try sleeping a sample tab in Updates.
-- Decide what each site may do, such as send notifications or see your
-  location: block it, ask each time or allow it. Open the lock in the
-  address bar or go to Websites in Settings.
-- The active tab marker moves smoothly when you change direction.
-  Reduce Motion keeps it still.
+- Opening an embedded 3D preview no longer freezes graphics on the
+  rest of the page.
+
+### Camera, microphone and calls
+
 - When a site asks to use your camera or microphone, you can block it,
   allow it once or always allow it. The camera and microphone share one
   button in your Space colour. Select it to see who is using them and
@@ -40,11 +48,15 @@
 - Video calls can use a site’s relay server. Echo cancellation helps keep
   the other person’s voice out of your microphone. Compatibility with
   calling services and hardware is still being tested.
-- On Linux, the AppImage fixes a problem where calls connected but
-  nobody could hear or see the other person.
 - Stopping the microphone clears the site's level meter and lets other
   sounds on the page keep playing. Calls now work when a site requests
   44.1 kHz microphone input.
+
+### Site permissions and protection
+
+- Choose which sites can send notifications or see your location.
+  Select the lock in the address bar or open Websites in Settings to
+  block access, ask each time or allow it.
 - Heion blocks many ads and trackers. Select the shield beside the
   connection icon to see the count. Heion checks the site inside a frame
   when the page supplies that information. If a site breaks, turn blocking off
@@ -53,7 +65,12 @@
 - In Settings → Websites, try an unpacked extension that changes a
   site’s style or blocks selected requests. Only a limited set of
   Manifest V2 and V3 features is supported.
-- On Linux, Heion handles malformed desktop messages that could interrupt
+
+### Linux
+
+- The AppImage fixes a problem where calls connected but
+  nobody could hear or see the other person.
+- Heion handles malformed desktop messages that could interrupt
   desktop services or consume excessive memory.
 
 ## 0.3.0 — 29 December 2026
@@ -69,9 +86,8 @@
   settles.
 - If a photo is missing, Settings now shows the same Grid as New Tab.
   Your photo returns as soon as it loads.
-- In Updates, switch Horizon from day to night, compare Basic and Neutral
-  and try the volume sliders on two silent sample tabs. Your settings and
-  the sound in your own tabs stay as they were.
+- The 0.3.0 previews showed Horizon by day and night, compared Basic and
+  Neutral, and let you adjust the volume of two silent sample tabs.
 - Look for sunlight on the ocean in Horizon and fine threads of light
   in Wave. In light mode, your Space colour stands out against a softer
   sky. Aurora, Tidelight and Afterglow have new layers of light and motion.
@@ -131,8 +147,8 @@
   Settings and Updates.
 - Updates follows your light or dark theme. The Privacy & Passwords button
   keeps its rounded corners when you move the pointer over it.
-- Try a failed save or preview the YouTube controls in Updates. Both demos
-  work offline. Privacy settings explain what Clear Data removes.
+- This version included offline previews of a failed save and YouTube
+  controls. Privacy settings explain what Clear Data removes.
 - Heion’s Dock icon stays the same size in light and dark mode on macOS.
 
 ## 0.2.9.2 — 28 December 2026

@@ -1,9 +1,8 @@
 //! Interactive, offline tour. Only the explicit navigation buttons send app actions.
 use super::*;
 use crate::site_permissions::{Decision, Kind};
-use crate::state::TabSound;
 use crate::ui::permission::{Prompt, Retention};
-use crate::ui::{afterglow, settings_page::weighted, show_card, tab_volume};
+use crate::ui::{afterglow, show_card};
 use crate::widgets;
 
 fn stage_size(ui: &Ui) -> egui::Vec2 {
@@ -11,17 +10,8 @@ fn stage_size(ui: &Ui) -> egui::Vec2 {
     vec2(width, (width * 0.54).clamp(156.0, 192.0))
 }
 
-fn sidebar_width(rect: Rect) -> f32 {
-    if rect.width() < 150.0 {
-        0.0
-    } else {
-        (rect.width() * 0.26).clamp(72.0, 112.0)
-    }
-}
-
-/// Sample the actual window wash over the landscape. The example uses the
-/// current accent even when the picture is showing the other time of day.
-fn preview_sidebar(painter: &egui::Painter, rect: Rect, width: f32, p: &Palette, wash: f32) {
+/// The sample sidebar uses the same surface and accent as the window.
+fn preview_sidebar(painter: &egui::Painter, rect: Rect, width: f32, p: &Palette) {
     if width == 0.0 {
         return;
     }
@@ -36,7 +26,7 @@ fn preview_sidebar(painter: &egui::Painter, rect: Rect, width: f32, p: &Palette,
             1.0
         }),
     );
-    afterglow::chrome(painter, p, panel, radius, wash);
+    afterglow::chrome(painter, p, panel, radius, 1.);
     painter.rect_stroke(
         panel,
         radius,
@@ -73,15 +63,14 @@ fn preview_sidebar(painter: &egui::Painter, rect: Rect, width: f32, p: &Palette,
 }
 
 /// Draw the same sunrise as New Tab without starting a wallpaper clock.
-fn horizon(ui: &Ui, rect: Rect, palette: &Palette, dark: bool, alpha: f32) {
-    let mut look = crate::scene::Look::new(
+fn preview_background(ui: &Ui, rect: Rect, palette: &Palette) {
+    let look = crate::scene::Look::new(
         crate::scene::Scene::Horizon,
-        dark,
+        palette.dark,
         palette.accent,
         0.12,
         rect.height() * 0.62,
     );
-    look.there = alpha;
     crate::scene::paint(
         ui.painter(),
         rect,
@@ -121,9 +110,9 @@ fn focus_preview(ui: &mut Ui, palette: &Palette) {
     if !ui.is_rect_visible(rect) {
         return;
     }
-    horizon(ui, rect, palette, palette.dark, 1.);
+    preview_background(ui, rect, palette);
     let painter = ui.painter().with_clip_rect(rect);
-    preview_sidebar(&painter, rect, width, palette, 1.);
+    preview_sidebar(&painter, rect, width, palette);
     let grip = rect.left_center() + vec2(width, 0.);
     if response.has_focus() || response.hovered() {
         let panel = rect.shrink(12.).with_max_x(grip.x);
@@ -137,262 +126,6 @@ fn focus_preview(ui: &mut Ui, palette: &Palette) {
     }
     crate::ui::draw_grip(&painter, palette, grip);
     response.on_hover_cursor(CursorIcon::ResizeHorizontal);
-}
-
-/// The picture has a private day/night switch. It never writes a setting
-/// or changes the wallpaper in another tab.
-pub(super) fn fjord_preview(ui: &mut Ui, palette: &Palette) {
-    let (rect, response) = ui.allocate_exact_size(stage_size(ui), Sense::click());
-    let id = response.id.with(palette.dark);
-    // Pointer activation reads egui input. Finish that read before taking
-    // the same context's data lock to change the preview.
-    let clicked = response.clicked();
-    let dark = ui.ctx().data_mut(|data| {
-        let dark = data.get_temp_mut_or(id, palette.dark);
-        if clicked {
-            *dark = !*dark;
-        }
-        *dark
-    });
-    let label = if dark {
-        tr("theme-light")
-    } else {
-        tr("theme-dark")
-    };
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    let painter = ui.painter();
-    if ui.is_rect_visible(rect) {
-        let night = ui
-            .ctx()
-            .animate_bool_with_time(response.id, dark, palette.material.animation);
-        for (is_dark, alpha) in [(false, 1.0), (true, night)] {
-            if alpha == 0.0 || (!is_dark && night == 1.0) {
-                continue;
-            }
-            horizon(ui, rect, palette, is_dark, alpha);
-        }
-        let accent = palette.accent;
-        let resolve = |dark| {
-            theme::resolve(
-                theme::ThemeMode::Auto,
-                dark,
-                theme::AccentColor::Custom(accent.r(), accent.g(), accent.b()),
-                &palette.appearance,
-            )
-        };
-        let p = theme::lerp(&resolve(false), &resolve(true), night);
-        preview_sidebar(painter, rect, sidebar_width(rect), &p, 1.0);
-        let center = rect.right_top() + vec2(-25.0, 25.0);
-        painter.circle_filled(center, 15.0, Color32::from_black_alpha(158));
-        icons::draw_icon(
-            painter,
-            Rect::from_center_size(center, vec2(16.0, 16.0)),
-            if dark { Icon::Sun } else { Icon::Moon },
-            Color32::WHITE,
-        );
-        if response.has_focus() || response.hovered() {
-            icons::paint_focus(ui, palette, rect, Tier::Card);
-        }
-    }
-    response
-        .on_hover_cursor(CursorIcon::PointingHand)
-        .on_hover_text(label);
-}
-
-fn base_preview(ui: &mut Ui, palette: &Palette) {
-    use theme::Base;
-    let (rect, response) = ui.allocate_exact_size(stage_size(ui), Sense::click());
-    let id = response.id.with("base");
-    let mut base = ui
-        .ctx()
-        .data(|d| d.get_temp(id))
-        .unwrap_or(palette.appearance.base);
-    let other = |b| {
-        if b == Base::Basic {
-            Base::Neutral
-        } else {
-            Base::Basic
-        }
-    };
-    if response.clicked() {
-        base = other(base);
-        ui.ctx().data_mut(|d| d.insert_temp(id, base));
-    }
-    let label = format!("{} → {}", tr(base.name()), tr(other(base).name()));
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
-    let painter = ui.painter().with_clip_rect(rect);
-    let radius = palette.corner(Tier::Card);
-    let accent = palette.accent;
-    let resolve = |base| {
-        theme::resolve(
-            theme::ThemeMode::Auto,
-            palette.dark,
-            theme::AccentColor::Custom(accent.r(), accent.g(), accent.b()),
-            &theme::Appearance {
-                base,
-                ..palette.appearance
-            },
-        )
-    };
-    let mix = ui.ctx().animate_bool_with_time(
-        id.with("neutral"),
-        base == Base::Neutral,
-        palette.material.animation,
-    );
-    let basic = resolve(Base::Basic);
-    let neutral = resolve(Base::Neutral);
-    let p = theme::lerp(&basic, &neutral, mix);
-    // Fade in the wash separately since Basic turns it off completely.
-    painter.rect_filled(rect, radius, theme::page_base(&p));
-    afterglow::chrome(&painter, &neutral, rect, radius.nw, mix);
-    preview_sidebar(&painter, rect, sidebar_width(rect), &p, mix);
-    painter.rect_stroke(
-        rect,
-        radius,
-        Stroke::new(1.0, p.hairline()),
-        StrokeKind::Inside,
-    );
-
-    let sidebar = sidebar_width(rect);
-    let switch = rect.right_top() + vec2(-25.0, 25.0);
-    painter.circle_filled(switch, 15.0, p.surface);
-    icons::draw_icon(
-        &painter,
-        Rect::from_center_size(switch, vec2(16.0, 16.0)),
-        Icon::Sync,
-        p.text,
-    );
-    let center = rect.center() + vec2(sidebar * 0.5, 0.0);
-    let width = (rect.width() - sidebar - 28.0).clamp(20.0, 182.0);
-    let text = painter.layout(
-        tr(base.name()).to_owned(),
-        FontId::proportional(17.0),
-        p.text,
-        width,
-    );
-    painter.galley(center - text.size() * 0.5 - vec2(0., 15.), text, p.text);
-    let bar = Rect::from_center_size(center + vec2(0., 18.), vec2(width, 24.));
-    painter.rect(
-        bar,
-        12,
-        p.surface,
-        Stroke::new(1.0, p.border),
-        StrokeKind::Inside,
-    );
-    icons::draw_icon(
-        &painter,
-        Rect::from_center_size(bar.left_center() + vec2(14., 0.), vec2(12., 12.)),
-        Icon::Search,
-        p.text_muted,
-    );
-    if response.has_focus() || response.hovered() {
-        icons::paint_focus(ui, palette, rect, Tier::Card);
-    }
-    response.on_hover_cursor(CursorIcon::PointingHand);
-}
-
-fn sound_preview(ui: &mut Ui, palette: &Palette) {
-    let (rect, _) = ui.allocate_exact_size(stage_size(ui), Sense::hover());
-    let radius = palette.corner(Tier::Card);
-    ui.painter().rect(
-        rect,
-        radius,
-        theme::page_base(palette),
-        Stroke::new(1.0, palette.hairline()),
-        StrokeKind::Inside,
-    );
-    let inside = rect.shrink(16.0);
-    for (i, (name, level)) in [("updates-rain", 0.65), ("updates-chimes", 0.35)]
-        .into_iter()
-        .enumerate()
-    {
-        let title = tr(name);
-        let id = ui.make_persistent_id(name);
-        let mut sound = ui.ctx().data(|d| d.get_temp(id)).unwrap_or(TabSound {
-            level,
-            muted: false,
-        });
-        let y = inside.center().y + (i as f32 - 0.5) * inside.height() * 0.5;
-        let center = egui::pos2(inside.left() + 14., y + 12.);
-        let button = ui.interact(
-            Rect::from_center_size(center, vec2(28., 28.)),
-            id.with("mute"),
-            Sense::click(),
-        );
-        if button.clicked() {
-            sound.muted = !sound.muted;
-        }
-        let track = Rect::from_min_max(
-            center + vec2(24., -14.),
-            egui::pos2(inside.right(), center.y + 14.),
-        );
-        let groove =
-            Rect::from_center_size(track.center(), vec2((track.width() - 16.).max(1.), 4.));
-        let slider = ui.interact(track, id.with("slider"), Sense::click_and_drag());
-        tab_volume::adjust(ui, &slider, groove, &mut sound, title);
-        ui.ctx().data_mut(|d| d.insert_temp(id, sound));
-        let label = format!(
-            "{} · {title}",
-            tr(if sound.muted {
-                "sidebar-unmute-tab"
-            } else {
-                "sidebar-mute-tab"
-            })
-        );
-        button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
-        icons::paint_icon_button(ui, &button, tab_volume::speaker_icon(sound), 16., palette);
-        button
-            .on_hover_cursor(CursorIcon::PointingHand)
-            .on_hover_text(label);
-
-        let shown = tab_volume::shown_level(sound);
-        let focused = slider.has_focus();
-        let hover = f32::from(focused || slider.hovered() || slider.dragged());
-        widgets::paint_slider(
-            ui.painter(),
-            groove,
-            palette.text_muted.gamma_multiply(0.24),
-            shown,
-            6.,
-            palette,
-            hover,
-        );
-        if focused {
-            icons::paint_focus(ui, palette, track, Tier::Pill);
-        }
-        let font = FontId::proportional(13.);
-        let caption = ui.painter().text(
-            egui::pos2(inside.left() + 4., y - 14.),
-            egui::Align2::LEFT_CENTER,
-            title,
-            font.clone(),
-            palette.text,
-        );
-        let percent = ui.painter().text(
-            egui::pos2(inside.right() - 6., y - 14.),
-            egui::Align2::RIGHT_CENTER,
-            format!("{:.0}%", shown * 100.),
-            font,
-            palette.text_muted,
-        );
-        // A quiet visual meter. It only animates in response to a level change.
-        let amplitude =
-            ui.ctx()
-                .animate_value_with_time(id.with("meter"), shown, palette.material.animation);
-        let x = caption.right() + 16.;
-        let bars = ((percent.left() - 12. - x) / 4.) as usize;
-        for bar in 0..bars {
-            let phase = bar as f32 * (0.27 + i as f32 * 0.16);
-            let peak = (phase.sin() * (phase * 2.73).cos()).abs();
-            let height = 2. + (5. + 16. * peak) * amplitude;
-            let at = egui::pos2(x + bar as f32 * 4., caption.center().y);
-            ui.painter().rect_filled(
-                Rect::from_center_size(at, vec2(2., height)),
-                1,
-                palette.accent_ink().gamma_multiply(0.55),
-            );
-        }
-    }
 }
 
 /// A miniature of Tab Management. Only the sample state lives here. There
@@ -414,8 +147,8 @@ fn memory_preview(ui: &mut Ui, palette: &Palette) {
     } else {
         (tr("tabs-state-awake"), Icon::Moon, tr("tabs-suspend"))
     };
-    let horizon = tr("newtab-wallpaper-horizon");
-    let rain = tr("updates-rain");
+    let news = "news.example";
+    let music = "music.example";
     let playing = tr("tabs-state-playing");
     let ready = format!("{} · {}", tr("tabs-sleep-ready"), usize::from(!asleep));
     response.widget_info(|| {
@@ -423,8 +156,8 @@ fn memory_preview(ui: &mut Ui, palette: &Palette) {
             egui::Role::Button,
             true,
             format!(
-                "{} · {horizon} · {state}. {rain} · {playing}. {ready}. {action}",
-                tr("updates-save-demo")
+                "{} · {news} · {state}. {music} · {playing}. {ready}. {action}",
+                tr("updates-offline-demo")
             ),
         )
     });
@@ -465,8 +198,8 @@ fn memory_preview(ui: &mut Ui, palette: &Palette) {
     let button = inside.with_min_y(inside.bottom() - 30.);
     let height = (button.top() - header.bottom() - 12.) * 0.5;
     for (i, (name, mark, status)) in [
-        (horizon, Icon::Mountains, state),
-        (rain, Icon::Music, playing),
+        (news, Icon::Newspaper, state),
+        (music, Icon::Music, playing),
     ]
     .into_iter()
     .enumerate()
@@ -552,7 +285,7 @@ fn permission_preview(ui: &mut Ui, palette: &Palette, focus_block: bool) {
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 8.;
-            badge(ui, palette, tr("updates-save-demo"));
+            badge(ui, palette, tr("updates-offline-demo"));
             if let Some(decision) = prompt.show(ui, palette, focus_block) {
                 ui.ctx().data_mut(|d| d.insert_temp(id, (kind, decision)));
                 ui.ctx().request_repaint();
@@ -671,20 +404,14 @@ fn protection_preview(ui: &mut Ui, palette: &Palette, keyboard: bool) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Demo {
     Focus,
-    Horizon,
-    Window,
-    Volume,
     Memory,
     Permission,
     Protection,
 }
 
 impl Demo {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 4] = [
         Self::Focus,
-        Self::Horizon,
-        Self::Window,
-        Self::Volume,
         Self::Memory,
         Self::Permission,
         Self::Protection,
@@ -692,13 +419,69 @@ impl Demo {
     fn label(self) -> &'static str {
         tr(match self {
             Self::Focus => "updates-focus-title",
-            Self::Horizon => "newtab-wallpaper-horizon",
-            Self::Window => "newtab-match-window",
-            Self::Volume => "sidebar-tab-volume",
             Self::Memory => "updates-memory-title",
             Self::Permission => "updates-permission-title",
             Self::Protection => "updates-protection-title",
         })
+    }
+
+    /// Stacked equivalent of the wide segmented control. Keep the entire
+    /// row clickable even when a translated chapter name wraps.
+    fn chapter(self, ui: &mut Ui, palette: &Palette, label: &str, selected: bool) -> bool {
+        let icon = match self {
+            Self::Focus => Icon::Sidebar,
+            Self::Memory => Icon::Memory,
+            Self::Permission => Icon::Camera,
+            Self::Protection => Icon::ShieldCheck,
+        };
+        let width = ui.available_width().max(1.);
+        let text = ui.painter().layout(
+            label.to_owned(),
+            FontId::proportional(13.),
+            palette.text,
+            (width - 66.).max(1.),
+        );
+        let size = vec2(width, (text.size().y + 10.).max(30.));
+        let (row, response) = ui.allocate_exact_size(size, Sense::click());
+        let response = response.on_hover_cursor(CursorIcon::PointingHand);
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::RadioButton, response.enabled(), selected, label)
+        });
+        if response.gained_focus() {
+            response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+        }
+        let painter = ui.painter();
+        let slot = |x| Rect::from_center_size(egui::pos2(x, row.center().y), vec2(15., 15.));
+        if selected {
+            afterglow::selection(ui, row, palette, 1.);
+            icons::draw_icon(
+                painter,
+                slot(row.right() - 16.),
+                Icon::Check,
+                palette.accent_ink(),
+            );
+        } else if response.hovered() {
+            painter.rect_filled(
+                row,
+                palette.rounding(Tier::Row, row),
+                palette.accent.gamma_multiply(0.12),
+            );
+        }
+        if response.has_focus() {
+            icons::paint_focus(ui, palette, row, Tier::Row);
+        }
+        let ink = if selected {
+            palette.accent_ink()
+        } else {
+            palette.text_muted
+        };
+        icons::draw_icon(painter, slot(row.left() + 18.), icon, ink);
+        painter.galley(
+            egui::pos2(row.left() + 35., row.center().y - text.size().y * 0.5),
+            text,
+            palette.text,
+        );
+        response.clicked()
     }
 
     fn details(self, ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
@@ -717,9 +500,6 @@ impl Demo {
         ui.label(weighted(self.label(), 26., 650., palette.text));
         let summary = match self {
             Self::Focus => "updates-focus-summary",
-            Self::Horizon => "updates-fjord-summary",
-            Self::Window => "updates-base-summary",
-            Self::Volume => "updates-sound-summary",
             Self::Memory => "updates-memory-summary",
             Self::Permission => "updates-permission-summary",
             Self::Protection => "updates-protection-summary",
@@ -741,49 +521,36 @@ impl Demo {
             }
             return;
         }
-        ui.horizontal_wrapped(|ui| {
-            if matches!(self, Self::Focus | Self::Volume | Self::Memory) {
-                if action_button(ui, palette, Icon::Tabs, tr("tabs-title"), true).clicked() {
-                    actions.push(UiAction::OpenTabManager);
-                }
-            } else if self == Self::Permission {
-                if action_button(
-                    ui,
-                    palette,
-                    Icon::ShieldCheck,
-                    tr("site-permissions-title"),
-                    true,
-                )
-                .clicked()
-                {
-                    actions.push(UiAction::OpenSetting("site-permissions-title"));
-                }
-            } else {
-                for (icon, label, target, primary) in [
-                    (
-                        Icon::Mountains,
-                        "newtab-backdrop",
-                        "newtab-backdrop",
-                        self == Self::Horizon,
-                    ),
-                    (
-                        Icon::Palette,
-                        "common-appearance",
-                        "settings-base",
-                        self == Self::Window,
-                    ),
-                ] {
-                    if action_button(ui, palette, icon, tr(label), primary).clicked() {
-                        actions.push(UiAction::OpenSetting(target));
-                    }
-                }
-            }
+        let (icon, label, action) = if self == Self::Permission {
+            (
+                Icon::ShieldCheck,
+                tr("site-permissions-title"),
+                UiAction::OpenSetting("site-permissions-title"),
+            )
+        } else {
+            (Icon::Tabs, tr("tabs-title"), UiAction::OpenTabManager)
+        };
+        if action_button(ui, palette, icon, label, true).clicked() {
+            actions.push(action);
+        }
+    }
+}
+
+fn feature_row(ui: &mut Ui, preview: impl FnOnce(&mut Ui), details: impl FnOnce(&mut Ui)) {
+    if ui.available_width() < 520.0 {
+        preview(ui);
+        ui.add_space(12.0);
+        details(ui);
+    } else {
+        ui.columns_const(|[left, right]| {
+            preview(left);
+            details(right);
         });
     }
 }
 
-pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
-    let id = ui.make_persistent_id("fjord-tour");
+pub(super) fn release_tour(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
+    let id = ui.make_persistent_id("updates-tour");
     let demo = ui.ctx().data(|d| d.get_temp(id)).unwrap_or(Demo::Focus);
     let card = builtin_card(palette);
     let shown = show_card(ui, palette, card, |ui| {
@@ -799,18 +566,11 @@ pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAct
                     let keyboard =
                         ui.ctx().data_mut(|d| d.remove_temp::<bool>(id.with("try"))) == Some(true);
                     if keyboard && !matches!(demo, Demo::Permission | Demo::Protection) {
-                        let first = if demo == Demo::Volume {
-                            ui.make_persistent_id("updates-rain").with("mute")
-                        } else {
-                            ui.next_auto_id()
-                        };
+                        let first = ui.next_auto_id();
                         ui.memory_mut(|m| m.request_focus(first));
                     }
                     match demo {
                         Demo::Focus => focus_preview(ui, palette),
-                        Demo::Horizon => fjord_preview(ui, palette),
-                        Demo::Window => base_preview(ui, palette),
-                        Demo::Volume => sound_preview(ui, palette),
                         Demo::Memory => memory_preview(ui, palette),
                         Demo::Permission => permission_preview(ui, palette, keyboard),
                         Demo::Protection => protection_preview(ui, palette, keyboard),
@@ -836,7 +596,7 @@ pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAct
             format!("0{}  {}", item as usize + 1, label)
         });
         let mut next = None;
-        if ui.available_width() >= 620. {
+        if ui.available_width() >= 520. {
             next = widgets::segmented(
                 ui,
                 demo as usize,
@@ -844,17 +604,9 @@ pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAct
                 palette,
             );
         } else {
-            for (i, label) in labels.iter().enumerate() {
-                let icon = [
-                    Icon::Sidebar,
-                    Icon::Mountains,
-                    Icon::Palette,
-                    Icon::Speaker,
-                    Icon::Memory,
-                    Icon::Camera,
-                    Icon::ShieldCheck,
-                ][i];
-                if action_button(ui, palette, icon, label, i == demo as usize).clicked() {
+            ui.spacing_mut().item_spacing.y = 3.;
+            for (i, item) in Demo::ALL.into_iter().enumerate() {
+                if item.chapter(ui, palette, &labels[i], item == demo) {
                     next = Some(i);
                 }
             }
@@ -960,6 +712,73 @@ mod tests {
     }
 
     #[test]
+    fn narrow_chapter_accepts_clicks_past_the_label() {
+        let ctx = egui::Context::default();
+        crate::redraw::install_fonts(&ctx);
+        let palette = theme::resolve(
+            theme::ThemeMode::Light,
+            false,
+            theme::AccentColor::Sky,
+            &theme::Appearance::default(),
+        );
+        let pos = egui::pos2(265., 15.);
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for (events, clicked) in [
+            (vec![egui::Event::PointerMoved(pos)], false),
+            (vec![button(true)], false),
+            (vec![button(false)], true),
+        ] {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                ui.set_width(280.);
+                assert_eq!(
+                    Demo::Memory.chapter(ui, &palette, "02  Tab memory", false),
+                    clicked
+                );
+            })
+            .textures_delta
+            .clear();
+        }
+    }
+
+    #[test]
+    fn tab_from_the_last_demo_reaches_the_update_action() {
+        for width in [320.0, 780.0] {
+            let ctx = egui::Context::default();
+            crate::redraw::install_fonts(&ctx);
+            let palette = theme::resolve(
+                theme::ThemeMode::Dark,
+                true,
+                theme::AccentColor::Sky,
+                &theme::Appearance::default(),
+            );
+            let mut actions = Vec::new();
+            let updates = crate::updates::Snapshot::default();
+            // The preview grip, Tab Management, four chapters, then the
+            // local build's releases link. No intervening disclosure.
+            for key in std::iter::repeat_n(Tab, Demo::ALL.len() + 3).chain([Enter]) {
+                press_key(&ctx, key, |ui| {
+                    ui.set_width(width);
+                    release_tour(ui, &palette, &mut actions);
+                    status_card(ui, &palette, &updates, &mut actions);
+                    assert!(ui.min_rect().width() <= width + 1.0);
+                });
+            }
+            assert!(
+                matches!(actions.as_slice(), [UiAction::OpenAddress(url)] if url == GITHUB_RELEASES)
+            );
+        }
+    }
+
+    #[test]
     fn tour_keys_reach_each_example_and_only_navigation_leaves_the_card() {
         for (width, dark) in [(320., false), (740., true)] {
             let ctx = egui::Context::default();
@@ -976,36 +795,19 @@ mod tests {
                 let mut selected = Demo::Focus;
                 press_key(&ctx, key, |ui| {
                     ui.set_width(width);
-                    let id = ui.make_persistent_id("fjord-tour");
-                    fjord_news(ui, &palette, &mut actions);
+                    let id = ui.make_persistent_id("updates-tour");
+                    release_tour(ui, &palette, &mut actions);
                     assert!(ui.min_rect().width() <= width + 1.);
                     selected = ctx.data(|d| d.get_temp(id)).unwrap_or(Demo::Focus);
                 });
                 (selected, actions.len())
             };
-            for _ in 0..5 {
-                press(Tab);
-            }
-            assert_eq!(press(Enter), (Demo::Window, 0));
-            let window = ctx.memory(egui::Memory::focused).unwrap();
-            press(Enter);
-            let base = ctx.data(|d| d.get_temp::<theme::Base>(window.with("base")));
-            assert_eq!(base, Some(theme::Base::Basic));
-            for _ in 0..6 {
-                press(Tab);
-            }
-            assert_eq!(press(Enter), (Demo::Volume, 0));
-            // Mute the first sample, then adjust the other tab with the keyboard.
-            assert_eq!(press(Enter), (Demo::Volume, 0));
-            for _ in 0..3 {
-                press(Tab);
-            }
-            assert_eq!(press(ArrowRight), (Demo::Volume, 0));
             press(Tab);
-            assert_eq!(press(Enter), (Demo::Volume, 1));
-            for _ in 0..5 {
-                press(Tab);
-            }
+            assert_eq!(press(ArrowRight), (Demo::Focus, 0));
+            press(Tab);
+            assert_eq!(press(Enter), (Demo::Focus, 1));
+            press(Tab);
+            press(Tab);
             assert_eq!(press(Enter), (Demo::Memory, 1));
             let sample = ctx
                 .memory(egui::Memory::focused)
@@ -1017,7 +819,7 @@ mod tests {
             }
             press(Tab);
             assert_eq!(press(Enter), (Demo::Memory, 2));
-            for _ in 0..6 {
+            for _ in 0..3 {
                 press(Tab);
             }
             assert_eq!(press(Enter), (Demo::Permission, 2));
@@ -1029,7 +831,7 @@ mod tests {
             assert_eq!(press(Enter), (Demo::Permission, 2));
             press(Tab);
             assert_eq!(press(Enter), (Demo::Permission, 3));
-            for _ in 0..7 {
+            for _ in 0..4 {
                 press(Tab);
             }
             assert_eq!(press(Enter), (Demo::Protection, 3));
@@ -1105,41 +907,5 @@ mod tests {
                 usize::from(!asleep)
             )));
         }
-    }
-
-    #[test]
-    fn sample_speakers_and_volume_levels_are_independent() {
-        let ctx = egui::Context::default();
-        crate::redraw::install_fonts(&ctx);
-        let palette = theme::resolve(
-            theme::ThemeMode::Light,
-            false,
-            theme::AccentColor::Sky,
-            &theme::Appearance::default(),
-        );
-        let mut levels = [TabSound::default(); 2];
-        for key in [Tab, Enter, Tab, Tab, Tab, ArrowRight] {
-            press_key(&ctx, key, |ui| {
-                ui.set_width(280.);
-                sound_preview(ui, &palette);
-                levels = ["updates-rain", "updates-chimes"].map(|name| {
-                    let id = ui.make_persistent_id(name);
-                    ctx.data(|d| d.get_temp(id)).unwrap()
-                });
-            });
-        }
-        assert_eq!(
-            levels,
-            [
-                TabSound {
-                    level: 0.65,
-                    muted: true
-                },
-                TabSound {
-                    level: 0.40,
-                    muted: false
-                }
-            ]
-        );
     }
 }
