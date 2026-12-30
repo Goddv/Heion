@@ -94,7 +94,7 @@ heion-core = { package = "heion-core", path = "heion-core", version = "0.3.1" }
 
 # ── Chrome ────────────────────────────────────────────────────────────────
 # Retargetable springs for moving rows, without a second UI renderer.
-rune-motion = { git = "https://github.com/anomalyco/rune", rev = "0bead50b2020cd274365fc88b8ea5d626fec5fc4" }
+rune-motion = { version = "=0.1.0", git = "https://github.com/anomalyco/rune", rev = "0bead50b2020cd274365fc88b8ea5d626fec5fc4" }
 egui = { version = "0.38.0", features = ["default_fonts"] }
 # `accesskit` is *not* one of egui-winit's default features, so asking for it
 # by name is what puts the platform adapter in the build — without it egui
