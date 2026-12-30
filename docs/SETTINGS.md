@@ -22,7 +22,7 @@ interface language. To find a login or site, use the list in its section.
 | **Tabs & Sidebar** | Arrange toolbar controls and sidebar sections, change tab previews and set when idle tabs go to sleep. |
 | **Privacy & Data** | Review sites with stored data, remove cookies and web storage, or clear this profile’s history. |
 | **Passwords** | Find, add, remove, import or export saved logins. |
-| **Websites** | Choose what each site may do: block, ask each time or allow. Review links opened by sites. Manage compatibility and developer tools. |
+| **Websites** | Manage ad blocking, site permissions, extensions, link handlers, compatibility and developer tools. |
 | **About & Updates** | Check Heion and Servo versions, graphics information, update status and release notes. |
 
 ## Moving from 0.2

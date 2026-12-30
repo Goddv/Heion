@@ -241,11 +241,17 @@ place of ⌘ for these shortcuts on Windows and Linux.
       both clocks and stop capture. The harness uses synthetic devices only.
       Add `--turn-port 34987` with a loopback-only coturn server using the
       test account `test` and password `testpass` to require relay candidates.
-- [ ] On two physical devices use an HTTPS call page. Deny first, then
-      allow once. Check microphone and camera independently, two-way sound,
-      moving video, speaker echo and muted audio. Switch tabs and Spaces.
-      Stop from the tab indicator, reload, unplug and close the tab.
-      The system camera and microphone indicators must clear after last use.
+- [ ] On **each** physical device run `python3 -m http.server 8000 --bind 127.0.0.1 --directory tests`
+      and open [Test a call](http://127.0.0.1:8000/webrtc-devices.html) in Heion.
+      This [standalone page](../tests/webrtc-devices.html) needs only a
+      local web server and your own TURN service. Use short-lived test
+      credentials. Start a call on one device, answer on the other and
+      exchange the two messages privately. Never post call details in a bug report.
+      Check both directions on separate networks with echo cancellation
+      on and off, mute, camera pause and hang-up. Compare with an actual
+      HTTPS calling site. Try denial and Allow once for both permissions.
+      Switch tabs and Spaces. Stop from the tab indicator, reload, unplug
+      and close the tab. System device indicators must clear after last use.
 - [ ] In Updates try Tab memory, Camera & mic and Protection with pointer
       and keyboard in both themes. They must leave real permissions and
       settings unchanged. Follow each link to the corresponding setting.

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Heion · Test a call</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.45 system-ui; --line: #7b8b9666; --accent: #52dab8 }
+  body { margin: 3vh auto; max-width: 56rem; padding: 1.2rem }
+  h1, p { margin: .4rem 0 }
+  section, fieldset { border-radius: 1rem; border: 1px solid var(--line); padding: 1rem; margin: 1rem 0 }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .8rem }
+  video { background: #101927; width: 100%; aspect-ratio: 16/9; border-radius: .7rem }
+  input, textarea, button { font: inherit; border-radius: .6rem; padding: .5rem .75rem; border: 1px solid var(--line) }
+  input:not([type=checkbox]), textarea { display: block; box-sizing: border-box; width: 100%; margin: .3rem 0 .6rem }
+  textarea { font: .85rem/1.4 monospace; resize: vertical }
+  :focus-visible { outline: 3px solid #148cbb; outline-offset: 2px }
+  button { margin: .5rem .2rem .25rem 0; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+  button.primary:enabled { color: #042822; background: var(--accent) }
+  #end:enabled { background: #ac243f; color: white }
+  output { display: block; padding: .7rem; border-left: .3rem solid var(--accent) }
+</style>
+<h1>Test a call</h1>
+<p>Open this page on both devices. Use a TURN server you trust and a private channel to exchange call details. Nothing is sent to a signalling service.</p>
+<section>
+  <div class="pair">
+    <div>On this device<video id="local" autoplay muted playsinline></video></div>
+    <div>Other device<video id="remote" autoplay playsinline controls></video></div>
+  </div>
+  <button id="mute" disabled>Mute microphone</button>
+  <button id="camera" disabled>Pause camera</button>
+  <button id="end" disabled>End call</button>
+</section>
+<output aria-live="polite" id="status">Camera and microphone are off.</output>
+<fieldset id="setup">
+  <legend>1 · Connection</legend>
+  <label>TURN address<input id="server" placeholder="turn:relay.example.org:3478" autocomplete="off"></label>
+  <div class="pair">
+    <label>Username<input id="user" autocomplete="off"></label>
+    <label>Password<input id="secret" type="password" autocomplete="off"></label>
+  </div>
+  <label><input id="echo" type="checkbox" checked> Cancel speaker echo</label>
+</fieldset>
+<section>
+  <strong>2 · Exchange call details</strong>
+  <p>One person selects Start call and sends the invitation. The other pastes it below and selects Answer. Send the reply back to the caller, who pastes it and selects Connect.</p>
+  <p>Only exchange details with your call partner. Starting or answering requests camera and microphone access.</p>
+  <label>Received from your partner<textarea id="received" rows="3" spellcheck="false"></textarea></label>
+  <button id="start" class="primary">Start call</button>
+  <button id="answer">Answer</button>
+  <button id="connect" disabled>Connect</button>
+  <label>Send to your partner<textarea id="outgoing" rows="3" readonly></textarea></label>
+  <button id="select" disabled>Select message</button>
+</section>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const show = text => { el("status").textContent = text; };
+let call;
+function end(reason) {
+  const prior = call;
+  call = null;
+  prior?.media?.getTracks().forEach(track => track.stop());
+  prior?.pc.close();
+  el("local").srcObject = el("remote").srcObject = null;
+  el("server").value = el("secret").value = el("user").value = "";
+  el("received").value = el("outgoing").value = "";
+  for (const id of ["mute", "camera", "end", "connect", "select"]) el(id).disabled = true;
+  el("mute").textContent = "Mute microphone";
+  el("camera").textContent = "Pause camera";
+  el("setup").disabled = el("start").disabled = el("answer").disabled = false;
+  show(reason);
+}
+function read(type) {
+  const data = JSON.parse(el("received").value);
+  if (data.description?.type !== type || !data.candidates?.length ||
+      !data.candidates.every(c => c.candidate.includes(" typ relay "))) {
+    throw Error("Check the message and try again.");
+  }
+  return data;
+}
+async function receive(pc, message) {
+  await pc.setRemoteDescription(message.description);
+  for (const candidate of message.candidates) await pc.addIceCandidate(candidate);
+  el("received").value = "";
+}
+async function begin(caller) {
+  const urls = el("server").value.trim();
+  if (!/^turns?:/i.test(urls)) return show("Enter your TURN server address first.");
+  let session;
+  try {
+    const invitation = caller ? null : read("offer");
+    const pc = new RTCPeerConnection({iceTransportPolicy: "relay", iceServers: [{
+      urls, username: el("user").value, credential: el("secret").value
+    }]});
+    session = call = {pc};
+    el("setup").disabled = el("start").disabled = el("answer").disabled = true;
+    el("end").disabled = false;
+    show("Waiting for camera and microphone access…");
+    const media = await navigator.mediaDevices.getUserMedia({
+      audio: {echoCancellation: el("echo").checked}, video: true
+    });
+    if (session !== call) return media.getTracks().forEach(track => track.stop());
+    session.media = media;
+    el("local").srcObject = media;
+    el("mute").disabled = el("camera").disabled = false;
+    pc.ontrack = event => {
+      if (session === call && !el("remote").srcObject) el("remote").srcObject = event.streams[0];
+    };
+    pc.onconnectionstatechange = () => {
+      if (session === call) show("Call status · " + pc.connectionState);
+    };
+    const candidates = [];
+    pc.onicecandidate = event => {
+      if (event.candidate?.candidate) candidates.push(event.candidate.toJSON());
+    };
+    for (const track of media.getTracks()) pc.addTrack(track, media);
+    show("Connecting to your relay…");
+    if (invitation) await receive(pc, invitation);
+    const description = caller ? await pc.createOffer() : await pc.createAnswer();
+    await pc.setLocalDescription(description);
+    for (let i = 0; i < 150 && pc.iceGatheringState !== "complete"; i++) {
+      if (session !== call) return;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    if (session !== call) return;
+    if (!candidates.length) throw Error("No relay found. Check the connection details.");
+    el("outgoing").value = JSON.stringify({description, candidates});
+    el("select").disabled = false;
+    el("connect").disabled = !caller;
+    show(caller ? "Send your invitation and wait for a reply." : "Send your reply to the caller.");
+  } catch (error) {
+    if (!session) show("Check the connection details and invitation.");
+    else if (session === call) end("Call stopped · " + error.name + ". Check permissions and your relay.");
+  }
+}
+function toggle(track, button, on, off) {
+  track.enabled = !track.enabled;
+  button.textContent = track.enabled ? on : off;
+}
+el("start").onclick = () => begin(true);
+el("answer").onclick = () => begin(false);
+el("connect").onclick = async () => {
+  const session = call;
+  try {
+    await receive(session.pc, read("answer"));
+    el("connect").disabled = true;
+  } catch {
+    if (session === call) show("Could not connect. Check the reply or start again.");
+  }
+};
+el("select").onclick = () => { el("outgoing").focus(); el("outgoing").select(); };
+el("end").onclick = () => end("Camera and microphone are off.");
+el("mute").onclick = () => toggle(call.media.getAudioTracks()[0], el("mute"), "Mute microphone", "Unmute microphone");
+el("camera").onclick = () => toggle(call.media.getVideoTracks()[0], el("camera"), "Pause camera", "Resume camera");
+window.addEventListener("pagehide", () => end("Call ended."));
+</script>
+</html>
