@@ -172,6 +172,12 @@ say "AppDir"
     --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/heion.png" \
     --icon-filename heion "${EXCLUDES[@]}"
 
+# linuxdeploy prefers the scalable icon. AppImage file managers also need
+# a raster thumbnail at the root, reachable without the host icon theme.
+ln -sfn usr/share/icons/hicolor/256x256/apps/heion.png "$APPDIR/heion.png"
+ln -sfn heion.png "$APPDIR/.DirIcon"
+[ -s "$APPDIR/.DirIcon" ] || die "the AppImage thumbnail is missing"
+
 # Heion's own GStreamer in usr/lib/heion is meant to be there; anywhere else,
 # one of these is a host library linuxdeploy should have left alone.
 for pattern in "${HOST_LIBRARIES[@]}"; do
