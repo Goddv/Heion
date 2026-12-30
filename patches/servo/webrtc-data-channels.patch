@@ -85,7 +85,7 @@ index 2140f5649db..8001cbadf15 100644
 
  impl BackendInit for GStreamerBackend {
 diff --git a/components/media/backends/gstreamer/webrtc.rs b/components/media/backends/gstreamer/webrtc.rs
-index 615ca72d96f..f92c030145d 100644
+index 615ca72d96f..fdd41e5a538 100644
 --- a/components/media/backends/gstreamer/webrtc.rs
 +++ b/components/media/backends/gstreamer/webrtc.rs
 @@ -120,10 +120,11 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
@@ -159,12 +159,16 @@ index 615ca72d96f..f92c030145d 100644
  }
 
  impl GStreamerWebRtcController {
-@@ -359,17 +371,22 @@ impl GStreamerWebRtcController {
+@@ -359,17 +371,26 @@ impl GStreamerWebRtcController {
              DescriptionType::Local => "set-local-description",
              DescriptionType::Remote => "set-remote-description",
          };
 
 -        let sdp = gstreamer_sdp::SDPMessage::parse_buffer(desc.sdp.as_bytes()).unwrap();
++        // parse_buffer accepts empty input on some GStreamer versions.
++        if desc.sdp.lines().next() != Some("v=0") {
++            return Err("Missing SDP version".into());
++        }
 +        let sdp = gstreamer_sdp::SDPMessage::parse_buffer(desc.sdp.as_bytes())?;
          if description_type == DescriptionType::Remote {
              self.remote_offer_generation += 1;
@@ -184,7 +188,7 @@ index 615ca72d96f..f92c030145d 100644
              // flush pending_remote_mline_info for stale remote offer callbacks
              thread.internal_event(InternalEvent::DescriptionAdded(
                  cb,
-@@ -386,21 +403,22 @@ impl GStreamerWebRtcController {
+@@ -386,21 +407,22 @@ impl GStreamerWebRtcController {
          self.pending_remote_mline_info.clear();
          for media in sdp.medias() {
              let mut caps = gstreamer::Caps::new_empty();
@@ -219,7 +223,7 @@ index 615ca72d96f..f92c030145d 100644
              for s in caps_mut.iter_mut() {
                  // the caps are application/x-unknown by default, which will fail
                  // to intersect
-@@ -414,17 +432,10 @@ impl GStreamerWebRtcController {
+@@ -414,17 +436,10 @@ impl GStreamerWebRtcController {
              self.pending_remote_mline_info.push(MLineInfo {
                  caps,
                  // XXXManishearth in the (yet unsupported) case of dynamic stream addition and renegotiation
@@ -239,7 +243,7 @@ index 615ca72d96f..f92c030145d 100644
          }
      }
 
-@@ -599,43 +610,31 @@ impl GStreamerWebRtcController {
+@@ -599,43 +614,31 @@ impl GStreamerWebRtcController {
                      .map_err(|e| e.to_string())
                      .expect("Invalid data channel");
                  let id = next_data_channel_id.fetch_add(1, Ordering::Relaxed);
@@ -303,7 +307,7 @@ index 615ca72d96f..f92c030145d 100644
                      },
                      Err(error) => {
                          warn!("Could not create data channel {:?}", error);
-@@ -661,8 +660,26 @@ pub fn construct(
+@@ -661,8 +664,26 @@ pub fn construct(
      let webrtc = gstreamer::ElementFactory::make("webrtcbin")
          .name("sendrecv")
          .build()
@@ -330,7 +334,7 @@ index 615ca72d96f..f92c030145d 100644
          webrtc,
          pipeline,
          signaller,
-@@ -687,29 +704,14 @@ fn on_offer_or_answer_created(
+@@ -687,29 +708,14 @@ fn on_offer_or_answer_created(
      ty: SdpType,
      reply: &gstreamer::StructureRef,
      cb: Box<dyn FnOnce(SessionDescription) + Send + 'static>,
@@ -502,7 +506,7 @@ index 1046d98bbe6..504b3f82263 100644
          let _ = self.sender.send(RtcThreadEvent::AddStream(*stream));
      }
 diff --git a/components/script/dom/webrtc/rtcdatachannel.rs b/components/script/dom/webrtc/rtcdatachannel.rs
-index 55c98253b56..38e598b56fa 100644
+index 55c98253b56..bc5ff1958b2 100644
 --- a/components/script/dom/webrtc/rtcdatachannel.rs
 +++ b/components/script/dom/webrtc/rtcdatachannel.rs
 @@ -79,9 +79,9 @@ pub(crate) struct RTCDataChannel {
@@ -561,6 +565,17 @@ index 55c98253b56..38e598b56fa 100644
 
      /// <https://www.w3.org/TR/webrtc/#dom-datachannel-readystate>
      fn ReadyState(&self) -> RTCDataChannelState {
+@@ -357,9 +360,9 @@ impl RTCDataChannelMethods<crate::DomTypeHolder> for RTCDataChannel {
+     }
+
+     /// <https://www.w3.org/TR/webrtc/#dom-datachannel-binarytype>
+     fn SetBinaryType(&self, value: DOMString) -> Fallible<()> {
+-        if value != "blob" || value != "arraybuffer" {
++        if value != "blob" && value != "arraybuffer" {
+             return Err(Error::Syntax(None));
+         }
+         *self.binary_type.borrow_mut() = value.traced();
+         Ok(())
 diff --git a/components/script/dom/webrtc/rtcpeerconnection.rs b/components/script/dom/webrtc/rtcpeerconnection.rs
 index d67f8838707..fb0361cbf77 100644
 --- a/components/script/dom/webrtc/rtcpeerconnection.rs

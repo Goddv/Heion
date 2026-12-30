@@ -60,6 +60,11 @@ try {
   peers.push(local);
   const remote = new RTCPeerConnection({ iceServers: [] });
   peers.push(remote);
+  stage = "rejecting an empty description";
+  await remote.setRemoteDescription({ type: "offer", sdp: "" }).then(
+    () => { throw new Error("empty description accepted"); },
+    error => { if (error.name !== "OperationError") throw error; }
+  );
   const offer = route(local, remote);
   const answer = route(remote, local);
   remote.ondatachannel = ({channel}) => {
