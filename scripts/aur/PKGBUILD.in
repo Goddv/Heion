@@ -82,7 +82,10 @@ optdepends=(
     'zenity: file chooser for <input type=file>'
     'xdg-utils: opening a finished download'
     'libsecret: storing passwords in the system keyring'
-    'gst-plugins-good: audio and video playback'
+    'gst-plugins-base: audio and video conversion'
+    'gst-plugins-good: playback and camera capture'
+    'gst-plugins-bad: WebRTC calls and data channels'
+    'libnice: GStreamer ICE transport for WebRTC'
     'gst-plugins-ugly: additional media formats'
     'gst-libav: additional media formats'
 )

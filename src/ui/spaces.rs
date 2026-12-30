@@ -1131,7 +1131,7 @@ fn pinned_tile(
         );
     }
     let out = TabRowOut {
-        clicked: response.clicked() && !capture.as_ref().is_some_and(|stop| stop.clicked()),
+        clicked: response.clicked() && !capture.as_ref().is_some_and(egui::Response::clicked),
         close_clicked: response.middle_clicked(),
         drag_started: response.drag_started(),
         drop_at,

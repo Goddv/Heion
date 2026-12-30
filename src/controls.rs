@@ -1313,7 +1313,7 @@ impl Controls {
         let escaped =
             ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let feature = pending.request.feature();
-        let mut prompt = Prompt::new(
+        let prompt = Prompt::new(
             feature,
             &pending.host,
             pending.top.as_deref(),
@@ -1337,7 +1337,7 @@ impl Controls {
             |ui| {
                 ui.push_id((pending.webview, permission_prompt(feature)), |ui| {
                     let first_frame = pending.first_frame;
-                    let mut show = |ui: &mut Ui| prompt.show(ui, palette, first_frame);
+                    let show = |ui: &mut Ui| prompt.show(ui, palette, first_frame);
                     let answer = if rect.height() + 0.5 < height {
                         egui::ScrollArea::vertical().show(ui, show).inner
                     } else {
@@ -1351,7 +1351,6 @@ impl Controls {
                 .inner
             },
         );
-        pending.retention = prompt.retention;
         let decision = if escaped {
             crate::site_permissions::Decision::Block
         } else if let Some(answer) = answer {
@@ -1361,7 +1360,7 @@ impl Controls {
         };
         let pending = self.permissions.remove(index);
         if !escaped
-            && pending.retention.save()
+            && pending.retention == Retention::Site
             && let Some(kind) = crate::site_permissions::Kind::of(pending.request.feature())
         {
             self.decided.push(Decided {
@@ -1372,7 +1371,8 @@ impl Controls {
             });
         }
         match decision {
-            crate::site_permissions::Decision::Allow => {
+            // Ask grants this request and prompts again on the next one.
+            crate::site_permissions::Decision::Allow | crate::site_permissions::Decision::Ask => {
                 self.allow_permission(pending.webview, pending.request);
             },
             crate::site_permissions::Decision::Block => pending.request.deny(),

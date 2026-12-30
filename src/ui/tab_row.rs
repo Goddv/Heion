@@ -420,7 +420,7 @@ pub(super) fn tab_row(
     let out = TabRowOut {
         clicked: response.clicked()
             && !close_response.clicked()
-            && !capture.as_ref().is_some_and(|stop| stop.clicked()),
+            && !capture.as_ref().is_some_and(egui::Response::clicked),
         close_clicked: close_response.clicked()
             || close_response.middle_clicked()
             || response.middle_clicked(),
@@ -435,7 +435,7 @@ pub(super) fn tab_row(
     note_tab_trace(&ctx, &style, rect);
     let favicon = style.capture.is_none().then(load_favicon).flatten();
     let on_speaker = speaker.as_ref().is_some_and(Speaker::hovered);
-    let on_capture = capture.as_ref().is_some_and(|stop| stop.hovered());
+    let on_capture = capture.as_ref().is_some_and(egui::Response::hovered);
     let hovered = response.hovered() || close_response.hovered() || on_speaker || on_capture;
     // Keyed by tab identity, not layout position, so closing a tab doesn't
     // shift animation state onto its neighbor.

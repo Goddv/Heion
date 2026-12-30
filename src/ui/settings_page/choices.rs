@@ -477,7 +477,7 @@ mod tests {
                 let (change, ..) = draw(vec![click(false)]);
                 assert_eq!(change, expected.map(PermissionChange::Choose), "{width}");
             }
-            ctx.memory_mut(|memory| memory.stop_text_input());
+            ctx.memory_mut(egui::Memory::stop_text_input);
             let press = |key| {
                 let (change, ..) = draw(vec![Event::Key {
                     key,

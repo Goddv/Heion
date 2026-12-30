@@ -309,7 +309,7 @@ if [ "$WANT_RPM" = 1 ]; then
     RPM_BUNDLE_HEADER="" RPM_BUNDLE_FILES=""
     if [ -d "$STAGE/usr/lib/heion" ]; then
         RPM_BUNDLE_HEADER='%global __provides_exclude_from ^%{_prefix}/lib/heion/.*$
-%global __requires_exclude ^(libgst[a-z0-9]*-1\\.0|liborc-0\\.4|libvpx|libopus|libogg|libvorbis|libvorbisenc|libtheoradec|libtheoraenc)\\.so.*$'
+%global __requires_exclude ^(libgst[a-z0-9]*-1\\.0|liborc-0\\.4|libvpx|libopus|libogg|libvorbis|libvorbisenc|libtheoradec|libtheoraenc|libnice|libsrtp2)\\.so.*$'
         RPM_BUNDLE_FILES='%{_prefix}/lib/heion/'
     fi
 

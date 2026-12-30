@@ -543,12 +543,7 @@ fn permission_preview(ui: &mut Ui, palette: &Palette, focus_block: bool) {
     } else {
         (Kind::Camera, servo::PermissionFeature::Camera)
     };
-    let choice = id.with("choice");
-    let retention = ui
-        .ctx()
-        .data(|d| d.get_temp(choice))
-        .unwrap_or(Retention::Optional(false));
-    let mut prompt = Prompt::new(feature, "https://meet.example", None, retention);
+    let prompt = Prompt::new(feature, "https://meet.example", None, Retention::Site);
     Frame::NONE
         .fill(palette.surface)
         .stroke(Stroke::new(1., palette.hairline()))
@@ -559,18 +554,16 @@ fn permission_preview(ui: &mut Ui, palette: &Palette, focus_block: bool) {
             ui.spacing_mut().item_spacing.y = 8.;
             badge(ui, palette, tr("updates-save-demo"));
             if let Some(decision) = prompt.show(ui, palette, focus_block) {
-                ui.ctx().data_mut(|d| {
-                    d.insert_temp(id, (kind, decision));
-                    d.remove::<Retention>(choice);
-                });
+                ui.ctx().data_mut(|d| d.insert_temp(id, (kind, decision)));
                 ui.ctx().request_repaint();
-            } else if prompt.retention != retention {
-                ui.ctx()
-                    .data_mut(|d| d.insert_temp(choice, prompt.retention));
             }
             if let Some((device, decision)) = last {
+                let label = match decision {
+                    Decision::Ask => tr("updates-permission-once"),
+                    _ => decision.label(),
+                };
                 ui.label(
-                    RichText::new(format!("{} · {}", device.label(), decision.label()))
+                    RichText::new(format!("{} · {}", device.label(), label))
                         .size(13.)
                         .strong()
                         .color(palette.text),
@@ -834,7 +827,14 @@ pub(super) fn fjord_news(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAct
             },
         );
         ui.add_space(14.);
-        let labels = Demo::ALL.map(|item| format!("0{}   {}", item as usize + 1, item.label()));
+        let labels = Demo::ALL.map(|item| {
+            let label = if item == Demo::Focus {
+                tr("updates-focus-short")
+            } else {
+                item.label()
+            };
+            format!("0{}  {}", item as usize + 1, label)
+        });
         let mut next = None;
         if ui.available_width() >= 620. {
             next = widgets::segmented(
@@ -1022,6 +1022,8 @@ mod tests {
             }
             assert_eq!(press(Enter), (Demo::Permission, 2));
             // Focus starts on Block. The next request is for the microphone.
+            assert_eq!(press(Enter), (Demo::Permission, 2));
+            press(Tab);
             assert_eq!(press(Enter), (Demo::Permission, 2));
             press(Tab);
             assert_eq!(press(Enter), (Demo::Permission, 2));

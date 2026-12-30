@@ -209,11 +209,17 @@ done
 # pkg-config files and tools stay in the prefix for building against.
 [ "$(pkg-config --modversion gstreamer-mse-1.0)" = "$VERSION_GST" ] ||
     die "the prefix has no GStreamer MSE $VERSION_GST"
-# Test the new prefix in isolation. A system plugin must not hide a missing
-# transport element in the packages.
-for element in v4l2src videorate vp8enc opusenc rtpopuspay rtpvp8pay webrtcbin nicesrc nicesink dtlssrtpenc dtlssrtpdec srtpenc srtpdec sctpenc sctpdec; do
+# Check factory availability without opening a camera or microphone. Synthetic
+# calls use the converters and transports but never exercise the native sources.
+CALL_ELEMENTS=(
+    v4l2src pulsesrc alsasrc videotestsrc audiotestsrc appsrc appsink
+    videoconvert videoscale videorate audioconvert audioresample audiobuffersplit volume
+    vp8enc vp8dec opusenc opusdec rtpopuspay rtpopusdepay rtpvp8pay rtpvp8depay
+    rtpbin webrtcbin nicesrc nicesink dtlssrtpenc dtlssrtpdec srtpenc srtpdec sctpenc sctpdec
+)
+for element in "${CALL_ELEMENTS[@]}"; do
     GST_PLUGIN_SYSTEM_PATH_1_0="$PREFIX/lib/gstreamer-1.0" GST_PLUGIN_PATH_1_0="" \
-        GST_REGISTRY_1_0="$SCRATCH/registry.bin" "$PREFIX/bin/gst-inspect-1.0" "$element" >/dev/null ||
+        GST_REGISTRY_1_0="$SCRATCH/registry.bin" "$PREFIX/bin/gst-inspect-1.0" --exists "$element" ||
         die "the GStreamer prefix cannot load $element"
 done
 printf '%s\n' "$fingerprint" > "$PREFIX/.heion-inputs"

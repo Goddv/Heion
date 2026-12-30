@@ -28,6 +28,17 @@ and Zlib. To list the licence of every crate in a build:
 cargo tree --format '{p} {l}' --prefix none | sort -u
 ```
 
+## EasyList and EasyPrivacy
+
+Heion bundles [EasyList](https://easylist.to/easylist/easylist.txt) and
+[EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt) by
+The EasyList authors (https://easylist.to/). The lists are compressed and
+compiled together for offline use. The lists and the resulting filter data
+are distributed under [Creative Commons Attribution-ShareAlike 3.0
+Unported](https://creativecommons.org/licenses/by-sa/3.0/). See the
+[upstream licence](https://easylist.to/pages/licence.html) and the
+[snapshot and build information](https://github.com/Goddv/Heion/tree/main/assets/filter-lists).
+
 ## Shipped beside Heion in its packages
 
 | Component | Where | Licence |

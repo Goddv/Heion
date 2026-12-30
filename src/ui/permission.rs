@@ -13,32 +13,24 @@ use crate::widgets;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Retention {
     Temporary,
-    Saved,
-    Optional(bool),
+    Site,
 }
 
 impl Retention {
     pub(crate) fn for_request(kind: Option<Kind>, private: bool, embedded: bool) -> Self {
-        match kind {
-            _ if private => Self::Temporary,
-            Some(Kind::Camera | Kind::Microphone) if embedded => Self::Temporary,
-            Some(Kind::Camera | Kind::Microphone) => Self::Optional(false),
-            Some(Kind::Location | Kind::Notifications) => Self::Saved,
-            None => Self::Temporary,
+        if kind.is_some() && !private && !embedded {
+            Self::Site
+        } else {
+            Self::Temporary
         }
-    }
-
-    pub(crate) fn save(self) -> bool {
-        matches!(self, Self::Saved | Self::Optional(true))
     }
 }
 
-#[derive(Clone)]
 pub(crate) struct Prompt {
     title: String,
     frame: Option<String>,
     icon: Icon,
-    pub(crate) retention: Retention,
+    retention: Retention,
 }
 
 impl Prompt {
@@ -73,12 +65,12 @@ impl Prompt {
                 .layout(Layout::top_down(Align::Min))
                 .max_rect(rect),
         );
-        self.clone().show(&mut measure, palette, false);
+        self.show(&mut measure, palette, false);
         measure.min_rect().height().ceil()
     }
 
     pub(crate) fn show(
-        &mut self,
+        &self,
         ui: &mut Ui,
         palette: &Palette,
         focus_block: bool,
@@ -105,57 +97,52 @@ impl Prompt {
                     .selectable(false),
             );
         }
-        let hint = if self.retention.save() {
-            tr("dialog-you-can-change-your-mind-later-in")
-        } else {
-            tr("dialog-permission-temporary")
+        let hint = match self.retention {
+            Retention::Site => tr("dialog-permission-site"),
+            Retention::Temporary => tr("dialog-permission-temporary"),
         };
-        if let Retention::Optional(save) = &mut self.retention {
-            widgets::toggle_row(
-                ui,
-                save,
-                tr("dialog-remember-for-site"),
-                Some(hint),
-                palette,
-            );
-        } else {
-            ui.add(
-                Label::new(RichText::new(hint).size(13.).color(palette.text_muted))
-                    .wrap()
-                    .selectable(false),
-            );
-        }
+        ui.add(
+            Label::new(RichText::new(hint).size(13.).color(palette.text_muted))
+                .wrap()
+                .selectable(false),
+        );
 
-        let block = tr("dialog-block");
-        let allow = tr(if self.retention.save() {
-            "dialog-allow"
-        } else {
-            "dialog-allow-once"
-        });
-        let required = [block, allow]
+        // Ask allows just this request. Make that the prominent action,
+        // and focus Block before accepting any keyboard input.
+        let block = (Decision::Block, Icon::XCircle, tr("dialog-block"));
+        let once = (Decision::Ask, Icon::Clock, tr("dialog-allow-once"));
+        let choices = match self.retention {
+            Retention::Site => &[
+                block,
+                once,
+                (Decision::Allow, Icon::Check, tr("dialog-always-allow")),
+            ][..],
+            Retention::Temporary => &[block, once][..],
+        };
+        let required = choices
             .iter()
-            .map(|text| {
+            .map(|&(_, _, text)| {
                 ui.painter()
-                    .layout_no_wrap((*text).to_owned(), FontId::proportional(12.5), palette.text)
+                    .layout_no_wrap(text.to_owned(), FontId::proportional(12.5), palette.text)
                     .size()
                     .x
                     + 44.
             })
             .sum::<f32>()
-            + ui.spacing().item_spacing.x;
+            + (choices.len() - 1) as f32 * ui.spacing().item_spacing.x;
         let actions = |ui: &mut Ui| {
-            let deny = widgets::action_button(ui, palette, Icon::XCircle, block, false);
-            if focus_block && ui.is_enabled() {
-                deny.request_focus();
+            let mut answer = None;
+            for &(decision, icon, label) in choices {
+                let button =
+                    widgets::action_button(ui, palette, icon, label, decision == Decision::Ask);
+                if focus_block && decision == Decision::Block && ui.is_enabled() {
+                    button.request_focus();
+                }
+                if button.clicked() {
+                    answer = Some(decision);
+                }
             }
-            let grant = widgets::action_button(ui, palette, Icon::Check, allow, true);
-            if deny.clicked() {
-                Some(Decision::Block)
-            } else if grant.clicked() {
-                Some(Decision::Allow)
-            } else {
-                None
-            }
+            answer
         };
         if ui.available_width() >= required {
             ui.horizontal(actions).inner
@@ -196,27 +183,37 @@ mod tests {
     use egui::{Context, Event, Modifiers, PointerButton, RawInput, Shape};
 
     #[test]
-    fn only_a_first_party_device_request_can_offer_to_remember() {
-        for kind in [Kind::Camera, Kind::Microphone] {
+    fn only_a_regular_first_party_request_can_offer_to_remember() {
+        for kind in [
+            Kind::Camera,
+            Kind::Microphone,
+            Kind::Location,
+            Kind::Notifications,
+        ] {
             for (private, embedded) in [(true, false), (true, true), (false, true)] {
                 assert_eq!(
                     Retention::for_request(Some(kind), private, embedded),
                     Retention::Temporary
                 );
             }
-            let regular = Retention::for_request(Some(kind), false, false);
-            assert_eq!(regular, Retention::Optional(false));
-            assert!(!regular.save());
+            assert_eq!(
+                Retention::for_request(Some(kind), false, false),
+                Retention::Site
+            );
         }
-        assert!(Retention::Optional(true).save());
-        assert!(Retention::for_request(Some(Kind::Notifications), false, false).save());
-        assert!(!Retention::for_request(Some(Kind::Location), true, false).save());
-        assert!(!Retention::for_request(None, false, false).save());
+        assert_eq!(
+            Retention::for_request(None, false, false),
+            Retention::Temporary
+        );
     }
 
     #[test]
     fn long_origins_wrap_and_pointer_choices_match_the_displayed_duration() {
-        for (width, dark) in [(202., false), (412., true)] {
+        for (width, dark, retention) in [
+            (202., false, Retention::Site),
+            (412., true, Retention::Site),
+            (202., true, Retention::Temporary),
+        ] {
             let ctx = Context::default();
             crate::redraw::install_fonts(&ctx);
             let palette = theme::resolve(
@@ -226,13 +223,8 @@ mod tests {
                 &Appearance::default(),
             );
             let host = format!("https://{}meet.example:8443", "conference.".repeat(15));
-            let mut prompt = Prompt::new(
-                PermissionFeature::Camera,
-                &host,
-                None,
-                Retention::Optional(false),
-            );
-            let mut draw = |events| {
+            let prompt = Prompt::new(PermissionFeature::Camera, &host, None, retention);
+            let draw = |events| {
                 let mut answer = None;
                 let mut output = ctx.run_ui(
                     RawInput {
@@ -251,22 +243,22 @@ mod tests {
                 (answer, output)
             };
             for (label, expected) in [
-                ("dialog-allow-once", Some(Decision::Allow)),
-                ("dialog-remember-for-site", None),
-                ("dialog-allow", Some(Decision::Allow)),
+                ("dialog-allow-once", Some(Decision::Ask)),
+                ("dialog-always-allow", Some(Decision::Allow)),
                 ("dialog-block", Some(Decision::Block)),
             ] {
                 let (_, output) = draw(vec![]);
-                let pos = output
-                    .shapes
-                    .iter()
-                    .find_map(|s| match &s.shape {
-                        Shape::Text(t) if t.galley.text() == tr(label) => {
-                            Some(t.pos + t.galley.size() * 0.5)
-                        },
-                        _ => None,
-                    })
-                    .expect("visible permission action");
+                let pos = output.shapes.iter().find_map(|s| match &s.shape {
+                    Shape::Text(t) if t.galley.text() == tr(label) => {
+                        Some(t.pos + t.galley.size() * 0.5)
+                    },
+                    _ => None,
+                });
+                if retention == Retention::Temporary && expected == Some(Decision::Allow) {
+                    assert!(pos.is_none());
+                    continue;
+                }
+                let pos = pos.expect("visible permission action");
                 let click = |pressed| Event::PointerButton {
                     pos,
                     button: PointerButton::Primary,
@@ -276,7 +268,57 @@ mod tests {
                 draw(vec![Event::PointerMoved(pos), click(true)]);
                 assert_eq!(draw(vec![click(false)]).0, expected);
             }
-            assert!(prompt.retention.save());
         }
+    }
+
+    #[test]
+    fn block_has_initial_focus_and_allow_once_precedes_permanent_access() {
+        use egui::Key::{Enter, Tab};
+        let ctx = Context::default();
+        crate::redraw::install_fonts(&ctx);
+        let palette = theme::resolve(
+            ThemeMode::Dark,
+            true,
+            AccentColor::Sky,
+            &Appearance::default(),
+        );
+        let prompt = Prompt::new(
+            PermissionFeature::Microphone,
+            "https://meet.example",
+            None,
+            Retention::Site,
+        );
+        let frame = |event: Option<Event>, first| {
+            let input = RawInput {
+                events: event.into_iter().collect(),
+                ..Default::default()
+            };
+            let mut answer = None;
+            ctx.run_ui(input, |ui| {
+                ui.set_width(228.);
+                answer = prompt.show(ui, &palette, first);
+            })
+            .textures_delta
+            .clear();
+            answer
+        };
+        let press = |key| {
+            let event = |pressed| Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            };
+            let answer = frame(Some(event(true)), false);
+            let released = frame(Some(event(false)), false);
+            answer.or(released)
+        };
+        assert_eq!(frame(None, true), None);
+        assert_eq!(press(Enter), Some(Decision::Block));
+        assert_eq!(press(Tab), None);
+        assert_eq!(press(Enter), Some(Decision::Ask));
+        assert_eq!(press(Tab), None);
+        assert_eq!(press(Enter), Some(Decision::Allow));
     }
 }

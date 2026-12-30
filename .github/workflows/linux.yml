@@ -401,6 +401,13 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' python3 scripts/smoke-webrtc.py heion
 
+      - name: Test a two-way synthetic call in the installed .deb
+        if: inputs.preview
+        timeout-minutes: 5
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' python3 scripts/smoke-webrtc-call.py heion
+
       - name: .rpm
         # Runs even when the .deb failed: one broken format does not cost
         # the other.

@@ -1502,26 +1502,21 @@ impl servo::WebViewDelegate for AppState {
         let kind = Kind::of(request.feature());
         let private = self.webview_is_private(&webview);
         let capture = matches!(kind, Some(Kind::Camera | Kind::Microphone));
-        let origin = if capture {
+        let page = webview.url();
+        let requester = request.requesting_origin();
+        let top_origin = page.as_ref().map(|url| url.origin().ascii_serialization());
+        let same_origin = requester != "null" && top_origin.as_deref() == Some(requester);
+        if capture {
             let active = self
                 .active_webview()
                 .is_some_and(|view| view.id() == webview.id());
-            let Some(origin) = crate::site_permissions::capture_origin(
-                webview.url().as_ref(),
-                request.requesting_origin(),
-                active,
-            ) else {
+            if crate::site_permissions::capture_origin(page.as_ref(), requester, active).is_none() {
                 return request.deny();
-            };
-            Some(origin)
-        } else {
-            None
-        };
-        let remembered = kind.filter(|_| !private).and_then(|kind| {
-            self.site_permissions
-                .borrow()
-                .decision(request.requesting_origin(), kind)
-        });
+            }
+        }
+        let remembered = kind
+            .filter(|_| !private && same_origin)
+            .and_then(|kind| self.site_permissions.borrow().decision(requester, kind));
         match remembered {
             Some(crate::site_permissions::Decision::Allow) => {
                 return self
@@ -1535,24 +1530,21 @@ impl servo::WebViewDelegate for AppState {
         // Named by the document that asked, which for a frame is not the
         // page in the address bar. An opaque origin has no name to give.
         let this_page = || crate::l10n::text("dialog-this-page").to_owned();
-        let host = origin
-            .clone()
-            .or_else(|| {
-                Url::parse(request.requesting_origin())
-                    .ok()
-                    .and_then(|url| url.host_str().map(str::to_owned))
-            })
+        let host = if requester == "null" {
+            this_page()
+        } else {
+            requester.to_owned()
+        };
+        let top = top_origin
+            .filter(|url| url != "null")
             .unwrap_or_else(this_page);
-        let top = origin
-            .or_else(|| {
-                webview
-                    .url()
-                    .and_then(|url| url.host_str().map(str::to_owned))
-            })
-            .unwrap_or_else(this_page);
-        self.controls
-            .borrow_mut()
-            .push_permission(webview.id(), request, host, top, private);
+        self.controls.borrow_mut().push_permission(
+            webview.id(),
+            request,
+            host,
+            top,
+            private || !same_origin,
+        );
         self.window.request_redraw();
     }
 
@@ -1565,10 +1557,15 @@ impl servo::WebViewDelegate for AppState {
         if request.is_for_main_frame || !crate::blocking::web(request.url.as_url()) {
             return;
         }
-        let Some(page) = webview.url().filter(crate::blocking::web) else { return };
+        let Some(page) = webview.url().filter(crate::blocking::web) else {
+            return;
+        };
         let private = self.webview_is_private(&webview);
         if self.blocking.borrow_mut().blocks(&page, request, private)
-            || self.extensions.borrow().blocks(&page, request.url.as_url(), private)
+            || self
+                .extensions
+                .borrow()
+                .blocks(&page, request.url.as_url(), private)
         {
             let response = servo::WebResourceResponse::new(request.url.as_url().clone());
             load.intercept(response).cancel();

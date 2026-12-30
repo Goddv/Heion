@@ -1,0 +1,100 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Heion · Two-way call</title>
+<style>body{font:16px system-ui;color-scheme:light dark}video{width:45%;background:#162033}</style>
+<video id="preview" muted autoplay playsinline></video>
+<video id="remote" muted autoplay playsinline></video>
+<pre id="status"></pre>
+<script>
+"use strict";
+// Served by smoke-webrtc-call.py to two disposable synthetic-device profiles.
+const preview = document.querySelector("#preview");
+const remote = document.querySelector("#remote");
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const post = (path, data) => fetch(path, {method: "POST", body: JSON.stringify(data)});
+function report(text) {
+  document.querySelector("#status").textContent += text + "\n";
+  return post("/report", text);
+}
+function assert(ok, message) {
+  if (!ok) throw Error(message);
+}
+async function call() {
+  const {caller, config} = await (await fetch("/config")).json();
+  const echo = caller;
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: true, audio: {echoCancellation: {exact: echo}}
+  });
+  const pc = new RTCPeerConnection(config);
+  const audio = stream.getAudioTracks()[0];
+  const video = stream.getVideoTracks()[0];
+  try {
+    assert(audio && video, "Missing input");
+    assert(audio.getSettings().echoCancellation === echo, "Wrong echo cancellation setting");
+    const clone = video.clone();
+    clone.stop();
+    assert(clone.readyState === "ended" && video.readyState === "live", "Clone ownership");
+    audio.enabled = false;
+    assert(!audio.enabled, "Cannot mute");
+    audio.enabled = true;
+    preview.srcObject = stream;
+    for (const track of stream.getTracks()) pc.addTrack(track, stream);
+    assert(pc.getSenders().length === 2, "Wrong sender count");
+    await report("Inputs ready");
+    let badCandidate = false, candidates = 0, ready = false, peerReady = false;
+    const queued = [], tracks = new Set();
+    pc.onicecandidate = ({candidate}) => {
+      if (!candidate?.candidate) return;
+      const text = candidate.candidate;
+      if (config.iceTransportPolicy === "relay") {
+        if (!text.includes(" typ relay") || / raddr (?!0\.0\.0\.0 |:: )/.test(text)) badCandidate = true;
+      } else if (!text.includes(" 127.0.0.1 ")) badCandidate = true;
+      candidates++;
+      post("/signal", {candidate: candidate.toJSON()});
+    };
+    pc.ontrack = event => {
+      tracks.add(event.track.kind);
+      if (tracks.size === 2) remote.srcObject = event.streams[0];
+    };
+    async function send(description) {
+      await pc.setLocalDescription(description);
+      await post("/signal", {description});
+    }
+    if (caller) await send(await pc.createOffer());
+    let first = null;
+    for (let i = 0; i < 450; i++) {
+      const messages = await (await fetch("/messages?" + i)).json();
+      for (const m of messages) {
+        if (m.description) {
+          await pc.setRemoteDescription(m.description);
+          for (const c of queued.splice(0)) await pc.addIceCandidate(c);
+          if (!caller) await send(await pc.createAnswer());
+        } else if (m.candidate) {
+          if (pc.remoteDescription) await pc.addIceCandidate(m.candidate);
+          else queued.push(m.candidate);
+        } else if (m.ready) peerReady = true;
+      }
+      assert(!badCandidate, "Unexpected ICE route");
+      assert(pc.connectionState !== "failed", "Connection failed");
+      if (!ready && pc.connectionState === "connected" && candidates &&
+          tracks.has("audio") && tracks.has("video") && remote.videoWidth && preview.videoWidth) {
+        first ??= [preview.currentTime, remote.currentTime];
+        if (preview.currentTime > first[0] + 1 && remote.currentTime > first[1] + 1) {
+          ready = true;
+          await post("/signal", {ready: true});
+        }
+      }
+      if (ready && peerReady) break;
+      await sleep(100);
+    }
+    assert(ready && peerReady, [pc.connectionState, ...tracks, preview.videoWidth,
+      remote.videoWidth, remote.currentTime, candidates, "call timed out"].join(" "));
+  } finally {
+    pc.close();
+    for (const track of stream.getTracks()) track.stop();
+  }
+  assert(!stream.active && pc.connectionState === "closed", "Call did not end");
+  await report("PASS · audio and video received, preview and remote clocks advanced, capture stopped");
+}
+call().catch(error => report("FAIL " + error + " " + error.stack));
+</script>

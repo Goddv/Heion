@@ -428,6 +428,14 @@ jobs:
         shell: pwsh
         run: python scripts/smoke-webrtc.py (Join-Path $env:HEION_STAGE 'Heion.exe')
 
+      - name: Test a two-way synthetic call in the packaged Heion
+        if: inputs.preview
+        timeout-minutes: 5
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        shell: pwsh
+        run: python scripts/smoke-webrtc-call.py (Join-Path $env:HEION_STAGE 'Heion.exe')
+
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

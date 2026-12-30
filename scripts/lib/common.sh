@@ -478,12 +478,12 @@ HEION_RPM_RECOMMENDS="zenity xdg-utils libsecret hicolor-icon-theme xdg-desktop-
 # own library does get picked up by both generators; only the plugins are
 # invisible.
 # shellcheck disable=SC2034
-HEION_DEB_MEDIA_RECOMMENDS="gstreamer1.0-gl, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-libav"
+HEION_DEB_MEDIA_RECOMMENDS="gstreamer1.0-gl, gstreamer1.0-nice, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-libav"
 # Fedora's free repositories only. gstreamer1-libav lives in RPM Fusion, and a
 # weak dependency on something no enabled repository provides is skipped in
 # silence, which is worse than not asking.
 # shellcheck disable=SC2034
-HEION_RPM_MEDIA_RECOMMENDS="gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugins-ugly-free"
+HEION_RPM_MEDIA_RECOMMENDS="libnice-gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugins-ugly-free"
 # A package that carries its own GStreamer (heion_gstreamer_runtime) needs only
 # the codecs it leaves out: FFmpeg's, through the system's gst-libav. Fedora
 # builds that one against ffmpeg-free in its own repositories.

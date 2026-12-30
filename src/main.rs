@@ -114,7 +114,9 @@ mod window_shadow;
 // macOS has its own paths inline, using the AppKit bindings it already has,
 // and Linux asks its desktop through `freedesktop`.
 mod actions;
+mod blocking;
 mod events;
+mod extensions;
 mod external_links;
 #[cfg(target_os = "windows")]
 mod platform;
@@ -124,8 +126,6 @@ mod redraw;
 mod settings;
 mod shot;
 mod site_compat;
-mod blocking;
-mod extensions;
 mod site_permissions;
 mod site_security;
 mod site_zoom;

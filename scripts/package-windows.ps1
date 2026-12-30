@@ -350,7 +350,16 @@ if ($GStreamerRoot) {
             Get-Content (Join-Path $lists "$list.rs.in") |
                 ForEach-Object { if ($_ -match '^\s*"(\w+)"') { $Matches[1] } }
         })
-    if ($plugins.Count -lt 20) { Die "only $($plugins.Count) plugins named in $lists" }
+    # Synthetic calls can pass without either native source. Verify the engine
+    # asks for capture and processing plugins before copying and checking each DLL.
+    $callPlugins = @(
+        'gstmediafoundation', 'gstwasapi', 'gstvideoconvertscale', 'gstvideorate',
+        'gstaudioconvert', 'gstaudioresample', 'gstaudiobuffersplit', 'gstvolume',
+        'gstvideotestsrc', 'gstaudiotestsrc', 'gstapp', 'gstvpx', 'gstopus',
+        'gstrtp', 'gstrtpmanager', 'gstwebrtc', 'gstnice', 'gstdtls', 'gstsrtp', 'gstsctp'
+    )
+    $missing = @($callPlugins | Where-Object { $_ -notin $plugins })
+    if ($missing.Count) { Die "missing WebRTC plugins in ${lists}: $($missing -join ', ')" }
     if ($streaming) { $plugins += 'gstmse' }
 
     $dumpbin = $null
