@@ -595,7 +595,7 @@ jobs:
           # shellcheck disable=SC2046
           sudo apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
             file patchelf zsync desktop-file-utils imagemagick "${HEION_DEB_X11[@]}" \
-            xvfb xdotool xauth $(scripts/lib/runtime-packages.sh target/portable/runtime-packages.txt)
+            python3 xvfb xdotool xauth $(scripts/lib/runtime-packages.sh target/portable/runtime-packages.txt)
           missing="$(find target/portable -type f \( -name heion -o -name '*.so*' -o -name gst-plugin-scanner \) \
             -exec ldd {} + 2>/dev/null | grep 'not found' | sort -u || true)"
           [ -z "$missing" ] || { echo "::error::libraries missing on the host:"; echo "$missing"; exit 1; }
