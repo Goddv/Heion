@@ -276,9 +276,22 @@ fn release_card(
                 ),
             );
         }
+        crate::widgets::reveal_focus(ui, &header);
         focused = header.has_focus();
         if header.clicked() {
             state.toggle(ui);
+            if state.is_open() {
+                // Leave room to read the first few lines when opening a
+                // version at the bottom of the window. Keep its header visible.
+                let room = (ui.clip_rect().height() - hit.height() - 8.).clamp(0., 120.);
+                let start = hit.with_max_y(hit.bottom() + room);
+                let motion = if palette.material.animation > 0. {
+                    egui::style::ScrollAnimation::duration(0.18)
+                } else {
+                    egui::style::ScrollAnimation::none()
+                };
+                ui.scroll_to_rect_animation(start, None, motion);
+            }
         }
         state.show_body_unindented(ui, |ui| {
             ui.add_space(10.0);

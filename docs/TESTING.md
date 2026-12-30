@@ -435,7 +435,10 @@ place of ⌘ for these shortcuts on Windows and Linux.
       check any available install, restart and reminder controls.
 - [ ] Check that the newest notes have topic headings in Release History
       and plain titles in the update feed. Expand a previous version,
-      then close it by keyboard. Repeat in a narrow window.
+      then close it by keyboard. Press Tab from the demo through the
+      version headings, then Shift+Tab back to the handle. Each focused
+      control should scroll into view. Open a heading at the bottom and
+      check that the first lines appear. Repeat in a narrow window.
 - [ ] Hover over the scrollbar next to the release cards. Drag it to the
       bottom and return to the top. Check that the card outlines, corners
       and focus rings remain visible at normal and narrow widths. Repeat

@@ -13,6 +13,17 @@ use crate::icons::{self, Icon};
 use crate::rim::{self, Light};
 use crate::theme::{self, Palette};
 
+/// Keep keyboard navigation visible in long forms. Never pull the scroll
+/// position back after the user scrolls past an already focused control.
+pub(crate) fn reveal_focus(ui: &Ui, response: &Response) {
+    if !ui.clip_rect().contains_rect(response.rect)
+        && response.gained_focus()
+        && !ui.input(|input| input.pointer.any_down())
+    {
+        response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+    }
+}
+
 /// Consume plain arrows on a focused drag target. egui has already queued
 /// spatial navigation, so keep the focus on the moving handle.
 pub(crate) fn arrow_steps(ui: &Ui) -> egui::Vec2 {
@@ -244,6 +255,7 @@ pub(crate) fn action_button(
         (text.size().y + 12.0).max(30.0),
     );
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    reveal_focus(ui, &response);
     let ink = button_ink(ui, &response, rect, palette, primary);
     let painter = ui.painter().with_clip_rect(rect);
     icons::draw_icon(
@@ -318,6 +330,7 @@ pub fn toggle_row(
     let text_height = title.size().y + described.as_ref().map_or(0., |text| text.size().y + 3.);
     let height = (text_height + 12.).max(ROW_HEIGHT);
     let (rect, mut response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    reveal_focus(ui, &response);
     let changed = response.clicked();
     if changed {
         *value = !*value;
@@ -594,6 +607,7 @@ pub fn segmented(
             rail.id.with(("segment", index)),
             Sense::click(),
         );
+        reveal_focus(ui, &response);
         let on = (1.0 - (thumb - index as f32).abs()).max(0.0);
         let hover = glass::ease_out(ui.ctx().animate_bool_with_time(
             response.id.with("segment_hover"),

@@ -85,6 +85,7 @@ fn preview_background(ui: &Ui, rect: Rect, palette: &Palette) {
 fn focus_preview(ui: &mut Ui, palette: &Palette) {
     use egui::accesskit::Action;
     let (rect, response) = ui.allocate_exact_size(stage_size(ui), Sense::click_and_drag());
+    widgets::reveal_focus(ui, &response);
     let id = response.id.with("preview-width");
     let mut width = ui
         .ctx()
@@ -133,6 +134,7 @@ fn focus_preview(ui: &mut Ui, palette: &Palette) {
 fn memory_preview(ui: &mut Ui, palette: &Palette) {
     use crate::overlay_glass::row_label;
     let (rect, response) = ui.allocate_exact_size(stage_size(ui), Sense::click());
+    widgets::reveal_focus(ui, &response);
     let id = response.id.with("sample-asleep");
     let mut asleep = ui
         .ctx()
@@ -447,9 +449,7 @@ impl Demo {
         response.widget_info(|| {
             egui::WidgetInfo::selected(egui::Role::RadioButton, response.enabled(), selected, label)
         });
-        if response.gained_focus() {
-            response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
-        }
+        widgets::reveal_focus(ui, &response);
         let painter = ui.painter();
         let slot = |x| Rect::from_center_size(egui::pos2(x, row.center().y), vec2(15., 15.));
         if selected {
@@ -641,14 +641,23 @@ mod tests {
     use super::*;
     use egui::Key::{ArrowRight, Enter, Tab};
 
-    fn press_key(ctx: &egui::Context, key: egui::Key, mut draw: impl FnMut(&mut Ui)) {
+    fn press_key(ctx: &egui::Context, key: egui::Key, draw: impl FnMut(&mut Ui)) {
+        press_modified(ctx, key, egui::Modifiers::NONE, draw);
+    }
+
+    fn press_modified(
+        ctx: &egui::Context,
+        key: egui::Key,
+        modifiers: egui::Modifiers,
+        mut draw: impl FnMut(&mut Ui),
+    ) {
         for pressed in [true, false] {
             let event = egui::Event::Key {
                 key,
                 physical_key: None,
                 pressed,
                 repeat: false,
-                modifiers: egui::Modifiers::NONE,
+                modifiers,
             };
             let input = egui::RawInput {
                 events: vec![event],
@@ -746,6 +755,64 @@ mod tests {
             })
             .textures_delta
             .clear();
+        }
+    }
+
+    #[test]
+    fn tab_and_shift_tab_follow_focus_from_the_grip_through_release_history() {
+        for width in [320., 780.] {
+            let ctx = egui::Context::default();
+            crate::redraw::install_fonts(&ctx);
+            let palette = theme::resolve(
+                theme::ThemeMode::Dark,
+                true,
+                theme::AccentColor::Sky,
+                &theme::Appearance::default(),
+            );
+            let long_notes = "- An example change.\n".repeat(24);
+            let step = |modifiers| {
+                let mut visible = None;
+                let mut draw = |ui: &mut Ui| {
+                    ui.set_width(width);
+                    ScrollArea::vertical().max_height(280.).show(ui, |ui| {
+                        let mut actions = Vec::new();
+                        release_tour(ui, &palette, &mut actions);
+                        status_card(
+                            ui,
+                            &palette,
+                            &crate::updates::Snapshot::default(),
+                            &mut actions,
+                        );
+                        // The open release is taller than the viewport.
+                        release_card(ui, &palette, "current", "", &long_notes, true, true);
+                        release_card(ui, &palette, "older", "", "- Older", false, false);
+                        visible = ui
+                            .memory(egui::Memory::focused)
+                            .and_then(|id| ui.ctx().read_response(id))
+                            .filter(|r| ui.clip_rect().contains_rect(r.rect))
+                            .map(|r| r.id);
+                    });
+                };
+                press_modified(&ctx, Tab, modifiers, &mut draw);
+                // Shift+Tab gives focus to the previous widget on the next
+                // pass. The scroll area then applies the new offset.
+                for _ in 0..2 {
+                    ctx.run_ui(Default::default(), &mut draw)
+                        .textures_delta
+                        .clear();
+                }
+                visible.expect("focus must stay in the viewport")
+            };
+            // Grip, action, four chapters, status link and two versions.
+            let mut path = Vec::new();
+            for _ in 0..Demo::ALL.len() + 5 {
+                let id = step(egui::Modifiers::NONE);
+                assert!(!path.contains(&id));
+                path.push(id);
+            }
+            for expected in path.into_iter().rev().skip(1) {
+                assert_eq!(step(egui::Modifiers::SHIFT), expected);
+            }
         }
     }
 
