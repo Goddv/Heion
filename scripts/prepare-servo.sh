@@ -46,39 +46,28 @@ mkdir "$scratch" || die "Servo preparation is already running for $destination"
 scratch="$(cd -- "$scratch" && pwd -P)"
 heion_cleanup_on_exit "$scratch"
 
-# Merge fork main into upstream main without touching the checkout, printing
-# what `git merge-tree --write-tree --name-only` prints: the tree, then any
-# conflicted paths, then a blank line. It fails if anything conflicts.
+# Merge fork main into upstream main without touching the checkout, and print
+# the tree. If anything clashes, print the paths and fail.
 merge_servo_trees() {
     local status=0
-    servo -c merge.conflictStyle=merge merge-tree --write-tree --name-only \
+    servo merge-tree --write-tree --name-only \
         refs/heion/upstream refs/heion/fork 2>/dev/null || status=$?
     # Git before 2.38, as on Ubuntu 22.04, has no --write-tree and answers
     # with its usage (129), so merge in a throwaway worktree instead. Both
     # use the ort strategy, so a clean merge gives the same tree.
     [ "$status" = 129 ] || return "$status"
-    local work="$scratch/merge" conflicts tree
+    local work="$scratch/merge"
     servo worktree add --quiet --detach "$work" refs/heion/upstream >&2
-    status=0
-    git -C "$work" -c merge.conflictStyle=merge -c user.name=Heion -c user.email=heion@invalid \
-        merge --quiet --no-commit --no-ff refs/heion/fork >&2 || status=$?
-    conflicts="$(git -C "$work" diff --name-only --diff-filter=U)"
-    if [ "$status" != 0 ] && [ -z "$conflicts" ]; then
-        die "could not merge Servo fork main with upstream main"
+    if git -C "$work" -c user.name=Heion -c user.email=heion@invalid \
+        merge --quiet --no-commit --no-ff refs/heion/fork >&2; then
+        status=0
+        git -C "$work" write-tree
+    else
+        status=1
+        git -C "$work" diff --name-only --diff-filter=U
     fi
-    # Label the conflict as merge-tree does, for the resolution patches.
-    while IFS= read -r path; do
-        [ -n "$path" ] || continue
-        sed -i.orig 's/^<<<<<<< HEAD$/<<<<<<< refs\/heion\/upstream/' "$work/$path"
-        rm -f "$work/$path.orig"
-    done <<<"$conflicts"
-    git -C "$work" add --all
-    tree="$(git -C "$work" write-tree)"
     servo worktree remove --force "$work"
-    printf '%s\n' "$tree"
-    [ -z "$conflicts" ] || printf '%s\n' "$conflicts"
-    printf '\n'
-    [ -z "$conflicts" ]
+    return "$status"
 }
 
 fetch_revision() {
@@ -88,27 +77,6 @@ fetch_revision() {
     fi
 }
 
-resolve_servo_conflict() {
-    local conflict="$1" resolution
-    case "$conflict" in
-        components/servo/lib.rs) resolution=servo-public-exports ;;
-        components/net/http_loader.rs) resolution=http-loader ;;
-        components/script/dom/globalscope/globalscope.rs) resolution=global-storage ;;
-        components/script/scripting/script_execution.rs) resolution=script-execution ;;
-        components/storage/indexeddb/engines/sqlite.rs) resolution=indexeddb-sqlite ;;
-        *) die "unhandled Servo merge conflict in $conflict" ;;
-    esac
-    servo apply --cached "$PWD/patches/servo/merge-resolutions/$resolution.patch" </dev/null >&2 ||
-        die "could not resolve $conflict"
-    if servo grep --cached -nE '^(<<<<<<<|=======|>>>>>>>)' -- "$conflict" >&2; then
-        die "unresolved conflict in $conflict"
-    elif [ "$?" -ne 1 ]; then
-        die "could not check $conflict for remaining conflict markers"
-    fi
-    note "resolved overlapping changes in $conflict"
-}
-
-conflicts=
 if [ "$mode" = pinned ]; then
     # A commit of the Heion fork, which carries Heion's engine changes.
     revision="$(cat patches/servo/fork-revision)"
@@ -144,11 +112,8 @@ else
         source_tree="$fork_main"
     else
         if ! merge_result="$(merge_servo_trees)"; then
-            conflicts="$(printf '%s\n' "$merge_result" | awk 'NR == 1 { next } /^$/ { exit } { print }')"
-            if [ -z "$conflicts" ]; then
-                printf '%s\n' "$merge_result" >&2
-                die "could not merge Servo fork main with upstream main"
-            fi
+            printf '%s\n' "$merge_result" >&2
+            die "upstream main clashes with fork main; merge it into the fork first"
         fi
         source_tree="${merge_result%%$'\n'*}"
     fi
@@ -159,26 +124,9 @@ fi
 patched_tree="$(
     export GIT_INDEX_FILE="$scratch/index"
     servo read-tree "$source_tree"
-    # Resolve each known overlap independently. The index is private, so an
-    # unknown path or a changed hunk aborts the whole merge before checkout.
-    if [ -n "$conflicts" ]; then
-        while IFS= read -r conflict; do
-            resolve_servo_conflict "$conflict"
-        done <<<"$conflicts"
-    fi
     # Engine changes live on the fork; a patch here is one not yet moved there.
     for patch in "$PWD"/patches/servo/*.patch; do
         [ -e "$patch" ] || continue
-        # Extend only what this revision lacks. Servo gained match/matchAll
-        # first, then add/addAll. Older pins still need the local implementations.
-        if [ "${patch##*/}" = cache-storage.patch ]; then
-            cache_types=components/shared/storage/cache_storage.rs
-            if servo grep -q --cached '^pub enum CacheBatchError' -- "$cache_types"; then
-                patch="$PWD/patches/servo/with-cache-add/cache-storage.patch"
-            elif servo grep -q --cached '^pub enum CacheMatchMode' -- "$cache_types"; then
-                patch="$PWD/patches/servo/with-cache-match/cache-storage.patch"
-            fi
-        fi
         if servo apply --cached --reverse --check "$patch" 2>/dev/null; then
             note "already applied: ${patch##*/}"
         elif servo apply --cached --check "$patch" 2>/dev/null; then

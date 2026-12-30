@@ -4,27 +4,24 @@ Heion's engine changes live as commits on
 [Goddv/servo main](https://github.com/Goddv/servo/tree/main), which tracks
 [Servo upstream main](https://github.com/servo/servo/tree/main) by merging it
 in. Every platform's build refreshes both: it uses the fork when it already contains
-upstream, and merges the two when upstream has moved on. Any
-`patches/servo/*.patch` file is applied on top, for a change not yet moved to
-the fork. [Reviewed resolutions](../patches/servo/merge-resolutions)
-cover specific overlaps in the public exports, HTTP loader, global storage
-and module evaluation. Preparation applies each matching patch to a temporary
-index. An unknown conflict, a changed hunk or a remaining conflict marker
-stops preparation before the checkout changes.
-The build keeps its managed checkout beside the main
-Heion checkout, for example at `../Heion-servo`. Cargo's output stays in
-`CARGO_TARGET_DIR`.
+upstream, and merges the two when upstream has moved on. If they clash,
+preparation stops before the checkout changes. Merge upstream into the fork,
+settle the clash there and push it. Any `patches/servo/*.patch` file is applied
+on top, for a change not yet moved to the fork. The build keeps its managed
+checkout beside the main Heion checkout, for example at `../Heion-servo`.
+Cargo's output stays in `CARGO_TARGET_DIR`.
 
-The desktop 0.3.1 call preview pairs [upstream a60932d40b8](https://github.com/servo/servo/commit/a60932d40b89539786f09d5a9ff47c68f5c5c471)
-with [fork f4c5daab8a6](https://github.com/Goddv/servo/commit/f4c5daab8a66c9d3b046343737751dde586a2147).
-Upstream now supplies `Cache.add` and `Cache.addAll`. Preparation selects
-the [smaller patch](../patches/servo/with-cache-add/cache-storage.patch)
-for this revision and keeps the previous variants for older checkouts.
+The [merge for Heion 0.3.1](https://github.com/Goddv/servo/commit/af58658cea0)
+on 30 December 2026 brought the fork up to upstream commit
+[76604307a60](https://github.com/servo/servo/commit/76604307a60). It clashed
+in three files, over the report of a module script that fails, resource policy
+checks that upstream had moved, and key ranges in IndexedDB. The ten changes
+that the 0.3.1 previews applied as patches followed it onto the fork.
 
-The Heion 0.3.0 build tested on macOS pairs [upstream 10f7f5d2441](https://github.com/servo/servo/commit/10f7f5d2441)
-with [fork f4c5daab8a6](https://github.com/Goddv/servo/commit/f4c5daab8a6).
-The cache patch extends upstream’s `Cache.match()` and `matchAll()`. Check
-`servo-revisions.txt` for the pair selected by the release build.
+Heion 0.3.0 was tested on macOS with
+[upstream 10f7f5d2441](https://github.com/servo/servo/commit/10f7f5d2441) and
+[fork f4c5daab8a6](https://github.com/Goddv/servo/commit/f4c5daab8a6).
+A release's `servo-revisions.txt` names the pair it was built from.
 
 The [merge for Heion 0.2.9.3](https://github.com/Goddv/servo/commit/0dbadf70a7e)
 on 28 December 2026 brought the fork up to upstream commit
@@ -46,20 +43,6 @@ Upstream dropped the HarfBuzz-backed `harfrust` feature and the
 either.
 
 ## Changes carried on the fork
-
-The [document cleanup patch](../patches/servo/collect-discarded-documents.patch)
-requests one collection on the affected script thread two seconds after a
-top-level document is discarded. Other discards in that interval share the
-request. The callback holds no reference to the document. Cached history
-entries remain live and a change of tab alone schedules no collection.
-
-The other local patches apply after merging upstream.
-[Cache Storage](../patches/servo/cache-storage.patch)
-implements lookups and atomic batch fetches on the existing in-memory
-store. It does not persist responses across restarts. [Media metadata](../patches/servo/media-duration.patch)
-queries a seekable pipeline once when its first duration is unknown.
-[Media Source duration](../patches/servo/media-source-duration.patch)
-reads the page's declared duration when the first player snapshot omits it.
 
 - [File downloads](https://github.com/Goddv/servo/commit/7ab8fbfeed26) offers
   attachments, unrenderable responses, and eligible `download` links to
@@ -329,13 +312,38 @@ reads the page's declared duration when the first player snapshot omits it.
   Chrome and Safari. `@counter-style` rules and `contain: style` are not
   supported. Upstream tracks counters in
   [Servo issue #30365](https://github.com/servo/servo/issues/30365).
-- [WebGPU event loops](../patches/servo/webgpu-event-loops.patch) start a
-  graphics worker on the first adapter request and release it with its
+- [WebGPU event loops](https://github.com/Goddv/servo/commit/9ac8ab47c14) start
+  a graphics worker on the first adapter request and release it with its
   script event loop. Two sandboxed frames on the same host can allocate
   the same adapter ID because their requests now go to different workers.
   Dedicated workers share their owner's IDs and reply port. Shared and
   service workers have no matching port, so requests there resolve to
   `null`.
+- [Discarded documents](https://github.com/Goddv/servo/commit/5d26e86e9df)
+  are collected on their script thread two seconds after a top-level document
+  goes away. Other discards in that interval share the request. The callback
+  holds no reference to the document. Cached history entries remain live and a
+  change of tab alone schedules no collection.
+- [Text runs and fragments](https://github.com/Goddv/servo/commit/338b250730d)
+  keep their first entry inline, since most have only one.
+- [Shared raster pixels](https://github.com/Goddv/servo/commit/8f6d6c42924)
+  keep one copy of an image that several documents of the same origin have
+  decoded, in a bounded index of weak references within each image cache
+  factory. Private event loops have a separate factory.
+- [Cache Storage](https://github.com/Goddv/servo/commit/a2ad76b3f14) adds
+  `caches.match()` to upstream's caches, which are in memory only and don't
+  persist across restarts. It also compares the method of the request a page
+  looks up.
+- [Redirects](https://github.com/Goddv/servo/commit/d91931bca42) reach a
+  request interceptor with the address they lead to, so a blocked address stays
+  blocked when another one redirects to it.
+- [Media metadata](https://github.com/Goddv/servo/commit/f0ab3e6ccde) queries
+  a seekable pipeline once when its first duration is unknown.
+  [Media Source duration](https://github.com/Goddv/servo/commit/81c758ea3ca)
+  reads the page's declared duration when the first player snapshot omits it.
+- [WebRTC data channels between peers](https://github.com/Goddv/servo/commit/d29354caafc)
+  and [camera and microphone](https://github.com/Goddv/servo/commit/4bc90175bdf)
+  are described [below](#web-features-and-calls).
 
 ## Stylo patches
 
@@ -385,14 +393,16 @@ Servo checkout (for example `../Heion-servo-surfman`) and applies
   redirection bitmap so the regular alpha surface can also show the DWM
   backdrop. A rejected backdrop request leaves the window opaque.
 
+## Web features and calls
+
 Heion includes Servo's default web feature group and enables its experimental
 web preferences for layout, storage, workers, and other implemented APIs.
-In GStreamer builds, the [WebRTC patch](../patches/servo/webrtc-data-channels.patch)
+In GStreamer builds, the [data channel change](https://github.com/Goddv/servo/commit/d29354caafc)
 selects the native controller and resolves or rejects SDP promises on the
-script thread. The [media patch](../patches/servo/webrtc-media.patch)
-keeps ICE on loopback by default. A page can supply STUN or TURN servers
-for calls across devices. Before gathering, bind libnice to the default
-source address selected by the OS for each available IP family. An empty
+script thread. ICE stays on loopback by default. With the
+[capture and calls change](https://github.com/Goddv/servo/commit/4bc90175bdf),
+a page can supply STUN or TURN servers for calls across devices. Before
+gathering, bind libnice to the default source address selected by the OS for each available IP family. An empty
 address list would trigger interface enumeration, so fail if no route is
 available. A local relay test uses only loopback. Apply this restriction
 even when the page has capture permission. See [RFC 8828, section 5.2](https://www.rfc-editor.org/rfc/rfc8828.html#section-5.2)
@@ -403,10 +413,7 @@ independently of the site's capture rate. The receiving player waits until
 it can accept stream metadata before forwarding decoded frames.
 Builds missing the required ICE controls fail the operation.
 
-[Raster pixel sharing](../patches/servo/share-raster-pixels.patch)
-uses a bounded index of weak references within each image cache factory.
-Private event loops have a separate factory. For current
-implementation and platform gaps, see [browser parity](PARITY.md).
+For current implementation and platform gaps, see [browser parity](PARITY.md).
 
 Heion bundles the Apache-2.0 [Web Animations polyfill v2.3.2](https://github.com/web-animations/web-animations-js/tree/2.3.2).
 It supplies playback controls for `Element.animate()` on Servo builds that

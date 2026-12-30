@@ -116,7 +116,7 @@ Some runs overlapped with compilation.
 
 Repeated pictures saved 147.5 MiB of RSS (32.1%). Text-only RSS changed
 by under 1 MiB. Expect less benefit when each page has different images.
-The [image cache patch](../patches/servo/share-raster-pixels.patch) checks the
+The [image cache](https://github.com/Goddv/servo/commit/8f6d6c42924) checks the
 requesting origin, URL and CORS mode, then compares every byte outside the
 cache lock. Only readable, identical raster buffers of at least 64 KiB can
 share storage. A separate pool handles private pages. Each pool holds at
@@ -164,7 +164,7 @@ Repeat on other platforms before making a general claim.
 
 1. **Discarded documents.** A discard can leave native layout and DOM
    allocations waiting for JavaScript garbage collection. The
-   [engine patch](../patches/servo/collect-discarded-documents.patch)
+   [engine](https://github.com/Goddv/servo/commit/5d26e86e9df)
    schedules a collection on the affected script thread two seconds
    after a top-level document exits. Nearby exits share a timer. Builds
    using jemalloc return unused dirty pages promptly. Measure CPU and
