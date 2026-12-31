@@ -44,6 +44,9 @@ offline and leave your permissions and sites unchanged.
 - (Windows) Lay the wash that menus, panels, dialogs, notices and tooltips
   have on macOS under their ink, and outline them as on Linux. The small
   print of a dialog had a contrast of 3.3:1 on a vivid wallpaper.
+- Lay such a wash under the dialogs, menus, find bar, notices and tab
+  previews Heion draws itself, on Linux and with Frosted everywhere. The
+  small print of a dark dialog on a white page had a contrast of 2.7:1.
 - (Windows) Keep the window’s tint in the row above a website while the
   sidebar is hidden.
 - Give each script event loop its own WebGPU worker on first use. This
@@ -107,6 +110,8 @@ offline and leave your permissions and sites unchanged.
   Require a separate action to enable them and keep them out of private Spaces.
 - Reduce inline layout allocations in regular tabs and adjust how the memory
   allocator returns unused pages on macOS. Share compiled filter data across tabs.
+- Answer open page dialogs before the engine shuts down. Quitting during
+  `alert()`, `confirm()` or `prompt()` never finished.
 - Create the downloads folder when it is missing. A new account without
   one could not save a file.
 - Update Linux D-Bus dependencies to zbus 6.11.0, zbus 5.19.2 and
