@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.3.1 — 30 December 2026
+## 0.3.1 — 31 December 2026
 
 ### Try the sidebar handle
 
@@ -23,8 +23,10 @@ offline and leave your permissions and sites unchanged.
 
 ### Changes
 
-- Merge Servo upstream `76604307a60` into the Heion fork. The fork now
+- Merge Servo upstream `2c834529f92` into the Heion fork. The fork now
   carries Heion’s engine changes as commits.
+- Lay out CSS Grid Lanes (`display: grid-lanes`), new in Servo. Intrinsic
+  sizes and `fr` in `repeat(auto-fill)` are still missing.
 - Limit the Updates tour to the four features introduced or improved in
   0.3.1. Use the same status controls as Settings and group release notes
   by topic. Older versions remain in Release History.
@@ -56,8 +58,8 @@ offline and leave your permissions and sites unchanged.
   activity and page resources on close. Size tab previews for the display.
 - Protect pinned, loading and playing tabs during bulk and automatic sleep.
   Read the Windows working set and Linux resident memory in Tab Management.
-- Use Servo’s Cache.add and Cache.addAll implementation alongside Heion’s
-  CacheStorage.match support.
+- Use Servo’s own Cache.add, Cache.addAll and CacheStorage.match. A request
+  other than GET finds a stored response only with `ignoreMethod`.
 - Reuse byte-identical decoded images across live tabs from the same
   origin. Keep private browsing separate and release the pixels when
   the last reader lets go.

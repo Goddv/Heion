@@ -11,12 +11,17 @@ on top, for a change not yet moved to the fork. The build keeps its managed
 checkout beside the main Heion checkout, for example at `../Heion-servo`.
 Cargo's output stays in `CARGO_TARGET_DIR`.
 
-The [merge for Heion 0.3.1](https://github.com/Goddv/servo/commit/af58658cea0)
-on 30 December 2026 brought the fork up to upstream commit
-[76604307a60](https://github.com/servo/servo/commit/76604307a60). It clashed
-in three files, over the report of a module script that fails, resource policy
-checks that upstream had moved, and key ranges in IndexedDB. The ten changes
-that the 0.3.1 previews applied as patches followed it onto the fork.
+The [merge for Heion 0.3.1](https://github.com/Goddv/servo/commit/5421287aff3)
+on 31 December 2026 brought the fork up to upstream commit
+[2c834529f92](https://github.com/servo/servo/commit/2c834529f92). It clashed
+in ten files. Upstream's own `caches.match()` replaced the fork's, and its new
+CSS Grid Lanes met the fork's line breaks in the layout code. A
+[first merge](https://github.com/Goddv/servo/commit/af58658cea0) for 0.3.1, at
+[76604307a60](https://github.com/servo/servo/commit/76604307a60) the day
+before, clashed in three files, over the report of a module script that fails,
+resource policy checks that upstream had moved, and key ranges in IndexedDB.
+The ten changes that the 0.3.1 previews applied as patches followed it onto
+the fork.
 
 Heion 0.3.0 was tested on macOS with
 [upstream 10f7f5d2441](https://github.com/servo/servo/commit/10f7f5d2441) and
@@ -330,10 +335,11 @@ either.
   keep one copy of an image that several documents of the same origin have
   decoded, in a bounded index of weak references within each image cache
   factory. Private event loops have a separate factory.
-- [Cache Storage](https://github.com/Goddv/servo/commit/a2ad76b3f14) adds
-  `caches.match()` to upstream's caches, which are in memory only and don't
-  persist across restarts. It also compares the method of the request a page
-  looks up.
+- [Cache Storage](https://github.com/Goddv/servo/commit/a2ad76b3f14) compares
+  the method of the request a page looks up, so a `POST` finds a stored
+  response only with `ignoreMethod`. The `caches.match()` in that commit gave
+  way to upstream's. Caches are in memory only and don't persist across
+  restarts.
 - [Redirects](https://github.com/Goddv/servo/commit/d91931bca42) reach a
   request interceptor with the address they lead to, so a blocked address stays
   blocked when another one redirects to it.
