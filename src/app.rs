@@ -608,7 +608,12 @@ impl AppState {
     /// `config_dir`. The webviews each hold a clone of the shared delegate,
     /// which is an `Rc` back to this state, so without clearing them the cycle
     /// keeps the engine alive until the process dies and nothing is saved.
+    ///
+    /// Open questions go first. A page's script waits inside `alert()` for its
+    /// answer, and the engine waits for the script before it exits. Dropping
+    /// a question answers it.
     pub fn shutdown(&self) {
+        self.controls.take();
         self.library.borrow_mut().save();
         {
             let mut browser = self.browser.borrow_mut();

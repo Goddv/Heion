@@ -24,6 +24,11 @@ use crate::theme::{Edge, Material, Palette, Surface, Tier};
 const BEVEL_SHADE_DARK: f32 = 1.9;
 const BEVEL_SHADE_LIGHT: f32 = 0.12;
 
+/// How much of its backing a card keeps where a page shows through it.
+/// Enough for small text over any page. The system's glass has a wash for
+/// the same reason, in the app's `overlay_glass`.
+const PAGE_WASH: f32 = 0.6;
+
 /// Expo-style ease-out for interaction animations (cubic out).
 pub fn ease_out(t: f32) -> f32 {
     1.0 - (1.0 - t).powi(3)
@@ -495,7 +500,7 @@ pub fn shapes(rect: Rect, palette: &Palette, glass: Glass) -> Vec<Shape> {
     // reader has asked for glass at all, an opaque backing is the one way a
     // surface can refuse to give it to them — a card that paints itself solid
     // before the material ever sees it is not translucent at any setting. So
-    // the backing is honoured only when nothing is meant to come through.
+    // the whole backing is honoured only when nothing is meant to come through.
     if backdrop.is_none()
         && palette.translucency == crate::theme::Translucency::Solid
         && let Some(backing) = glass.opaque
@@ -509,6 +514,15 @@ pub fn shapes(rect: Rect, palette: &Palette, glass: Glass) -> Vec<Shape> {
     // finished premultiplied colour thins the whole surface continuously,
     // backing included.
     let fill = fill.gamma_multiply(sheer);
+    // Over a page the backing is a wash under the tint. The tint alone holds
+    // the theme, but not its small text: a dark dialog on a white page left
+    // that at 2.7 to 1.
+    let fill = match glass.opaque {
+        Some(backing) if backdrop.is_some() && glass.surface == Surface::Menu => {
+            over(fill, backing.gamma_multiply(PAGE_WASH * strength))
+        },
+        _ => fill,
+    };
     // Fill and hairline as one shape, not two. Two rounded rects at the same
     // radius antialias the same curve twice over, so the corner composites
     // heavier than the straight edges beside it — one RectShape tessellates
@@ -768,6 +782,47 @@ mod tests {
             f32::from(opposite) > f32::from(agreeable) * 1.5,
             "barely heavier is the same bug: {opposite} vs {agreeable}"
         );
+    }
+
+    /// Small text on a dialog or menu reads on a white page, a black one and
+    /// everything between, in both themes, and the page still shows through.
+    #[test]
+    fn small_text_on_a_card_reads_over_any_page() {
+        let card = Rect::from_min_max(pos2(300.0, 250.0), pos2(660.0, 450.0));
+        for mode in [ThemeMode::Dark, ThemeMode::Light] {
+            for page in [0, 64, 128, 192, 255] {
+                let mut palette = resolve(
+                    mode,
+                    mode == ThemeMode::Dark,
+                    AccentColor::Lavender,
+                    &Appearance::classic(),
+                );
+                palette.translucency = Translucency::Frosted;
+                palette.backdrop = frosting_palette().backdrop.map(|backdrop| Backdrop {
+                    luma: [page; LUMA_CELLS * LUMA_CELLS],
+                    ..backdrop
+                });
+                let glass = Glass::of(Surface::Menu).opaque(palette.bg);
+                let fill = shapes(card, &palette, glass)
+                    .iter()
+                    .find_map(|shape| match shape {
+                        Shape::Rect(rect) if rect.brush.is_none() && rect.rect == card => {
+                            Some(rect.fill)
+                        },
+                        _ => None,
+                    })
+                    .expect("the card's fill");
+                assert!(fill.a() < 250, "{mode:?} over {page} shows no page");
+                let seen = over(fill, Color32::from_gray(page));
+                for ink in [palette.text, palette.text_muted] {
+                    assert_eq!(
+                        crate::theme::contrasting_ink(seen, ink, 4.5),
+                        ink,
+                        "{mode:?} over {page}: {ink:?} on {seen:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// Solid is opaque, whatever is behind the window.

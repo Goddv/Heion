@@ -18,6 +18,8 @@
 - On Windows, the address bar, the tools below your tabs, menus and
   dialogs match the calmer window. They take on less of your wallpaper’s
   colour, and small text in them is easier to read.
+- On Linux, and with the Frosted material on any system, text in dialogs,
+  menus and tab previews is easy to read over bright and dark pages.
 - Use the arrow keys to adjust Split View, move and resize New Tab widgets
   and position a cropped photo.
 - The active tab marker moves smoothly when you change direction.
@@ -70,6 +72,7 @@
 
 - Photo walls and card lists built with the new CSS Grid Lanes layout fit
   together without gaps.
+- Heion quits even while a page is waiting for an answer to its message.
 
 ### Linux
 
