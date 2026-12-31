@@ -1,10 +1,12 @@
-//! Profile-local snapshots of explicitly imported, declarative extensions.
+//! Profile-local snapshots of explicitly imported extensions.
 //! Keep the validated source files so opening a profile never follows a path
 //! from an extension and changing the original folder cannot expand a grant.
 
 pub(crate) mod action;
 mod css;
 mod manifest;
+mod package;
+pub(crate) mod runtime;
 mod scope;
 pub(crate) mod stores;
 
@@ -28,6 +30,8 @@ struct Snapshot<T> {
     pinned: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     listing: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    storage_key: Option<u64>,
     files: T,
 }
 
@@ -41,6 +45,10 @@ pub(crate) struct Entry {
     pub enabled: bool,
     pub pinned: bool,
     pub action: Option<action::Action>,
+    program: package::Program,
+    pub host: Option<runtime::Host>,
+    // Installation identity is independent of the reusable UI id.
+    storage_key: Option<u64>,
     pub hosts: Vec<String>,
     pub styles: usize,
     pub rules: usize,
@@ -49,6 +57,46 @@ pub(crate) struct Entry {
     content: Vec<Content>,
     grants: Vec<Pattern>,
     network: Vec<Rule>,
+}
+
+impl Entry {
+    pub fn scripted(&self) -> bool {
+        self.has_worker() || self.interactive()
+    }
+    pub fn has_worker(&self) -> bool {
+        !self.program.background.is_empty()
+    }
+    pub fn interactive(&self) -> bool {
+        self.program.document.is_some()
+    }
+
+    pub fn capabilities(&self) -> impl Iterator<Item = &'static str> {
+        [
+            (self.scripted(), "extensions-javascript"),
+            (self.has_worker(), "extensions-background"),
+            (self.interactive(), "extensions-interactive"),
+            (self.program.storage, "extensions-storage"),
+            (self.program.alarms, "extensions-alarms"),
+        ]
+        .into_iter()
+        .filter_map(|(show, key)| show.then_some(key))
+    }
+
+    fn storage_path(&self, path: Option<&Path>) -> Option<PathBuf> {
+        let key = self.storage_key?;
+        Some(path?.with_file_name(format!("extension-{key:016x}.json")))
+    }
+
+    fn start(&mut self, path: Option<&Path>) {
+        if self.enabled && self.scripted() {
+            if let Some(path) = self.storage_path(path) {
+                self.host = Some(runtime::Host::start(self, path));
+            } else {
+                // Older profiles never authorised executable extensions.
+                self.enabled = false;
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -70,6 +118,7 @@ impl Extensions {
                 id,
                 enabled,
                 pinned,
+                storage_key,
                 files,
                 listing,
             } = snapshot;
@@ -85,6 +134,12 @@ impl Extensions {
                 Ok(mut entry) => {
                     entry.pinned = pinned;
                     entry.listing = listing.and_then(|link| stores::canonical(&link).ok());
+                    entry.storage_key = storage_key;
+                    if storage_key.is_some() && entries.iter().any(|e| e.storage_key == storage_key)
+                    {
+                        continue;
+                    }
+                    entry.start(path.as_deref());
                     entries.push(entry);
                 },
                 Err(error) => log::warn!("Skipped invalid extension {id}: {error}"),
@@ -105,6 +160,7 @@ impl Extensions {
                 id: entry.id,
                 enabled: entry.enabled,
                 pinned: entry.pinned,
+                storage_key: entry.storage_key,
                 listing: entry.listing.clone(),
                 files: &entry.files,
             })
@@ -148,6 +204,12 @@ impl Extensions {
         }) {
             return Err("This extension or one with the same name is already installed. Remove it before importing a new copy.".into());
         }
+        entry.enabled = false;
+        if entry.scripted() {
+            let mut key = [0; 8];
+            aws_lc_rs::rand::fill(&mut key).map_err(|_| "Cannot create extension storage")?;
+            entry.storage_key = Some(u64::from_le_bytes(key));
+        }
         self.entries.push(entry);
         self.save().inspect_err(|_| {
             self.entries.pop();
@@ -163,9 +225,19 @@ impl Extensions {
 
     pub fn set_enabled(&mut self, id: u64, enabled: bool) -> Result<(), String> {
         let index = self.index(id)?;
+        if self.entries[index].enabled == enabled {
+            return Ok(());
+        }
         let old = std::mem::replace(&mut self.entries[index].enabled, enabled);
         self.save()
-            .inspect_err(|_| self.entries[index].enabled = old)
+            .inspect_err(|_| self.entries[index].enabled = old)?;
+        let entry = &mut self.entries[index];
+        if enabled {
+            entry.start(self.path.as_deref());
+        } else {
+            entry.host = None;
+        }
+        Ok(())
     }
 
     pub fn set_pinned(&mut self, id: u64, pinned: bool) -> Result<(), String> {
@@ -178,8 +250,29 @@ impl Extensions {
     pub fn remove(&mut self, id: u64) -> Result<(), String> {
         let index = self.index(id)?;
         let entry = self.entries.remove(index);
-        self.save()
-            .inspect_err(|_| self.entries.insert(index, entry))
+        if let Err(error) = self.save() {
+            self.entries.insert(index, entry);
+            return Err(error);
+        }
+        let data = entry.storage_path(self.path.as_deref());
+        drop(entry);
+        if let Some(path) = data
+            && let Err(error) = std::fs::remove_file(path)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(format!(
+                "Extension removed but its data could not be deleted: {error}"
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn end_frame(&self) {
+        for entry in &self.entries {
+            if let Some(host) = &entry.host {
+                host.end_frame();
+            }
+        }
     }
 
     pub fn css_for(&self, page: &Url, private: bool) -> String {

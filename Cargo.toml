@@ -78,6 +78,8 @@ adblock = "=0.14.0"
 content-security-policy = "0.9"
 cssparser = "0.38"
 html5ever = "0.40"
+# Extension code runs in a separate JS realm, independent of site scripts.
+rquickjs = { version = "0.15", features = ["loader"] }
 base64 = "0.22"
 psl = "2.1"
 # ── The engine ────────────────────────────────────────────────────────────

@@ -49,9 +49,8 @@ corners. To make controls follow the Space you’re using, choose
 ## Resize and manage tabs with the keyboard
 
 Press **Tab** until a short handle appears on the sidebar edge. Press
-**←** or **→** to resize it. Try the handle on `heion://updates` first
-to change just the example. In Split View, use **↑** and **↓** when the
-pages are stacked. Inside New Tab layout editing, focus the move or resize
+**←** or **→** to resize it. In Split View, use **↑** and **↓** when
+the pages are stacked. Inside New Tab layout editing, focus the move or resize
 handle and use the arrow keys to change the widget one grid step at a time.
 
 Automatic sleep starts at **Never**. To change it, open
@@ -122,16 +121,30 @@ On a built-in page such as Updates, the shield takes you straight to the
 global setting. Private Spaces follow that setting, ignore site exceptions
 and keep no counts.
 
-Use **Extensions** to [install a supported extension](EXTENSIONS.md).
-In the development build, open the Chrome Web Store or Firefox Add-ons,
-choose a listing and select **Install in Heion** beside the address bar
-or in the puzzle menu. Settings also has two examples with their own
-**Install** buttons. **Load unpacked…** imports a local folder.
-Check the listed sites, enable it, then reload the page. These rules and
-styles are independent of **Ads & trackers** and never run in private Spaces.
-The **Extensions** button after the address bar opens your list. Pin an
-extension to the toolbar, change its enabled state or open a supported
-popup. Pinning alone never grants access.
+### Manage extensions
+
+In the development build, open **Settings → Websites → Extensions**.
+Select an example’s name to review its store listing or **Install** to add
+it directly. To [browse either store](EXTENSIONS.md#install-from-a-store),
+open the puzzle menu after the address bar, choose a store and open a
+listing. Choose **Install in Heion** next to the address bar or in the menu.
+**Load unpacked…** imports a local folder.
+
+Extensions start disabled. Check the sites and capabilities listed before
+enabling one. A background script can run while its popup is closed.
+Reload affected pages after changing styles or blocking rules. These work
+independently of **Ads & trackers** and skip private Spaces.
+
+Try **Simple Click Counter** from the Chrome Web Store or **Click Counter**
+from Firefox Add-ons. After enabling it, open it in **Extensions** and
+select **+**. Close and reopen the popup to see the saved count. Use
+**Pin to toolbar** for quicker access. Pinning a disabled extension keeps
+it off. An extension with a toolbar action but no popup may offer
+**Run extension** instead.
+
+To stop an extension, turn it off. Its saved data stays in this profile
+on this device. **Remove** also deletes that data. Private Spaces hide
+the list and pins.
 
 ## Keep profiles and Spaces separate
 
@@ -158,10 +171,11 @@ unchanged.
 | Change the backdrop | `heion://settings/backdrop` |
 | Adjust when tabs sleep | `heion://settings/tabs/sleep` |
 | Review permission decisions | `heion://settings/permissions` |
+| Manage extensions | `heion://settings/extensions` |
 | Check update status | `heion://settings/updates` |
 | Read the bundled changelog | `heion://updates` |
 
-On the Updates page, select the Horizon picture to switch between sunrise
-and night. Your theme and backdrop stay the same. **Backdrop** and
-**Appearance** open the relevant settings. Update options depend on
-[how you installed Heion](UPDATES.md).
+In the development build, try the sample counter or seek in a video on
+the Updates page. Both previews work offline and leave your extensions and
+tabs alone. **Extensions** opens the corresponding settings. Update options
+depend on [how you installed Heion](UPDATES.md).

@@ -6,9 +6,9 @@ the Servo revisions from the release. Use a disposable profile for tests that
 clear site data or terminate the app.
 [TODO.md](TODO.md) tracks automated coverage and pending features.
 
-For Heion 0.3.1 (Fjord), keep New Tab, Settings, Updates and a regular web
-page open in separate tabs of one window. Switch between them as settings
-change. Restart for persistence, migration, update and startup checks.
+Keep New Tab, Settings, Updates and a regular web page open in separate
+tabs of one window. Switch between them as settings change. Restart for
+persistence, migration, update and startup checks.
 Record the display server and renderer from **About & Updates** where
 available. See [platform validation](PARITY.md#platform-validation) for
 which paths still need physical hardware.
@@ -285,10 +285,10 @@ place of ⌘ for these shortcuts on Windows and Linux.
       Try bright and dark Spaces, compact zoom and a narrow sidebar. With
       Tab and Enter, open the list, stop sharing and check both tracks end.
       Repeat with the pointer. Check that a saved grant alone shows no device.
-- [ ] In Updates try Tab memory, Camera & mic and Protection with pointer
-      and keyboard in both themes. They must leave real permissions and
-      settings unchanged. Follow each link to the corresponding setting.
-      With Reduce Motion on, switch tabs and check the marker jumps directly.
+- [ ] When testing the published 0.3.1 build, try Tab memory, Camera & mic
+      and Protection in Updates. Check they leave permissions and settings
+      unchanged. For the development build, use the [current preview checks](#updates-and-release-preview).
+- [ ] With Reduce Motion on, switch tabs and check the marker jumps directly.
 - [ ] In both address bar layouts, activate the shield beside the connection
       icon with a pointer and a keyboard. Click a page, then press F6, Tab
       and Enter. Check focus returns to the shield after Escape. Try F6
@@ -349,24 +349,6 @@ place of ⌘ for these shortcuts on Windows and Linux.
       `python3 scripts/smoke-media-source.py /path/to/Heion` runs the page in a
       temporary profile and checks that the threads of closed streams end.
       Preview builds do this for the `.deb` and on Windows.
-- [ ] Load the [reader example](../tests/extensions/reader) in a temporary
-      profile. Open Extensions after the address bar, pin the disabled entry
-      and check it stays off. Enable it and open its pin. Expand the details
-      and open the example link. Repeat with Tab, Enter and Escape. Check
-      pin persistence, narrow windows, private Spaces and removal.
-- [ ] In a temporary profile, open **Settings → Websites → Extensions**.
-      Use the example buttons to open a listing or install directly. Check
-      that browsing alone never starts a download. In the puzzle menu open
-      each store. Choose **Install in Heion** beside the address bar or
-      inside the menu in a narrow window. Install a compatible [Chrome listing](https://chromewebstore.google.com/detail/promoted-post-hider-for-r/mfgbjjpnjmihgfgccpflhgigcffopkin)
-      with the pointer and a [Firefox listing](https://addons.mozilla.org/firefox/addon/hide-x-sidebar/)
-      with Enter. Check the optional link field too. Third-party packages
-      can change. Check the original listing
-      and disabled state, then enable and reload. Restart and check the same
-      sites and a private Space. Remove the imports. A script-based extension
-      should explain the limitation without leaving a partial entry.
-      The optional network test is `cargo test public_store_packages_install_disabled -- --ignored`
-      with the build’s usual engine configuration.
 - [ ] Open [the polygon clip-path fixture](../tests/rendering/clip-path-polygon.html).
       Each clipped shape on the left matches its reference on the right: a
       triangle, an arrow, an inset rectangle, a star with a hollow centre and a
@@ -437,13 +419,77 @@ place of ⌘ for these shortcuts on Windows and Linux.
       from Safari or Firefox. Reduce reproducible layout failures to a local
       fixture and check whether they also occur in servoshell.
 
+## Extensions in the development build
+
+Use a disposable profile. Keep Settings and a regular page in separate
+tabs. Record the store, extension version and manifest version for each
+test. Listings and packages can change independently of Heion.
+
+- [ ] Load the [reader example](../tests/extensions/reader) in a temporary
+      profile. Open Extensions after the address bar, pin the disabled entry
+      and check it stays off. Enable it and open its pin. Expand the details
+      and open the example link. Repeat with Tab, Enter and Escape. Check
+      pin persistence, narrow windows, private Spaces and removal.
+- [ ] Open **Settings → Websites → Extensions**. Choose a sample name
+      and check that opening its listing alone starts no install. Try both
+      store links in the puzzle menu. On a listing, choose **Install in
+      Heion** next to the address bar or in the menu in a narrow window.
+      Check that unrelated pages and consent screens offer no install.
+- [ ] Install the [Reddit style for Chrome](https://chromewebstore.google.com/detail/mfgbjjpnjmihgfgccpflhgigcffopkin)
+      with the pointer and the [X sidebar style for Firefox](https://addons.mozilla.org/firefox/addon/hide-x-sidebar/)
+      with Enter. Try the optional link field too. Check the original listing
+      and disabled state, then enable and reload. Restart and check the same
+      sites and a private Space. Remove the imports.
+- [ ] Try the direct **Install** buttons for
+      [Simple Click Counter · V3](https://chromewebstore.google.com/detail/obmlbfmagbgddcnmhnegnljdmhfnfgmc)
+      and [Click Counter · V2](https://addons.mozilla.org/firefox/addon/my-click-counter/).
+      Verify both start disabled and show their listing, background scripts
+      and storage access. Pin each, then enable it. Open one popup with the
+      pointer and the other with Enter. Both should start at zero.
+- [ ] Press **+** twice on one counter and once on the other. Close with
+      Escape. After at least 30 seconds idle, reopen both and expect two
+      and one. Verify **−**, then disable and re-enable one counter.
+      Restart to check persistence. Confirm pins and panels disappear
+      in a private Space. Remove and reinstall one counter and verify
+      that only that counter starts over.
+- [ ] Try an unsupported manifest requesting the `tabs` permission. Expect
+      an explanation and no partial import. Check that unsupported packages
+      leave previously installed extensions and their data intact.
+
+### Optional live store checks
+
+Run these in the same Bash session as the
+[development build](../README.md#build-from-source). The first test checks
+store installation and CSS scope. The second downloads and runs third-party
+scripts in temporary profiles. It needs the **Heion executable from the same
+checkout**, since the test runner starts it as the extension host.
+
+```bash
+heion_cargo test --profile dev-fast --features engine-downloads public_store_packages_install_disabled -- --ignored
+HEION_EXTENSION_TEST_BINARY="$(heion_binary_path dev-fast)" \
+  heion_cargo test --profile dev-fast --features engine-downloads live_scripted_extensions -- --ignored --nocapture
+```
+
+For another build, use its profile and features and set
+`HEION_EXTENSION_TEST_BINARY` to the executable path, including `.exe` on
+Windows. Check the printed names and versions. In addition to both counters,
+the runtime test exercises temperature conversion, word counts, a dice roll
+sent to a worker, a toolbar badge and a delayed coin flip. Repeat interactions
+in the packaged UI to check layout, keyboard access and focus.
+
+To include the worker watchdog and the 30-second suspend and alarm check,
+replace `live_scripted_extensions` with `extensions::` in the second command.
+For an offline check, load [Pocket tally](../tests/extensions/tally) and
+confirm **Add one** and **Reset** update both the popup and the pin.
+
 ## Updates and release preview
 
 - [ ] From **Settings → About & Updates → Release Notes**, open
-      `heion://updates`. Check the installed version and the newest
-      expanded release. In the development preview, try importing a
-      sample reading style and enabling it. Check the sample article
-      changes and the actual extension list stays untouched.
+      `heion://updates`. Check the installed version and newest expanded
+      release. In **01 Extensions**, choose **Add one** twice, then
+      **Reset**. Expect zero, one, two, then zero. Repeat with Tab, Enter
+      and Space. With Reduce Motion on, check the ruler moves immediately.
+      The demo must leave the extension list and real counters untouched.
 - [ ] With a non-blue accent, hover and Tab to **Extensions**. Check for
       one continuous outline following the button’s corners. Activate it
       with Enter and confirm the Extensions section opens in Websites.
@@ -460,7 +506,7 @@ place of ⌘ for these shortcuts on Windows and Linux.
 - [ ] Check that the newest notes have topic headings in Release History
       and plain titles in the update feed. Expand a previous version,
       then close it by keyboard. Press Tab from the demo through the
-      version headings, then Shift+Tab back to the handle. Each focused
+      version headings, then Shift+Tab back to **Add one**. Each focused
       control should scroll into view. Open a heading at the bottom and
       check that the first lines appear. Repeat in a narrow window.
 - [ ] Hover over the scrollbar next to the release cards. Drag it to the

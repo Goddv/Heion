@@ -219,12 +219,16 @@ documents and describe how to reproduce both cases.
   [inline style element](../src/blocking.rs). A site’s Content Security
   Policy can block these styles and trigger a violation report. Network
   filtering runs separately.
-- **Extensions and sync.** [Extensions](EXTENSIONS.md) can provide scoped
-  styles and selected V3 blocking rules. Development builds support direct installs
-  from Chrome and Firefox listings alongside unpacked imports. Pin extensions
-  and use supported static popups from the toolbar. JavaScript
-  extensions, background workers, automatic extension updates and browser
-  sync remain unavailable.
+- **Extensions and sync.** Heion 0.3.1 development builds install a
+  [subset of V2 and V3 extensions](EXTENSIONS.md) from Chrome and Firefox
+  listings or local folders. Alongside scoped CSS and static V3 block rules,
+  Heion supports interactive toolbar popups, V2 background pages, V3 workers,
+  messaging, storage, badges and alarms. Packaged JavaScript runs in a
+  separate process per running extension. Popups use native controls and
+  a limited document API. Extensions cannot inject JavaScript into pages,
+  read tabs, fetch data over the network or update automatically.
+  Extension `storage.sync` stays local to the profile. Browser sync
+  remains a separate gap.
 
 ## Platform validation
 

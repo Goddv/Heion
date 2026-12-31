@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Pocket tally",
+  "version": "1.0",
+  "permissions": ["storage"],
+  "action": { "default_popup": "popup.html" },
+  "background": { "service_worker": "worker.js", "type": "module" }
+}

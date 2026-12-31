@@ -232,6 +232,14 @@ const COMPAT_USER_AGENT: &str =
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0";
 
 fn main() -> Result<(), Box<dyn Error>> {
+    // The guest starts before Servo, profile migration and platform UI.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--heion-webextension-host")
+    {
+        extensions::runtime::child()?;
+        return Ok(());
+    }
     // Before any thread starts: it sets the environment GStreamer reads.
     #[cfg(all(target_os = "linux", feature = "media"))]
     media::use_bundled_gstreamer();

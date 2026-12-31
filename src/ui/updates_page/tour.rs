@@ -1,5 +1,5 @@
-//! The examples keep only their current step. Only the explicit Settings
-//! button can leave this page, and the sample extension never reaches a site.
+//! The examples run offline and keep their state on this page. Only the
+//! explicit Settings button can leave it. The counter needs no extension.
 use super::*;
 use crate::scene::{Look, Scene};
 use crate::ui::{afterglow, show_card};
@@ -40,12 +40,6 @@ impl Demo {
     }
 
     fn preview(self, ui: &mut Ui, p: &Palette, keyboard: bool) {
-        let id = ui.make_persistent_id("step");
-        let step = ui.data(|d| d.get_temp::<Step>(id)).unwrap_or_default();
-        let duration = p.material.animation.min(0.25);
-        let done = ui
-            .ctx()
-            .animate_bool_with_time(id.with("done"), step == Step::Done, duration);
         Frame::NONE
             .fill(p.surface)
             .stroke(Stroke::new(1., p.hairline()))
@@ -55,44 +49,32 @@ impl Demo {
                 ui.set_min_width(ui.available_width());
                 ui.spacing_mut().item_spacing = vec2(6., 8.);
                 badge(ui, p, tr("updates-offline-demo"));
+                if self == Self::Extensions {
+                    counter(ui, p, keyboard);
+                    return;
+                }
+                let id = ui.make_persistent_id("step");
+                let step = ui.data(|d| d.get_temp::<Step>(id)).unwrap_or_default();
+                let duration = p.material.animation.min(0.25);
+                let done =
+                    ui.ctx()
+                        .animate_bool_with_time(id.with("done"), step == Step::Done, duration);
+                let sought =
+                    ui.ctx()
+                        .animate_bool_with_time(id.with("seek"), step != Step::Start, duration);
                 let (stage, _) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 88.), Sense::hover());
-                let (status, icon, action) = match self {
-                    Self::Extensions => {
-                        article(ui, p, stage, done);
-                        match step {
-                            Step::Start => ("updates-style", Icon::Download, "updates-try-import"),
-                            Step::Waiting => {
-                                ("updates-style-off", Icon::Check, "updates-try-enable")
-                            },
-                            Step::Done => ("updates-style-on", Icon::Reset, "updates-try-again"),
-                        }
-                    },
-                    Self::Streaming => {
-                        let sought = ui.ctx().animate_bool_with_time(
-                            id.with("seek"),
-                            step != Step::Start,
-                            duration,
-                        );
-                        stream(ui, p, stage, step, sought, done);
-                        match step {
-                            Step::Start => {
-                                ("tabs-state-playing", Icon::SkipForward, "updates-try-seek")
-                            },
-                            Step::Waiting => {
-                                ("updates-stream-wait", Icon::Play, "updates-try-append")
-                            },
-                            Step::Done => {
-                                ("updates-stream-playing", Icon::Reset, "updates-try-again")
-                            },
-                        }
-                    },
+                stream(ui, p, stage, step, sought, done);
+                let (status, icon, action) = match step {
+                    Step::Start => ("tabs-state-playing", Icon::SkipForward, "updates-try-seek"),
+                    Step::Waiting => ("updates-stream-wait", Icon::Play, "updates-try-append"),
+                    Step::Done => ("updates-stream-playing", Icon::Reset, "updates-try-again"),
                 };
                 let label = ui.label(weighted(tr(status), 13., 600., p.text));
                 ui.ctx().accesskit_node_builder(label.id, |node| {
                     node.set_live(egui::accesskit::Live::Polite);
                 });
-                let button = action_button(ui, p, icon, tr(action), self == Self::Streaming);
+                let button = action_button(ui, p, icon, tr(action), true);
                 if keyboard {
                     button.request_focus();
                 }
@@ -197,46 +179,87 @@ impl Demo {
                 .color(palette.text_muted),
         );
         if self == Self::Extensions
-            && action_button(ui, palette, Icon::Extensions, tr("extensions-title"), true).clicked()
+            && action_button(ui, palette, Icon::Extensions, tr("extensions-title"), false).clicked()
         {
             actions.push(UiAction::OpenSetting("extensions-title"));
         }
     }
 }
 
-// A sample article responds to the reading style only after it is enabled.
-fn article(ui: &Ui, p: &Palette, stage: Rect, style: f32) {
-    if !ui.is_rect_visible(stage) {
-        return;
-    }
-    let painter = ui.painter_at(stage);
-    let fill = theme::mix(p.bg, p.accent, 0.06 + style * 0.08);
-    painter.add(afterglow::wash(
-        stage,
-        p.radius(Tier::Control).into(),
-        fill,
-        p.bg,
-    ));
-    let art = stage.shrink(8.);
-    let cover = art.with_max_x(art.left() + art.width() * (0.32 - style * 0.08));
-    let look = Look::new(Scene::Fjord, p.dark, p.accent, 0.25, cover.height() * 0.55);
-    crate::scene::picture(&painter, cover, p.corner(Tier::Control), look);
-    let column = art.with_min_x(cover.right() + 10.);
-    painter.text(
-        column.left_top(),
-        egui::Align2::LEFT_TOP,
-        "Fjord",
-        FontId::proportional(15. + 5. * style),
-        p.text,
-    );
-    for (row, fraction) in [0.92, 0.82, 0.98, 0.62].into_iter().enumerate() {
-        let y = 24. + 5. * style + row as f32 * (9. + 3. * style);
-        let line = Rect::from_min_size(
-            column.left_top() + vec2(0., y),
-            vec2(column.width() * fraction, 3. + 2. * style),
+/// A local stand-in for a toolbar popup. Keep the two buttons in the same
+/// place as the value changes, including when a translation wraps to two rows.
+fn counter(ui: &mut Ui, p: &Palette, keyboard: bool) {
+    let id = ui.make_persistent_id("counter");
+    let count = ui.data(|d| d.get_temp::<u32>(id)).unwrap_or_default();
+    let (stage, display) = ui.allocate_exact_size(vec2(ui.available_width(), 112.), Sense::hover());
+    let title = tr("updates-counter");
+    display.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{title} {count}"))
+    });
+    ui.ctx().accesskit_node_builder(display.id, |node| {
+        node.set_live(egui::accesskit::Live::Polite);
+    });
+    if ui.is_rect_visible(stage) {
+        let painter = ui.painter_at(stage);
+        let ink = p.accent_ink();
+        painter.add(afterglow::wash(
+            stage,
+            p.rounding(Tier::Control, stage),
+            theme::mix(p.bg, p.accent, 0.13),
+            p.bg,
+        ));
+        let label = painter.layout_job(weighted(title, 13., 600., p.text));
+        let at = stage.center_top() + vec2(10., 19.);
+        icons::draw_icon(
+            &painter,
+            Rect::from_center_size(at - vec2(label.size().x * 0.5 + 13., 0.), vec2(15., 15.)),
+            Icon::Extensions,
+            ink,
         );
-        painter.rect_filled(line, 3., p.text_muted.gamma_multiply(0.48 + 0.36 * style));
+        painter.galley(at - label.size() * 0.5, label, p.text);
+        let digits = count.to_string();
+        let size = (stage.width() / digits.len() as f32).min(44.);
+        let number = painter.layout_job(weighted(&digits, size, 620., p.text));
+        painter.galley(stage.center() - number.size() * 0.5, number, p.text);
+
+        // A ruler moves one tick under the centre mark on each press.
+        // The number updates immediately, even during a burst of clicks.
+        let position = ui.ctx().animate_value_with_time(
+            id.with("ruler"),
+            count as f32,
+            p.material.animation.min(0.16),
+        );
+        let spacing = (stage.width() / 22.).min(12.);
+        let centre = stage.center_bottom() - vec2(0., 14.);
+        for tick in -10..=10 {
+            let offset = tick as f32 - position.fract();
+            let major = (tick as f32 + position.floor()).rem_euclid(5.) == 0.;
+            let alpha = (1. - offset.abs() / 11.) * 0.5;
+            let rect = Rect::from_center_size(
+                centre + vec2(offset * spacing, 0.),
+                vec2(2., if major { 12. } else { 6. }),
+            );
+            painter.rect_filled(rect, 1., ink.gamma_multiply(alpha));
+        }
+        painter.rect_filled(Rect::from_center_size(centre, vec2(3., 16.)), 2., ink);
     }
+
+    ui.horizontal_wrapped(|ui| {
+        let add = action_button(ui, p, Icon::Plus, tr("updates-counter-add"), true);
+        if keyboard {
+            add.request_focus();
+        }
+        let reset = action_button(ui, p, Icon::Reset, tr("updates-counter-reset"), false);
+        if add.clicked() || reset.clicked() {
+            let next = if reset.clicked() {
+                0
+            } else {
+                count.saturating_add(1)
+            };
+            ui.data_mut(|d| d.insert_temp(id, next));
+            ui.ctx().request_repaint();
+        }
+    });
 }
 
 // Keep the last frame on screen while the playhead points into a gap.
@@ -486,9 +509,9 @@ mod tests {
                 }
                 visible.expect("focus must stay in the viewport")
             };
-            // Preview, action, chapters, status link and two versions.
+            // Add one, reset, settings, chapters, status link and two versions.
             let mut path = Vec::new();
-            for _ in 0..Demo::ALL.len() + 5 {
+            for _ in 0..Demo::ALL.len() + 6 {
                 let id = step(egui::Modifiers::NONE);
                 assert!(!path.contains(&id));
                 path.push(id);
@@ -512,9 +535,9 @@ mod tests {
             );
             let mut actions = Vec::new();
             let updates = crate::updates::Snapshot::default();
-            // The preview, Extensions, both chapters, then the
+            // Add one, reset, Extensions, both chapters, then the
             // local build's releases link. No intervening disclosure.
-            for key in std::iter::repeat_n(Tab, Demo::ALL.len() + 3).chain([Enter]) {
+            for key in std::iter::repeat_n(Tab, Demo::ALL.len() + 4).chain([Enter]) {
                 press_key(&ctx, key, |ui| {
                     ui.set_width(width);
                     release_tour(ui, &palette, &mut actions);
@@ -552,22 +575,23 @@ mod tests {
                 output.textures_delta.clear();
                 assert!(
                     output.shapes.iter().any(|s| matches!(&s.shape,
-                    Shape::Text(t) if t.galley.text() == tr(expected))),
+                    Shape::Text(t) if t.galley.text() == expected)),
                     "missing {expected}"
                 );
             };
-            press(Tab, "updates-try-import");
-            press(Enter, "updates-style-off");
-            press(Enter, "updates-style-on");
-            press(Enter, "updates-try-import");
-            press(Tab, "extensions-title");
-            press(Enter, "extensions-title");
-            press(Tab, "extensions-title");
-            press(Tab, "extensions-title");
-            press(Enter, "updates-try-seek");
-            press(Enter, "updates-stream-wait");
-            press(Enter, "updates-stream-playing");
-            press(Enter, "updates-try-seek");
+            press(Tab, tr("updates-counter-add"));
+            press(Enter, "1");
+            press(egui::Key::Space, "2");
+            press(Tab, tr("updates-counter-reset"));
+            press(Enter, "0");
+            press(Tab, tr("extensions-title"));
+            press(Enter, tr("extensions-title"));
+            press(Tab, tr("extensions-title"));
+            press(Tab, tr("extensions-title"));
+            press(Enter, tr("updates-try-seek"));
+            press(Enter, tr("updates-stream-wait"));
+            press(Enter, tr("updates-stream-playing"));
+            press(Enter, tr("updates-try-seek"));
             assert!(matches!(
                 actions.as_slice(),
                 [UiAction::OpenSetting("extensions-title")]
@@ -598,11 +622,19 @@ mod tests {
                 output.textures_delta.clear();
                 output.shapes
             };
-            let keys = match demo {
-                Demo::Extensions => ["updates-try-import", "updates-try-enable"],
-                Demo::Streaming => ["updates-try-seek", "updates-try-append"],
+            let steps = match demo {
+                Demo::Extensions => [
+                    ("updates-counter-add", "1"),
+                    ("updates-counter-add", "2"),
+                    ("updates-counter-reset", "0"),
+                ],
+                Demo::Streaming => [
+                    ("updates-try-seek", tr("updates-stream-wait")),
+                    ("updates-try-append", tr("updates-stream-playing")),
+                    ("updates-try-again", tr("updates-try-seek")),
+                ],
             };
-            for key in [keys[0], keys[1], "updates-try-again"] {
+            for (key, expected) in steps {
                 let pos = frame(vec![])
                     .into_iter()
                     .find_map(|s| match s.shape {
@@ -620,6 +652,11 @@ mod tests {
                 };
                 frame(vec![egui::Event::PointerMoved(pos), click(true)]);
                 frame(vec![click(false)]);
+                assert!(
+                    frame(vec![]).iter().any(|s| matches!(&s.shape,
+                    Shape::Text(t) if t.galley.text() == expected)),
+                    "missing {expected} after {key}"
+                );
             }
         }
     }

@@ -36,7 +36,7 @@ pub(crate) mod backdrops;
 mod downloads_card;
 mod downloads_page;
 mod extension_menu;
-mod extension_popup;
+pub(crate) mod extension_popup;
 mod favourites_card;
 mod history_page;
 mod notifications_ui;

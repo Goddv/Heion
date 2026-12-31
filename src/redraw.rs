@@ -519,6 +519,7 @@ impl RunningApp {
                 page_zoom,
             };
             let mut output = ui::draw(root, &mut chrome);
+            extensions.end_frame();
             let window_wash = chrome.window_wash();
             // UI knows the actual titlebar height after deciding whether
             // navigation fits. Carry that decision into the webview masks.

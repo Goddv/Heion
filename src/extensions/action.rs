@@ -1,4 +1,5 @@
-//! Translate a limited, non-scripted browser action to native controls.
+//! Translate static browser actions to native controls. Scripted actions use
+//! the separate extension runtime and its own control model.
 //! No extension markup is loaded into a browsing context. Only an explicit
 //! click on a displayed HTTPS link can cause a network request.
 use std::cell::RefCell;
@@ -67,8 +68,10 @@ fn thumbnail(data: &str) -> Option<(egui::Id, egui::ColorImage)> {
         .ok()?;
     let mut reader = image::ImageReader::with_format(Cursor::new(bytes), image::ImageFormat::Png);
     let mut limits = image::Limits::default();
-    limits.max_image_width = Some(512);
-    limits.max_image_height = Some(512);
+    // Some store extensions provide just one high-resolution master icon.
+    // Downsample once and keep the original 4 MiB decoder budget.
+    limits.max_image_width = Some(1024);
+    limits.max_image_height = Some(1024);
     limits.max_alloc = Some(4 << 20);
     reader.limits(limits);
     let image = reader.decode().ok()?.thumbnail(48, 48).into_rgba8();
@@ -81,6 +84,7 @@ fn thumbnail(data: &str) -> Option<(egui::Id, egui::ColorImage)> {
 pub(super) fn read(
     definition: Option<Definition>,
     icons: Option<Icons>,
+    program: &mut super::package::Program,
     mut load: impl FnMut(&str, &str) -> Result<String, String>,
 ) -> Result<Option<Action>, String> {
     let icon = definition
@@ -95,6 +99,7 @@ pub(super) fn read(
         title: None,
         popup: Vec::new(),
     };
+    let declared = definition.is_some();
     if let Some(def) = definition {
         action.title = def
             .default_title
@@ -105,13 +110,19 @@ pub(super) fn read(
             } else {
                 ".html"
             };
-            action.popup = parse(&load(&file, suffix)?)?;
+            let html = load(&file, suffix)?;
+            match parse(&html) {
+                Ok(items) => action.popup = items,
+                Err(_) => program.set_popup(&file, &html)?,
+            }
         }
     }
-    Ok(
-        (action.title.is_some() || action.icon.is_some() || !action.popup.is_empty())
-            .then_some(action),
-    )
+    Ok((declared
+        || action.title.is_some()
+        || action.icon.is_some()
+        || !action.popup.is_empty()
+        || program.document.is_some())
+    .then_some(action))
 }
 
 fn safe_text(text: &str) -> bool {

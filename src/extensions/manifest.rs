@@ -9,10 +9,10 @@ use serde::Deserialize;
 use url::Url;
 
 use super::scope::{Pattern, at_or_below, domain};
-use super::{Entry, Files, action, css};
+use super::{Entry, Files, action, css, package};
 
 pub(super) const MAX_BYTES: usize = 256 * 1024;
-const MAX_FILES: usize = 32;
+pub(super) const MAX_FILES: usize = 32;
 const MAX_PATTERNS: usize = 64;
 const MAX_RULES: usize = 256;
 
@@ -37,6 +37,7 @@ struct Manifest {
     icons: Option<action::Icons>,
     action: Option<action::Definition>,
     browser_action: Option<action::Definition>,
+    background: Option<package::Background>,
     // Store metadata has no effect on access. In particular we never
     // fetch a manifest-supplied homepage or update URL.
     #[serde(rename = "browser_specific_settings")]
@@ -139,7 +140,7 @@ impl Content {
     }
 }
 
-fn file_name(name: &str, suffix: &str) -> Result<(), String> {
+pub(super) fn file_name(name: &str, suffix: &str) -> Result<(), String> {
     if name.len() > 240
         || !name.ends_with(suffix)
         || name.split('/').any(|part| {
@@ -260,6 +261,13 @@ pub(super) fn read(
     let mut remaining = MAX_BYTES;
     let mut load = |name: &str, suffix: &str| -> Result<String, String> {
         file_name(name, suffix)?;
+        // A popup and worker can share code. Capture their first approved
+        // copy exactly once, including cycles in the module graph.
+        if matches!(suffix, ".js" | ".mjs")
+            && let Some(source) = files.get(name)
+        {
+            return Ok(source.clone());
+        }
         if files.len() == MAX_FILES {
             return Err("Choose an extension using at most 32 files.".into());
         }
@@ -273,9 +281,8 @@ pub(super) fn read(
         Ok(source)
     };
     let json = load("manifest.json", ".json")?;
-    let manifest: Manifest = serde_json::from_str(&json).map_err(|error| {
-        format!("Unsupported manifest.json. Use site styles, static blocking rules or a simple toolbar popup. JavaScript and background pages are unavailable. {error}")
-    })?;
+    let manifest: Manifest = serde_json::from_str(&json)
+        .map_err(|error| format!("Unsupported manifest.json. {error}"))?;
     let mv = manifest.manifest_version;
     if !matches!(mv, 2 | 3) {
         return Err("Only Manifest V2 and V3 are supported.".into());
@@ -297,34 +304,32 @@ pub(super) fn read(
     {
         return Err("Provide a short extension name and a numeric version such as 1.0.".into());
     }
-    let hosts = match mv {
-        2 if manifest.host_permissions.is_empty() && manifest.declarative_net_request.is_none() => {
-            manifest.permissions
-        },
-        2 => {
-            return Err(
-                "Use permissions for V2 site access. Static rules require Manifest V3.".into(),
-            );
-        },
-        _ => {
-            let wants_rules = manifest.declarative_net_request.is_some();
-            let valid = match manifest.permissions.as_slice() {
-                [] => !wants_rules,
-                [permission] => {
-                    wants_rules
-                        && matches!(
-                            permission.as_str(),
-                            "declarativeNetRequest" | "declarativeNetRequestWithHostAccess"
-                        )
-                },
-                _ => false,
-            };
-            if !valid {
-                return Err("Remove unused permissions. Static rules require only declarativeNetRequest and specific host_permissions.".into());
-            }
-            manifest.host_permissions
-        },
-    };
+    if mv == 2
+        && (!manifest.host_permissions.is_empty() || manifest.declarative_net_request.is_some())
+    {
+        return Err("Use permissions for V2 site access. Static rules require Manifest V3.".into());
+    }
+    let mut hosts = manifest.host_permissions;
+    let mut program = package::Program::default();
+    let mut static_rules = false;
+    for permission in manifest.permissions {
+        match permission.as_str() {
+            "storage" => program.storage = true,
+            "alarms" => program.alarms = true,
+            "declarativeNetRequest" | "declarativeNetRequestWithHostAccess"
+                if mv == 3 && !static_rules =>
+            {
+                static_rules = true;
+            },
+            _ if mv == 2 && permission.contains("://") => hosts.push(permission),
+            _ => return Err(format!("Unsupported extension permission: {permission:?}")),
+        }
+    }
+    if static_rules != manifest.declarative_net_request.is_some() {
+        return Err(
+            "Static rules require a declarativeNetRequest permission and a ruleset.".into(),
+        );
+    }
     let mut patterns = hosts.len();
     let grants: Vec<_> = hosts
         .iter()
@@ -386,17 +391,32 @@ pub(super) fn read(
     else {
         return Err("Use action in Manifest V3 or browser_action in V2.".into());
     };
-    let action = action::read(definition, manifest.icons, load)?;
+    if let Some(background) = manifest.background {
+        program.set_background(mv, background, &mut load)?;
+    }
+    if program.alarms && program.background.is_empty() {
+        return Err("Alarms require a background script.".into());
+    }
+    let action = action::read(definition, manifest.icons, &mut program, &mut load)?;
+    program.snapshot_scripts(load)?;
     if content.is_empty()
         && network.is_empty()
         && action.as_ref().is_none_or(|a| a.popup.is_empty())
+        && program.background.is_empty()
+        && program.popup.is_empty()
     {
-        return Err("No supported CSS, static block rules or toolbar popup were found.".into());
+        return Err(
+            "No supported styles, block rules, background scripts or toolbar popup were found."
+                .into(),
+        );
     }
     Ok(Entry {
         id,
         listing: None,
         action,
+        program,
+        host: None,
+        storage_key: None,
         pinned: false,
         enabled,
         name: name.into(),
@@ -410,4 +430,93 @@ pub(super) fn read(
         network,
         files,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn script_snapshots_are_disabled_and_revalidated_without_rereading_the_folder() {
+        for (mv, action, background) in [
+            (
+                2,
+                "browser_action",
+                json!({"scripts":["worker.js"], "persistent":false}),
+            ),
+            (3, "action", json!({"service_worker":"worker.js"})),
+        ] {
+            let manifest = json!({
+                "manifest_version":mv, "name":"Test", "version":"1",
+                "permissions":["storage", "alarms"],
+                "background":background,
+                action:{"default_popup":"popup.html"},
+            });
+            let mut files = Files::from([
+                ("manifest.json".into(), manifest.to_string()),
+                ("worker.js".into(), "importScripts('lib/event.js');".into()),
+                ("lib/event.js".into(), "importScripts('shared.js');".into()),
+                ("shared.js".into(), "const step = 1;".into()),
+                (
+                    "popup.html".into(),
+                    "<button id=add>+</button><script src='shared.js'></script>".into(),
+                ),
+            ]);
+            let entry = read(1, false, |path| {
+                files
+                    .remove(path)
+                    .ok_or_else(|| format!("Repeated read of {path}"))
+            })
+            .unwrap();
+            assert!(files.is_empty());
+            assert!(!entry.enabled && !entry.pinned && entry.host.is_none());
+            assert!(entry.hosts.is_empty());
+            assert!(entry.program.alarms && entry.program.storage);
+            assert_eq!(entry.program.background, ["worker.js"]);
+            assert_eq!(entry.program.popup, ["shared.js"]);
+            let mut snapshot = entry.files;
+            let load = |files: &Files| {
+                read(1, false, |path| {
+                    files
+                        .get(path)
+                        .cloned()
+                        .ok_or_else(|| format!("Missing {path}"))
+                })
+            };
+            assert!(load(&snapshot).is_ok());
+            snapshot.remove("lib/event.js");
+            assert!(load(&snapshot).is_err());
+        }
+    }
+
+    #[test]
+    fn scripted_popup_permissions_stay_explicit() {
+        let mut manifest = json!({
+            "manifest_version":3, "name":"Test", "version":"1",
+            "action":{"default_popup":"popup.html"},
+        });
+        let import = |manifest: &serde_json::Value| {
+            read(1, false, |path| match path {
+                "manifest.json" => Ok(manifest.to_string()),
+                "popup.html" => Ok("<script src='popup.js'></script>".into()),
+                "popup.js" => Ok("void 0".into()),
+                _ => Err("Missing file".into()),
+            })
+        };
+        let entry = import(&manifest).unwrap();
+        assert!(!entry.program.storage && !entry.program.alarms);
+        for permission in [
+            "alarms",
+            "tabs",
+            "cookies",
+            "activeTab",
+            "scripting",
+            "declarativeNetRequest",
+        ] {
+            manifest["permissions"] = json!(["storage", permission]);
+            assert!(import(&manifest).is_err(), "{permission}");
+        }
+    }
 }

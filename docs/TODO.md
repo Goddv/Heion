@@ -191,21 +191,23 @@ regression fixture and run the affected
   cosmetic filters and extension styles under strict `style-src`. Evaluate
   a browser-owned stylesheet that preserves the site’s policy and avoids
   reports for browser styles.
-- [x] **Store imports.** Install compatible styles and static blocking rules
-  directly from Chrome Web Store or Firefox Add-ons listings. Review
-  sites before enabling each import.
-- [x] **Extension controls.** Pin and toggle imports from the toolbar.
-  Show supported text, links and expandable sections in local popups.
-- [ ] **Extensions.** Add update and revocation checks with permission
-  changes reviewed before updating. Extend the [supported subset](EXTENSIONS.md)
-  with isolated execution and lifecycle tests before supporting scripts,
-  messaging or background workers.
+- [ ] **Extension updates.** Check for updates and revocations from both
+  stores. Review permission changes before updating and preserve local
+  data across approved upgrades.
+- [ ] **Extension compatibility.** Extend the [V2 and V3 subset](EXTENSIONS.md)
+  with isolated page scripts and permission checks for access to tabs and
+  sites. Cover more popup layouts and browser APIs with real store examples.
+  Add platform sandboxing for the extension process.
 - [ ] **Sync.** Define the sync data model and conflict handling.
 
 ## 5. Verify by hand
 
 Done in code, waiting on a manual check in packaged Heion:
 
+- On macOS, Linux and Windows, install a V2 and a V3 extension from the
+  [store examples](EXTENSIONS.md#use-the-toolbar). Check popup controls with
+  keyboard and pointer, worker wake-up after idle, saved data after restart,
+  and that disabling or removing the extension stops its background work.
 - Prompts answered in two tabs reach the frame that asked.
 - Page fullscreen from a button, a video and an iframe.
 - VoiceOver reading headings, links and form fields, and keyboard focus

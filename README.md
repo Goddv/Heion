@@ -62,10 +62,23 @@ Explore the original **0.3.0** controls on the website. [Compare day and night](
 > Some sites display incorrectly or cannot play video. Heion 0.3.1
 > adds ad and tracker blocking, [limited unpacked extensions](docs/EXTENSIONS.md)
 > and experimental camera and microphone calls. Browser sync remains unavailable.
-> The development build also [installs compatible extensions directly
-> from Chrome Web Store and Firefox Add-ons listings](docs/EXTENSIONS.md#install-from-a-store).
-> [Pin and manage them](docs/EXTENSIONS.md#use-the-toolbar) next to the address bar.
 > See [browser support and limitations](docs/PARITY.md).
+
+### Try extensions in the development build
+
+Open `heion://updates` and try **Add one** and **Reset** on the sample
+counter. It works offline without installing anything.
+
+For a real popup, open **Settings → Websites → Extensions**. Choose
+**Simple Click Counter** from the Chrome Web Store or **Click Counter**
+from Firefox Add-ons. Select **Install**, review the extension’s permissions
+and enable it. Open the puzzle menu next to the address bar to use the
+counter or [pin it to the toolbar](docs/EXTENSIONS.md#use-the-toolbar).
+
+Support for [Manifest V2 and V3 extensions](docs/EXTENSIONS.md) is
+experimental. Compatible extensions can run [packaged JavaScript](docs/EXTENSIONS.md#javascript-and-background-tasks)
+in popups and in the background. Scripts cannot read open tabs or run
+inside websites. Extension data stays on this device.
 
 <div align="center">
 

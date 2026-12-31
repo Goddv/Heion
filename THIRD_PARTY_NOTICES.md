@@ -11,12 +11,15 @@ licence; nothing here changes those terms.
 | --- | --- | --- |
 | [Servo](https://servo.org), through [Heion's fork](https://github.com/Goddv/servo) | The web engine | MPL-2.0 |
 | [Stylo](https://github.com/servo/stylo) | CSS styling, shared with Firefox | MPL-2.0 |
-| [SpiderMonkey](https://spidermonkey.dev) (through `mozjs`) | JavaScript | MPL-2.0 |
+| [SpiderMonkey](https://spidermonkey.dev) (through `mozjs`) | JavaScript on web pages | MPL-2.0 |
+| [QuickJS-ng 0.18.0](https://github.com/quickjs-ng/quickjs), bundled by `rquickjs-sys` | JavaScript for extension popups, background pages and workers | [MIT](#extension-runtime) and [Unicode-3.0](#quickjs-unicode-tables) |
+| [rquickjs 0.15.0](https://github.com/DelSkayn/rquickjs) (`rquickjs`, `rquickjs-core` and `rquickjs-sys`) | Rust bindings for QuickJS-ng | [MIT](#extension-runtime) |
+| [relative-path 2.1.0](https://crates.io/crates/relative-path/2.1.0) | Resolve packaged JavaScript module paths | [MIT](#extension-runtime) or Apache-2.0 |
 | [egui](https://github.com/emilk/egui) | The browser's own interface | MIT or Apache-2.0 |
 | [Rune](https://github.com/anomalyco/rune/tree/0bead50b2020cd274365fc88b8ea5d626fec5fc4) (`rune-motion` and `rune-alloc`) | Spring animation for the active tab marker | MIT |
 | [Sonora 0.3.0](https://crates.io/crates/sonora/0.3.0) | Audio echo cancellation for calls | [BSD-3-Clause](#sonora) |
 | [ropus 0.14.0](https://crates.io/crates/ropus/0.14.0) | Opus call audio | [BSD-3-Clause](#ropus) |
-| [html5ever](https://crates.io/crates/html5ever) | Read static extension popups | MIT or Apache-2.0 |
+| [html5ever](https://crates.io/crates/html5ever) | Parse extension popups and background pages | MIT or Apache-2.0 |
 | [zip](https://github.com/zip-rs/zip2) | Read extension archives in memory | [MIT](#zip) |
 | [prost](https://github.com/tokio-rs/prost) | Read Chrome package headers | Apache-2.0 |
 | [Brave adblock 0.14.0](https://docs.rs/crate/adblock/0.14.0/source/) | Network and cosmetic filter matching | [MPL-2.0](LICENSE) |
@@ -102,6 +105,124 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Extension libraries
+
+### Extension runtime
+
+The following MIT licence covers QuickJS-ng, its Rust bindings and
+`relative-path`. The Unicode tables in QuickJS-ng carry a separate notice.
+
+```text
+MIT License
+
+QuickJS-ng
+Copyright (c) 2017-2026 Fabrice Bellard
+Copyright (c) 2017-2024 Charlie Gordon
+Copyright (c) 2023-2026 Ben Noordhuis
+Copyright (c) 2023-2026 Saúl Ibarra Corretgé
+
+Additional QuickJS-ng source notices
+Copyright (c) 2016-2017 Fabrice Bellard
+Copyright (c) 2017-2025 Charlie Gordon
+Copyright (c) 2023 Marcin Kolny
+
+rquickjs, rquickjs-core and rquickjs-sys
+Copyright (c) 2020 Mees Delzenne
+Copyright (c) 2025 Rquickjs Contributors
+
+relative-path
+Copyright (c) 2014 The Rust Project Developers
+Copyright 2012-2015 The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### QuickJS Unicode tables
+
+```text
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+```
+
+### zip
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2014 Mathijs van de Nes
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## WebRTC libraries
 
 ### ropus
@@ -153,32 +274,6 @@ https://datatracker.ietf.org/ipr/1914/
 
 Broadcom Corporation:
 https://datatracker.ietf.org/ipr/1526/
-```
-
-### zip
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2014 Mathijs van de Nes
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 ```
 
 ### Sonora

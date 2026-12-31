@@ -246,7 +246,15 @@ pub(super) fn extension_settings(
     });
 }
 
-const EXAMPLES: [(&str, &str); 2] = [
+const EXAMPLES: [(&str, &str); 4] = [
+    (
+        "Simple Click Counter · V3",
+        "https://chromewebstore.google.com/detail/obmlbfmagbgddcnmhnegnljdmhfnfgmc",
+    ),
+    (
+        "Click Counter · V2",
+        "https://addons.mozilla.org/firefox/addon/my-click-counter/",
+    ),
     (
         "Promoted Post Hider for Reddit",
         "https://chromewebstore.google.com/detail/mfgbjjpnjmihgfgccpflhgigcffopkin",
@@ -470,6 +478,9 @@ fn extension_list(
                     id: entry.id,
                     enabled,
                 });
+            }
+            for key in entry.capabilities() {
+                note(ui, palette, tr(key));
             }
             if !entry.hosts.is_empty() {
                 ui.label(weighted(tr("extensions-sites"), 12.5, 600., palette.text));

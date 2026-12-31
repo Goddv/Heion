@@ -7,18 +7,27 @@
 - The Extensions button after the address bar opens the installed list.
   Enable or disable an extension, or pin it to the toolbar independently
   of site access. Pins belong to the profile. Private Spaces exclude them.
-- Display supported Manifest V3 `action` and V2 `browser_action` titles,
-  PNG icons and local popups using native controls. Popups support text,
-  expandable sections and HTTPS links. Scripts and forms are unsupported.
+- Render supported Manifest V3 `action` and V2 `browser_action` popups
+  with native controls. Packaged scripts can respond to buttons, text
+  fields and selections. Actions can set a title or badge.
+- Run packaged JavaScript in a separate QuickJS host process per active
+  extension. Give popups and backgrounds separate contexts. Support V2
+  background pages and scripts, V3 classic and module workers, messaging,
+  ports, timers and alarms. Reclaim idle nonpersistent workers. Limit
+  execution time, memory and message size.
+- Keep extension storage separate by profile and installation. The
+  `storage.sync` area is local to this device. Remove stored data on
+  uninstall. JavaScript content scripts, tab access and network requests
+  from extension scripts remain unsupported.
 - Open either store from the Extensions menu. Install compatible items
   from Chrome Web Store and Firefox Add-ons listings using **Install in
   Heion**. Settings → Websites → Extensions includes direct installs for
-  two examples and an optional link field. Check CRX3 signatures and the requested
-  ID for Chrome, or the public listing’s SHA-256 and size for Firefox.
-  Downloads use bounded HTTPS requests without browser cookies. Keep the
-  original listing link and leave imported extensions disabled for review.
-- Try a sample reading style or seek in a buffered video on
-  `heion://updates`. Both examples run locally without changing settings.
+  two counters and two site styles, plus an optional link field. Check
+  CRX3 signatures and the requested ID for Chrome, or the public listing’s
+  SHA-256 and size for Firefox. Downloads use bounded HTTPS requests without
+  browser cookies. Keep the listing link and leave imports disabled for review.
+- Try a sample counter or seek in a buffered video on `heion://updates`.
+  Both examples run locally without changing settings.
 
 ### Calls and streaming
 

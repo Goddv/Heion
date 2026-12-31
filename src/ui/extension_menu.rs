@@ -176,6 +176,15 @@ impl Menu<'_> {
             egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
         });
         let response = crate::overlay_glass::tooltip(response, self.palette, label);
+        if response.clicked()
+            && let Some(entry) = shortcut
+            && entry.action.as_ref().is_some_and(|a| a.popup.is_empty())
+            && !entry.interactive()
+            && let Some(host) = &entry.host
+        {
+            host.click();
+            return popup_id;
+        }
         if !open && !response.clicked() {
             return popup_id;
         }
@@ -383,8 +392,17 @@ fn pin(entry: &Entry) -> UiAction {
 }
 
 fn badge(ui: &Ui, palette: &Palette, rect: Rect, entry: &Entry) {
-    if let Some(image) = extension_popup::icon(ui, entry) {
-        let tint = Color32::from_white_alpha(if entry.enabled { 255 } else { 145 });
+    if let Some((image, template)) = extension_popup::icon(ui, entry) {
+        let ink = if template {
+            palette.text
+        } else {
+            Color32::WHITE
+        };
+        let tint = if entry.enabled {
+            ink
+        } else {
+            ink.gamma_multiply(0.57)
+        };
         ui.painter().image(
             image.id(),
             rect,
@@ -406,6 +424,27 @@ fn badge(ui: &Ui, palette: &Palette, rect: Rect, entry: &Entry) {
             FontId::proportional(rect.height() * 0.7),
             ink,
         );
+    }
+    if let Some(host) = &entry.host {
+        let view = host.view(ui.ctx());
+        if !view.badge.is_empty() {
+            let color = view
+                .color
+                .filter(|c| c.a() == 255)
+                .unwrap_or(palette.accent);
+            let area = Rect::from_center_size(
+                rect.right_bottom() - vec2(2., 2.),
+                vec2(8. + 5. * view.badge.len() as f32, 13.),
+            );
+            ui.painter().rect_filled(area, 6., color);
+            ui.painter().text(
+                area.center(),
+                Align2::CENTER_CENTER,
+                &view.badge,
+                FontId::proportional(10.),
+                theme::contrasting_ink(color, palette.text, 4.5),
+            );
+        }
     }
 }
 
@@ -500,7 +539,42 @@ fn details(ui: &mut Ui, palette: &Palette, entry: &Entry, actions: &mut Vec<UiAc
             ("rules", entry.rules.into()),
         ],
     );
-    note(ui, palette, &info);
+    if !entry.enabled || !entry.interactive() {
+        note(ui, palette, &info);
+        for key in entry.capabilities() {
+            note(ui, palette, tr(key));
+        }
+    }
+    if entry.enabled {
+        if let Some(host) = &entry.host
+            && !entry.interactive()
+        {
+            let view = host.view(ui.ctx());
+            let failed = view.failed;
+            if !view.title.is_empty() {
+                note(ui, palette, &view.title);
+            }
+            if !view.badge.is_empty() {
+                note(
+                    ui,
+                    palette,
+                    &format!("{} · {}", tr("extensions-badge"), view.badge),
+                );
+            }
+            drop(view);
+            if failed {
+                note(ui, palette, tr("extensions-stopped"));
+            } else if entry.action.as_ref().is_some_and(|a| a.popup.is_empty())
+                && menu_row(ui, palette, Icon::Play, tr("extensions-run")).clicked()
+            {
+                host.click();
+            }
+        }
+        extension_popup::show(ui, palette, entry, actions);
+    }
+    if entry.enabled && entry.interactive() {
+        ui.separator();
+    }
     let mut enabled = entry.enabled;
     if widgets::toggle_row(
         ui,
@@ -516,9 +590,6 @@ fn details(ui: &mut Ui, palette: &Palette, entry: &Entry, actions: &mut Vec<UiAc
     }
     if menu_row(ui, palette, Icon::Pin, pin_label(entry)).clicked() {
         actions.push(pin(entry));
-    }
-    if entry.enabled {
-        extension_popup::show(ui, palette, entry, actions);
     }
     if !entry.hosts.is_empty() {
         ui.separator();
