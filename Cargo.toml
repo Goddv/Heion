@@ -77,6 +77,8 @@ flate2 = "1"
 adblock = "=0.14.0"
 content-security-policy = "0.9"
 cssparser = "0.38"
+html5ever = "0.40"
+base64 = "0.22"
 psl = "2.1"
 # ── The engine ────────────────────────────────────────────────────────────
 # The version follows Servo's published release. .cargo/config.toml pins the
@@ -132,6 +134,11 @@ rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", 
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.11"
+# Signed Chrome packages and Firefox add-ons. Reuse the TLS provider and
+# flate2 already linked by Heion. No filesystem extraction or external tools.
+aws-lc-rs = "1"
+prost = { version = "0.14", default-features = false, features = ["derive", "std"] }
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
 tempfile = { version = "3", optional = true }
 url = "2.5"
 # A link in a protocol handler's address. Already in the build through `url`.
@@ -159,13 +166,6 @@ libc = "0.2"
 # The work area under X11 (`_NET_WORKAREA`), on a connection of Heion's own.
 # Already in the build through winit's X11 backend.
 x11rb = { version = "0.13", default-features = false }
-
-[target.'cfg(not(target_os = "macos"))'.dependencies]
-# The Linux and Windows updater: checking the release feed's Ed25519 signature
-# and reading it. Both are already in the build, through rustls and through
-# the engine.
-aws-lc-rs = "1"
-base64 = "0.22"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # Windows draws through ANGLE (EGL on Direct3D 11) rather than WGL, which is

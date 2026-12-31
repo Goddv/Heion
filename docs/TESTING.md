@@ -332,13 +332,41 @@ place of ⌘ for these shortcuts on Windows and Linux.
       changes after the first paint.
 - [ ] In a GStreamer build with `media-source`, open
       [the media source fixture](../tests/rendering/media-source.html).
-      Expect eleven lines that say PASS. The first duration change and the
+      Expect 27 named PASS lines. Check metadata before media data arrives
+      and a compatible H.264 `changeType()` between clips. The first duration change and the
       initial metadata must both report the page's 60-second duration.
       Cancelling the first fragment should keep
       the track ready for a later fragment. Test paused seeks and switching
       direction while buffering. A backward seek to 5.1 seconds should wait for
-      the missing fragment, then play past 5.7 seconds. The last check closes
-      and reopens an active stream three times. The clip is silent.
+      the missing fragment, then play past 5.7 seconds. Check signed offsets,
+      unstated duration, sequence mode, edit lists, replacement and the
+      append window. Playback should resume after a gap, rapid seeks and
+      an append after the end. The last five checks
+      close and reopen an active stream, start appended video within 0.7
+      seconds, close a stream without holding up the page and close it while
+      it starts, jumps or gets broken data. A page that stops responding there
+      has met a deadlock. The clip is silent. On macOS and Linux,
+      `python3 scripts/smoke-media-source.py /path/to/Heion` runs the page in a
+      temporary profile and checks that the threads of closed streams end.
+      Preview builds do this for the `.deb` and on Windows.
+- [ ] Load the [reader example](../tests/extensions/reader) in a temporary
+      profile. Open Extensions after the address bar, pin the disabled entry
+      and check it stays off. Enable it and open its pin. Expand the details
+      and open the example link. Repeat with Tab, Enter and Escape. Check
+      pin persistence, narrow windows, private Spaces and removal.
+- [ ] In a temporary profile, open **Settings → Websites → Extensions**.
+      Use the example buttons to open a listing or install directly. Check
+      that browsing alone never starts a download. In the puzzle menu open
+      each store. Choose **Install in Heion** beside the address bar or
+      inside the menu in a narrow window. Install a compatible [Chrome listing](https://chromewebstore.google.com/detail/promoted-post-hider-for-r/mfgbjjpnjmihgfgccpflhgigcffopkin)
+      with the pointer and a [Firefox listing](https://addons.mozilla.org/firefox/addon/hide-x-sidebar/)
+      with Enter. Check the optional link field too. Third-party packages
+      can change. Check the original listing
+      and disabled state, then enable and reload. Restart and check the same
+      sites and a private Space. Remove the imports. A script-based extension
+      should explain the limitation without leaving a partial entry.
+      The optional network test is `cargo test public_store_packages_install_disabled -- --ignored`
+      with the build’s usual engine configuration.
 - [ ] Open [the polygon clip-path fixture](../tests/rendering/clip-path-polygon.html).
       Each clipped shape on the left matches its reference on the right: a
       triangle, an arrow, an inset rectangle, a star with a hollow centre and a
@@ -413,23 +441,19 @@ place of ⌘ for these shortcuts on Windows and Linux.
 
 - [ ] From **Settings → About & Updates → Release Notes**, open
       `heion://updates`. Check the installed version and the newest
-      expanded release. Move the sample sidebar with the pointer and arrow
-      keys. Check the browser sidebar stays put. Open Tab Management by
-      click and again with Tab and Enter. Switch the app theme with Updates
-      open. Check the header, icon, preview, text and release history.
-      Repeat offline with the packaged app away from the source checkout.
-- [ ] With a non-blue accent, hover and Tab to **Tab Management** and
-      **Site permissions**. Check for one continuous outline following
-      each button’s corners. Resize until all four previews are listed
-      vertically. Confirm only the current row has a checkmark.
-- [ ] Activate **02 Tab memory** by keyboard and pointer. Put the sample
-      news tab to sleep and wake it again. The music tab stays active,
-      the preview is silent and actual tabs keep playing.
-- [ ] In **03 Camera & mic**, choose **Allow once** for the sample camera
-      and block the microphone. In **04 Protection**, toggle blocking
-      and the reading style. Open Site permissions and Extensions by
-      pointer and keyboard. Confirm no device or real setting changes.
-- [ ] The update status immediately follows the four previews. Check its
+      expanded release. In the development preview, try importing a
+      sample reading style and enabling it. Check the sample article
+      changes and the actual extension list stays untouched.
+- [ ] With a non-blue accent, hover and Tab to **Extensions**. Check for
+      one continuous outline following the button’s corners. Activate it
+      with Enter and confirm the Extensions section opens in Websites.
+      Resize until the two preview links stack. Repeat in both themes
+      offline with the packaged app away from the source checkout.
+- [ ] Switch to **02 Streaming video** by pointer and keyboard. Seek ahead,
+      wait for the next part, then load it. The preview should continue
+      at the selected point. Check the reset action and leave real tabs
+      playing throughout.
+- [ ] The update status immediately follows the two previews. Check its
       icon and message against Settings. On a local build, Tab from the
       last chapter to the GitHub releases link. On an updatable build,
       check any available install, restart and reminder controls.

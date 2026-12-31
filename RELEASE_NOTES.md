@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Open **Extensions** next to the address bar to turn extensions on or off
+  and pin favourites to the toolbar. Some extensions also show their own
+  text, links and expandable controls. Pinning leaves site access unchanged.
+- Browse the Chrome Web Store or Firefox Add-ons from the Extensions menu.
+  Open a listing and choose **Install in Heion**. You can also install two
+  examples in **Settings → Websites → Extensions**. Review site access
+  before enabling an extension. Extensions that need scripts cannot run.
+- Try a reading style and a video timeline in Updates. Both demos work
+  offline and leave your settings alone.
+- Streams can start sooner, wait for missing video and resume when it
+  arrives. Drag the timeline back and forth or keep watching when a site
+  adds more video at the end.
+- Closing a video while it loads or seeks is more reliable. Heion frees
+  the buffered video when you leave the page.
+- Voice and video calls now use ropus for Opus audio.
+
 ## 0.3.1 — 31 December 2026
 
 ### Appearance and keyboard controls

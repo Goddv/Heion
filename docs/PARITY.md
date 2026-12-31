@@ -125,7 +125,7 @@ documents and describe how to reproduce both cases.
   release builds for macOS, Linux and Windows. The [changelog](../CHANGELOG.md) records HD YouTube playback.
   [SERVO.md](SERVO.md#build-the-macos-streaming-package) documents window-based
   fragmented MP4 and WebM support, codec detection, and the current limits
-  around workers, `ManagedMediaSource`, `changeType` and AV1. DRM/Encrypted
+  around workers, `ManagedMediaSource`, cross-codec `changeType` and AV1. DRM/Encrypted
   Media Extensions remain a separate gap.
 - **Downloads.** With `engine-downloads`, accepted responses transfer in the
   background. Cancel stops the transfer and cleans up partial files. Retry
@@ -219,9 +219,12 @@ documents and describe how to reproduce both cases.
   [inline style element](../src/blocking.rs). A site’s Content Security
   Policy can block these styles and trigger a violation report. Network
   filtering runs separately.
-- **Extensions and sync.** [Unpacked extensions](EXTENSIONS.md) can provide
-  scoped styles and selected V3 blocking rules. There is no JavaScript
-  runtime for extensions, store installation or browser sync.
+- **Extensions and sync.** [Extensions](EXTENSIONS.md) can provide scoped
+  styles and selected V3 blocking rules. Development builds support direct installs
+  from Chrome and Firefox listings alongside unpacked imports. Pin extensions
+  and use supported static popups from the toolbar. JavaScript
+  extensions, background workers, automatic extension updates and browser
+  sync remain unavailable.
 
 ## Platform validation
 

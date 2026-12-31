@@ -62,6 +62,9 @@ Explore the original **0.3.0** controls on the website. [Compare day and night](
 > Some sites display incorrectly or cannot play video. Heion 0.3.1
 > adds ad and tracker blocking, [limited unpacked extensions](docs/EXTENSIONS.md)
 > and experimental camera and microphone calls. Browser sync remains unavailable.
+> The development build also [installs compatible extensions directly
+> from Chrome Web Store and Firefox Add-ons listings](docs/EXTENSIONS.md#install-from-a-store).
+> [Pin and manage them](docs/EXTENSIONS.md#use-the-toolbar) next to the address bar.
 > See [browser support and limitations](docs/PARITY.md).
 
 <div align="center">

@@ -9,12 +9,22 @@ use serde::Deserialize;
 use url::Url;
 
 use super::scope::{Pattern, at_or_below, domain};
-use super::{Entry, Files, css};
+use super::{Entry, Files, action, css};
 
-const MAX_BYTES: usize = 256 * 1024;
+pub(super) const MAX_BYTES: usize = 256 * 1024;
 const MAX_FILES: usize = 32;
 const MAX_PATTERNS: usize = 64;
 const MAX_RULES: usize = 256;
+
+#[derive(Deserialize)]
+enum StyleTiming {
+    #[serde(rename = "document_start")]
+    Start,
+    #[serde(rename = "document_end")]
+    End,
+    #[serde(rename = "document_idle")]
+    Idle,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -24,8 +34,19 @@ struct Manifest {
     version: String,
     #[serde(rename = "description")]
     _description: Option<String>,
-    #[serde(rename = "icons")]
-    _icons: Option<serde::de::IgnoredAny>,
+    icons: Option<action::Icons>,
+    action: Option<action::Definition>,
+    browser_action: Option<action::Definition>,
+    // Store metadata has no effect on access. In particular we never
+    // fetch a manifest-supplied homepage or update URL.
+    #[serde(rename = "browser_specific_settings")]
+    _browser_settings: Option<serde::de::IgnoredAny>,
+    #[serde(rename = "update_url")]
+    _update_url: Option<String>,
+    #[serde(rename = "homepage_url")]
+    _homepage: Option<String>,
+    #[serde(rename = "author")]
+    _author: Option<String>,
     #[serde(default)]
     permissions: Vec<String>,
     #[serde(default)]
@@ -42,6 +63,9 @@ struct ContentScript {
     #[serde(default)]
     exclude_matches: Vec<String>,
     css: Vec<String>,
+    // This subset only applies persistent styles, never scheduled scripts.
+    #[serde(rename = "run_at")]
+    _timing: Option<StyleTiming>,
     #[serde(default)]
     all_frames: bool,
 }
@@ -152,11 +176,21 @@ pub(super) fn local_file(directory: &Path, name: &str) -> Result<String, String>
             return Err("Extensions cannot use linked or special files.".into());
         }
     }
-    let mut data = String::new();
+    let mut data = Vec::new();
     fs::File::open(&path)
-        .and_then(|f| f.take(MAX_BYTES as u64 + 1).read_to_string(&mut data))
-        .map_err(|e| format!("Cannot read {name} as UTF-8: {e}"))?;
-    Ok(data)
+        .and_then(|f| f.take(MAX_BYTES as u64 + 1).read_to_end(&mut data))
+        .map_err(|e| format!("Cannot read {name}: {e}"))?;
+    snapshot_file(name, data)
+}
+
+/// Keep the profile format text-only. Only a selected toolbar PNG can be binary.
+pub(super) fn snapshot_file(name: &str, data: Vec<u8>) -> Result<String, String> {
+    if name.ends_with(".png") {
+        use base64::Engine;
+        Ok(base64::engine::general_purpose::STANDARD.encode(data))
+    } else {
+        String::from_utf8(data).map_err(|_| format!("Cannot read {name} as UTF-8."))
+    }
 }
 
 fn rule_list(source: &str, grants: &[Pattern], rules: &mut Vec<Rule>) -> Result<(), String> {
@@ -240,7 +274,7 @@ pub(super) fn read(
     };
     let json = load("manifest.json", ".json")?;
     let manifest: Manifest = serde_json::from_str(&json).map_err(|error| {
-        format!("Unsupported manifest.json. Only CSS and static block rules are supported. JavaScript and background pages are unavailable. {error}")
+        format!("Unsupported manifest.json. Use site styles, static blocking rules or a simple toolbar popup. JavaScript and background pages are unavailable. {error}")
     })?;
     let mv = manifest.manifest_version;
     if !matches!(mv, 2 | 3) {
@@ -347,11 +381,23 @@ pub(super) fn read(
             rule_list(&load(&file.path, ".json")?, &grants, &mut network)?;
         }
     }
-    if content.is_empty() && network.is_empty() {
-        return Err("No supported CSS or static block rules were found.".into());
+    let ((3, definition, None) | (2, None, definition)) =
+        (mv, manifest.action, manifest.browser_action)
+    else {
+        return Err("Use action in Manifest V3 or browser_action in V2.".into());
+    };
+    let action = action::read(definition, manifest.icons, load)?;
+    if content.is_empty()
+        && network.is_empty()
+        && action.as_ref().is_none_or(|a| a.popup.is_empty())
+    {
+        return Err("No supported CSS, static block rules or toolbar popup were found.".into());
     }
     Ok(Entry {
         id,
+        listing: None,
+        action,
+        pinned: false,
         enabled,
         name: name.into(),
         version: version.clone(),

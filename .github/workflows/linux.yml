@@ -40,7 +40,7 @@ on:
   workflow_dispatch:
     inputs:
       preview:
-        description: Test WebRTC in the packaged app. Keep artifacts here without release signing or publishing.
+        description: Test WebRTC and media streams in the packaged app. Keep artifacts here without release signing or publishing.
         type: boolean
         default: false
       profile:
@@ -408,6 +408,13 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' python3 scripts/smoke-webrtc-call.py heion
+
+      - name: Test stream playback and cleanup in the installed .deb
+        if: ${{ !cancelled() && inputs.preview && inputs.media && steps.installed.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' python3 scripts/smoke-media-source.py heion
 
       - name: .rpm
         # Runs even when the .deb failed: one broken format does not cost

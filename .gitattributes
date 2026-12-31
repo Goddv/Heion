@@ -1,2 +1,3 @@
 # Patch context preserves whitespace from upstream.
 patches/sparkle/*.patch whitespace=-blank-at-eol
+patches/servo/*.patch whitespace=-blank-at-eol

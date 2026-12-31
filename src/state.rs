@@ -245,6 +245,7 @@ pub struct BrowserState {
     pub password_notice: String,
     /// What the last bookmark import or export did.
     pub bookmark_notice: String,
+    pub extension_installing: bool,
     pub extension_error: Option<String>,
     pub command_bar: Option<crate::ui::CommandBar>,
     /// Search box on the tab management page.
@@ -313,6 +314,7 @@ impl BrowserState {
             password_draft: (String::new(), String::new(), String::new()),
             password_notice: String::new(),
             bookmark_notice: String::new(),
+            extension_installing: false,
             extension_error: None,
             command_bar: None,
             tabs_query: String::new(),

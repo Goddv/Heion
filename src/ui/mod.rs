@@ -35,6 +35,8 @@ mod art;
 pub(crate) mod backdrops;
 mod downloads_card;
 mod downloads_page;
+mod extension_menu;
+mod extension_popup;
 mod favourites_card;
 mod history_page;
 mod notifications_ui;
@@ -280,9 +282,14 @@ pub enum UiAction {
     },
     ResetBlockingExceptions,
     ChooseExtensionFolder,
+    InstallStoreExtension(String),
     SetExtensionEnabled {
         id: u64,
         enabled: bool,
+    },
+    SetExtensionPinned {
+        id: u64,
+        pinned: bool,
     },
     RemoveExtension(u64),
     /// Forget a site's offer to open links of a scheme: the scheme and the

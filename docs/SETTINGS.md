@@ -122,9 +122,16 @@ On a built-in page such as Updates, the shield takes you straight to the
 global setting. Private Spaces follow that setting, ignore site exceptions
 and keep no counts.
 
-Use **Extensions** to load a [supported unpacked extension](EXTENSIONS.md).
+Use **Extensions** to [install a supported extension](EXTENSIONS.md).
+In the development build, open the Chrome Web Store or Firefox Add-ons,
+choose a listing and select **Install in Heion** beside the address bar
+or in the puzzle menu. Settings also has two examples with their own
+**Install** buttons. **Load unpacked…** imports a local folder.
 Check the listed sites, enable it, then reload the page. These rules and
 styles are independent of **Ads & trackers** and never run in private Spaces.
+The **Extensions** button after the address bar opens your list. Pin an
+extension to the toolbar, change its enabled state or open a supported
+popup. Pinning alone never grants access.
 
 ## Keep profiles and Spaces separate
 

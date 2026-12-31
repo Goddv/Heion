@@ -4,8 +4,7 @@ use super::*;
 
 mod resize;
 pub(crate) use resize::{
-    STEP as RESIZE_STEP, draw_axis_grip, draw_grip, reset_sidebar_width, resize_axis_delta,
-    resize_delta,
+    STEP as RESIZE_STEP, draw_axis_grip, reset_sidebar_width, resize_axis_delta,
 };
 
 /// Snap a rect in points to the physical pixel grid, so shapes drawn in
@@ -459,13 +458,24 @@ pub(super) fn sidebar_body(
         // The overlay moves its whole body. Use the settled origin to choose
         // a row and inset so the controls travel with it from the first frame.
         let sidebar_left = ui.ctx().content_rect().left() + f32::from(SIDEBAR_MARGIN.left);
-        let button_count = 3
+        let button_count = 4
             + usize::from(chrome.settings.show_forward_button)
             + usize::from(chrome.settings.show_reload_button);
+        // Back and Forward use 18 point glyphs, one more than the other tools.
+        let extra = if chrome.settings.show_forward_button {
+            2.
+        } else {
+            1.
+        };
         let offset = chrome
             .window_controls
             .map(|controls| {
-                sidebar_nav_offset(controls, sidebar_left, ui.max_rect().width(), button_count)
+                sidebar_nav_offset(
+                    controls,
+                    sidebar_left,
+                    ui.max_rect().width() - extra,
+                    button_count,
+                )
             })
             .unwrap_or_default();
         // A compact titlebar can place the shared row above the body's margin.
@@ -506,9 +516,7 @@ pub(super) fn sidebar_body(
             clip.min.x = clip.min.x.max(controls.right() + 8.0);
         }
         nav.set_clip_rect(clip);
-        // The study's nav icons sit shoulder to shoulder — five 26pt boxes in a
-        // row, no gap. egui's own 8pt item spacing put 32 points between them,
-        // which is what pushed the fifth off the end of a 226-point column.
+        // The six navigation controls fit the minimum width without gaps.
         nav.spacing_mut().item_spacing.x = 0.0;
         {
             let ui = &mut nav;
@@ -518,6 +526,17 @@ pub(super) fn sidebar_body(
 
             toggle_sidebar(ui, chrome, actions);
             navigation(ui, chrome, actions);
+            // Reserve the puzzle and the star even at minimum width.
+            let pins = (ui.available_width() / extension_menu::BUTTON).floor() as usize;
+            let offer = extension_menu::Offer::current(chrome.browser, chrome.extensions);
+            extension_menu::draw(
+                ui,
+                chrome,
+                actions,
+                pins.saturating_sub(2),
+                offer.as_ref(),
+                false,
+            );
             star = draw_favourite_star(ui, chrome, actions);
         }
         ui.advance_cursor_after_rect(row);

@@ -2,9 +2,11 @@
 //! Keep the validated source files so opening a profile never follows a path
 //! from an extension and changing the original folder cannot expand a grant.
 
+pub(crate) mod action;
 mod css;
 mod manifest;
 mod scope;
+pub(crate) mod stores;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -22,16 +24,23 @@ type Files = BTreeMap<String, String>;
 struct Snapshot<T> {
     id: u64,
     enabled: bool,
+    #[serde(default)]
+    pinned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    listing: Option<String>,
     files: T,
 }
 
 #[derive(Debug)]
 pub(crate) struct Entry {
     pub id: u64,
+    pub listing: Option<String>,
     pub name: String,
     pub version: String,
     pub manifest_version: u8,
     pub enabled: bool,
+    pub pinned: bool,
+    pub action: Option<action::Action>,
     pub hosts: Vec<String>,
     pub styles: usize,
     pub rules: usize,
@@ -57,7 +66,13 @@ impl Extensions {
         let saved: Vec<Snapshot<Files>> = crate::store::load_or_default(path.clone());
         let mut entries = Vec::new();
         for snapshot in saved.into_iter().take(MAX_INSTALLED) {
-            let Snapshot { id, enabled, files } = snapshot;
+            let Snapshot {
+                id,
+                enabled,
+                pinned,
+                files,
+                listing,
+            } = snapshot;
             if id == 0 || entries.iter().any(|entry: &Entry| entry.id == id) {
                 continue;
             }
@@ -67,7 +82,11 @@ impl Extensions {
                     .cloned()
                     .ok_or_else(|| format!("Missing {name}"))
             }) {
-                Ok(entry) => entries.push(entry),
+                Ok(mut entry) => {
+                    entry.pinned = pinned;
+                    entry.listing = listing.and_then(|link| stores::canonical(&link).ok());
+                    entries.push(entry);
+                },
                 Err(error) => log::warn!("Skipped invalid extension {id}: {error}"),
             }
         }
@@ -85,6 +104,8 @@ impl Extensions {
             .map(|entry| Snapshot {
                 id: entry.id,
                 enabled: entry.enabled,
+                pinned: entry.pinned,
+                listing: entry.listing.clone(),
                 files: &entry.files,
             })
             .collect();
@@ -95,13 +116,26 @@ impl Extensions {
         }
     }
 
-    /// Called only from the user's directory picker. Show the requested sites
-    /// before the separate, explicit Enable action.
-    pub fn install(&mut self, directory: &Path) -> Result<(), String> {
+    pub fn check_capacity(&self) -> Result<(), String> {
         if self.entries.len() >= MAX_INSTALLED {
             return Err("This profile already has 16 extensions. Remove one first.".into());
         }
-        let id = self
+        Ok(())
+    }
+
+    /// Called only from the user's directory picker. Show the requested sites
+    /// before the separate, explicit Enable action.
+    pub fn install(&mut self, directory: &Path) -> Result<(), String> {
+        self.check_capacity()?;
+        let entry = manifest::read(0, false, |name| manifest::local_file(directory, name))?;
+        self.add(entry)
+    }
+
+    /// Assign an ID on the UI thread after import. A folder may have been
+    /// added or removed while the store request was running.
+    pub fn add(&mut self, mut entry: Entry) -> Result<(), String> {
+        self.check_capacity()?;
+        entry.id = self
             .entries
             .iter()
             .map(|entry| entry.id)
@@ -109,9 +143,10 @@ impl Extensions {
             .unwrap_or(0)
             .checked_add(1)
             .ok_or("Could not assign an extension ID.")?;
-        let entry = manifest::read(id, false, |name| manifest::local_file(directory, name))?;
-        if self.entries.iter().any(|old| old.name == entry.name) {
-            return Err("An extension with this name is already installed. Remove it before importing a new copy.".into());
+        if self.entries.iter().any(|old| {
+            old.name == entry.name || (entry.listing.is_some() && old.listing == entry.listing)
+        }) {
+            return Err("This extension or one with the same name is already installed. Remove it before importing a new copy.".into());
         }
         self.entries.push(entry);
         self.save().inspect_err(|_| {
@@ -131,6 +166,13 @@ impl Extensions {
         let old = std::mem::replace(&mut self.entries[index].enabled, enabled);
         self.save()
             .inspect_err(|_| self.entries[index].enabled = old)
+    }
+
+    pub fn set_pinned(&mut self, id: u64, pinned: bool) -> Result<(), String> {
+        let index = self.index(id)?;
+        let old = std::mem::replace(&mut self.entries[index].pinned, pinned);
+        self.save()
+            .inspect_err(|_| self.entries[index].pinned = old)
     }
 
     pub fn remove(&mut self, id: u64) -> Result<(), String> {

@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+### Extensions
+
+- The Extensions button after the address bar opens the installed list.
+  Enable or disable an extension, or pin it to the toolbar independently
+  of site access. Pins belong to the profile. Private Spaces exclude them.
+- Display supported Manifest V3 `action` and V2 `browser_action` titles,
+  PNG icons and local popups using native controls. Popups support text,
+  expandable sections and HTTPS links. Scripts and forms are unsupported.
+- Open either store from the Extensions menu. Install compatible items
+  from Chrome Web Store and Firefox Add-ons listings using **Install in
+  Heion**. Settings → Websites → Extensions includes direct installs for
+  two examples and an optional link field. Check CRX3 signatures and the requested
+  ID for Chrome, or the public listing’s SHA-256 and size for Firefox.
+  Downloads use bounded HTTPS requests without browser cookies. Keep the
+  original listing link and leave imported extensions disabled for review.
+- Try a sample reading style or seek in a buffered video on
+  `heion://updates`. Both examples run locally without changing settings.
+
+### Calls and streaming
+
+- Encode and decode WebRTC audio with ropus, keeping the Opus RTP format.
+  File and streaming playback retain the platform decoders.
+- Media Source playback waits at gaps, resumes when more media arrives
+  and honours the latest seek during rapid scrubbing. Appending after
+  `endOfStream()` can restart the pipeline at the previous playhead.
+- Read metadata from the initial segment. Preserve tracks across compatible
+  `changeType()` calls. Handle MP4 edit lists, signed timestamp offsets,
+  sequence appends, keyframe windows and replaced frames. Streams without
+  a stated end report infinite duration until the end is known.
+- Stop delaying page load on attachment. Deliver abort and update-end
+  events when removing a buffer during an append. Keep buffered data
+  and bound audio queues when routing a stream into Web Audio.
+- Wake waiting feeds when samples arrive or a stream closes. Release
+  queued media, sockets and threads on removal or permanent document
+  unload. Avoid lock conflicts when closing during seeks, failed appends
+  and track selection.
+
 ## 0.3.1 — 31 December 2026
 
 ### Try the sidebar handle

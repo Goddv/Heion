@@ -30,6 +30,47 @@ fn source(dir: &std::path::Path, value: &Value) {
 }
 
 #[test]
+fn pinning_stays_with_a_profile_and_never_grants_site_access() {
+    let root = tempdir().unwrap();
+    let package = root.path().join("package");
+    let file = root.path().join("a/extensions.json");
+    let profile = Some(file.clone());
+    source(&package, &manifest(3));
+    let mut ext = Extensions::from_path(profile.clone());
+    ext.install(&package).unwrap();
+    let id = ext.all()[0].id;
+    assert!(!ext.all()[0].pinned);
+    ext.set_pinned(id, true).unwrap();
+    let mut ext = Extensions::from_path(profile.clone());
+    assert!(ext.all()[0].pinned);
+    assert!(!ext.all()[0].enabled);
+    assert!(
+        ext.css_for(&page("https://example.com/books/"), false)
+            .is_empty()
+    );
+    let mut other = Extensions::from_path(Some(root.path().join("b/extensions.json")));
+    other.install(&package).unwrap();
+    assert!(!other.all()[0].pinned);
+
+    ext.set_enabled(id, true).unwrap();
+    ext.set_pinned(id, false).unwrap();
+    let mut ext = Extensions::from_path(profile.clone());
+    assert!(!ext.all()[0].pinned);
+    assert!(ext.all()[0].enabled);
+    ext.path = None;
+    assert!(ext.set_pinned(id, true).is_err());
+    assert!(!ext.all()[0].pinned);
+
+    // A snapshot from before the toolbar carried no pin state.
+    let mut legacy: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    legacy[0].as_object_mut().unwrap().remove("pinned");
+    fs::write(file, legacy.to_string()).unwrap();
+    let ext = Extensions::from_path(profile);
+    assert!(!ext.all()[0].pinned);
+    assert!(ext.all()[0].enabled);
+}
+
+#[test]
 fn import_is_reviewed_then_scoped_and_frozen_in_one_profile() {
     for version in [2, 3] {
         let root = tempdir().unwrap();

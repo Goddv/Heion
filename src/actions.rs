@@ -464,9 +464,35 @@ impl RunningApp {
                 state.blocking.borrow_mut().reset_exceptions();
                 state.window.request_redraw();
             },
+            UiAction::InstallStoreExtension(link) => {
+                let mut browser = state.browser.borrow_mut();
+                if browser.workspaces[browser.active_workspace].private {
+                    return;
+                }
+                if let Err(error) = state.extensions.borrow().check_capacity() {
+                    browser.extension_error = Some(error);
+                    state.window.request_redraw();
+                } else if !browser.extension_installing {
+                    let proxy = self.animation_waker.0.clone();
+                    let started = std::thread::Builder::new()
+                        .name("Extension download".into())
+                        .spawn(move || {
+                            let result = extensions::stores::download(&link).map(Box::new);
+                            let _ = proxy.send_event(WakerEvent::ExtensionFetched(result));
+                        });
+                    browser.extension_installing = started.is_ok();
+                    browser.extension_error = started.err().map(|error| error.to_string());
+                    state.window.request_redraw();
+                }
+            },
             UiAction::ChooseExtensionFolder => self.pick_folder(Picked::ExtensionFolder),
             UiAction::SetExtensionEnabled { id, enabled } => {
                 let result = state.extensions.borrow_mut().set_enabled(id, enabled);
+                state.browser.borrow_mut().extension_error = result.err();
+                state.window.request_redraw();
+            },
+            UiAction::SetExtensionPinned { id, pinned } => {
+                let result = state.extensions.borrow_mut().set_pinned(id, pinned);
                 state.browser.borrow_mut().extension_error = result.err();
                 state.window.request_redraw();
             },

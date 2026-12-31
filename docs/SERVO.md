@@ -11,6 +11,15 @@ on top, for a change not yet moved to the fork. The build keeps its managed
 checkout beside the main Heion checkout, for example at `../Heion-servo`.
 Cargo's output stays in `CARGO_TARGET_DIR`.
 
+The development build applies two local patches in [patches/servo](../patches/servo)
+after combining upstream `672bd9fc200` with fork `5421287aff3`. One handles
+stream lifetimes, signed offsets, range intersection and Web Audio. The
+other uses [ropus](https://docs.rs/ropus/0.14.0/ropus/) for both directions
+of WebRTC audio. GStreamer still resamples input, carries standard Opus
+packets over RTP and plays ordinary files. The call encoder uses 20 ms
+frames at 48 kHz. Keep the system Opus plugin for ordinary playback and
+interoperability tests.
+
 The [merge for Heion 0.3.1](https://github.com/Goddv/servo/commit/5421287aff3)
 on 31 December 2026 brought the fork up to upstream commit
 [2c834529f92](https://github.com/servo/servo/commit/2c834529f92). It clashed
@@ -479,8 +488,32 @@ deadlock during separate audio and video initialization and corrects the
 source-buffer update, abort, removal, and seek behavior needed for adaptive
 playback. It also keeps the duration a page sets, takes its locks in one order
 when a seek meets an append, and waits for an element that is linked but not
-started yet. It gives compressed video a 128 MiB per-buffer limit and retains
-the 16 MiB audio limit.
+started yet. Samples that arrive while the feed hands over earlier ones reach
+the player at once instead of after the feed's one-second wait, and closing a
+player ends its once-a-second readiness check instead of waiting for it. The
+patch gives compressed video a 128 MiB per-buffer limit and retains the 16 MiB
+audio limit.
+
+Closing a player can meet its other threads at any moment, so three more
+changes keep the order of their locks. A media source releases its own lock
+before it detaches from the player, because a seek takes the two the other way
+round. A failed append releases its source buffer's lock before it reports to
+the media source, because closing takes those two the other way round.
+GstPlay selects tracks from a streaming thread only when nobody changes the
+player's state at the time. Otherwise its own thread selects them afterwards.
+
+A track feed holds a reference to its source buffer for as long as it runs, so
+a feed that kept waiting for data would keep a closed stream in memory. Once
+its source buffer has left the media source, a feed hands over what it has,
+ends and drops its media. It isn't cut short, because the macOS decoder can wait
+for more input while the player stops.
+
+The source tracks continuous playable ranges separately from the reported
+duration. A gap pauses the pipeline and an append can resume it. Reopening
+an ended source clears stale EOS state without superseding a newer seek.
+Frame processing handles append windows, signed offsets, keyframe boundaries,
+overlap and sequence mode. MP4 edit lists adjust the timeline. Unspecified
+durations remain infinite until the page or the stream supplies an end.
 
 During a seek, MSE wakes the track feed before joining it. GstPlay can
 flush a stream when the pending pause needs data from the new position.
@@ -500,8 +533,12 @@ export CARGO_TARGET_DIR="/absolute/path/to/existing/heion-target"
 ./scripts/bundle-macos.sh --dmg --features engine-downloads,media-source
 ```
 
-This build targets window-based MSE with fragmented MP4 and WebM. Worker MSE,
-`ManagedMediaSource`, and switching the MIME type of an existing source buffer
-remain outside the implementation. On macOS and Windows, the MSE capability
+This build targets window-based MSE with fragmented MP4 and WebM. It reads
+initialization metadata before the first samples and supports compatible
+`changeType()` calls. Permanent document unload releases the player and
+its queued media. On macOS, stop wakes VideoToolbox before the decoder
+deactivates its output pad, even when the source has already detached.
+Worker MSE, `ManagedMediaSource` and mid-stream codec
+switches remain outside the implementation. On macOS and Windows, the MSE capability
 check reports H.264 and VP9 when supported by the runtime. AV1 via MSE remains
 disabled while the decoder path is unstable.

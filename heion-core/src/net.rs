@@ -1,4 +1,4 @@
-//! A small HTTPS client, for the one thing Heion fetches on its own account.
+//! A small HTTPS client, for downloads outside a page, such as wallpapers and extensions.
 //!
 //! Every other request in this browser is the engine's: Servo fetches for a
 //! page, with that page's cookies and its own cache. A wallpaper has no page
@@ -63,6 +63,18 @@ pub fn get_with_timeout(
     limit: usize,
     timeout: Duration,
 ) -> Result<Response, String> {
+    get_restricted(url, accept, limit, timeout, |_| true)
+}
+
+/// Validate each destination before making the request, including redirects.
+/// Store installs must stay on the corresponding store's download hosts.
+pub fn get_restricted(
+    url: &str,
+    accept: &str,
+    limit: usize,
+    timeout: Duration,
+    allowed: impl Fn(&url::Url) -> bool,
+) -> Result<Response, String> {
     let mut target = url::Url::parse(url).map_err(|error| format!("{url}: {error}"))?;
     // One deadline for the whole thing, not one per hop: five redirects each
     // taking their own sweet time is the same wait as one that never ends.
@@ -70,6 +82,9 @@ pub fn get_with_timeout(
     for _ in 0..MAX_HOPS {
         if Instant::now() >= deadline {
             return Err(format!("{url}: took too long"));
+        }
+        if !allowed(&target) {
+            return Err("Unexpected download destination.".into());
         }
         let response = fetch_once(&target, accept, limit, deadline)?;
         match response {

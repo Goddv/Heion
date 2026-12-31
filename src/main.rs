@@ -498,7 +498,9 @@ enum WakerEvent {
     /// changed.
     #[cfg(all(unix, not(target_os = "macos")))]
     Desktop(freedesktop::Event),
-    /// A file chosen for one of the settings page's imports, or none.
+
+    ExtensionFetched(Result<Box<extensions::Entry>, String>),
+    /// A file chosen for one of the settings page imports, or none.
     FilePicked(Picked, Option<std::path::PathBuf>),
     #[cfg(feature = "engine-downloads")]
     Download(downloads::Event),

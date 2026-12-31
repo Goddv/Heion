@@ -2,7 +2,7 @@ use egui::collapsing_header::CollapsingState;
 use egui::text::LayoutJob;
 use egui::{
     Align, Color32, CursorIcon, FontId, Frame, Layout, Margin, Rect, RichText, ScrollArea, Sense,
-    Shape, Stroke, StrokeKind, TextFormat, Ui, UiBuilder, vec2,
+    Shape, Stroke, TextFormat, Ui, UiBuilder, vec2,
 };
 
 use crate::glass;

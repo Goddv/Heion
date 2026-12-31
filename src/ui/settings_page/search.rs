@@ -64,7 +64,7 @@ const TASKS: &[Task] = &[
         "site-permissions-title",
         "permissions"
     ),
-    task!(Websites, "extensions", "extensions-title", "extensions"; "extensions-load"),
+    task!(Websites, "extensions", "extensions-title", "extensions"; "extensions-load", "extensions-chrome", "extensions-firefox", "extensions-store-url", "extensions-install"),
     task!(
         Websites,
         "protocols",
@@ -270,6 +270,9 @@ mod tests {
             ("site permissions", "site-permissions-title"),
             ("ad blocker", "blocking-title"),
             ("load unpacked", "extensions-title"),
+            ("Chrome Web Store", "extensions-title"),
+            ("Firefox Add-ons", "extensions-title"),
+            ("install extension", "extensions-title"),
             ("motion", "settings-motion"),
         ] {
             let hits = rank(q, &entries, true, true);

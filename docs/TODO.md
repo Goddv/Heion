@@ -173,8 +173,11 @@ regression fixture and run the affected
   routes through `createMediaElementSource()` can be heard with Ogg and MP3
   files, but not with a WAV file. Seen with 48 kHz mono and stereo files.
 - [ ] **Media gaps.** Broader MSE coverage (workers, `ManagedMediaSource`,
-  `changeType`, AV1), screen sharing and DRM. Record the Servo issue and a
-  regression test for each.
+  cross-codec `changeType`, AV1), screen sharing and DRM. Record the Servo issue and a
+  regression test for each. Check playback quality counters, track lists,
+  network and decode end errors, MIME validation, buffered object identity
+  and revocation before opening. Repeat call and streaming smoke tests on
+  Linux and Windows with the local engine patches.
 - [ ] **Custom number styles and containment.** Lists and counters work with
   the predefined styles. `@counter-style` rules, `contain: style` and
   `content-visibility`, which also limits counters, are still off in Servo.
@@ -188,9 +191,15 @@ regression fixture and run the affected
   cosmetic filters and extension styles under strict `style-src`. Evaluate
   a browser-owned stylesheet that preserves the site’s policy and avoids
   reports for browser styles.
-- [ ] **Extensions.** Extend the [supported subset](EXTENSIONS.md) with
-  explicit permission review, isolated execution and lifecycle tests before
-  supporting scripts, messaging or background workers.
+- [x] **Store imports.** Install compatible styles and static blocking rules
+  directly from Chrome Web Store or Firefox Add-ons listings. Review
+  sites before enabling each import.
+- [x] **Extension controls.** Pin and toggle imports from the toolbar.
+  Show supported text, links and expandable sections in local popups.
+- [ ] **Extensions.** Add update and revocation checks with permission
+  changes reviewed before updating. Extend the [supported subset](EXTENSIONS.md)
+  with isolated execution and lifecycle tests before supporting scripts,
+  messaging or background workers.
 - [ ] **Sync.** Define the sync data model and conflict handling.
 
 ## 5. Verify by hand

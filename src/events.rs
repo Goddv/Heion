@@ -1806,6 +1806,13 @@ impl ApplicationHandler<WakerEvent> for App {
                 }
                 app.state.window.request_redraw();
             },
+            WakerEvent::ExtensionFetched(result) => {
+                let result = result.and_then(|entry| app.state.extensions.borrow_mut().add(*entry));
+                let mut browser = app.state.browser.borrow_mut();
+                browser.extension_installing = false;
+                browser.extension_error = result.err();
+                app.state.window.request_redraw();
+            },
             WakerEvent::FilePicked(picked, path) => {
                 if let Some(path) = path {
                     app.file_picked(picked, path);

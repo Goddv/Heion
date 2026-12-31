@@ -1,5 +1,4 @@
-//! Shared by the site prompt and the offline example on the Updates page.
-//! No permission request, device or profile is accessible from the example.
+//! Permission prompts for the requesting site.
 
 use egui::{Align, FontId, Label, Layout, Rect, RichText, Ui, UiBuilder, vec2};
 use servo::PermissionFeature;

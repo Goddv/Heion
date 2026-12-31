@@ -5,6 +5,8 @@ use super::*;
 pub(super) const HEIGHT: f32 = 54.;
 const CLUSTER: f32 = 104.;
 const ADDRESS_MIN: f32 = 292.;
+const GAP: f32 = 3.;
+const SLOT: f32 = extension_menu::BUTTON + GAP;
 
 fn room(window: Rect, sidebar: f32, end: Option<Rect>) -> Rect {
     let right = end.map_or(window.right(), |buttons| buttons.left().min(window.right()));
@@ -15,7 +17,7 @@ fn room(window: Rect, sidebar: f32, end: Option<Rect>) -> Rect {
 }
 
 fn fits(row: Rect) -> bool {
-    row.width() >= 2. * CLUSTER + ADDRESS_MIN
+    row.width() >= 2. * CLUSTER + ADDRESS_MIN + SLOT
 }
 
 pub(super) fn available(ctx: &egui::Context, chrome: &ChromeContext) -> bool {
@@ -30,9 +32,18 @@ pub(super) fn available(ctx: &egui::Context, chrome: &ChromeContext) -> bool {
         ))
 }
 
-fn address_rect(row: Rect) -> Rect {
-    let width = (row.width() - 2. * CLUSTER).clamp(0., 680.);
-    Rect::from_center_size(row.center(), vec2(width, 34.)).round_ui()
+/// Keep the address centred while it fits. Extra pins stay in the menu
+/// when showing them would take room reserved for the address or navigation.
+fn address_rect(row: Rect, wanted: usize) -> (Rect, usize) {
+    let spare = row.width() - 2. * CLUSTER - SLOT;
+    let pins = wanted.min(((spare - ADDRESS_MIN) / SLOT).floor() as usize);
+    let width = (spare - pins as f32 * SLOT).clamp(0., 680.);
+    let end = row.right() - CLUSTER - (pins + 1) as f32 * SLOT;
+    let centre = pos2(row.center().x.min(end - width * 0.5), row.center().y);
+    (
+        Rect::from_center_size(centre, vec2(width, 34.)).round_ui(),
+        pins,
+    )
 }
 
 pub(super) fn draw(
@@ -72,7 +83,16 @@ pub(super) fn draw(
             ui.disable();
         }
     };
-    let address = address_rect(row);
+    let offer = extension_menu::Offer::current(chrome.browser, chrome.extensions);
+    let mut available = row;
+    if let Some(offer) = &offer {
+        let width = offer.width(root) + GAP;
+        // Narrow toolbars still offer the install action in the puzzle menu.
+        if row.width() - width >= 2. * CLUSTER + ADDRESS_MIN + SLOT {
+            available.max.x -= width;
+        }
+    }
+    let (address, pins) = address_rect(available, extension_menu::pins(chrome).count());
     let mut left = root.new_child(
         egui::UiBuilder::new()
             .id_salt("navigation")
@@ -92,6 +112,26 @@ pub(super) fn draw(
     prepare(&mut centre);
     draw_address_pill(&mut centre, chrome, actions, address.height());
 
+    let mut extensions = root.new_child(
+        egui::UiBuilder::new()
+            .id_salt("extension_actions")
+            .max_rect(Rect::from_min_max(
+                pos2(address.right() + 8., row.top()),
+                pos2(row.right() - CLUSTER + 8., row.bottom()),
+            ))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    prepare(&mut extensions);
+    extensions.spacing_mut().item_spacing.x = GAP;
+    extension_menu::draw(
+        &mut extensions,
+        chrome,
+        actions,
+        pins,
+        offer.as_ref(),
+        available != row,
+    );
+
     let mut right = root.new_child(
         egui::UiBuilder::new()
             .id_salt("page_actions")
@@ -102,7 +142,7 @@ pub(super) fn draw(
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     prepare(&mut right);
-    right.spacing_mut().item_spacing.x = 3.;
+    right.spacing_mut().item_spacing.x = GAP;
     let palette = chrome.palette;
     let web = chrome
         .browser
@@ -246,16 +286,20 @@ mod tests {
                         vec2(reserved, 40.),
                     );
                     let row = room(win, sidebar, Some(end));
-                    let field = address_rect(row);
-                    assert_eq!(fits(row), field.width() >= ADDRESS_MIN);
-                    if fits(row) {
-                        assert!(
-                            field.left() >= row.left() + CLUSTER
-                                && field.right() <= row.right() - CLUSTER
-                        );
-                        assert!(row.right() < end.left());
-                        assert!(field.width() <= 680.);
-                        assert!(field.bottom() < win.top() + HEIGHT);
+                    for wanted in [0, 1, 4, 16] {
+                        let (field, pins) = address_rect(row, wanted);
+                        assert_eq!(fits(row), field.width() >= ADDRESS_MIN);
+                        if fits(row) {
+                            assert!(pins <= wanted);
+                            assert!(pins == wanted || field.width() < ADDRESS_MIN + SLOT);
+                            assert!(field.left() >= row.left() + CLUSTER);
+                            assert!(
+                                field.right() + (pins + 1) as f32 * SLOT <= row.right() - CLUSTER
+                            );
+                            assert!(row.right() < end.left());
+                            assert!(field.width() <= 680.);
+                            assert!(field.bottom() < win.top() + HEIGHT);
+                        }
                     }
                 }
             }

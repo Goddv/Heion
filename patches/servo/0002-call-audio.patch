@@ -1,0 +1,453 @@
+diff --git a/components/media/backends/gstreamer/Cargo.toml b/components/media/backends/gstreamer/Cargo.toml
+index d73be8615f2..cbab76c2b8e 100644
+--- a/components/media/backends/gstreamer/Cargo.toml
++++ b/components/media/backends/gstreamer/Cargo.toml
+@@ -45,6 +45,7 @@ servo-media-player = { workspace = true }
+ servo-media-streams = { workspace = true }
+ servo-media-traits = { workspace = true }
+ servo-media-webrtc = { workspace = true }
++ropus = "0.14"
+ sonora = "0.3.0"
+ url = { workspace = true }
+ webrtc = { workspace = true }
+diff --git a/components/media/backends/gstreamer/call_opus.rs b/components/media/backends/gstreamer/call_opus.rs
+new file mode 100644
+index 00000000000..fb903bb461c
+--- /dev/null
++++ b/components/media/backends/gstreamer/call_opus.rs
+@@ -0,0 +1,335 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++//! Opus for WebRTC. Instantiate these elements directly so file playback and
++//! MediaSource still use the system's normal decoder selection.
++
++use std::sync::{LazyLock, Mutex};
++
++use byte_slice_cast::{AsMutSliceOf, AsSliceOf};
++use gstreamer as gst;
++use gstreamer_audio::prelude::*;
++use gstreamer_audio::subclass::prelude::*;
++use gstreamer_audio::{AUDIO_FORMAT_S16, AudioInfo};
++use ropus::{Application, Bitrate, Channels, DecodeMode};
++
++const RATE: u32 = 48_000;
++const FRAME: i32 = 960; // 20 ms per channel
++const MAX_DECODED: usize = 5760; // 120 ms per channel
++const MAX_PAYLOAD: usize = 1150; // leave room for RTP headers in a 1200-byte packet
++
++fn raw_caps() -> gst::Caps {
++    gstreamer_audio::AudioCapsBuilder::new()
++        .format(AUDIO_FORMAT_S16)
++        .layout(gstreamer_audio::AudioLayout::Interleaved)
++        .rate(RATE as i32)
++        .channels_range(1..=2)
++        .build()
++}
++
++fn opus_caps() -> gst::Caps {
++    gst::Caps::builder("audio/x-opus")
++        .field("channel-mapping-family", 0i32)
++        .build()
++}
++
++fn templates(sink: &gst::Caps, src: &gst::Caps) -> [gst::PadTemplate; 2] {
++    [
++        gst::PadTemplate::new(
++            "sink",
++            gst::PadDirection::Sink,
++            gst::PadPresence::Always,
++            sink,
++        )
++        .unwrap(),
++        gst::PadTemplate::new("src", gst::PadDirection::Src, gst::PadPresence::Always, src)
++            .unwrap(),
++    ]
++}
++
++mod imp {
++    use super::*;
++
++    #[derive(Default)]
++    pub struct Encoder {
++        codec: Mutex<Option<Box<ropus::Encoder>>>,
++    }
++
++    #[glib::object_subclass]
++    impl ObjectSubclass for Encoder {
++        const NAME: &'static str = "ServoWebRtcOpusEncoder";
++        type Type = super::Encoder;
++        type ParentType = gstreamer_audio::AudioEncoder;
++    }
++
++    impl ObjectImpl for Encoder {}
++    impl GstObjectImpl for Encoder {}
++
++    impl ElementImpl for Encoder {
++        fn pad_templates() -> &'static [gst::PadTemplate] {
++            static PADS: LazyLock<[gst::PadTemplate; 2]> =
++                LazyLock::new(|| templates(&raw_caps(), &opus_caps()));
++            &*PADS
++        }
++    }
++
++    impl AudioEncoderImpl for Encoder {
++        fn set_format(&self, info: &AudioInfo) -> Result<(), gst::LoggableError> {
++            let channels = match info.channels() {
++                1 => Channels::Mono,
++                2 => Channels::Stereo,
++                _ => {
++                    return Err(gst::loggable_error!(
++                        gst::CAT_RUST,
++                        "Expected mono or stereo"
++                    ));
++                },
++            };
++            let codec = ropus::Encoder::builder(RATE, channels, Application::Voip)
++                .bitrate(Bitrate::Bits(32_000 * info.channels()))
++                .complexity(5)
++                .build()
++                .map_err(|e| gst::loggable_error!(gst::CAT_RUST, "Opus encoder: {e}"))?;
++            let mut caps = opus_caps();
++            caps.make_mut().set("rate", RATE as i32);
++            caps.make_mut().set("channels", info.channels() as i32);
++            let encoder = self.obj();
++            encoder.set_frame_samples_min(FRAME);
++            encoder.set_frame_samples_max(FRAME);
++            encoder.set_frame_max(1);
++            encoder.set_hard_min(true);
++            encoder.set_drainable(false);
++            encoder
++                .set_output_format(&caps)
++                .map_err(|e| gst::loggable_error!(gst::CAT_RUST, "Opus output: {e}"))?;
++            *self.codec.lock().unwrap() = Some(Box::new(codec));
++            Ok(())
++        }
++
++        fn handle_frame(
++            &self,
++            buffer: Option<&gst::Buffer>,
++        ) -> Result<gst::FlowSuccess, gst::FlowError> {
++            let Some(buffer) = buffer else {
++                return Ok(gst::FlowSuccess::Ok);
++            };
++            let mut packet = vec![0u8; MAX_PAYLOAD];
++            let size = {
++                let input = buffer.map_readable().map_err(|_| gst::FlowError::Error)?;
++                let pcm = input
++                    .as_slice()
++                    .as_slice_of::<i16>()
++                    .map_err(|_| gst::FlowError::Error)?;
++                self.codec
++                    .lock()
++                    .unwrap()
++                    .as_mut()
++                    .ok_or(gst::FlowError::NotNegotiated)?
++                    .encode(pcm, &mut packet)
++                    .map_err(|_| gst::FlowError::Error)?
++            };
++            packet.truncate(size);
++            self.obj()
++                .finish_frame(Some(gst::Buffer::from_mut_slice(packet)), FRAME)
++        }
++    }
++
++    #[derive(Default)]
++    pub struct Decoder {
++        codec: Mutex<Option<Box<ropus::Decoder>>>,
++    }
++
++    #[glib::object_subclass]
++    impl ObjectSubclass for Decoder {
++        const NAME: &'static str = "ServoWebRtcOpusDecoder";
++        type Type = super::Decoder;
++        type ParentType = gstreamer_audio::AudioDecoder;
++    }
++
++    impl ObjectImpl for Decoder {}
++    impl GstObjectImpl for Decoder {}
++
++    impl ElementImpl for Decoder {
++        fn pad_templates() -> &'static [gst::PadTemplate] {
++            static PADS: LazyLock<[gst::PadTemplate; 2]> =
++                LazyLock::new(|| templates(&opus_caps(), &raw_caps()));
++            &*PADS
++        }
++    }
++
++    impl AudioDecoderImpl for Decoder {
++        fn set_format(&self, caps: &gst::Caps) -> Result<(), gst::LoggableError> {
++            let (channels, info) = output_format(caps)
++                .map_err(|e| gst::loggable_error!(gst::CAT_RUST, "PCM format: {e}"))?;
++            let codec = ropus::Decoder::new(RATE, channels)
++                .map_err(|e| gst::loggable_error!(gst::CAT_RUST, "Opus decoder: {e}"))?;
++            let decoder = self.obj();
++            decoder.set_plc_aware(true);
++            decoder.set_plc(true);
++            decoder.set_drainable(false);
++            decoder
++                .set_output_format(&info)
++                .map_err(|e| gst::loggable_error!(gst::CAT_RUST, "PCM output: {e}"))?;
++            *self.codec.lock().unwrap() = Some(Box::new(codec));
++            Ok(())
++        }
++
++        fn handle_frame(
++            &self,
++            buffer: Option<&gst::Buffer>,
++        ) -> Result<gst::FlowSuccess, gst::FlowError> {
++            let Some(buffer) = buffer else {
++                return Ok(gst::FlowSuccess::Ok);
++            };
++            let mut output = self
++                .obj()
++                .allocate_output_buffer(MAX_DECODED * 2 * size_of::<i16>());
++            let size = {
++                let packet = buffer.map_readable().map_err(|_| gst::FlowError::Error)?;
++                let mut out = output
++                    .make_mut()
++                    .map_writable()
++                    .map_err(|_| gst::FlowError::Error)?;
++                let pcm = out
++                    .as_mut_slice()
++                    .as_mut_slice_of::<i16>()
++                    .map_err(|_| gst::FlowError::Error)?;
++                let mut state = self.codec.lock().unwrap();
++                let decoder = state.as_mut().ok_or(gst::FlowError::NotNegotiated)?;
++                // A zero-size packet asks Ropus for packet loss concealment.
++                // Treat a damaged packet as a loss instead of ending the call.
++                let frames = decoder
++                    .decode(&packet, pcm, DecodeMode::Normal)
++                    .or_else(|_| decoder.decode(&[], pcm, DecodeMode::Normal))
++                    .map_err(|_| gst::FlowError::Error)?;
++                frames * decoder.channels().count() * size_of::<i16>()
++            };
++            output.make_mut().set_size(size);
++            self.obj().finish_frame(Some(output), 1)
++        }
++    }
++}
++
++glib::wrapper! {
++    pub struct Encoder(ObjectSubclass<imp::Encoder>)
++        @extends gstreamer_audio::AudioEncoder, gst::Element, gst::Object;
++}
++
++glib::wrapper! {
++    pub struct Decoder(ObjectSubclass<imp::Decoder>)
++        @extends gstreamer_audio::AudioDecoder, gst::Element, gst::Object;
++}
++
++pub(crate) fn encoder() -> gst::Element {
++    glib::Object::new::<Encoder>().upcast()
++}
++
++pub(crate) fn decoder() -> gst::Element {
++    glib::Object::new::<Decoder>().upcast()
++}
++
++// Let decodebin identify the incoming RTP stream and remove its RTP
++// headers. Stop there for Opus, leaving its video path untouched.
++pub(crate) fn incoming_decodebin() -> Result<gst::Element, glib::BoolError> {
++    let bin = gst::ElementFactory::make("decodebin").build()?;
++    let mut caps = bin.property::<gst::Caps>("caps");
++    caps.merge(opus_caps());
++    bin.set_property("caps", caps);
++    Ok(bin)
++}
++
++pub(crate) fn output_format(caps: &gst::CapsRef) -> Result<(Channels, AudioInfo), glib::BoolError> {
++    let channels = match caps
++        .structure(0)
++        .and_then(|s| s.get::<i32>("channels").ok())
++    {
++        Some(1) => Channels::Mono,
++        Some(2) | None => Channels::Stereo,
++        _ => return Err(glib::bool_error!("Expected mono or stereo Opus")),
++    };
++    let info = AudioInfo::builder(AUDIO_FORMAT_S16, RATE, channels.count() as u32).build()?;
++    Ok((channels, info))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn element(name: &str) -> gst::Element {
++        gst::ElementFactory::make(name).build().unwrap()
++    }
++
++    // Exercise RTP negotiation and both interoperability directions. No
++    // audio device, network peer or microphone access is needed.
++    #[test]
++    fn voice_round_trips_through_the_native_opus_codec() {
++        gst::init().unwrap();
++        for channels in [1i32, 2] {
++            round_trip(encoder(), element("opusdec"), channels);
++            round_trip(element("opusenc"), decoder(), channels);
++            round_trip(encoder(), decoder(), channels);
++        }
++    }
++
++    fn round_trip(send: gst::Element, receive: gst::Element, channels: i32) {
++        let pipeline = gst::Pipeline::new();
++        let tone = gst::ElementFactory::make("audiotestsrc")
++            .property("freq", 440f64)
++            .property("samplesperbuffer", 441i32)
++            .property("num-buffers", 60i32)
++            .build()
++            .unwrap();
++        let capture = element("capsfilter");
++        let caps = gst::Caps::builder("audio/x-raw")
++            .field("rate", 44100i32)
++            .field("channels", channels)
++            .build();
++        capture.set_property("caps", caps);
++        let sink = gstreamer_app::AppSink::builder().sync(false).build();
++        let path = [
++            tone,
++            capture,
++            element("audioconvert"),
++            element("audioresample"),
++            send,
++            element("rtpopuspay"),
++            element("rtpopusdepay"),
++            receive,
++            sink.clone().upcast(),
++        ];
++        pipeline.add_many(&path).unwrap();
++        gst::Element::link_many(&path).unwrap();
++        pipeline.set_state(gst::State::Playing).unwrap();
++        let mut signal = Vec::new();
++        while let Some(sample) = sink.try_pull_sample(gst::ClockTime::from_seconds(2)) {
++            let info = AudioInfo::from_caps(sample.caps().unwrap()).unwrap();
++            assert_eq!(info.rate(), RATE);
++            assert_eq!(info.channels(), channels as u32);
++            let buffer = sample.buffer().unwrap();
++            assert!(buffer.pts().is_some());
++            let bytes = buffer.map_readable().unwrap();
++            signal.extend(
++                bytes
++                    .as_slice()
++                    .as_slice_of::<i16>()
++                    .unwrap()
++                    .iter()
++                    .step_by(channels as usize)
++                    .copied(),
++            );
++        }
++        pipeline.set_state(gst::State::Null).unwrap();
++        // Ignore the encoder's initial delay and final padding. A 440 Hz
++        // signal crosses zero from below 176 times in these 400 ms.
++        assert!((26400..=31200).contains(&signal.len()));
++        let crossings = signal[4800..24000]
++            .windows(2)
++            .filter(|s| s[0] < 0 && s[1] >= 0)
++            .count();
++        assert!(
++            (175..=177).contains(&crossings),
++            "Expected a 440 Hz tone, saw {crossings} crossings"
++        );
++    }
++}
+diff --git a/components/media/backends/gstreamer/lib.rs b/components/media/backends/gstreamer/lib.rs
+index be47ebc7cdb..547c6949a2b 100644
+--- a/components/media/backends/gstreamer/lib.rs
++++ b/components/media/backends/gstreamer/lib.rs
+@@ -5,6 +5,7 @@
+ pub mod audio_decoder;
+ pub mod audio_sink;
+ pub mod audio_stream_reader;
++mod call_opus;
+ mod datachannel;
+ mod device_monitor;
+ mod echo;
+diff --git a/components/media/backends/gstreamer/media_stream.rs b/components/media/backends/gstreamer/media_stream.rs
+index ceae8274909..0c560963b94 100644
+--- a/components/media/backends/gstreamer/media_stream.rs
++++ b/components/media/backends/gstreamer/media_stream.rs
+@@ -257,12 +257,13 @@ impl GStreamerMediaStream {
+                 // Negotiate on the sender branch so the preview and Web Audio
+                 // still receive the rate reported by getSettings().
+                 let resample = gstreamer::ElementFactory::make("audioresample").build()?;
+-                let opusenc = gstreamer::ElementFactory::make("opusenc").build()?;
++                let convert = gstreamer::ElementFactory::make("audioconvert").build()?;
++                let opusenc = crate::call_opus::encoder();
+                 let rtpopuspay = gstreamer::ElementFactory::make("rtpopuspay")
+                     .property("mtu", 1200u32)
+                     .build()?;
+                 let queue3 = gstreamer::ElementFactory::make("queue").build()?;
+-                let chain = [&resample, &opusenc, &rtpopuspay, &queue3, &capsfilter];
++                let chain = [&convert, &resample, &opusenc, &rtpopuspay, &queue3, &capsfilter];
+                 pipeline.add_many(chain)?;
+                 gstreamer::Element::link_many(std::iter::once(src).chain(chain))?;
+                 for element in chain.into_iter().rev() {
+diff --git a/components/media/backends/gstreamer/webrtc.rs b/components/media/backends/gstreamer/webrtc.rs
+index 6f1d9c01289..eb21a21be97 100644
+--- a/components/media/backends/gstreamer/webrtc.rs
++++ b/components/media/backends/gstreamer/webrtc.rs
+@@ -940,7 +940,7 @@ fn process_new_stream(
+     if pad.direction() != gstreamer::PadDirection::Src {
+         return;
+     }
+-    let Ok(decoder) = gstreamer::ElementFactory::make("decodebin").build() else {
++    let Ok(decoder) = crate::call_opus::incoming_decodebin() else {
+         return;
+     };
+     decoder.connect_pad_added({
+@@ -975,11 +975,12 @@ fn on_incoming_decodebin_stream(
+     receivers: &RemoteTracks,
+ ) -> WebRtcResult {
+     // The incoming RTP pad can still have template caps. Only once the
+-    // decoder exposes a raw pad can we reliably identify what it carries.
++    // depayloader exposes the codec can we reliably identify what it carries.
+     let caps = pad.current_caps().unwrap_or_else(|| pad.query_caps(None));
+-    let ty = match caps.structure(0).map(|s| s.name().as_str()) {
+-        Some("video/x-raw") => MediaStreamType::Video,
+-        Some("audio/x-raw") => MediaStreamType::Audio,
++    let (ty, opus) = match caps.structure(0).map(|s| s.name().as_str()) {
++        Some("video/x-raw") => (MediaStreamType::Video, None),
++        Some("audio/x-raw") => (MediaStreamType::Audio, None),
++        Some("audio/x-opus") => (MediaStreamType::Audio, Some(crate::call_opus::decoder())),
+         _ => return Err("Unsupported remote media".into()),
+     };
+     // Playback and decoding have independent state transitions. Pairing
+@@ -995,9 +996,14 @@ fn on_incoming_decodebin_stream(
+     // video frame. A raw audio buffer can cover more than one sample.
+     let queue_limit = match ty {
+         MediaStreamType::Video => 1,
+-        MediaStreamType::Audio => gstreamer_audio::AudioInfo::from_caps(&caps)
+-            .map(|info| (u64::from(info.rate()) * u64::from(info.bpf()) / 25).max(1))
+-            .unwrap_or(1),
++        MediaStreamType::Audio => {
++            let info = if opus.is_some() {
++                crate::call_opus::output_format(&caps)?.1
++            } else {
++                gstreamer_audio::AudioInfo::from_caps(&caps)?
++            };
++            (u64::from(info.rate()) * u64::from(info.bpf()) / 25).max(1)
++        },
+     };
+     let receiver = source.downgrade();
+     let end = receiver.clone();
+@@ -1029,9 +1035,16 @@ fn on_incoming_decodebin_stream(
+         .callbacks(callbacks)
+         .build();
+     pipe.add(&sink)?;
+-    let sinkpad = sink.static_pad("sink").ok_or("Missing decoded track sink")?;
+-    pad.link(&sinkpad)?;
+-    sink.sync_state_with_parent()?;
++    if let Some(decoder) = opus {
++        pipe.add(&decoder)?;
++        decoder.link(&sink)?;
++        pad.link(&decoder.static_pad("sink").ok_or("Missing Opus decoder sink")?)?;
++        sink.sync_state_with_parent()?;
++        decoder.sync_state_with_parent()?;
++    } else {
++        pad.link(&sink.static_pad("sink").ok_or("Missing decoded track sink")?)?;
++        sink.sync_state_with_parent()?;
++    }
+     let stream = GStreamerMediaStream::create_remote(ty, source.clone().upcast());
+     receivers.lock().unwrap().push(RemoteTrack { id: stream, source });
+     thread

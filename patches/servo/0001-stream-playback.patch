@@ -1,0 +1,1270 @@
+diff --git a/components/media/audio/media_element_source_node.rs b/components/media/audio/media_element_source_node.rs
+index 7c97f8d3422..b371bc329f0 100644
+--- a/components/media/audio/media_element_source_node.rs
++++ b/components/media/audio/media_element_source_node.rs
+@@ -3,16 +3,16 @@
+  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+ 
+ use std::any::Any;
+-use std::collections::HashMap;
+-use std::collections::hash_map::Entry;
++use std::collections::VecDeque;
+ use std::sync::mpsc::Sender;
+ use std::sync::{Arc, Mutex};
+ 
+ use malloc_size_of_derive::MallocSizeOf;
+ use player::audio::AudioRenderer;
++use speexdsp_resampler::State as Resampler;
+ 
+ use crate::audio_node::{AudioNodeEngine, AudioNodeType, BlockInfo, ChannelInfo};
+-use crate::block::{Block, Chunk, FRAMES_PER_BLOCK};
++use crate::block::{Block, Chunk, FRAMES_PER_BLOCK_USIZE};
+ 
+ #[derive(Debug, Clone, MallocSizeOf)]
+ pub enum MediaElementSourceNodeMessage {
+@@ -22,29 +22,26 @@ pub enum MediaElementSourceNodeMessage {
+ #[derive(AudioNodeCommon)]
+ pub(crate) struct MediaElementSourceNode {
+     channel_info: ChannelInfo,
+-    renderer: Arc<Mutex<dyn AudioRenderer>>,
+-    buffers: Arc<Mutex<Vec<Vec<f32>>>>,
+-    playback_offset: usize,
++    buffers: Arc<Mutex<Vec<VecDeque<f32>>>>,
+ }
+ 
+ impl MediaElementSourceNode {
+     pub fn new(channel_info: ChannelInfo) -> Self {
+-        let buffers = Arc::new(Mutex::new(Vec::new()));
+-        let renderer = Arc::new(Mutex::new(MediaElementSourceNodeRenderer::new(
+-            buffers.clone(),
+-        )));
+         Self {
+             channel_info,
+-            renderer,
+-            buffers,
+-            playback_offset: 0,
++            buffers: Default::default(),
+         }
+     }
+ 
+-    pub fn handle_message(&mut self, message: MediaElementSourceNodeMessage, _: f32) {
++    pub fn handle_message(&mut self, message: MediaElementSourceNodeMessage, sample_rate: f32) {
+         match message {
+             MediaElementSourceNodeMessage::GetAudioRenderer(sender) => {
+-                let _ = sender.send(self.renderer.clone());
++                let renderer = MediaElementSourceNodeRenderer {
++                    buffers: self.buffers.clone(),
++                    output_rate: sample_rate as usize,
++                    resampler: None,
++                };
++                let _ = sender.send(Arc::new(Mutex::new(renderer)));
+             },
+         }
+     }
+@@ -57,47 +54,24 @@ impl AudioNodeEngine for MediaElementSourceNode {
+ 
+     fn process(&mut self, mut inputs: Chunk, _info: &BlockInfo) -> Chunk {
+         debug_assert!(inputs.is_empty());
+-
+-        let buffers = self.buffers.lock().unwrap();
+-        let chans = buffers.len() as u8;
+-
+-        if chans == 0 {
+-            inputs.blocks.push(Default::default());
+-            return inputs;
+-        }
+-
+-        let len = buffers[0].len();
+-
+-        let frames_per_block = FRAMES_PER_BLOCK.0 as usize;
+-        let samples_to_copy = if self.playback_offset + frames_per_block > len {
+-            len - self.playback_offset
+-        } else {
+-            frames_per_block
+-        };
+-        let next_offset = self.playback_offset + samples_to_copy;
+-        if samples_to_copy == FRAMES_PER_BLOCK.0 as usize {
+-            // copy entire chan
+-            let mut block = Block::empty();
+-            for chan in 0..chans {
+-                block.push_chan(&buffers[chan as usize][self.playback_offset..next_offset]);
++        let mut buffers = self.buffers.lock().unwrap();
++        let mut block = Block::default();
++        if !buffers.is_empty() {
++            block.repeat(buffers.len() as u8);
++            for (index, channel) in buffers.iter_mut().enumerate() {
++                let count = channel.len().min(FRAMES_PER_BLOCK_USIZE);
++                if count > 0 {
++                    for (dst, sample) in block
++                        .data_chan_mut(index as u8)
++                        .iter_mut()
++                        .zip(channel.drain(..count))
++                    {
++                        *dst = sample;
++                    }
++                }
+             }
+-            inputs.blocks.push(block)
+-        } else {
+-            // silent fill and copy
+-            let mut block = Block::default();
+-            block.repeat(chans);
+-            block.explicit_repeat();
+-            for chan in 0..chans {
+-                let data = block.data_chan_mut(chan);
+-                let (_, data) = data.split_at_mut(0);
+-                let (data, _) = data.split_at_mut(samples_to_copy);
+-                data.copy_from_slice(&buffers[chan as usize][self.playback_offset..next_offset]);
+-            }
+-            inputs.blocks.push(block)
+         }
+-
+-        self.playback_offset = next_offset;
+-
++        inputs.blocks.push(block);
+         inputs
+     }
+ 
+@@ -115,30 +89,84 @@ impl AudioNodeEngine for MediaElementSourceNode {
+ #[derive(MallocSizeOf)]
+ struct MediaElementSourceNodeRenderer {
+     #[conditional_malloc_size_of]
+-    buffers: Arc<Mutex<Vec<Vec<f32>>>>,
+-    channels: HashMap<u32, usize>,
++    buffers: Arc<Mutex<Vec<VecDeque<f32>>>>,
++    output_rate: usize,
++    #[ignore_malloc_size_of = "External resampler state"]
++    resampler: Option<Resampler>,
+ }
+ 
+-impl MediaElementSourceNodeRenderer {
+-    pub fn new(buffers: Arc<Mutex<Vec<Vec<f32>>>>) -> Self {
+-        Self {
+-            buffers,
+-            channels: HashMap::new(),
++// Enough for decoder bursts, but never keep an entire movie when the
++// context is suspended or the source node has no downstream connections.
++const MAX_QUEUED_FRAMES: usize = 64 * FRAMES_PER_BLOCK_USIZE;
++
++impl AudioRenderer for MediaElementSourceNodeRenderer {
++    fn render(&mut self, samples: &[f32], channels: usize, rate: usize) {
++        if !(1..=32).contains(&channels) || samples.is_empty() || rate == 0 {
++            return;
++        }
++        let mut buffers = self.buffers.lock().unwrap();
++        if buffers.len() != channels
++            || self
++                .resampler
++                .as_ref()
++                .map_or(self.output_rate, |r| r.get_rate().0)
++                != rate
++        {
++            buffers.clear();
++            buffers.resize_with(channels, VecDeque::new);
++            self.resampler = if rate == self.output_rate {
++                None
++            } else {
++                Resampler::new(channels, rate, self.output_rate, 4).ok()
++            };
+         }
++        // Insert complete frames under one lock so the graph cannot observe
++        // a left channel without its corresponding right channel.
++        let mut input = Vec::new();
++        let mut output = Vec::new();
++        for (index, queue) in buffers.iter_mut().enumerate() {
++            let channel = samples.chunks_exact(channels).map(|frame| frame[index]);
++            if let Some(resampler) = &mut self.resampler {
++                input.clear();
++                input.extend(channel);
++                output.resize((input.len() * self.output_rate).div_ceil(rate) + 1, 0.);
++                if let Ok((_, written)) = resampler.process_float(index, &input, &mut output) {
++                    queue.extend(&output[..written]);
++                }
++            } else {
++                queue.extend(channel);
++            }
++            queue.drain(..queue.len().saturating_sub(MAX_QUEUED_FRAMES));
++        }
++    }
++
++    fn reset(&mut self) {
++        self.buffers.lock().unwrap().clear();
++        self.resampler = None;
+     }
+ }
+ 
+-impl AudioRenderer for MediaElementSourceNodeRenderer {
+-    fn render(&mut self, sample: Box<dyn AsRef<[f32]>>, channel_pos: u32) {
+-        let channel = match self.channels.entry(channel_pos) {
+-            Entry::Occupied(entry) => *entry.get(),
+-            Entry::Vacant(entry) => {
+-                let mut buffers = self.buffers.lock().unwrap();
+-                let len = buffers.len();
+-                buffers.resize(len + 1, Vec::new());
+-                *entry.insert(buffers.len())
+-            },
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn interleaved_media_stays_aligned_and_bounded_until_a_seek() {
++        let mut renderer = MediaElementSourceNodeRenderer {
++            buffers: Default::default(),
++            output_rate: 48000,
++            resampler: None,
+         };
+-        self.buffers.lock().unwrap()[channel - 1].extend_from_slice((*sample).as_ref());
++        renderer.render(&[0.5, -0.5].repeat(MAX_QUEUED_FRAMES + 1), 2, 48000);
++        {
++            let queues = renderer.buffers.lock().unwrap();
++            assert_eq!(queues[0].len(), MAX_QUEUED_FRAMES);
++            assert!(queues[0].iter().all(|&sample| sample == 0.5));
++            assert!(queues[1].iter().all(|&sample| sample == -0.5));
++        }
++        renderer.reset();
++        assert!(renderer.buffers.lock().unwrap().is_empty());
++        renderer.render(&[0.5; 441], 1, 44100);
++        assert_eq!(renderer.buffers.lock().unwrap()[0].len(), 480);
+     }
+ }
+diff --git a/components/media/backends/gstreamer/echo_io.rs b/components/media/backends/gstreamer/echo_io.rs
+index 8985a012121..8c8d19568bc 100644
+--- a/components/media/backends/gstreamer/echo_io.rs
++++ b/components/media/backends/gstreamer/echo_io.rs
+@@ -13,6 +13,7 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
+ use gstreamer::prelude::*;
+ use gstreamer::{Caps, Element, ElementFactory, EventView, Fraction, PadProbeReturn, PadProbeType};
+ use gstreamer_audio::{AudioFormat, AudioInfo, AudioLayout};
++use servo_media_player::audio::AudioRenderer;
+ use servo_media_traits::ClientContextId;
+ 
+ use crate::echo::{EchoCanceller, Frame, RATE, SAMPLES};
+@@ -142,8 +143,8 @@ pub(crate) fn add_filter(elements: &mut Vec<Element>, context: ClientContextId)
+     Some(())
+ }
+ 
+-/// A read-only probe on the outgoing stream after the tab volume filter.
+-/// GstPlay applies the media element's own volume and mute downstream.
++/// A read-only probe on one side of the tab volume filter. GstPlay applies
++/// the media element's own volume and mute downstream.
+ pub(crate) struct RenderTap {
+     pad: gstreamer::Pad,
+     probe: Option<gstreamer::PadProbeId>,
+@@ -163,6 +164,85 @@ impl RenderTap {
+         self.gain.store(gain.to_bits(), Ordering::Relaxed);
+     }
+ 
++    // A MediaElementAudioSourceNode can be created after playback starts.
++    // Read before tab volume (applied later by the graph destination) and
++    // silence only the direct output, leaving the pipeline clock running.
++    pub(crate) fn route_to_web_audio(
++        volume: &Element,
++        renderer: &Arc<Mutex<dyn AudioRenderer>>,
++    ) -> Option<Self> {
++        let pad = volume.static_pad("sink")?;
++        let gain = Arc::new(AtomicU64::new(0));
++        let level = gain.clone();
++        let renderer = Arc::downgrade(renderer);
++        let probe = pad.add_probe(
++            PadProbeType::BUFFER | PadProbeType::EVENT_DOWNSTREAM | PadProbeType::EVENT_FLUSH,
++            move |pad, info| {
++                let Some(renderer) = renderer.upgrade() else {
++                    return PadProbeReturn::Remove;
++                };
++                if info
++                    .event()
++                    .is_some_and(|event| matches!(event.view(), EventView::FlushStop(_)))
++                {
++                    renderer.lock().unwrap().reset();
++                }
++                let volume = f64::from_bits(level.load(Ordering::Relaxed)) as f32;
++                if volume > 0.
++                    && let Some(buffer) = info.buffer()
++                    && let Some(caps) = pad.current_caps()
++                    && let Ok(audio) = AudioInfo::from_caps(&caps)
++                    && audio.layout() == AudioLayout::Interleaved
++                    && let Ok(bytes) = buffer.map_readable()
++                {
++                    // The volume element accepts signed integer and float PCM.
++                    let format = audio.format_info();
++                    let width = format.width() as usize / 8;
++                    if width > 0 && bytes.len().is_multiple_of(width) {
++                        let count = bytes.len() / width;
++                        let samples: Vec<f32> = match format.unpack_format() {
++                            gstreamer_audio::AUDIO_FORMAT_S32 => {
++                                use byte_slice_cast::AsMutByteSlice;
++                                let mut pcm = vec![0i32; count];
++                                format.unpack(
++                                    gstreamer_audio::AudioPackFlags::empty(),
++                                    pcm.as_mut_byte_slice(),
++                                    &bytes,
++                                );
++                                pcm.into_iter()
++                                    .map(|s| s as f32 * (volume / 2147483648.))
++                                    .collect()
++                            },
++                            gstreamer_audio::AUDIO_FORMAT_F64 => {
++                                use byte_slice_cast::AsMutByteSlice;
++                                let mut pcm = vec![0f64; count];
++                                format.unpack(
++                                    gstreamer_audio::AudioPackFlags::empty(),
++                                    pcm.as_mut_byte_slice(),
++                                    &bytes,
++                                );
++                                pcm.into_iter().map(|s| s as f32 * volume).collect()
++                            },
++                            _ => return PadProbeReturn::Ok,
++                        };
++                        renderer.lock().unwrap().render(
++                            &samples,
++                            audio.channels() as usize,
++                            audio.rate() as usize,
++                        );
++                    }
++                }
++                PadProbeReturn::Ok
++            },
++        )?;
++        volume.set_property("mute", true);
++        Some(Self {
++            pad,
++            probe: Some(probe),
++            gain,
++        })
++    }
++
+     pub(crate) fn attach(playbin: &gstreamer::Pipeline, context: ClientContextId) -> Option<Self> {
+         let volume = playbin.property::<Option<Element>>("audio-filter")?;
+         let pad = volume.static_pad("src")?;
+diff --git a/components/media/backends/gstreamer/media_source.rs b/components/media/backends/gstreamer/media_source.rs
+index fba5cf5f010..5883fd074f4 100644
+--- a/components/media/backends/gstreamer/media_source.rs
++++ b/components/media/backends/gstreamer/media_source.rs
+@@ -5,7 +5,7 @@
+ use std::any::Any;
+ use std::ops::Range;
+ use std::ptr;
+-use std::sync::Arc;
++use std::sync::{Arc, Mutex};
+ 
+ use glib::translate::{ToGlibPtr, from_glib_full};
+ use gstreamer::ClockTime;
+@@ -15,30 +15,44 @@ use servo_media_player::media_source::{
+     SourceBufferCallback, SourceBufferEvent as Event,
+ };
+ 
+-#[derive(Clone)]
+-pub(crate) struct GStreamerMediaSource(gstreamer_mse::MediaSource);
++// The player and DOM object share one attachment. A blob URL can keep the
++// DOM object alive indefinitely, so keep native event queues only while open.
++#[derive(Clone, Default)]
++pub(crate) struct GStreamerMediaSource(Arc<Mutex<Option<gstreamer_mse::MediaSource>>>);
+ 
+ impl GStreamerMediaSource {
+     pub(crate) fn new() -> Self {
+-        Self(gstreamer_mse::MediaSource::new())
++        Self::default()
++    }
++
++    fn native(&self) -> Result<gstreamer_mse::MediaSource, Error> {
++        self.0.lock().unwrap().clone().ok_or(Error::InvalidState)
+     }
+ 
+     pub(crate) fn attach(&self, src: &MseSrc) -> Result<(), Error> {
+         if self.ready_state() != ReadyState::Closed {
+             return Err(Error::InvalidState);
+         }
+-        self.0.attach(src);
++        let source = gstreamer_mse::MediaSource::new();
++        source.attach(src);
++        *self.0.lock().unwrap() = Some(source);
+         Ok(())
+     }
+ }
+ 
+ impl MediaSource for GStreamerMediaSource {
+     fn detach(&self) {
+-        self.0.detach();
++        let source = self.0.lock().unwrap().take();
++        if let Some(source) = source {
++            source.detach();
++        }
+     }
+ 
+     fn ready_state(&self) -> ReadyState {
+-        match self.0.ready_state() {
++        let Ok(source) = self.native() else {
++            return ReadyState::Closed;
++        };
++        match source.ready_state() {
+             MediaSourceReadyState::Open => ReadyState::Open,
+             MediaSourceReadyState::Ended => ReadyState::Ended,
+             _ => ReadyState::Closed,
+@@ -46,32 +60,46 @@ impl MediaSource for GStreamerMediaSource {
+     }
+ 
+     fn duration(&self) -> f64 {
+-        seconds(self.0.duration(), f64::INFINITY)
++        self.native()
++            .map_or(f64::NAN, |source| seconds(source.duration(), f64::INFINITY))
+     }
+ 
+     fn set_duration(&self, value: f64) -> Result<(), Error> {
+-        self.0.set_duration(clock_time(value)?).map_err(map_error)
++        self.native()?
++            .set_duration(clock_time(value)?)
++            .map_err(map_error)
+     }
+ 
+     fn add_buffer(&self, media_type: &str) -> Result<Box<dyn SourceBuffer>, Error> {
+         validate_type(media_type)?;
+-        let buffer = self.0.add_source_buffer(media_type).map_err(map_error)?;
+-        Ok(Box::new(GStreamerSourceBuffer(buffer)))
++        let source = self.native()?;
++        let buffer = source.add_source_buffer(media_type).map_err(map_error)?;
++        Ok(Box::new(GStreamerSourceBuffer(Mutex::new(
++            BufferState::Attached {
++                buffer,
++                _source: source,
++            },
++        ))))
+     }
+ 
+     fn remove_buffer(&self, buffer: &dyn SourceBuffer) -> Result<(), Error> {
+         let buffer = (buffer as &dyn Any)
+             .downcast_ref::<GStreamerSourceBuffer>()
+             .ok_or(Error::NotFound)?;
+-        self.0.remove_source_buffer(&buffer.0).map_err(map_error)
++        self.native()?
++            .remove_source_buffer(&buffer.native()?)
++            .map_err(map_error)
+     }
+ 
+     fn buffer_is_active(&self, buffer: &dyn SourceBuffer) -> bool {
+         let Some(buffer) = (buffer as &dyn Any).downcast_ref::<GStreamerSourceBuffer>() else {
+             return false;
+         };
+-        let buffers = self.0.active_source_buffers();
+-        (0..buffers.length()).any(|index| buffers.index(index).as_ref() == Some(&buffer.0))
++        let (Ok(source), Ok(buffer)) = (self.native(), buffer.native()) else {
++            return false;
++        };
++        let buffers = source.active_source_buffers();
++        (0..buffers.length()).any(|index| buffers.index(index).as_ref() == Some(&buffer))
+     }
+ 
+     fn end_of_stream(&self, reason: EndOfStream) -> Result<(), Error> {
+@@ -80,48 +108,91 @@ impl MediaSource for GStreamerMediaSource {
+             EndOfStream::Network => MediaSourceEOSError::Network,
+             EndOfStream::Decode => MediaSourceEOSError::Decode,
+         };
+-        self.0.end_of_stream(reason).map_err(map_error)
++        self.native()?.end_of_stream(reason).map_err(map_error)
+     }
+ 
+     fn set_live_seekable_range(&self, range: Range<f64>) -> Result<(), Error> {
+-        self.0
++        self.native()?
+             .set_live_seekable_range(clock_time(range.start)?, clock_time(range.end)?)
+             .map_err(map_error)
+     }
+ 
+     fn clear_live_seekable_range(&self) -> Result<(), Error> {
+-        self.0.clear_live_seekable_range().map_err(map_error)
++        self.native()?
++            .clear_live_seekable_range()
++            .map_err(map_error)
+     }
+ }
+ 
+-struct GStreamerSourceBuffer(gstreamer_mse::SourceBuffer);
++struct GStreamerSourceBuffer(Mutex<BufferState>);
++
++#[derive(Clone)]
++enum BufferState {
++    Attached {
++        buffer: gstreamer_mse::SourceBuffer,
++        // Native callbacks borrow the source even while the last events drain.
++        _source: gstreamer_mse::MediaSource,
++    },
++    Removed {
++        sequence: bool,
++        offset: f64,
++        window: Range<f64>,
++    },
++}
++
++impl GStreamerSourceBuffer {
++    fn state(&self) -> BufferState {
++        self.0.lock().unwrap().clone()
++    }
++
++    fn native(&self) -> Result<gstreamer_mse::SourceBuffer, Error> {
++        match self.state() {
++            BufferState::Attached { buffer, .. } => Ok(buffer),
++            BufferState::Removed { .. } => Err(Error::InvalidState),
++        }
++    }
++}
+ 
+ impl SourceBuffer for GStreamerSourceBuffer {
+     fn set_event_callback(&self, callback: SourceBufferCallback) {
++        let Ok(buffer) = self.native() else { return };
+         let callback = Arc::new(callback);
+         let forward = move |event| {
+             let callback = Arc::clone(&callback);
+             move |_: &gstreamer_mse::SourceBuffer| callback(event)
+         };
+-        self.0.connect_on_update_start(forward(Event::UpdateStart));
+-        self.0.connect_on_update(forward(Event::Update));
+-        self.0.connect_on_update_end(forward(Event::UpdateEnd));
+-        self.0.connect_on_error(forward(Event::Error));
+-        self.0.connect_on_abort(forward(Event::Abort));
++        buffer.connect_on_update_start(forward(Event::UpdateStart));
++        buffer.connect_on_update(forward(Event::Update));
++        buffer.connect_on_update_end(forward(Event::UpdateEnd));
++        buffer.connect_on_error(forward(Event::Error));
++        buffer.connect_on_abort(forward(Event::Abort));
++    }
++
++    fn release(&self) {
++        // These attributes remain readable on a removed SourceBuffer.
++        // Never hold the lock across native calls or destruction.
++        let removed = BufferState::Removed {
++            sequence: self.sequence_mode(),
++            offset: self.timestamp_offset(),
++            window: self.append_window(),
++        };
++        let old = std::mem::replace(&mut *self.0.lock().unwrap(), removed);
++        drop(old);
+     }
+ 
+     fn updating(&self) -> bool {
+-        self.0.is_updating()
++        self.native().is_ok_and(|buffer| buffer.is_updating())
+     }
+ 
+     fn buffered(&self) -> Result<Vec<Range<f64>>, Error> {
+         use gstreamer_mse::ffi::{GstMediaSourceRange, gst_source_buffer_get_buffered};
+ 
++        let buffer = self.native()?;
+         let mut error = ptr::null_mut();
+         // SAFETY: The source buffer is alive and the C API returns owned references
+         // to the array and to any reported error.
+         unsafe {
+-            let array = gst_source_buffer_get_buffered(self.0.to_glib_none().0, &mut error);
++            let array = gst_source_buffer_get_buffered(buffer.to_glib_none().0, &mut error);
+             let mut ranges = Vec::new();
+             if !array.is_null() {
+                 let len = (*array).len as usize;
+@@ -144,28 +215,35 @@ impl SourceBuffer for GStreamerSourceBuffer {
+     }
+ 
+     fn append(&self, data: Vec<u8>) -> Result<(), Error> {
+-        self.0
++        self.native()?
+             .append_buffer(gstreamer::Buffer::from_mut_slice(data))
+             .map_err(map_error)
+     }
+ 
+     fn remove(&self, range: Range<f64>) -> Result<(), Error> {
+-        self.0
++        self.native()?
+             .remove(clock_time(range.start)?, clock_time(range.end)?)
+             .map_err(map_error)
+     }
+ 
+     fn abort(&self) -> Result<(), Error> {
+-        self.0.abort().map_err(map_error)
++        self.native()?.abort().map_err(map_error)
+     }
+ 
+     fn change_type(&self, media_type: &str) -> Result<(), Error> {
+         validate_type(media_type)?;
+-        self.0.change_content_type(media_type).map_err(map_error)
++        self.native()?
++            .change_content_type(media_type)
++            .map_err(map_error)
+     }
+ 
+     fn sequence_mode(&self) -> bool {
+-        self.0.append_mode() == SourceBufferAppendMode::Sequence
++        match self.state() {
++            BufferState::Attached { buffer, .. } => {
++                buffer.append_mode() == SourceBufferAppendMode::Sequence
++            },
++            BufferState::Removed { sequence, .. } => sequence,
++        }
+     }
+ 
+     fn set_sequence_mode(&self, enabled: bool) -> Result<(), Error> {
+@@ -174,32 +252,40 @@ impl SourceBuffer for GStreamerSourceBuffer {
+         } else {
+             SourceBufferAppendMode::Segments
+         };
+-        self.0.set_append_mode(mode).map_err(map_error)
++        self.native()?.set_append_mode(mode).map_err(map_error)
+     }
+ 
+     fn timestamp_offset(&self) -> f64 {
+-        seconds(self.0.timestamp_offset(), 0.)
++        match self.state() {
++            BufferState::Attached { buffer, .. } => offset_seconds(buffer.timestamp_offset()),
++            BufferState::Removed { offset, .. } => offset,
++        }
+     }
+ 
+     fn set_timestamp_offset(&self, value: f64) -> Result<(), Error> {
+-        self.0
+-            .set_timestamp_offset(clock_time(value)?)
++        self.native()?
++            .set_timestamp_offset(clock_offset(value)?)
+             .map_err(map_error)
+     }
+ 
+     fn append_window(&self) -> Range<f64> {
+-        seconds(self.0.append_window_start(), 0.)
+-            ..seconds(self.0.append_window_end(), f64::INFINITY)
++        match self.state() {
++            BufferState::Attached { buffer, .. } => {
++                seconds(buffer.append_window_start(), 0.)
++                    ..seconds(buffer.append_window_end(), f64::INFINITY)
++            },
++            BufferState::Removed { window, .. } => window,
++        }
+     }
+ 
+     fn set_append_window_start(&self, value: f64) -> Result<(), Error> {
+-        self.0
++        self.native()?
+             .set_append_window_start(clock_time(value)?)
+             .map_err(map_error)
+     }
+ 
+     fn set_append_window_end(&self, value: f64) -> Result<(), Error> {
+-        self.0
++        self.native()?
+             .set_append_window_end(clock_time(value)?)
+             .map_err(map_error)
+     }
+@@ -217,7 +303,23 @@ fn clock_time(seconds: f64) -> Result<Option<ClockTime>, Error> {
+     if !(0.0..u64::MAX as f64).contains(&nanoseconds) {
+         return Err(Error::InvalidType);
+     }
+-    Ok(Some(ClockTime::from_nseconds(nanoseconds as u64)))
++    Ok(Some(ClockTime::from_nseconds(nanoseconds.round() as u64)))
++}
++
++// GStreamer stores timestampOffset as GstClockTimeDiff, but its API passes
++// those same bits as GstClockTime. All bits set means -1 ns here, even
++// though the Rust binding represents that bit pattern as None.
++fn clock_offset(seconds: f64) -> Result<Option<ClockTime>, Error> {
++    let nanos = (seconds * 1e9).round();
++    if !(i64::MIN as f64..-(i64::MIN as f64)).contains(&nanos) {
++        return Err(Error::InvalidType);
++    }
++    let nanos = nanos as i64;
++    Ok((nanos != -1).then(|| ClockTime::from_nseconds(nanos as u64)))
++}
++
++fn offset_seconds(offset: Option<ClockTime>) -> f64 {
++    offset.map_or(-1, |time| time.nseconds() as i64) as f64 / 1e9
+ }
+ 
+ fn validate_type(media_type: &str) -> Result<(), Error> {
+@@ -238,3 +340,26 @@ fn map_error(error: glib::Error) -> Error {
+         _ => Error::InvalidState,
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::{clock_offset, clock_time, offset_seconds};
++
++    #[test]
++    fn timestamps_round_to_the_nearest_nanosecond() {
++        let nanos = |time| clock_time(time).unwrap().unwrap().nseconds();
++        assert_eq!(nanos(0.000_000_001_6), 2);
++        assert!(clock_time(-1e-12).is_err());
++        assert!(clock_time(f64::INFINITY).unwrap().is_none());
++    }
++
++    #[test]
++    fn offsets_preserve_sign_including_minus_one_nanosecond() {
++        for seconds in [-1.25, -1e-9, 0.0, 1e-9, 1.25] {
++            assert_eq!(offset_seconds(clock_offset(seconds).unwrap()), seconds);
++        }
++        assert_eq!(offset_seconds(clock_offset(-1.6e-9).unwrap()), -2e-9);
++        assert!(clock_offset(f64::INFINITY).is_err());
++        assert!(clock_offset(2f64.powi(63) / 1e9).is_err());
++    }
++}
+diff --git a/components/media/backends/gstreamer/player.rs b/components/media/backends/gstreamer/player.rs
+index 8b70abbbd6a..0d53ad7943e 100644
+--- a/components/media/backends/gstreamer/player.rs
++++ b/components/media/backends/gstreamer/player.rs
+@@ -115,13 +115,6 @@ fn metadata_from_media_info(media_info: &gstreamer_play::PlayMediaInfo) -> Resul
+     })
+ }
+ 
+-pub struct GStreamerAudioChunk(gstreamer::buffer::MappedBuffer<gstreamer::buffer::Readable>);
+-impl AsRef<[f32]> for GStreamerAudioChunk {
+-    fn as_ref(&self) -> &[f32] {
+-        self.0.as_ref().as_slice_of::<f32>().unwrap_or_default()
+-    }
+-}
+-
+ #[derive(PartialEq)]
+ enum PlayerSource {
+     Seekable(ServoSrc),
+@@ -701,8 +694,12 @@ impl GStreamerPlayer {
+ 
+             let audio_sink = audio_sink.dynamic_cast::<gstreamer_app::AppSink>().unwrap();
+ 
++            let caps = gstreamer_audio::AudioCapsBuilder::new()
++                .layout(gstreamer_audio::AudioLayout::Interleaved)
++                .format(gstreamer_audio::AUDIO_FORMAT_F32)
++                .build();
++            audio_sink.set_caps(Some(&caps));
+             let weak_audio_renderer = Arc::downgrade(audio_renderer);
+-
+             audio_sink.set_callbacks(
+                 gstreamer_app::AppSinkCallbacks::builder()
+                     .new_preroll(|_| Ok(gstreamer::FlowSuccess::Ok))
+@@ -715,26 +712,21 @@ impl GStreamerPlayer {
+                             .caps()
+                             .and_then(|caps| gstreamer_audio::AudioInfo::from_caps(caps).ok())
+                             .ok_or(gstreamer::FlowError::Error)?;
+-                        let positions =
+-                            audio_info.positions().ok_or(gstreamer::FlowError::Error)?;
+-
+                         let Some(audio_renderer) = weak_audio_renderer.upgrade() else {
+                             return Err(gstreamer::FlowError::Flushing);
+                         };
+-
+-                        for position in positions.iter() {
+-                            let buffer = buffer.clone();
+-                            let map = match buffer.into_mapped_buffer_readable() {
+-                                Ok(map) => map,
+-                                _ => {
+-                                    return Err(gstreamer::FlowError::Error);
+-                                },
+-                            };
+-                            let chunk = Box::new(GStreamerAudioChunk(map));
+-                            let channel = position.to_mask() as u32;
+-
+-                            audio_renderer.lock().unwrap().render(chunk, channel);
+-                        }
++                        let map = buffer
++                            .map_readable()
++                            .map_err(|_| gstreamer::FlowError::Error)?;
++                        let samples = map
++                            .as_slice()
++                            .as_slice_of::<f32>()
++                            .map_err(|_| gstreamer::FlowError::Error)?;
++                        audio_renderer.lock().unwrap().render(
++                            samples,
++                            audio_info.channels() as usize,
++                            audio_info.rate() as usize,
++                        );
+                         Ok(gstreamer::FlowSuccess::Ok)
+                     })
+                     .build(),
+@@ -1236,6 +1228,31 @@ impl Player for GStreamerPlayer {
+         Ok(())
+     }
+ 
++    fn set_media_source_audio_renderer(
++        &self,
++        renderer: Arc<Mutex<dyn AudioRenderer>>,
++    ) -> Result<(), PlayerError> {
++        if self.stream_type != StreamType::MediaSource {
++            return Err(PlayerError::SetStreamFailed);
++        }
++        let inner = self.inner.borrow();
++        let mut inner = inner
++            .as_ref()
++            .ok_or(PlayerError::SetStreamFailed)?
++            .lock()
++            .unwrap();
++        let volume = self
++            .output_volume
++            .as_ref()
++            .ok_or(PlayerError::SetStreamFailed)?;
++        inner.render_tap = Some(
++            crate::echo_io::RenderTap::route_to_web_audio(volume, &renderer)
++                .ok_or(PlayerError::SetStreamFailed)?,
++        );
++        inner.update_render_gain();
++        Ok(())
++    }
++
+     inner_player_proxy!(play, ());
+     inner_player_proxy!(pause, ());
+     inner_player_proxy_getter!(paused, bool, DEFAULT_PAUSED);
+diff --git a/components/media/player/audio.rs b/components/media/player/audio.rs
+index 004b03d6476..66237aa9107 100644
+--- a/components/media/player/audio.rs
++++ b/components/media/player/audio.rs
+@@ -5,5 +5,8 @@
+ use malloc_size_of::MallocSizeOf;
+ 
+ pub trait AudioRenderer: Send + MallocSizeOf + 'static {
+-    fn render(&mut self, sample: Box<dyn AsRef<[f32]>>, channel: u32);
++    /// Deliver interleaved PCM frames, including their input sample rate.
++    fn render(&mut self, samples: &[f32], channels: usize, rate: usize);
++    /// Discard audio queued before a discontinuity such as a seek.
++    fn reset(&mut self);
+ }
+diff --git a/components/media/player/lib.rs b/components/media/player/lib.rs
+index 339b93f94bc..6f3cc64b796 100644
+--- a/components/media/player/lib.rs
++++ b/components/media/player/lib.rs
+@@ -3,6 +3,7 @@
+  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+ 
+ use std::ops::Range;
++use std::sync::{Arc, Mutex};
+ use std::time::Duration;
+ 
+ extern crate servo_media_streams as streams;
+@@ -108,6 +109,13 @@ pub trait Player: Send + MediaInstance + MallocSizeOf {
+     ) -> Result<(), PlayerError> {
+         Err(PlayerError::SetStreamFailed)
+     }
++    /// Route an attached MediaSource into Web Audio without detaching it.
++    fn set_media_source_audio_renderer(
++        &self,
++        _renderer: Arc<Mutex<dyn audio::AudioRenderer>>,
++    ) -> Result<(), PlayerError> {
++        Err(PlayerError::SetStreamFailed)
++    }
+     fn play(&self) -> Result<(), PlayerError>;
+     fn pause(&self) -> Result<(), PlayerError>;
+     fn paused(&self) -> bool;
+diff --git a/components/media/player/media_source.rs b/components/media/player/media_source.rs
+index 59e0a72cb8d..b8b067d372a 100644
+--- a/components/media/player/media_source.rs
++++ b/components/media/player/media_source.rs
+@@ -54,6 +54,9 @@ pub trait MediaSource: Any + Send + Sync {
+ 
+ pub trait SourceBuffer: Any + Send + Sync {
+     fn set_event_callback(&self, callback: SourceBufferCallback);
++    /// Release native resources after removal and the last queued updateend.
++    /// Mode, timestamp offset and append window remain readable.
++    fn release(&self);
+     fn updating(&self) -> bool;
+     fn buffered(&self) -> Result<Vec<Range<f64>>, MediaSourceError>;
+     fn append(&self, data: Vec<u8>) -> Result<(), MediaSourceError>;
+diff --git a/components/script/dom/audio/mediaelementaudiosourcenode.rs b/components/script/dom/audio/mediaelementaudiosourcenode.rs
+index 64ec7a7d6ab..46a40dd109a 100644
+--- a/components/script/dom/audio/mediaelementaudiosourcenode.rs
++++ b/components/script/dom/audio/mediaelementaudiosourcenode.rs
+@@ -82,9 +82,8 @@ impl MediaElementAudioSourceNodeMethods<crate::DomTypeHolder> for MediaElementAu
+         node.node.message(AudioNodeMessage::MediaElementSourceNode(
+             MediaElementSourceNodeMessage::GetAudioRenderer(sender),
+         ));
+-        let audio_renderer = receiver.recv();
+-        node.media_element
+-            .set_audio_renderer(cx, audio_renderer.ok());
++        let audio_renderer = receiver.recv().map_err(|_| Error::InvalidState(None))?;
++        node.media_element.set_audio_renderer(cx, audio_renderer)?;
+ 
+         Ok(node)
+     }
+diff --git a/components/script/dom/document/document.rs b/components/script/dom/document/document.rs
+index 43412885068..cec69d09779 100644
+--- a/components/script/dom/document/document.rs
++++ b/components/script/dom/document/document.rs
+@@ -192,7 +192,7 @@ use crate::dom::html::htmlheadelement::HTMLHeadElement;
+ use crate::dom::html::htmlhtmlelement::HTMLHtmlElement;
+ use crate::dom::html::htmliframeelement::HTMLIFrameElement;
+ use crate::dom::html::htmlimageelement::HTMLImageElement;
+-use crate::dom::html::htmlmediaelement::HTMLMediaElement;
++use crate::dom::html::htmlmediaelement::{HTMLMediaElement, MediaElementWeakRef};
+ use crate::dom::html::htmlscriptelement::{HTMLScriptElement, ScriptResult, TracedScriptResult};
+ use crate::dom::html::htmltitleelement::HTMLTitleElement;
+ use crate::dom::htmldetailselement::DetailsNameGroups;
+@@ -768,6 +768,10 @@ pub(crate) struct Document {
+     /// Active media elements that are kept alive while playing or eligible for autoplay.
+     active_media_elements: DomRefCell<FxHashSet<Dom<HTMLMediaElement>>>,
+ 
++    /// Paused MSE players also own native queues. Track attachments without
++    /// keeping elements alive or closing them when entering session history.
++    mse_elements: DomRefCell<Vec<MediaElementWeakRef>>,
++
+     /// <https://webaudio.github.io/web-audio-api/#unloading-a-document>
+     /// Audio contexts that need to be closed when the document unloads.
+     audio_contexts: DomRefCell<FxHashSet<Dom<BaseAudioContext>>>,
+@@ -918,6 +922,15 @@ impl Document {
+             self.salvageable.set(false);
+         }
+ 
++        // Playing elements have already unregistered during cleanup. Detach
++        // remaining paused or waiting players only on a permanent unload.
++        if !self.salvageable() {
++            let remaining = std::mem::take(&mut *self.mse_elements.borrow_mut());
++            for element in remaining.iter().filter_map(MediaElementWeakRef::root) {
++                element.clean_up_on_document_unload(self, cx.no_gc());
++            }
++        }
++
+         // Step 3. For each WebTransport object transport whose relevant global object is window, run the context cleanup steps given transport.
+         // TODO
+ 
+@@ -968,6 +981,19 @@ impl Document {
+             .remove(&Dom::from_ref(element));
+     }
+ 
++    pub(crate) fn register_mse_element(&self, element: &HTMLMediaElement) {
++        self.unregister_mse_element(element);
++        self.mse_elements
++            .borrow_mut()
++            .push(MediaElementWeakRef::new(element));
++    }
++
++    pub(crate) fn unregister_mse_element(&self, element: &HTMLMediaElement) {
++        self.mse_elements
++            .borrow_mut()
++            .retain(|entry| entry.root().is_some_and(|other| &*other != element));
++    }
++
+     fn clean_up_media_elements(&self, no_gc: &NoGC) {
+         let media_elements: Vec<DomRoot<HTMLMediaElement>> = self
+             .active_media_elements
+@@ -4683,6 +4709,7 @@ impl Document {
+             ever_had_favicon_link: Cell::new(false),
+             websockets: DOMTracker::new(),
+             active_media_elements: Default::default(),
++            mse_elements: Default::default(),
+             audio_contexts: Default::default(),
+             details_name_groups: Default::default(),
+             protocol_handler_automation_mode: Default::default(),
+diff --git a/components/script/dom/html/embedded_content/htmlmediaelement.rs b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+index e27a77cfbd9..1ee274d734c 100644
+--- a/components/script/dom/html/embedded_content/htmlmediaelement.rs
++++ b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+@@ -564,7 +564,8 @@ impl HTMLMediaElement {
+         if let Some(ref mut current_fetch_context) = *self.current_fetch_context.borrow_mut() {
+             current_fetch_context.cancel(CancelReason::Abort);
+         }
+-        self.reset_media_player(no_gc);
++        let discarded = (!unloading_doc.salvageable()).then_some(unloading_doc);
++        self.reset_media_player(no_gc, discarded);
+     }
+ 
+     /// Marks that element as delaying the load event or not.
+@@ -1280,7 +1281,7 @@ impl HTMLMediaElement {
+     }
+ 
+     /// <https://html.spec.whatwg.org/multipage/#concept-media-load-algorithm>
+-    fn load_from_src_object(&self, cx: &JSContext) {
++    fn load_from_src_object(&self, cx: &mut JSContext) {
+         self.load_state.set(LoadState::LoadingFromSrcObject);
+ 
+         // Step 9.object.1. Set the currentSrc attribute to the empty string.
+@@ -1295,7 +1296,7 @@ impl HTMLMediaElement {
+     }
+ 
+     /// <https://html.spec.whatwg.org/multipage/#concept-media-load-algorithm>
+-    fn load_from_src_attribute(&self, cx: &JSContext, base_url: ServoUrl, src: &str) {
++    fn load_from_src_attribute(&self, cx: &mut JSContext, base_url: ServoUrl, src: &str) {
+         self.load_state.set(LoadState::LoadingFromSrcAttribute);
+ 
+         // Step 9.attribute.1. If the src attribute's value is the empty string, then end
+@@ -1633,7 +1634,7 @@ impl HTMLMediaElement {
+     }
+ 
+     /// <https://html.spec.whatwg.org/multipage/#concept-media-load-resource>
+-    fn resource_fetch_algorithm(&self, cx: &JSContext, resource: Resource) {
++    fn resource_fetch_algorithm(&self, cx: &mut JSContext, resource: Resource) {
+         let resource = match resource {
+             Resource::Url(url) => match self.global().media_source_for_url(&url) {
+                 Some(source) => Resource::MediaSource(source),
+@@ -1670,6 +1671,9 @@ impl HTMLMediaElement {
+                     .is_some_and(|player| source.attach(&*player.lock().unwrap()).is_ok());
+                 if attached {
+                     self.attached_media_source.set(Some(&source));
++                    self.owner_document().register_mse_element(self);
++                    // A page may wait for window.load before appending its first segment.
++                    self.delay_load_event(cx, false);
+                 } else {
+                     self.resource_selection_algorithm_failure_steps(cx);
+                 }
+@@ -2403,13 +2407,16 @@ impl HTMLMediaElement {
+                 MediaSessionEvent::PlaybackStateChange(MediaSessionPlaybackState::None_),
+             );
+         }
+-        self.reset_media_player(cx.no_gc());
++        self.reset_media_player(cx.no_gc(), None);
+     }
+ 
+-    fn reset_media_player(&self, no_gc: &NoGC) {
++    fn reset_media_player(&self, no_gc: &NoGC, discarded: Option<&Document>) {
+         if let Some(source) = self.attached_media_source.get() {
+             self.attached_media_source.set(None);
+-            source.detach();
++            self.owner_document().unregister_mse_element(self);
++            let discard_events =
++                discarded.is_some_and(|doc| source.global().as_window() == doc.window());
++            source.detach(discard_events);
+         }
+         if self.player.borrow().is_none() {
+             return;
+@@ -3165,9 +3172,25 @@ impl HTMLMediaElement {
+     pub(crate) fn set_audio_renderer(
+         &self,
+         cx: &mut JSContext,
+-        audio_renderer: Option<Arc<Mutex<dyn AudioRenderer>>>,
+-    ) {
+-        *self.audio_renderer.borrow_mut() = audio_renderer;
++        audio_renderer: Arc<Mutex<dyn AudioRenderer>>,
++    ) -> ErrorResult {
++        if self.audio_renderer.borrow().is_some() {
++            return Err(Error::InvalidState(None));
++        }
++        if self.attached_media_source.get().is_some() {
++            // Reloading here would detach the source and discard every buffer.
++            let player = self.player.borrow();
++            player
++                .as_ref()
++                .ok_or(Error::InvalidState(None))?
++                .lock()
++                .unwrap()
++                .set_media_source_audio_renderer(audio_renderer.clone())
++                .map_err(|_| Error::NotSupported(None))?;
++            *self.audio_renderer.borrow_mut() = Some(audio_renderer);
++            return Ok(());
++        }
++        *self.audio_renderer.borrow_mut() = Some(audio_renderer);
+ 
+         let had_player = {
+             if let Some(ref player) = *self.player.borrow() {
+@@ -3183,6 +3206,7 @@ impl HTMLMediaElement {
+         if had_player {
+             self.media_element_load_algorithm(cx);
+         }
++        Ok(())
+     }
+ 
+     fn send_media_session_event(&self, cx: &mut JSContext, mut event: MediaSessionEvent) {
+@@ -3655,6 +3679,14 @@ impl HTMLMediaElementMethods<crate::DomTypeHolder> for HTMLMediaElement {
+ 
+     /// <https://html.spec.whatwg.org/multipage/#dom-media-duration>
+     fn Duration(&self) -> f64 {
++        // An append can extend an ended stream before the player's asynchronous
++        // duration notification arrives. play() in updateend must see that new
++        // end immediately, otherwise it will seek back to the beginning.
++        if self.ready_state.get() >= ReadyState::HaveMetadata
++            && let Some(source) = self.attached_media_source.get()
++        {
++            return source.Duration();
++        }
+         self.duration.get()
+     }
+ 
+@@ -3889,6 +3921,10 @@ impl VirtualMethods for HTMLMediaElement {
+         self.super_type().unwrap().adopting_steps(cx, old_doc);
+ 
+         old_doc.unregister_active_media_element(self);
++        if self.attached_media_source.get().is_some() {
++            old_doc.unregister_mse_element(self);
++            self.owner_document().register_mse_element(self);
++        }
+         self.update_keep_alive();
+ 
+         // Note that media control id should be adopting between documents so "privileged"
+diff --git a/components/script/dom/media/mediasource.rs b/components/script/dom/media/mediasource.rs
+index 5fdfde5dc24..78bf84f7956 100644
+--- a/components/script/dom/media/mediasource.rs
++++ b/components/script/dom/media/mediasource.rs
+@@ -51,17 +51,29 @@ impl MediaSource {
+         Ok(())
+     }
+ 
+-    pub(crate) fn detach(&self) {
++    pub(crate) fn detach(&self, discard_events: bool) {
+         if self.backend.ready_state() == ReadyState::Closed {
+             return;
+         }
++        let buffers = self.buffers.items();
++        for buffer in &buffers {
++            buffer.abort_for_removal();
++        }
+         self.backend.detach();
+-        for buffer in self.buffers.items() {
++        for buffer in buffers {
+             self.active_buffers.remove(&buffer);
+             self.buffers.remove(&buffer);
++            if discard_events {
++                // Pending updateend tasks will be cancelled with their document.
++                buffer.backend().release();
++            } else {
++                buffer.release_if_idle();
++            }
+         }
+         self.live_range.borrow_mut().take();
+-        self.queue_event(Atom::from("sourceclose"));
++        if !discard_events {
++            self.queue_event(Atom::from("sourceclose"));
++        }
+     }
+ 
+     pub(crate) fn ready_state(&self) -> ReadyState {
+@@ -93,9 +105,23 @@ impl MediaSource {
+     pub(crate) fn buffered(&self) -> Vec<Range<f64>> {
+         self.refresh_active_buffers();
+         let buffers = self.active_buffers.items();
+-        let mut ranges = buffers
++        let mut ranges: Vec<_> = buffers
+             .iter()
+-            .map(|buffer| buffer.backend().buffered().unwrap_or_default());
++            .map(|buffer| buffer.backend().buffered().unwrap_or_default())
++            .collect();
++        // An ended source pads the last interval of each active buffer to
++        // the longest track. Preserve gaps, and never invent an empty track.
++        if self.ready_state() == ReadyState::Ended {
++            let highest_end = ranges
++                .iter()
++                .filter_map(|track| track.last())
++                .map(|range| range.end)
++                .fold(0., f64::max);
++            for range in ranges.iter_mut().filter_map(|track| track.last_mut()) {
++                range.end = highest_end;
++            }
++        }
++        let mut ranges = ranges.into_iter();
+         let Some(mut intersection) = ranges.next() else {
+             return Vec::new();
+         };
+@@ -247,11 +273,13 @@ impl MediaSourceMethods<crate::DomTypeHolder> for MediaSource {
+         if !self.has_buffer(buffer) {
+             return Err(Error::NotFound(None));
+         }
++        buffer.abort_for_removal();
+         self.backend
+             .remove_buffer(buffer.backend())
+             .map_err(dom_error)?;
+         self.active_buffers.remove(buffer);
+         self.buffers.remove(buffer);
++        buffer.release_if_idle();
+         Ok(())
+     }
+ 
+diff --git a/components/script/dom/media/sourcebuffer.rs b/components/script/dom/media/sourcebuffer.rs
+index 5ec8d75e3ad..fa1635812da 100644
+--- a/components/script/dom/media/sourcebuffer.rs
++++ b/components/script/dom/media/sourcebuffer.rs
+@@ -61,6 +61,7 @@ pub(crate) struct SourceBuffer {
+     _registration: EventRegistration,
+     operation: Cell<Option<BufferOperation>>,
+     pending_aborts: Cell<usize>,
++    pending_update_ends: Cell<usize>,
+ }
+ 
+ impl SourceBuffer {
+@@ -80,6 +81,7 @@ impl SourceBuffer {
+                 _registration: EventRegistration(id),
+                 operation: Cell::new(None),
+                 pending_aborts: Cell::new(0),
++                pending_update_ends: Cell::new(0),
+             }),
+             &*global,
+             None,
+@@ -110,13 +112,51 @@ impl SourceBuffer {
+         self.operation.get().is_some()
+     }
+ 
++    pub(crate) fn abort_for_removal(&self) {
++        if self.backend.updating() {
++            // Once unparented, the backend can no longer queue the result.
++            // Abort first. A failed parser flush must not block removal.
++            let _ = self.backend.abort();
++        }
++        self.mark_aborted();
++    }
++
++    fn begin_operation(&self, operation: BufferOperation) {
++        self.operation.set(Some(operation));
++        self.pending_update_ends
++            .set(self.pending_update_ends.get() + 1);
++    }
++
++    pub(crate) fn release_if_idle(&self) {
++        // A removed buffer may still owe abort/updateend, even for an
++        // earlier append if script started another operation after abort().
++        if self.pending_update_ends.get() == 0 {
++            self.backend.release();
++        }
++    }
++
++    fn mark_aborted(&self) {
++        // A new append is allowed before the abort event reaches the page.
++        if self.operation.take().is_some() {
++            self.pending_aborts.set(self.pending_aborts.get() + 1);
++        }
++    }
++
+     fn dispatch_event(&self, cx: &mut JSContext, event: SourceBufferEvent) {
+         // Backend events arrive in order, even when an append completed before
+         // abort() but its event is still queued. Deliver one abort in place of
+         // that result and leave the following operation alone. The backend
+         // already queues exactly one updateend after each result.
+         let event = match event {
+-            SourceBufferEvent::UpdateStart | SourceBufferEvent::UpdateEnd => event,
++            SourceBufferEvent::UpdateStart => event,
++            SourceBufferEvent::UpdateEnd => {
++                self.pending_update_ends
++                    .set(self.pending_update_ends.get().saturating_sub(1));
++                if !self.source.has_buffer(self) {
++                    self.release_if_idle();
++                }
++                event
++            },
+             _ if self.pending_aborts.get() > 0 => {
+                 self.pending_aborts.set(self.pending_aborts.get() - 1);
+                 SourceBufferEvent::Abort
+@@ -233,26 +273,25 @@ impl SourceBufferMethods<crate::DomTypeHolder> for SourceBuffer {
+             ArrayBufferViewOrArrayBuffer::ArrayBuffer(buffer) => buffer.to_vec(),
+             ArrayBufferViewOrArrayBuffer::ArrayBufferView(view) => view.to_vec(),
+         }
+-        .ok_or_else(|| Error::Type(cformat!("Cannot append a detached buffer")))?;
++        // A transferred ArrayBuffer or view has zero visible bytes. It still
++        // goes through the normal asynchronous empty append.
++        .unwrap_or_default();
+         let state = self.source.ready_state();
+         self.backend.append(bytes).map_err(dom_error)?;
+-        self.operation.set(Some(BufferOperation::Append));
++        self.begin_operation(BufferOperation::Append);
+         self.source.update_after_buffer_operation(state);
+         Ok(())
+     }
+ 
+     fn Abort(&self) -> ErrorResult {
+         self.ensure_attached()?;
+-        if self.source.ready_state() != ReadyState::Open ||
+-            self.operation.get() == Some(BufferOperation::Remove)
++        if self.source.ready_state() != ReadyState::Open
++            || self.operation.get() == Some(BufferOperation::Remove)
+         {
+             return Err(Error::InvalidState(None));
+         }
+         self.backend.abort().map_err(dom_error)?;
+-        // A new append is allowed before the abort event reaches the page.
+-        if self.operation.take().is_some() {
+-            self.pending_aborts.set(self.pending_aborts.get() + 1);
+-        }
++        self.mark_aborted();
+         Ok(())
+     }
+ 
+@@ -263,7 +302,7 @@ impl SourceBufferMethods<crate::DomTypeHolder> for SourceBuffer {
+         }
+         let state = self.source.ready_state();
+         self.backend.remove(*start..end).map_err(dom_error)?;
+-        self.operation.set(Some(BufferOperation::Remove));
++        self.begin_operation(BufferOperation::Remove);
+         self.source.update_after_buffer_operation(state);
+         Ok(())
+     }

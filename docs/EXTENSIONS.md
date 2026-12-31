@@ -1,9 +1,62 @@
-# Unpacked extensions in Heion
+# Extensions in Heion
 
 Heion can import a limited set of Manifest V2 and V3 extensions from local
-folders. A style can change how a site looks. A Manifest V3 rule can block
-requests to a specified host. These changes can hide important information or
-break a page, so choose folders from people you trust.
+folders. The development build also installs compatible items from Chrome Web
+Store and Firefox Add-ons listings. A style can change how a site looks.
+A Manifest V3 rule can block requests to a specified host. Both can hide
+important information or break a page, so choose extensions you trust.
+
+## Install from a store
+
+1. In a regular Space, open the puzzle menu beside the address bar.
+   Choose [Chrome Web Store](https://chromewebstore.google.com/) or
+   [Firefox Add-ons](https://addons.mozilla.org/firefox/extensions/).
+2. Open an extension’s listing. Choose **Install in Heion** beside the
+   address bar or in the puzzle menu. The store’s own install button
+   belongs to its original browser. Heion only offers installation on
+   the actual listing, after any redirects or consent screens.
+3. Review the requested sites in the panel. Imports start disabled.
+   Enable the extension and reload the target page. Disable it and
+   reload to undo the changes.
+4. To update an extension, remove the local copy, install it again and
+   review its permissions. The installed entry links to its listing.
+
+**Settings → Websites → Extensions** also has direct **Install** buttons
+for two third-party examples. Select a name to review its listing first.
+Use **Or use a store link** if you already have a link.
+
+Heion connects to the selected store only when you request it. Installation
+does not send your browsing cookies. For Chrome, Heion verifies the
+[CRX3 package](https://chromium.googlesource.com/chromium/src/+/main/components/crx_file/crx3.proto)
+against the extension ID and the store’s production publisher key. For
+Firefox, Heion checks the downloaded XPI’s size and SHA-256 against the
+[public Mozilla listing](https://mozilla.github.io/addons-server/topics/api/addons.html)
+over HTTPS. This check relies on Mozilla’s API. It does not validate Mozilla’s
+internal XPI signature independently.
+
+Packages are limited to 12 MiB and 1,024 entries. Heion reads only referenced
+files in memory. The same manifest, path, style and rule checks apply to
+folders and store downloads. Store metadata never authorises new sites.
+Extensions that need scripts or browser APIs cannot run. A rejected
+package leaves no partial installation.
+
+## Use the toolbar
+
+Open **Extensions** just after the address bar. You can turn an extension
+on or off and pin it independently. Pinning a disabled extension keeps
+it off. Open a pin to see that extension’s controls. In a narrow window
+the full list stays in the menu. Pins are saved with the profile and
+hidden in private Spaces.
+
+Heion reads `action` (V3) or `browser_action` (V2). A local `default_popup`
+can supply headings, text, dividers, expandable sections and HTTPS links.
+Heion draws those elements in its own theme. It does not execute scripts,
+load external assets or submit forms. A title and PNG icon are optional.
+An extension without a popup still has Heion’s pin and enable controls.
+
+Try the [sample folder](../tests/extensions/reader) with **Load unpacked…**.
+Pin **Room to read**, enable it, open the pin and expand **About this style**.
+Follow **Read an example** to see the style on example.com.
 
 ## Try a reader style
 
@@ -122,14 +175,16 @@ blocking future requests. Reload to restore resources already blocked.
 
 ## Compatibility and limits
 
-Heion accepts enabled static block rules and local CSS only. JavaScript,
-service workers, background pages, popups, browser APIs, extra permissions,
+Heion accepts enabled static block rules, local CSS and the toolbar
+controls described above. JavaScript, service workers, background pages,
+scripted popups, browser APIs, extra permissions,
 resource-type filters, redirects, header edits and dynamic rules are
 unsupported. Heion refuses an unsupported manifest or condition during
-import so that it cannot silently widen a rule. No store installation,
-automatic updates or archive extraction are provided.
+import so that it cannot silently widen a rule. Heion does not run an
+extension updater or open arbitrary archive links. A CSS entry’s `run_at`
+does not change when the browser applies its persistent styles.
 
-Each profile supports 16 imports. Each import allows 32 UTF-8 files,
+Each profile supports 16 imports. Each import allows 32 files,
 256 KiB in total, 64 site patterns and 256 rules. Use relative paths with
 forward slashes, letters, digits, hyphens, underscores and periods.
 Reference each file once. Hidden paths, parent paths, symbolic links and

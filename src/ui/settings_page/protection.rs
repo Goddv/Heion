@@ -4,6 +4,7 @@
 use super::*;
 use crate::blocking::Blocker;
 use crate::l10n::message;
+use crate::ui::extension_menu::STORES;
 use crate::widgets::action_button;
 
 fn count_label(count: u64) -> String {
@@ -231,16 +232,174 @@ pub(super) fn extension_settings(
 ) {
     settings_section(ui, palette, "extensions-title", |ui| {
         if chrome.browser.workspaces[chrome.browser.active_workspace].private {
-            note(ui, palette, tr("blocking-private"));
+            note(ui, palette, tr("extensions-private"));
             return;
         }
         extension_list(
             ui,
             palette,
             chrome.extensions.all(),
+            chrome.browser.extension_installing,
             chrome.browser.extension_error.as_deref(),
             actions,
         );
+    });
+}
+
+const EXAMPLES: [(&str, &str); 2] = [
+    (
+        "Promoted Post Hider for Reddit",
+        "https://chromewebstore.google.com/detail/mfgbjjpnjmihgfgccpflhgigcffopkin",
+    ),
+    (
+        "Hide X Sidebar",
+        "https://addons.mozilla.org/firefox/addon/hide-x-sidebar/",
+    ),
+];
+
+// Keep long translated actions on their own line in a narrow Settings card.
+fn action_pair(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) {
+    if ui.available_width() < 380. {
+        ui.vertical(draw);
+    } else {
+        ui.horizontal(draw);
+    }
+}
+
+fn store_link(
+    ui: &mut Ui,
+    palette: &Palette,
+    key: &'static str,
+    url: &str,
+    actions: &mut Vec<UiAction>,
+) {
+    if action_button(ui, palette, Icon::ExternalLink, tr(key), false).clicked() {
+        actions.push(UiAction::OpenAddress(url.to_owned()));
+    }
+}
+
+fn browse_stores(ui: &mut Ui, palette: &Palette, actions: &mut Vec<UiAction>) {
+    note(ui, palette, tr("extensions-browse-hint"));
+    action_pair(ui, |ui| {
+        for (key, url) in STORES {
+            store_link(ui, palette, key, url, actions);
+        }
+    });
+    note(ui, palette, tr("extensions-trust"));
+}
+
+fn store_example(
+    ui: &mut Ui,
+    palette: &Palette,
+    (name, url): (&str, &str),
+    installed: bool,
+    installing: bool,
+    actions: &mut Vec<UiAction>,
+) {
+    // The title opens the listing for review. Only Install starts the download.
+    let install = |ui: &mut Ui| {
+        if installed {
+            ui.label(weighted(
+                tr("extensions-installed"),
+                12.5,
+                600.,
+                palette.accent_ink(),
+            ));
+            return false;
+        }
+        let label = tr("extensions-install");
+        let button = ui
+            .add_enabled_ui(!installing, |ui| {
+                action_button(ui, palette, Icon::Download, label, true)
+            })
+            .inner;
+        button.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                button.enabled(),
+                format!("{label} · {name}"),
+            )
+        });
+        button.clicked()
+    };
+    ui.push_id(url, |ui| {
+        action_pair(ui, |ui| {
+            let listing = action_button(ui, palette, Icon::ExternalLink, name, false);
+            if listing.on_hover_text(url).clicked() {
+                actions.push(UiAction::OpenAddress(url.to_owned()));
+            }
+            let clicked = if ui.layout().is_horizontal() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), install)
+                    .inner
+            } else {
+                install(ui)
+            };
+            if clicked {
+                actions.push(UiAction::InstallStoreExtension(url.to_owned()));
+            }
+        });
+    });
+}
+
+fn extension_import(
+    ui: &mut Ui,
+    palette: &Palette,
+    installing: bool,
+    failed: bool,
+    actions: &mut Vec<UiAction>,
+) {
+    let label = tr("extensions-store-url");
+    // Keep the draft in this Settings tab only. Visiting a store or pasting
+    // an address never starts a download.
+    let id = ui.scope_id().with("store-url");
+    let submitted = id.with("submitted");
+    if !installing && ui.data_mut(|d| d.remove_temp::<bool>(submitted)).is_some() && !failed {
+        ui.data_mut(|data| data.remove::<String>(id));
+    }
+    let mut address = ui
+        .data(|data| data.get_temp::<String>(id))
+        .unwrap_or_default();
+    ui.add_enabled_ui(!installing, |ui| {
+        let field = crate::overlay_glass::text_field(
+            ui,
+            TextEdit::singleline(&mut address)
+                .id(id)
+                .hint_text("https://…")
+                .font(FontId::proportional(13.))
+                .desired_width((ui.available_width() - 24.).max(1.)),
+        )
+        .response;
+        field.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::TextInput, field.enabled(), label)
+        });
+        let entered = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        let listing = crate::extensions::stores::canonical(&address).ok();
+        if listing.is_none() && !address.trim().is_empty() {
+            note(ui, palette, tr("extensions-invalid-link"));
+        }
+        action_pair(ui, |ui| {
+            let ready = ui.is_enabled() && listing.is_some();
+            let key = if installing {
+                "extensions-installing"
+            } else {
+                "extensions-install"
+            };
+            let clicked = ui
+                .add_enabled_ui(ready, |ui| {
+                    action_button(ui, palette, Icon::Download, tr(key), true).clicked()
+                })
+                .inner;
+            if ui.is_enabled()
+                && (clicked || entered)
+                && let Some(url) = listing
+            {
+                actions.push(UiAction::InstallStoreExtension(url));
+                ui.data_mut(|data| data.insert_temp(submitted, true));
+            }
+            if field.changed() {
+                ui.data_mut(|data| data.insert_temp(id, address));
+            }
+        });
     });
 }
 
@@ -248,12 +407,40 @@ fn extension_list(
     ui: &mut Ui,
     palette: &Palette,
     entries: &[crate::extensions::Entry],
+    installing: bool,
     error: Option<&str>,
     actions: &mut Vec<UiAction>,
 ) {
-    note(ui, palette, tr("extensions-trust"));
-    if action_button(ui, palette, Icon::FolderOpen, tr("extensions-load"), true).clicked() {
-        actions.push(UiAction::ChooseExtensionFolder);
+    browse_stores(ui, palette, actions);
+    ui.add_space(4.);
+    ui.label(weighted(tr("extensions-examples"), 13., 600., palette.text));
+    for example in EXAMPLES {
+        let installed = entries
+            .iter()
+            .any(|e| e.listing.as_deref() == Some(example.1));
+        store_example(ui, palette, example, installed, installing, actions);
+    }
+    ui.add_space(6.);
+    let id = ui.scope_id().with("show-store-url");
+    let mut expanded = ui
+        .data(|data| data.get_temp::<bool>(id))
+        .unwrap_or_default();
+    action_pair(ui, |ui| {
+        let arrow = if expanded {
+            Icon::CaretDown
+        } else {
+            Icon::CaretRight
+        };
+        if action_button(ui, palette, arrow, tr("extensions-store-url"), false).clicked() {
+            expanded = !expanded;
+            ui.data_mut(|data| data.insert_temp(id, expanded));
+        }
+        if action_button(ui, palette, Icon::FolderOpen, tr("extensions-load"), false).clicked() {
+            actions.push(UiAction::ChooseExtensionFolder);
+        }
+    });
+    if expanded {
+        extension_import(ui, palette, installing, error.is_some(), actions);
     }
     if let Some(error) = error {
         let ink = theme::contrasting_ink(palette.surface, palette.danger, 4.5);
@@ -262,6 +449,7 @@ fn extension_list(
     }
     for entry in entries {
         ui.push_id(entry.id, |ui| {
+            ui.separator();
             let mut enabled = entry.enabled;
             let info = message(
                 "extensions-details",
@@ -272,6 +460,11 @@ fn extension_list(
                     ("rules", entry.rules.into()),
                 ],
             );
+            let info = if enabled {
+                info
+            } else {
+                format!("{} · {info}", tr("extensions-disabled"))
+            };
             if switch(ui, &mut enabled, &entry.name, Some(&info), palette) {
                 actions.push(UiAction::SetExtensionEnabled {
                     id: entry.id,
@@ -293,17 +486,24 @@ fn extension_list(
                         }
                     });
             }
-            let remove = action_button(ui, palette, Icon::Trash, tr("common-remove"), false);
-            remove.widget_info(|| {
-                egui::WidgetInfo::labeled(
-                    egui::Role::Button,
-                    true,
-                    format!("{} · {}", tr("common-remove"), entry.name),
-                )
+            action_pair(ui, |ui| {
+                if let Some(url) = entry.listing.as_deref()
+                    && let Some((key, _)) = STORES.iter().find(|(_, root)| url.starts_with(root))
+                {
+                    store_link(ui, palette, key, url, actions);
+                }
+                let remove = action_button(ui, palette, Icon::Trash, tr("common-remove"), false);
+                remove.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::Role::Button,
+                        true,
+                        format!("{} · {}", tr("common-remove"), entry.name),
+                    )
+                });
+                if remove.clicked() {
+                    actions.push(UiAction::RemoveExtension(entry.id));
+                }
             });
-            if remove.clicked() {
-                actions.push(UiAction::RemoveExtension(entry.id));
-            }
         });
     }
 }
@@ -409,6 +609,107 @@ mod tests {
     }
 
     #[test]
+    fn store_buttons_open_a_tab_without_installing() {
+        for (key, url) in STORES {
+            let actions = click(tr(key), |ui, palette, actions| {
+                browse_stores(ui, palette, actions);
+            });
+            assert!(
+                matches!(actions.as_slice(), [UiAction::OpenAddress(address)] if address == url)
+            );
+        }
+    }
+
+    #[test]
+    fn direct_install_is_separate_from_opening_the_listing() {
+        for example @ (name, url) in EXAMPLES {
+            assert_eq!(crate::extensions::stores::canonical(url).unwrap(), url);
+            let activate = |label, installed, busy| {
+                click(label, |ui, palette, actions| {
+                    store_example(ui, palette, example, installed, busy, actions);
+                })
+            };
+            assert!(matches!(activate(name, false, false).as_slice(),
+                [UiAction::OpenAddress(address)] if address == url));
+            let install = tr("extensions-install");
+            assert!(matches!(activate(install, false, false).as_slice(),
+                [UiAction::InstallStoreExtension(address)] if address == url));
+            assert!(activate(install, false, true).is_empty());
+            assert!(activate(tr("extensions-installed"), true, false).is_empty());
+        }
+    }
+
+    #[test]
+    fn installation_requires_a_link_and_an_idle_downloader() {
+        let activate = |link: &str, installing| {
+            let key = if installing {
+                "extensions-installing"
+            } else {
+                "extensions-install"
+            };
+            click(tr(key), |ui, palette, actions| {
+                let id = ui.scope_id().with("store-url");
+                ui.data_mut(|data| data.insert_temp(id, link.to_owned()));
+                extension_import(ui, palette, installing, false, actions);
+            })
+        };
+        let link = "https://addons.mozilla.org/firefox/addon/reader/";
+        assert!(activate("   ", false).is_empty());
+        assert!(activate("https://example.org/", false).is_empty());
+        let chrome = "https://chromewebstore.google.com/detail/abcdefghijklmnopabcdefghijklmnop";
+        assert!(
+            matches!(activate(&format!("{chrome}?test=1"), false).as_slice(),
+            [UiAction::InstallStoreExtension(address)] if address == chrome)
+        );
+        assert!(activate(link, true).is_empty());
+        assert!(matches!(activate(link, false).as_slice(),
+            [UiAction::InstallStoreExtension(address)] if address == link));
+    }
+
+    #[test]
+    fn paste_waits_for_enter_and_submits_once() {
+        let ctx = egui::Context::default();
+        crate::redraw::install_fonts(&ctx);
+        let palette = theme::resolve(
+            theme::ThemeMode::Dark,
+            false,
+            theme::AccentColor::Sky,
+            &theme::Appearance::default(),
+        );
+        let link = "https://addons.mozilla.org/firefox/addon/reader/";
+        let frame = |focus: bool, events| {
+            let mut actions = Vec::new();
+            let input = RawInput {
+                events,
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                ui.set_width(550.);
+                if focus {
+                    let id = ui.scope_id().with("store-url");
+                    ui.memory_mut(|memory| memory.request_focus(id));
+                }
+                extension_import(ui, &palette, false, false, &mut actions);
+            })
+            .textures_delta
+            .clear();
+            actions
+        };
+        assert!(frame(true, vec![]).is_empty());
+        assert!(frame(false, vec![Event::Paste(format!(" {link} "))]).is_empty());
+        let enter = Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        assert!(matches!(frame(false, vec![enter]).as_slice(),
+            [UiAction::InstallStoreExtension(address)] if address == link));
+        assert!(frame(false, vec![]).is_empty());
+    }
+
+    #[test]
     fn imported_styles_need_an_explicit_action_to_enable() {
         let root = tempfile::tempdir().unwrap();
         let mut extensions =
@@ -426,7 +727,7 @@ mod tests {
         let entry = &extensions.all()[0];
         let activate = |label| {
             click(label, |ui, palette, actions| {
-                extension_list(ui, palette, extensions.all(), None, actions);
+                extension_list(ui, palette, extensions.all(), false, None, actions);
             })
         };
         assert!(matches!(
