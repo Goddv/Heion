@@ -4,8 +4,9 @@
 mod engine;
 mod process;
 mod realm;
+mod sandbox;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -27,6 +28,8 @@ struct Bundle {
     id: String,
     files: Files,
     program: Program,
+    catalog: Value,
+    language: String,
 }
 
 #[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -46,11 +49,13 @@ struct State {
     badge: String,
     color: Value,
     title: String,
+    icon: String,
 }
 
 impl State {
     fn validate(&self) -> Result<(), String> {
         if self.badge.len() > 64
+            || self.icon.len() > 240
             || self.title.len() > 512
             || self.saved.alarms.len() > 32
             || self
@@ -81,8 +86,31 @@ fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
+/// Only the browser constructs an invocation, from a validated manifest
+/// and the frame that Servo actually committed.
 #[derive(Serialize, Deserialize, Debug)]
-enum Event {
+pub(super) struct Page {
+    pub doc: u64,
+    pub tab: u64,
+    pub frame: u64,
+    pub url: String,
+    pub scripts: Vec<String>,
+    pub nodes: Value,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub(super) struct Changes {
+    pub doc: u64,
+    pub edits: Vec<Value>,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub(super) enum Event {
+    Page(Page),
+    Authorize(u64, Option<u64>),
+    Refresh(u64, Value),
+    Forget(u64),
+    Tabs(Vec<Value>),
     Installed,
     Startup,
     Open(u64),
@@ -95,6 +123,10 @@ enum Event {
 
 #[derive(Serialize, Deserialize)]
 struct Report {
+    requests: Vec<(u64, u64)>,
+    changes: Vec<Changes>,
+    observing: Vec<u64>,
+    live: bool,
     state: State,
     controls: Option<Vec<Value>>,
     close: bool,
@@ -103,18 +135,26 @@ struct Report {
 
 #[derive(Default, Debug)]
 pub(crate) struct View {
+    pub(super) requests: Vec<(u64, u64)>,
+    pub(super) changes: Vec<Changes>,
+    pub(super) observing: Vec<u64>,
     pub session: u64,
     pub controls: Option<Arc<Vec<Control>>>,
     pub failed: bool,
     pub close: bool,
     pub badge: String,
     pub title: String,
+    pub icon: String,
     pub color: Option<egui::Color32>,
     repaint: Option<egui::Context>,
 }
 
 #[derive(Debug)]
 pub(crate) struct Host {
+    tabs: RefCell<Vec<Value>>,
+    all_tabs: bool,
+    candidate: RefCell<Option<Value>>,
+    granted: RefCell<Option<(u64, String)>>,
     events: Option<mpsc::SyncSender<Event>>,
     task: Option<std::thread::JoinHandle<()>>,
     view: Arc<Mutex<View>>,
@@ -134,6 +174,8 @@ impl Host {
                 .map_or_else(|| format!("heion-{}", entry.id), str::to_owned),
             files: entry.files.clone(),
             program: entry.program.clone(),
+            catalog: entry.catalog.clone(),
+            language: crate::l10n::language().to_owned(),
         };
         let (send, recv) = mpsc::sync_channel(64);
         let view = Arc::new(Mutex::new(View::default()));
@@ -156,6 +198,10 @@ impl Host {
             view.lock().unwrap().failed = true;
         }
         Self {
+            tabs: RefCell::default(),
+            all_tabs: entry.tabs,
+            candidate: RefCell::default(),
+            granted: RefCell::default(),
             events: Some(send),
             task,
             view,
@@ -166,7 +212,7 @@ impl Host {
         }
     }
 
-    fn send(&self, event: Event) {
+    pub(super) fn send(&self, event: Event) {
         if let Some(tx) = &self.events
             && tx.try_send(event).is_err()
         {
@@ -175,7 +221,66 @@ impl Host {
         }
     }
 
+    fn publish_tabs(&self, tabs: Vec<Value>) {
+        if *self.tabs.borrow() != tabs {
+            self.send(Event::Tabs(tabs.clone()));
+            self.tabs.replace(tabs);
+        }
+    }
+
+    /// Keep activeTab metadata on the trusted side until the toolbar is invoked.
+    pub(super) fn sync_tabs(&self, tabs: Vec<Value>, candidate: Option<Value>) {
+        let still_granted = self.granted.borrow().as_ref().is_some_and(|(id, url)| {
+            candidate.as_ref().is_some_and(|tab| {
+                tab["id"].as_u64() == Some(*id) && tab["url"].as_str() == Some(url.as_str())
+            })
+        });
+        if !still_granted {
+            self.granted.take();
+        }
+        if !self.all_tabs && still_granted && *self.candidate.borrow() == candidate {
+            return;
+        }
+        if !self.all_tabs && still_granted {
+            self.publish_tabs(candidate.iter().cloned().collect());
+        } else {
+            self.publish_tabs(tabs);
+        }
+        self.candidate.replace(candidate);
+    }
+    fn activate(&self) {
+        if let Some(tab) = self.candidate.borrow().as_ref()
+            && let (Some(id), Some(url)) = (tab["id"].as_u64(), tab["url"].as_str())
+        {
+            self.granted.replace(Some((id, url.to_owned())));
+            if !self.all_tabs {
+                self.publish_tabs(vec![tab.clone()]);
+            }
+        }
+    }
+    pub(super) fn allows(&self, tab: u64, url: &url::Url) -> bool {
+        self.granted
+            .borrow()
+            .as_ref()
+            .is_some_and(|(id, href)| *id == tab && href == url.as_str())
+    }
+
+    pub(super) fn revoke(&self, tab: u64) {
+        if self
+            .granted
+            .borrow()
+            .as_ref()
+            .is_some_and(|(id, _)| *id == tab)
+        {
+            self.granted.take();
+            self.candidate.take();
+            if !self.all_tabs {
+                self.publish_tabs(Vec::new());
+            }
+        }
+    }
     pub fn click(&self) {
+        self.activate();
         self.send(Event::Click);
     }
 
@@ -188,6 +293,7 @@ impl Host {
     pub fn open(&self) -> u64 {
         self.drawn.set(true);
         if !self.visible.replace(true) {
+            self.activate();
             static NEXT: AtomicU64 = AtomicU64::new(1);
             self.session.set(NEXT.fetch_add(1, Ordering::Relaxed));
             self.send(Event::Open(self.session.get()));
@@ -232,3 +338,6 @@ impl Drop for Host {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod store_tests;

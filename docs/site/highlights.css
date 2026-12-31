@@ -98,7 +98,7 @@
 /* Recreate only the part of the sidebar that controls tab sound. */
 .soundscape {
   display: grid; place-items: center; padding: 1rem;
-  background: var(--landscape) center / cover;
+  background: var(--landscape) center 82% / cover;
 }
 .audio-sidebar {
   width: min(100%, 22rem); min-width: 0; padding: .7rem;
@@ -167,3 +167,104 @@
 }
 
 @media (forced-colors: active) { .desktop-choice select { appearance: auto; background-image: none; } }
+
+/* The two examples in Heion 0.3.2 Updates use the same local landscape. */
+.release-sample {
+  --comment-height: 4.25rem;
+  height: clamp(20rem, 29vw, 26rem);
+  border-radius: clamp(1.05rem, 1.65vw, 1.5rem);
+  padding: .5rem;
+  border: 1px solid var(--line); background: var(--surface);
+  box-shadow: inset 0 1px 0 #ffffff28, 0 1.4rem 3.5rem -1.35rem var(--shadow);
+}
+.sample-photo {
+  isolation: isolate; position: relative; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: space-between;
+  align-items: flex-start; gap: .75rem; height: 100%; color: white;
+  padding: clamp(1rem, 2.2vw, 2rem);
+  border-radius: calc(clamp(1.05rem, 1.65vw, 1.5rem) - .45rem);
+  background: #193344 var(--landscape) center 82% / cover;
+}
+.sample-photo::after, .sample-video .sample-photo::before {
+  content: ""; position: absolute; z-index: -1; inset: 0;
+  background: linear-gradient(transparent 35%, #04121f90 66%, #04121fdb);
+}
+.sample-post .sample-photo { height: calc(100% - var(--comment-height)); }
+.sample-post.collapsed .sample-photo { height: 100%; }
+.sample-badge {
+  display: inline-flex; gap: .5rem; align-items: center;
+  font-size: .83rem; font-weight: 560; padding: .32rem .75rem;
+  background: #071926cf; border: 1px solid #ffffff47; border-radius: 2rem;
+}
+.sample-badge::before {
+  content: ""; width: .44rem; height: .44rem; background: #7fffd7; border-radius: 50%;
+}
+.sample-photo h3 {
+  font: normal clamp(2rem, 3.6vw, 3.4rem)/1.07 Georgia, serif;
+  letter-spacing: -.04em; text-shadow: 0 .1rem .5rem #0005;
+}
+#sample-comment {
+  display: flex; height: var(--comment-height); align-items: center;
+  gap: .7rem; padding: .5rem clamp(.75rem, 1.8vw, 1.7rem) 0;
+}
+#sample-comment p { color: var(--ink); }
+#sample-comment svg { width: 1.8rem; height: 1.8rem; color: var(--accent); stroke-width: 1.5; }
+.sample-video .sample-photo::before { background: var(--landscape) center 82% / cover; opacity: 0; }
+.sample-video .sample-photo { background-image: url("night.webp"); }
+:root[data-theme=dark] .sample-video .sample-photo { background-image: url("day.webp"); }
+.sample-video.extended .sample-photo::before { opacity: 1; }
+.video-controls { width: 100%; }
+.video-controls p {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: .25rem .6rem; font-weight: 560; color: white;
+}
+.video-clock { font: 500 .9rem/1.5 ui-monospace, monospace; }
+.video-track {
+  position: relative; height: .42rem; margin-block: 1.15rem .5rem;
+  background: #ffffff61; border-radius: 2rem;
+}
+.video-track::before, .video-track::after {
+  content: ""; position: absolute; inset: 0 60% 0 0;
+  background: #77e7c2; border-radius: inherit;
+}
+.video-track::after { left: 88%; right: 0; }
+.video-track span {
+  position: absolute; z-index: 1; top: 50%; left: 17.78%;
+  transform: translate(-50%, -50%); width: 1rem; height: 1rem;
+  background: #0c2027; border: .24rem solid white; border-radius: 50%;
+  box-shadow: 0 1px 5px #0006;
+}
+.sample-video.waiting .video-track span { left: 77.78%; }
+.sample-video.extended .video-track span { left: 60%; }
+.sample-video.extended .video-track::before { right: 0; }
+.release-info, .previous-tour summary {
+  font-size: .95rem; font-weight: 600; color: var(--accent);
+}
+.release-info { display: inline-block; padding-block: .65rem; }
+.previous-tour { scroll-margin-block: 2rem; margin-top: 2.5rem; border-top: 1px solid var(--line); }
+.previous-tour summary { padding-top: 1.2rem; cursor: pointer; min-height: 44px; }
+.previous-tour summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.previous-tour .zoom { border-radius: var(--control); }
+.previous-tour .example { padding-top: 1.5rem; }
+#extensions:not(.ready) .example + .example { margin-block: 2rem; }
+@media (max-width: 55rem) {
+  .release-sample { width: min(100%, 39rem); height: clamp(17rem, 56vw, 22rem); margin-inline: auto; }
+  #extensions .button { margin-inline: auto; }
+  .previous-tour { text-align: center; }
+}
+@media (max-width: 26rem) {
+  #extensions .topics { flex-direction: column; align-items: stretch; gap: 0; }
+  #extensions .topics button { justify-content: center; }
+  #sample-comment { font-size: .9rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sample-post .sample-photo { transition: height .32s cubic-bezier(.15,.82,.26,1); }
+  #sample-comment { animation: settle .32s cubic-bezier(.15,.82,.26,1); }
+  .video-track span { transition: left .35s ease-out; }
+  .video-track::before { transition: right .35s ease-out; }
+  .sample-video .sample-photo::before { transition: opacity .55s ease; }
+}
+@media (forced-colors: active) {
+  .sample-photo { border: 1px solid CanvasText; }
+  .video-track, .video-track::before, .video-track::after, .video-track span { forced-color-adjust: none; }
+}

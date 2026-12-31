@@ -1,34 +1,39 @@
 // The release examples change only this page. No settings or audio leave the browser.
 (() => {
-  const section = document.getElementById("whats-new");
-  const topics = section.querySelector(".topics");
-  const tabs = [...topics.querySelectorAll("[role=tab]")];
+  // The keyboard behavior for all tab lists lives in tour.js.
+  function enableTopics(section, changed) {
+    const topics = section.querySelector(".topics");
+    const tabs = [...topics.querySelectorAll("[role=tab]")];
+    function show(tab) {
+      for (const item of tabs) {
+        const selected = tab === item;
+        item.setAttribute("aria-selected", selected);
+        item.tabIndex = selected ? 0 : -1;
+        document.getElementById(item.getAttribute("aria-controls")).hidden = !selected;
+      }
+      changed?.();
+    }
+    function followLink() {
+      const tab = tabs.find(item => item.dataset.link === location.hash.slice(1));
+      if (tab) show(tab);
+    }
+    for (const tab of tabs) {
+      tab.addEventListener("click", () => {
+        show(tab);
+        const hash = "#" + tab.dataset.link;
+        if (location.hash !== hash) history.pushState(null, "", hash);
+      });
+    }
+    window.addEventListener("hashchange", followLink);
+    show(tabs[0]);
+    followLink();
+    topics.hidden = false;
+    section.classList.add("ready");
+  }
+
   const base = document.getElementById("base-demo");
   const sky = document.getElementById("sky-demo");
   const audio = document.getElementById("audio-demo");
-
-  function showTopic(tab) {
-    for (const item of tabs) {
-      const selected = tab === item;
-      item.setAttribute("aria-selected", selected);
-      item.tabIndex = selected ? 0 : -1;
-      document.getElementById(item.getAttribute("aria-controls")).hidden = !selected;
-    }
-    if (!base.hidden) showBase();
-    if (audio.hidden) stop();
-  }
-  function followLink() {
-    const tab = tabs.find(item => item.dataset.link === location.hash.slice(1));
-    if (tab) showTopic(tab);
-  }
-  for (const tab of tabs) {
-    tab.addEventListener("click", () => {
-      showTopic(tab);
-      const hash = "#" + tab.dataset.link;
-      if (location.hash !== hash) history.pushState(null, "", hash);
-    });
-  }
-
   const comparison = sky.querySelector(".comparison");
   const divider = comparison.querySelector("input");
   const views = sky.querySelectorAll(".options button");
@@ -183,8 +188,62 @@
     new IntersectionObserver(([entry]) => { if (!entry.isIntersecting) stop(); }).observe(audio);
   }
 
-  window.addEventListener("hashchange", followLink);
-  followLink();
-  topics.hidden = false;
-  section.classList.add("ready");
+  enableTopics(document.getElementById("whats-new"), () => {
+    if (!base.hidden) showBase();
+    if (audio.hidden) stop();
+  });
+
+  // Staging omits this chapter until 0.3.2 is available for all desktops.
+  const release = document.getElementById("extensions");
+  if (!release) return;
+  enableTopics(release);
+  const post = release.querySelector(".sample-post");
+  const comment = document.getElementById("sample-comment");
+  const toggle = document.getElementById("comments-toggle");
+  toggle.addEventListener("click", () => {
+    comment.hidden = !comment.hidden;
+    post.classList.toggle("collapsed", comment.hidden);
+    post.querySelector(".sample-badge").textContent = comment.hidden ? "Comments hidden" : "Sample article";
+    toggle.setAttribute("aria-expanded", !comment.hidden);
+    toggle.querySelector("span").textContent = comment.hidden ? "Show comments" : "Hide comments";
+  });
+  toggle.hidden = false;
+
+  // Mirror the offline example in heion://updates. A seek moves the playhead
+  // immediately, but the picture changes only when the missing segment arrives.
+  const video = release.querySelector(".sample-video");
+  const seek = document.getElementById("seek");
+  const steps = [
+    ["Waiting for the next part", "0:35 / 0:45", "Load next part", "M6 4l13 8-13 8Z"],
+    ["Playing · Stream extended", "0:36 / 1:00", "Try again", "M4 10A8.3 8.3 0 1 1 4 15M4 4v6h6"],
+    ["Playing", "0:08 / 0:45", "Seek to 0:35", "M5 5l11 7-11 7ZM19 5v14"],
+  ];
+  let step = 0;
+  seek.addEventListener("click", () => {
+    const [status, clock, label, icon] = steps[step];
+    video.classList.toggle("waiting", step === 0);
+    video.classList.toggle("extended", step === 1);
+    video.querySelector("[role=status] span").textContent = status;
+    video.querySelector(".video-clock").textContent = clock;
+    seek.querySelector("span").textContent = label;
+    seek.querySelector("path").setAttribute("d", icon);
+    step = (step + 1) % steps.length;
+  });
+  seek.hidden = false;
+
+  const focus = document.getElementById("focus");
+  const historyShot = focus.querySelector(".zoom");
+  const historyDay = historyShot.getAttribute("href");
+  function paintHistory() {
+    const night = document.documentElement.dataset.theme === "dark";
+    historyShot.querySelector("img").src = historyShot.href =
+      night ? historyDay.replace("-day.webp", "-night.webp") : historyDay;
+  }
+  function followHistory() {
+    if (location.hash === "#focus") focus.open = true;
+  }
+  paintHistory();
+  followHistory();
+  window.addEventListener("hashchange", followHistory);
+  document.addEventListener("heion-theme", paintHistory);
 })();

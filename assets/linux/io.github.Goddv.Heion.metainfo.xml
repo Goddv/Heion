@@ -35,6 +35,7 @@
       <li>Quiet Mode shows just the article, without clutter</li>
       <li>Tabs you have not used in a while sleep to save memory</li>
       <li>Light and dark looks that follow your desktop</li>
+      <li>Compatible extensions from the Chrome Web Store and Firefox Add-ons</li>
     </ul>
     <p>
       Servo is still growing, so some sites may not work yet. The site card in
@@ -115,6 +116,18 @@
     plain words of RELEASE_NOTES.md; a test checks the newest is listed.
   -->
   <releases>
+    <release version="0.3.2" date="2026-12-31">
+      <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.3.2</url>
+      <description>
+        <p>Open Extensions beside the address bar to browse the Chrome Web Store
+        or Firefox Add-ons. Install compatible extensions, review their access
+        and pin favourites. Extensions start disabled and stay off in private
+        Spaces.</p>
+        <p>Seek ahead in a video and playback resumes where you asked when
+        the next part arrives. In Updates, try seeking or hide comments on
+        a sample article. Both previews work offline.</p>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-12-31">
       <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.3.1</url>
       <description>

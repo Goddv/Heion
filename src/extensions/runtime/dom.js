@@ -1,5 +1,5 @@
 // A popup has a private tree. Its only output is a list of native controls.
-// No markup interpreter, resource loads, links or access to the page's DOM.
+// No resource loads, navigation or access to the page's JavaScript globals.
 (() => {
     const listeners = new WeakMap();
     function on(type, callback, options) {
@@ -45,7 +45,7 @@
 
     // Compound tag, id, class and attribute selectors, with descendant combinators.
     function matches(node, selector) {
-        const parts = selector.trim().split(/\s+/);
+        const parts = selector.trim().replace(/>/g, ' > ').split(/\s+/);
         function simple(element, part) {
             const tokens = part.match(/\*|[.#]?[\w-]+|\[[\w-]+(?:=[^\]]+)?\]|:checked|:disabled/g);
             return tokens?.join('') === part && tokens.every(token => {
@@ -64,8 +64,13 @@
         if (!simple(node, parts.pop())) return false;
         while (parts.length) {
             const part = parts.pop();
-            do { node = node.parentElement; } while (node && !simple(node, part));
-            if (!node) return false;
+            if (part === '>') {
+                node = node.parentElement;
+                if (!node || !parts.length || !simple(node, parts.pop())) return false;
+            } else {
+                do { node = node.parentElement; } while (node && !simple(node, part));
+                if (!node) return false;
+            }
         }
         return true;
     }
@@ -76,7 +81,33 @@
         }
     }
 
-    let next = 0;
+    // The host exposes a bounded tokenizer only while installing the popup
+    // realm. Content worlds get no HTML parser or dynamic resource loader.
+    const parseFragment = globalThis.__parsePopupFragment;
+    function materialize(nodes) {
+        const elements = nodes.map(({ tag, attrs, text }) => new Element(tag, attrs, text));
+        nodes.forEach(({ parent }, i) => {
+            if (parent >= 0) elements[parent].appendChild(elements[i]);
+        });
+        return elements[0];
+    }
+    function fragment(value) {
+        const text = String(value ?? '');
+        if (!text) return [];
+        const json = parseFragment && /[<&]/.test(text) && parseFragment(text);
+        if (!json) return [document.createTextNode(text)];
+        const body = materialize(JSON.parse(json));
+        return [...(body.text ? [document.createTextNode(body.text)] : []), ...body.children];
+    }
+    function escapeHTML(text) {
+        return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    let next = 0, focusSequence = 0;
+    const cssStyle = Object.assign(Object.create(null), {
+        setProperty(key, value) { this[key] = String(value); },
+        getPropertyValue(key) { return this[key] ?? ''; },
+        removeProperty(key) { const result = this[key]; delete this[key]; return result ?? ''; }
+    });
     class Element {
         constructor(tag, attrs, text = '') {
             this.index = next++;
@@ -86,14 +117,20 @@
             this.children = [];
             this.parentNode = null;
             this.text = text;
-            this.style = Object.create(null);
+            this.style = Object.create(cssStyle);
             this.dataset = Object.create(null);
             for (const [name, value] of Object.entries(this.attrs)) {
                 if (name.startsWith('data-')) this.dataset[name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = value;
             }
-            for (const entry of (this.attrs.style || '').split(';')) {
-                const [key, value] = entry.split(':');
-                if (value) this.style[key.trim()] = value.trim();
+            this.setStyle(this.attrs.style ?? '');
+        }
+        setStyle(text) {
+            for (const k of Object.keys(this.style)) {
+                if (typeof this.style[k] !== 'function') delete this.style[k];
+            }
+            for (const entry of String(text).split(';')) {
+                const colon = entry.indexOf(':');
+                if (colon > 0) this.style[entry.slice(0,colon).trim()] = entry.slice(colon+1).trim();
             }
         }
         get parentElement() { return this.parentNode instanceof Element ? this.parentNode : null; }
@@ -108,9 +145,37 @@
         }
         get innerText() { return this.textContent; }
         set innerText(value) { this.textContent = value; }
-        // Numeric display updates and clearing children work, tags remain inert.
-        get innerHTML() { return this.textContent; }
-        set innerHTML(value) { this.textContent = value; }
+        get innerHTML() {
+            if (!parseFragment) return this.textContent;
+            return escapeHTML(this.text) + this.children.map(node => node.outerHTML).join('');
+        }
+        get outerHTML() {
+            if (this.localName === '#text') return escapeHTML(this.text);
+            const attrs = Object.entries(this.attrs).map(([key,value]) =>
+                ' ' + key + '="' + escapeHTML(value).replace(/"/g, '&quot;') + '"').join('');
+            const start = '<' + this.localName + attrs + '>';
+            return ['br','img','input','hr'].includes(this.localName) ? start :
+                start + this.innerHTML + '</' + this.localName + '>';
+        }
+        set innerHTML(value) {
+            if (!parseFragment || !/[<&]/.test(value)) this.textContent = value;
+            else this.replaceChildren(...fragment(value));
+        }
+        insertAdjacentHTML(where, value) {
+            const nodes = fragment(value);
+            switch (where.toLowerCase()) {
+                case 'afterbegin': this.prepend(...nodes); break;
+                case 'beforeend': this.append(...nodes); break;
+                case 'beforebegin': case 'afterend': {
+                    if (!this.parentElement) return;
+                    const siblings = this.parentElement.children;
+                    const next = where.toLowerCase() === 'afterend' ? siblings[siblings.indexOf(this) + 1] : this;
+                    for (const node of nodes) this.parentElement.insertBefore(node, next);
+                    break;
+                }
+                default: throw new Error('Invalid insert position');
+            }
+        }
         get options() { return this.querySelectorAll('option'); }
         get selectedIndex() {
             const options = this.options;
@@ -146,8 +211,28 @@
         }
         hasAttribute(key) { return Object.hasOwn(this.attrs, key); }
         getAttribute(key) { return this.attrs[key] ?? null; }
-        setAttribute(key, value) { this.attrs[key] = String(value); }
-        removeAttribute(key) { delete this.attrs[key]; }
+        setAttribute(key, value) {
+            this.attrs[key] = String(value);
+            if (key === 'style') this.setStyle(value);
+        }
+        removeAttribute(key) {
+            delete this.attrs[key];
+            if (key === 'style') this.setStyle('');
+        }
+        focus() {
+            if (this.disabled || this === document.activeElement) return;
+            document.activeElement?.blur();
+            document.activeElement = this;
+            this._focus = ++focusSequence;
+            emit(this, 'focus', false);
+        }
+        blur() {
+            if (this === document.activeElement) {
+                this._focus = false;
+                document.activeElement = null;
+                emit(this, 'blur', false);
+            }
+        }
         matches(selector) { return selector.split(',').some(s => matches(this, s)); }
         closest(selector) { return this.matches(selector) ? this : this.parentElement?.closest(selector) ?? null; }
         querySelectorAll(selector) { return [...descendants(this)].filter(node => node.matches(selector)); }
@@ -169,6 +254,22 @@
                 this.appendChild(item instanceof Element ? item : document.createTextNode(item));
                 this.children.unshift(this.children.pop());
             }
+        }
+        insertBefore(node, before) {
+            if (before == null) return this.appendChild(node);
+            if (!this.children.includes(before)) throw Error('No such child');
+            if (before === node) return node;
+            this.appendChild(node);
+            this.children.pop();
+            this.children.splice(this.children.indexOf(before), 0, node);
+            return node;
+        }
+        replaceChild(node, previous) {
+            if (node !== previous) {
+                this.insertBefore(node, previous);
+                this.removeChild(previous);
+            }
+            return previous;
         }
         removeChild(node) {
             const index = this.children.indexOf(node);
@@ -236,18 +337,37 @@
 
     const clean = text => String(text).replace(/\s+/g, ' ').trim().slice(0, 1024);
     let interactive = new Map();
+    let sheets = [];
+    let styles, parsedSheets;
+    function refreshStyles() {
+        if (!globalThis.__popupStyles) return;
+        const extra = document.querySelectorAll('style').map(n => n.textContent);
+        const sources = [...sheets, ...extra];
+        if (parsedSheets?.length === sources.length && sources.every((s,i) => s === parsedSheets[i])) return;
+        if (!sources.some(Boolean) && ![...descendants(document)].some(n => Object.keys(n.style).length)) return;
+        parsedSheets = sources;
+        styles = globalThis.__popupStyles(sources);
+    }
     function controls() {
+        refreshStyles();
         const view = [];
         interactive = new Map();
         const labels = new Map(document.querySelectorAll('label[for]').map(n => [n.attrs.for, clean(n.textContent)]));
-        function visit(node, disabled) {
+        function visit(node, disabled, parent, inherited) {
             const { localName: tag, type, attrs, index } = node;
-            if (node.hidden || node.style.display === 'none' || node.style.visibility === 'hidden' ||
+            const css = styles?.cascade(node, inherited) ?? node.style;
+            if (node.hidden || css.display === 'none' || css.visibility === 'hidden' ||
                 ['script', 'style', 'template', 'noscript'].includes(tag) || ['hidden', 'password', 'file'].includes(type) || view.length >= 96) return;
             disabled ||= node.disabled;
             const label = clean(attrs['aria-label'] || labels.get(node.id) || node.closest('label')?.text || node.title || '');
+            const style = styles?.layout(css, node);
             const add = (kind, fields) => {
                 const control = { index, kind, disabled, label, ...fields };
+                if (style) Object.assign(control, { style, parent });
+                if (node._focus) {
+                    control.focus = node._focus;
+                    node._focus = false;
+                }
                 view.push(control);
                 if (!control.disabled) interactive.set(index, node);
             };
@@ -272,10 +392,18 @@
             } else {
                 const heading = /^h[1-6]$/.test(tag);
                 const text = clean(heading ? node.textContent : node.text);
-                if (text && !(tag === 'label' && (attrs.for || node.querySelector('input,textarea,select')))) {
+                const skipLabel = tag === 'label' && (attrs.for || node.querySelector('input,textarea,select'));
+                if (style && !heading && (node === document.body || node.children.length)) {
+                    add('box', {label:''});
+                    parent = index;
+                    if (text && !skipLabel && view.length < 96) {
+                        view.push({ index: index + 0x40000000, kind:'text', label:text, parent,
+                            style:{ color:style.color, size:style.size, bold:style.bold, align:style.align } });
+                    }
+                } else if (text && !skipLabel || style && style.minimum) {
                     add(heading ? 'heading' : 'text', { label: text });
                 }
-                if (!heading) for (const child of node.children) visit(child, disabled);
+                if (!heading) for (const child of node.children) visit(child, disabled, parent, css);
             }
         }
         visit(document.body, false);
@@ -283,20 +411,32 @@
     }
     Object.assign(globalThis, events, {
         document, window: globalThis, Event, Element, HTMLElement: Element,
+        getComputedStyle(node) {
+            refreshStyles();
+            if (!styles) return node.style;
+            const chain = [];
+            for (let n=node; n && n !== document; n=n.parentElement) chain.unshift(n);
+            const css = chain.reduce((parent,n) => styles.cascade(n,parent), null);
+            const result = Object.assign(Object.create(null), css);
+            for (const key of Object.keys(css))
+                result[key.replace(/-([a-z])/g, (_,c) => c.toUpperCase())] = css[key];
+            result.getPropertyValue = key => css[key] ?? '';
+            return result;
+        },
         __mount(nodes) {
             next = 0;
-            const elements = nodes.map(({ tag, attrs, text }) => new Element(tag, attrs, text));
-            nodes.forEach(({ parent }, i) => {
-                if (parent >= 0) elements[parent].appendChild(elements[i]);
-            });
-            document.body = elements[0];
+            sheets = nodes[0]?.sheets ?? [];
+            styles = parsedSheets = undefined;
+            document.body = materialize(nodes);
             document.documentElement = new Element('html');
-            document.documentElement.appendChild(document.body);
+            document.head = new Element('head');
+            document.documentElement.append(document.head, document.body);
             document.replaceChildren(document.documentElement);
         },
         __ready() {
             document.readyState = 'interactive';
             emit(document, 'DOMContentLoaded');
+            if (parseFragment && !document.activeElement) document.querySelector('[autofocus]')?.focus();
             document.readyState = 'complete';
             emit(globalThis, 'load', false);
         },
@@ -322,8 +462,11 @@
                 if (node.hasAttribute('contenteditable')) node.textContent = value;
                 else node.value = value;
             }
-            if (kind === 'focus') document.activeElement = node;
-            if (kind === 'blur') document.activeElement = null;
+            if (kind === 'focus') {
+                if (document.activeElement === node) return;
+                document.activeElement = node;
+            }
+            if (kind === 'blur' && document.activeElement === node) document.activeElement = null;
             if (kind === 'change' && node.localName === 'select') emit(node, 'input');
             emit(node, kind, kind !== 'blur' && kind !== 'focus');
         }

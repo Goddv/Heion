@@ -10,13 +10,17 @@ use rquickjs::{Context, Ctx, Function, Module, Object, Persistent, Runtime};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Bundle, State};
+use super::{Bundle, Page, State};
 
 #[derive(Deserialize)]
 pub(super) struct Effects {
     pub state: Option<State>,
     pub close: bool,
     pub outgoing: Vec<Value>,
+    #[serde(default)]
+    pub edits: Vec<Value>,
+    #[serde(default)]
+    pub observing: bool,
     pub controls: Option<Vec<Value>>,
     pub wake: Option<u64>,
 }
@@ -26,6 +30,7 @@ pub(super) struct Realm {
     bridge: Persistent<Object<'static>>,
     context: Context,
     deadline: Rc<Cell<Instant>>,
+    pub observing: bool,
     pub wake: Option<u64>,
 }
 
@@ -44,6 +49,8 @@ impl Realm {
         state: &State,
         background: bool,
         session: u64,
+        page: Option<&Page>,
+        tabs: &[Value],
     ) -> Result<Self, String> {
         let rt = Runtime::new().map_err(|e| e.to_string())?;
         rt.set_memory_limit(16 << 20);
@@ -54,7 +61,7 @@ impl Realm {
         let mut loader = BuiltinLoader::default();
         let mut resolver = BuiltinResolver::default();
         let program = &bundle.program;
-        let mut imports = serde_json::Map::new();
+        let mut imports = std::collections::BTreeMap::new();
         let directory = program
             .background
             .first()
@@ -68,13 +75,15 @@ impl Realm {
                     && !program.module
                     && let Some(local) = path.strip_prefix(&directory)
                 {
-                    imports.insert(local.to_owned(), Value::String(text.clone()));
+                    imports.insert(local.to_owned(), text.clone());
                 }
             }
         }
         rt.set_loader(resolver, loader);
         let context = Context::full(&rt).map_err(|e| e.to_string())?;
-        let (scripts, document) = if background {
+        let (scripts, document) = if let Some(page) = page {
+            (&page.scripts, &None)
+        } else if background {
             (&program.background, &program.background_document)
         } else {
             (&program.popup, &program.document)
@@ -83,15 +92,45 @@ impl Realm {
             serde_json::from_str(&bundle.files["manifest.json"]).map_err(|e| e.to_string())?;
         let config = json!({
             "manifest": manifest, "id":bundle.id, "state":state,
+            "tabs":tabs, "language":bundle.language, "catalog":bundle.catalog,
+            "platform":{"os":if cfg!(target_os="macos"){"mac"}else if cfg!(windows){"win"}else{"linux"},
+            "arch":if cfg!(target_arch="aarch64"){"arm64"}else{std::env::consts::ARCH}},
+            "content":page.is_some(),
             "worker":background, "storage":program.storage, "alarms":program.alarms,
-            "imports":(background && !program.module).then_some(imports), "session":session
+            "session":session
         });
         let bridge = context
             .with(|ctx| -> rquickjs::Result<_> {
+                // importScripts loads classic scripts in this global scope. A
+                // JavaScript eval would discard top-level const and let bindings.
+                if background && !program.module {
+                    let import=Function::new(ctx.clone(),move |ctx:Ctx<'_>,paths:rquickjs::function::Rest<String>|{
+                        for path in paths.0{
+                            let name=path.strip_prefix("./").unwrap_or(&path);
+                            let code=imports.get(name).ok_or_else(||rquickjs::Exception::throw_type(&ctx,"Unpackaged import"))?;
+                            let mut opts=EvalOptions::default();
+                            opts.strict=false;
+                            opts.filename=Some(path);
+                            ctx.eval_with_options::<(),_>(code.as_str(),opts)?;
+                        }
+                        Ok::<_,rquickjs::Error>(())
+                    })?;
+                    ctx.globals().set("importScripts",import)?;
+                }
                 let init: Function = ctx.eval(include_str!("api.js"))?;
-                let api: Object = init.call((parse(&ctx, &config)?,))?;
-                if let Some(tree) = document {
-                    ctx.eval::<(), _>(include_str!("dom.js"))?;
+                let install:Function=ctx.eval(include_str!("browser.js"))?;
+                let api: Object = init.call((parse(&ctx, &config)?,install))?;
+                if let Some(page)=page {
+                    ctx.eval::<(),_>(include_str!("dom.js"))?;
+                    let init:Function=ctx.eval(include_str!("content.js"))?;
+                    let url=url::Url::parse(&page.url).map_err(|_|rquickjs::Error::Unknown)?;
+                    let location=json!({"href":page.url,"hostname":url.host_str(),"host":&url[url::Position::BeforeHost..url::Position::AfterPort],
+                        "protocol":format!("{}:",url.scheme()),"origin":url.origin().ascii_serialization(),
+                        "pathname":url.path(),"search":url.query().map(|q|format!("?{q}")).unwrap_or_default(),
+                        "hash":url.fragment().map(|h|format!("#{h}")).unwrap_or_default()});
+                    init.call::<_,()>((parse(&ctx,&page.nodes)?,parse(&ctx,&location)?,page.frame==0))?;
+                }else if let Some(tree) = document {
+                    crate::extensions::package::install_popup_dom(&ctx)?;
                     ctx.globals()
                         .get::<_, Function>("__mount")?
                         .call::<_, ()>((parse(&ctx, tree)?,))?;
@@ -104,7 +143,7 @@ impl Realm {
                     let module = if background {
                         program.module
                     } else {
-                        program.popup_modules.contains(path)
+                        page.is_none() && program.popup_modules.contains(path)
                     };
                     if module {
                         let promise = Module::evaluate(ctx.clone(), path.as_str(), code.as_str())?;
@@ -132,6 +171,7 @@ impl Realm {
             context,
             deadline,
             wake: None,
+            observing: false,
         })
     }
 
@@ -155,6 +195,7 @@ impl Realm {
         }
         let effects: Effects = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         self.wake = effects.wake;
+        self.observing = effects.observing;
         Ok(effects)
     }
 }

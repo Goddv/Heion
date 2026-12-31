@@ -3,7 +3,9 @@
 //! from an extension and changing the original folder cannot expand a grant.
 
 pub(crate) mod action;
+pub(crate) mod content;
 mod css;
+mod i18n;
 mod manifest;
 mod package;
 pub(crate) mod runtime;
@@ -17,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use self::manifest::{Content, Rule};
-use self::scope::{Pattern, web};
+use self::scope::{Pattern, regular, web};
 
 const MAX_INSTALLED: usize = 16;
 type Files = BTreeMap<String, String>;
@@ -46,6 +48,10 @@ pub(crate) struct Entry {
     pub pinned: bool,
     pub action: Option<action::Action>,
     program: package::Program,
+    tabs: bool,
+    active_tab: bool,
+    invoke: bool,
+    catalog: serde_json::Value,
     pub host: Option<runtime::Host>,
     // Installation identity is independent of the reusable UI id.
     storage_key: Option<u64>,
@@ -61,7 +67,10 @@ pub(crate) struct Entry {
 
 impl Entry {
     pub fn scripted(&self) -> bool {
-        self.has_worker() || self.interactive()
+        self.has_worker() || self.interactive() || self.has_content()
+    }
+    pub fn has_content(&self) -> bool {
+        self.content.iter().any(|group| !group.js.is_empty())
     }
     pub fn has_worker(&self) -> bool {
         !self.program.background.is_empty()
@@ -74,6 +83,10 @@ impl Entry {
         [
             (self.scripted(), "extensions-javascript"),
             (self.has_worker(), "extensions-background"),
+            (self.has_content(), "extensions-content"),
+            (self.tabs, "extensions-tabs"),
+            (self.invoke, "extensions-invoke"),
+            (self.active_tab && !self.tabs, "extensions-active-tab"),
             (self.interactive(), "extensions-interactive"),
             (self.program.storage, "extensions-storage"),
             (self.program.alarms, "extensions-alarms"),
@@ -103,6 +116,7 @@ impl Entry {
 pub(crate) struct Extensions {
     path: Option<PathBuf>,
     entries: Vec<Entry>,
+    pages: content::Pages,
 }
 
 impl Extensions {
@@ -145,7 +159,11 @@ impl Extensions {
                 Err(error) => log::warn!("Skipped invalid extension {id}: {error}"),
             }
         }
-        Self { path, entries }
+        Self {
+            path,
+            entries,
+            pages: Default::default(),
+        }
     }
 
     pub fn all(&self) -> &[Entry] {
@@ -236,6 +254,7 @@ impl Extensions {
             entry.start(self.path.as_deref());
         } else {
             entry.host = None;
+            self.pages.uninstall(entry.storage_key);
         }
         Ok(())
     }
@@ -254,6 +273,7 @@ impl Extensions {
             self.entries.insert(index, entry);
             return Err(error);
         }
+        self.pages.uninstall(entry.storage_key);
         let data = entry.storage_path(self.path.as_deref());
         drop(entry);
         if let Some(path) = data
@@ -277,7 +297,7 @@ impl Extensions {
 
     pub fn css_for(&self, page: &Url, private: bool) -> String {
         let mut css = String::new();
-        if private || !web(page) {
+        if private || !regular(page) {
             return css;
         }
         for entry in self.entries.iter().filter(|entry| entry.enabled) {
@@ -296,7 +316,7 @@ impl Extensions {
     /// The embedder supplies only subresource requests with a known top page.
     pub fn blocks(&self, page: &Url, request: &Url, private: bool) -> bool {
         !private
-            && web(page)
+            && regular(page)
             && web(request)
             && page != request
             && self.entries.iter().any(|entry| {

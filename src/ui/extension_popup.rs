@@ -26,7 +26,12 @@ fn template(image: &egui::ColorImage) -> bool {
 }
 
 pub(super) fn icon(ui: &Ui, entry: &Entry) -> Option<(TextureHandle, bool)> {
-    let (key, image) = entry.action.as_ref()?.icon.as_ref()?;
+    let action = entry.action.as_ref()?;
+    let (key, image) = if let Some(host) = entry.host.as_ref().filter(|_| entry.enabled) {
+        action.icon_for(&host.view(ui.ctx()).icon)?
+    } else {
+        action.icon_for("")?
+    };
     let key = *key;
     let cached = ui.ctx().data(|d| d.get_temp::<(TextureHandle, bool)>(key));
     Some(cached.unwrap_or_else(|| {

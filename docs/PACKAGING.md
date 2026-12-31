@@ -6,7 +6,7 @@ Build a macOS app and disk image for the current architecture.
 ./scripts/bundle-macos.sh --dmg --features engine-downloads,media-source
 ```
 
-The command above builds Heion 0.3 for local testing without automatic
+The command above builds Heion 0.3.2 for local testing without automatic
 updates. To test with an isolated profile, opt in to the separate macOS
 preview build.
 
@@ -23,6 +23,31 @@ Silicon and Intel disk images. A version tag also starts the
 [Linux](../.github/workflows/linux.yml) and [Windows](../.github/workflows/windows.yml)
 workflows and prepares a draft with the source archive, checksums and
 available update feeds.
+
+## Extension host
+
+In Heion 0.3.2, a scripted extension runs in a child copy of the packaged
+Heion executable. The [launcher](../src/extensions/runtime/sandbox.rs)
+uses two pipes. The browser waits for confirmation of isolation before
+sending the extension package, saved state or document data. If the
+child cannot start or confirm isolation, the extension stops.
+
+- **macOS** — Check the signed app launches its helper with the bundled
+  libraries. The helper uses Seatbelt with a deny-by-default profile.
+  Apple has deprecated the `sandbox_init` entry point.
+- **Linux** — Verify seccomp filtering on x86_64 and aarch64. Exercise
+  the installed app under the restrictions of each package format,
+  including Flatpak and snap.
+- **Windows** — Heion creates an AppContainer with no requested
+  capabilities. Verify it can load the installed executable and DLLs in
+  the MSIX, classic installation and extracted zip. The launcher leaves
+  installation permissions unchanged.
+
+Run [Pocket tally](../tests/extensions/tally) from a disposable profile.
+Add one, check the toolbar badge and reopen the popup. Then test
+[on-demand page access](TESTING.md#on-demand-scripts-and-toolbar-icons).
+The bundled [Updates previews](TESTING.md#updates-and-release-preview)
+run without an extension and cannot verify the host.
 
 ## macOS
 
@@ -416,7 +441,7 @@ as a fallback until the MSIX has proved itself.
 ### MSIX
 
 `scripts/windows/AppxManifest.xml` is filled in with the version (four parts:
-Heion 0.3.0 uses `0.3.0.0`), the architecture and the publisher, and packed with
+Heion 0.3.2 uses `0.3.2.0`), the architecture and the publisher, and packed with
 the staged folder and the logos in `assets/windows/msix/`
 (`scripts/make-icons.py` renders them). It declares `http`, `https`, `.html`
 and `.htm`, which puts Heion in Settings → Default apps, and a `heion` command.
@@ -457,8 +482,8 @@ Updates after that are MSIX packages signed with the same certificate and
 install on their own. By hand, from an administrator PowerShell, it is:
 
 ```powershell
-Import-Certificate -FilePath .\Heion-0.3.0-windows-x64.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
-Add-AppxPackage .\Heion-0.3.0-windows-x64.msix
+Import-Certificate -FilePath .\Heion-0.3.2-windows-x64.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+Add-AppxPackage .\Heion-0.3.2-windows-x64.msix
 ```
 
 CI installs through the `-install.exe`, silently, then starts Heion from `shell:AppsFolder`
@@ -610,10 +635,12 @@ for the same reason, because `clang-libs` there ships only a versioned
 GitHub Actions deploys the landing page in `docs/index.html` to GitHub Pages.
 [The staging script](../scripts/stage-website.py) checks that the installers
 linked from the page are present on the latest stable release and updates
-the version and links. Keep the download links on the published release
-while previewing Heion 0.3. Staging removes the preview label when the
-stable version reaches 0.3.0. If the release is older than the minimum tag in
-`docs/index.html`, staging waits for a new release.
+the version and links. While 0.3.1 is the latest published release,
+keep its downloads and focus preview. Once the stable release reaches
+0.3.2 and includes the required installers, check both themes of the
+**Extensions on the page** preview and the **Streaming video** example.
+If the release is older than the minimum tag in `docs/index.html`,
+staging waits for a new release.
 Run `python3 scripts/test_stage_website.py` to check the preview and
 stable download links without publishing. To preview the site locally,
 run `python3 -m http.server --directory docs`.

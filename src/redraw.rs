@@ -99,6 +99,7 @@ impl RunningApp {
 
     pub(super) fn redraw(&mut self) {
         let state = self.state.clone();
+        crate::extensions::content::sync(&state, &self.egui_glow.egui_ctx);
         let window_size = state.window.inner_size();
         if window_size.width == 0
             || window_size.height == 0

@@ -28,6 +28,8 @@ fn sample(background: &str, popup: &str) -> Bundle {
         id: "sample".into(),
         files: entry.files,
         program: entry.program,
+        catalog: entry.catalog,
+        language: "en-US".into(),
     }
 }
 
@@ -107,7 +109,7 @@ fn packaged_modules_and_classic_worker_dependencies_run_from_snapshots() {
             if module {
                 "export const value = 'module';"
             } else {
-                "var value = 'classic';"
+                "const value = 'classic';"
             }
             .into(),
         );
@@ -169,7 +171,7 @@ fn runtime_interrupts_loops_and_denies_undeclared_apis() {
     Engine::new(bundle, State::default()).unwrap();
 }
 
-fn wait(host: &Host, check: impl Fn(&View) -> bool) {
+pub(super) fn wait(host: &Host, check: impl Fn(&View) -> bool) {
     let start = Instant::now();
     loop {
         {
@@ -351,6 +353,8 @@ fn unpacked_tally_runs_its_popup_module_and_service_worker() {
         id: "tally".into(),
         files: entry.files,
         program: entry.program,
+        catalog: entry.catalog,
+        language: "en-US".into(),
     };
     let mut engine = Engine::new(bundle, State::default()).unwrap();
     engine.step(Event::Installed).unwrap();
@@ -397,4 +401,273 @@ fn alarm_wakes_idle_worker_with_saved_and_session_state() {
     std::thread::sleep(IDLE);
     wait(host, |view| view.badge == "idle");
     wait(host, |view| view.badge == "7");
+}
+
+fn document(doc: u64, tab: u64) -> Event {
+    Event::Page(Page {
+        doc,
+        tab,
+        frame: 0,
+        url: format!("https://example.org/article/{tab}"),
+        scripts: vec!["page.js".into()],
+        nodes: json!([{"tag":"body","attrs":{},"text":"","parent":-1},{"tag":"div","attrs":{"id":"comments"},"text":"Before","parent":0}]),
+    })
+}
+
+#[test]
+fn isolated_tabs_route_replies_and_dispose_documents() {
+    let mut bundle = sample(
+        r#"
+        const backgroundOnly=true;
+        chrome.runtime.onMessage.addListener((message,sender,send)=>{
+          if(sender.url!==sender.tab.url || sender.frameId!==0) throw Error();
+          send(sender.tab.id);
+        });
+        "#,
+        r#"
+        const output=document.querySelector('output');
+        if(typeof pageOnly!=='undefined') throw Error();
+        const ask=async()=>{
+            const [tab]=await browser.tabs.query({currentWindow:true,active:true});
+            const data=await browser.tabs.sendMessage(tab.id,{text:tab.title});
+            output.textContent=String(data.id);
+        };
+        document.querySelector('button').onclick=()=>ask().catch(()=>output.textContent='closed');
+        "#,
+    );
+    let mut manifest: Value = serde_json::from_str(&bundle.files["manifest.json"]).unwrap();
+    manifest["permissions"] = json!(["storage", "tabs"]);
+    bundle
+        .files
+        .insert("manifest.json".into(), manifest.to_string());
+    bundle.files.insert("page.js".into(),r#"
+        if(typeof backgroundOnly!=='undefined'||chrome.tabs||chrome.storage.session||chrome.action||globalThis.fetch||globalThis.localStorage)throw Error();
+        const pageOnly=chrome.runtime.sendMessage({ready:true});
+        browser.runtime.onMessage.addListener(async message=>{
+            document.getElementById('comments').textContent=message.text;
+            return {id:await pageOnly};
+        });
+    "#.into());
+    let mut engine = Engine::new(bundle, State::default()).unwrap();
+    engine.step(document(1, 11)).unwrap();
+    engine.step(document(2, 12)).unwrap();
+    engine
+        .step(Event::Tabs(vec![
+            json!({"id":11,"active":false}),
+            json!({"id":12,"active":true,"title":"Updated"}),
+        ]))
+        .unwrap();
+    engine.step(Event::Open(1)).unwrap();
+    let reply = engine.step(click()).unwrap();
+    assert_eq!(reply.controls.unwrap()[1]["label"], "12");
+    assert_eq!(reply.changes.len(), 1);
+    assert_eq!(reply.changes[0].doc, 2);
+    assert_eq!(
+        reply.changes[0].edits,
+        [json!({"index":1,"key":"$text","value":"Updated"})]
+    );
+    engine.step(Event::Forget(2)).unwrap();
+    let reply = engine.step(click()).unwrap();
+    assert_eq!(reply.controls.unwrap()[1]["label"], "closed");
+    assert!(reply.changes.is_empty());
+    assert!(!engine.step(Event::Forget(1)).unwrap().live);
+}
+
+#[test]
+fn installed_page_tools_handles_query_and_two_clicks() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/extensions/page-tools");
+    let entry = manifest::read(1, false, |path| manifest::local_file(&dir, path)).unwrap();
+    assert!(entry.active_tab && !entry.tabs);
+    let bundle = Bundle {
+        id: "tools".into(),
+        catalog: entry.catalog,
+        language: "fr".into(),
+        files: entry.files,
+        program: entry.program,
+    };
+    let mut engine = Engine::new(bundle, State::default()).unwrap();
+    let Event::Page(mut page) = document(70, 5) else {
+        unreachable!()
+    };
+    page.url = "http://127.0.0.1:8765/article/".into();
+    page.scripts = entry.content[0].js.clone();
+    engine.step(Event::Page(page)).unwrap();
+    engine
+        .step(Event::Tabs(vec![json!({"id":5,"active":true})]))
+        .unwrap();
+    let reply = engine.step(Event::Open(1)).unwrap();
+    let button = reply
+        .controls
+        .unwrap()
+        .into_iter()
+        .find(|r| r["kind"] == "button")
+        .unwrap();
+    assert_eq!(button["label"], "Hide comments");
+    for display in ["none", "block"] {
+        let reply = engine
+            .step(Event::Input(
+                button["index"].as_u64().unwrap() as usize,
+                "click".into(),
+                String::new(),
+            ))
+            .unwrap();
+        assert_eq!(
+            reply.changes[0].edits[0],
+            json!({"index":1,"key":"display","value":display})
+        );
+    }
+}
+
+#[test]
+fn tab_events_ports_and_locale_catalogue_are_scoped() {
+    let mut bundle = sample(
+        r#"
+        chrome.tabs.onActivated.addListener(({tabId})=>chrome.action.setTitle({title:String(tabId)}));
+        chrome.tabs.onRemoved.addListener(()=>chrome.action.setTitle({title:'gone'}));
+        "#,
+        r#"
+        const port=chrome.tabs.connect(9,{name:'panel'});
+        port.onMessage.addListener(v=>document.querySelector('output').textContent=v);
+        port.onDisconnect.addListener(()=>document.querySelector('output').textContent='offline');
+        port.postMessage(browser.i18n.getMessage('Greeting',['Fjord']));
+    "#,
+    );
+    bundle.files.insert(
+        "manifest.json".into(),
+        json!({"name":"Example","manifest_version":3,"permissions":["tabs"]}).to_string(),
+    );
+    bundle.catalog =
+        json!({"greeting":{"message":"Hello $NAME$","placeholders":{"name":{"content":"$1"}}}});
+    bundle.files.insert(
+        "page.js".into(),
+        "browser.runtime.onConnect.addListener(p=>p.onMessage.addListener(m=>p.postMessage(m)))"
+            .into(),
+    );
+    let mut engine = Engine::new(bundle, State::default()).unwrap();
+    engine.step(document(91, 9)).unwrap();
+    assert_eq!(
+        engine
+            .step(Event::Tabs(vec![json!({"id":9,"active":true})]))
+            .unwrap()
+            .state
+            .title,
+        "9"
+    );
+    assert_eq!(
+        engine.step(Event::Open(3)).unwrap().controls.unwrap()[1]["label"],
+        "Hello Fjord"
+    );
+    assert_eq!(
+        engine.step(Event::Forget(91)).unwrap().controls.unwrap()[1]["label"],
+        "offline"
+    );
+    assert_eq!(
+        engine.step(Event::Tabs(vec![])).unwrap().state.title,
+        "gone"
+    );
+}
+
+#[test]
+fn scripting_needs_host_authorization_and_never_exposes_function_to_the_browser() {
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/extensions/reading-mode");
+    let entry = manifest::read(1, false, |path| manifest::local_file(&dir, path)).unwrap();
+    assert!(entry.active_tab && entry.invoke);
+    let bundle = Bundle {
+        id: "reading-mode".into(),
+        catalog: entry.catalog,
+        language: "fr".into(),
+        files: entry.files,
+        program: entry.program,
+    };
+    let mut engine = Engine::new(bundle, State::default()).unwrap();
+    engine
+        .step(Event::Tabs(vec![json!({"id":5,"active":true})]))
+        .unwrap();
+    let reply = engine.step(Event::Open(1)).unwrap();
+    let button = reply
+        .controls
+        .unwrap()
+        .into_iter()
+        .find(|r| r["kind"] == "button")
+        .unwrap();
+    let press = || {
+        Event::Input(
+            button["index"].as_u64().unwrap() as usize,
+            "click".into(),
+            String::new(),
+        )
+    };
+    let ask = engine.step(press()).unwrap();
+    assert!(ask.changes.is_empty());
+    assert_eq!(ask.requests.len(), 1);
+    let (seq, tab) = ask.requests[0];
+    assert_eq!(tab, 5);
+    assert!(!serde_json::to_string(&ask).unwrap().contains("classList"));
+    assert!(
+        engine
+            .step(Event::Authorize(seq, None))
+            .unwrap()
+            .changes
+            .is_empty()
+    );
+    let Event::Page(mut page) = document(91, 5) else {
+        unreachable!()
+    };
+    page.scripts.clear();
+    engine.step(Event::Page(page)).unwrap();
+    for size in ["22px", "18px"] {
+        let ask = engine.step(press()).unwrap();
+        let reply = engine
+            .step(Event::Authorize(ask.requests[0].0, Some(91)))
+            .unwrap();
+        assert_eq!(reply.changes.len(), 1);
+        assert!(
+            reply.changes[0]
+                .edits
+                .contains(&json!({"index":0,"key":"font-size","value":size}))
+        );
+        assert!(
+            reply
+                .controls
+                .unwrap()
+                .iter()
+                .any(|c| c["label"] == format!("Text is now {size}."))
+        );
+    }
+}
+
+#[test]
+fn v2_executes_only_packaged_files_on_approved_documents() {
+    let entry=manifest::read(1,false,|file|Ok(match file {
+        "manifest.json"=>json!({"name":"Manual","version":"1","manifest_version":2,"permissions":["activeTab"],"background":{"scripts":["bg.js"]},"browser_action":{"default_title":"Read"}}).to_string(),
+        "bg.js"=>r#"chrome.browserAction.onClicked.addListener(t=>chrome.tabs.executeScript(t.id,{file:"content.js"},([title])=>chrome.browserAction.setTitle({title})))"#.into(),
+        "content.js"=>"document.body.style.color='blue'; 'Changed'".into(),
+        _=>panic!("Unexpected path {file}")
+    })).unwrap();
+    let bundle = Bundle {
+        id: "manual".into(),
+        catalog: entry.catalog,
+        language: "en".into(),
+        files: entry.files,
+        program: entry.program,
+    };
+    let mut engine = Engine::new(bundle, State::default()).unwrap();
+    engine
+        .step(Event::Tabs(vec![json!({"id":9,"active":true})]))
+        .unwrap();
+    let Event::Page(mut page) = document(11, 9) else {
+        unreachable!()
+    };
+    page.scripts.clear();
+    engine.step(Event::Page(page)).unwrap();
+    let ask = engine.step(Event::Click).unwrap();
+    let state = engine
+        .step(Event::Authorize(ask.requests[0].0, Some(11)))
+        .unwrap();
+    assert_eq!(state.state.title, "Changed");
+    assert_eq!(
+        state.changes[0].edits,
+        [json!({"index":0,"key":"color","value":"blue"})]
+    );
 }

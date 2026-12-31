@@ -26,7 +26,7 @@ class WebsiteTests(unittest.TestCase):
         shutil.copyfile(ROOT / "docs/index.html", docs / "index.html")
         self.output = self.work / "_site"
 
-    def stage(self, version, *, missing=False, draft=False, prerelease=False):
+    def stage(self, version, *, missing=False, draft=False, prerelease=False, error=None):
         tag = f"heion-v{version}"
         installers = [
             f"Heion-{version}-arm64.dmg",
@@ -51,8 +51,10 @@ class WebsiteTests(unittest.TestCase):
             [sys.executable, ROOT / "scripts/stage-website.py", "release.json", REPO],
             cwd=self.work, text=True, capture_output=True,
         )
-        if missing or draft or prerelease:
+        if missing or draft or prerelease or error:
             self.assertNotEqual(run.returncode, 0)
+            if error:
+                self.assertIn(error, run.stderr)
             self.assertFalse(self.output.exists())
             return
         self.assertEqual(run.returncode, 0, run.stderr)
@@ -129,7 +131,15 @@ class WebsiteTests(unittest.TestCase):
         self.assertFalse((self.output / "site/fjord-focus-day.webp").exists())
 
     def test_keyboard_preview_follows_public_release(self):
+        # A newer checkout must not promise a feature or depend on a
+        # screenshot before that release is public.
+        for image in (self.work / "docs/preview").glob("Heion-0.3.2-*.webp"):
+            image.unlink()
         page = self.stage("0.3.1")
+        self.assertNotIn("0.3.2", page)
+        self.assertNotIn('id="extensions"', page)
+        self.assertNotIn('data-extensions-preview', page)
+        self.assertFalse((self.output / "site/fjord-extensions-day.webp").exists())
         self.assertIn("Heion 0.3.1 · Codename Fjord", page)
         self.assertIn('id="tour-stage" data-focus-preview', page)
         self.assertIn("Updates <span>Keyboard focus</span>", page)
@@ -142,10 +152,47 @@ class WebsiteTests(unittest.TestCase):
             staged = self.output / "site" / f"fjord-focus-{theme}.webp"
             self.assertEqual(staged.read_bytes(), source.read_bytes())
 
+    def test_extensions_tour_and_earlier_releases(self):
+        page = self.stage("0.3.2")
+        self.assertIn("Heion 0.3.2 · Codename Fjord", page)
+        self.assertNotIn("doesn’t yet support extensions", page)
+        self.assertIn("Some websites, videos and extensions", page)
+        self.assertIn('href="#extensions">Try Heion 0.3.2', page)
+        self.assertIn('id="tour-stage" data-extensions-preview', page)
+        self.assertIn("Updates <span>Extensions</span>", page)
+        self.assertNotIn("data-focus-preview", page)
+        self.assertNotIn("Updates <span>Keyboard focus</span>", page)
+        self.assertIn('id="focus"', page)
+        self.assertIn(f"{RELEASES}/tag/heion-v0.3.1", page)
+        self.assertIn('href="site/fjord-focus-day.webp"', page)
+        self.assertNotIn('src="preview/', page)
+        for topic in ("extensions", "streaming-video", "whats-new", "appearance", "tab-volume"):
+            self.assertEqual(page.count(f'id="{topic}"'), 1)
+            self.assertIn(f'data-link="{topic}"', page)
+        for name, version in (("extensions", "0.3.2"), ("focus", "0.3.1")):
+            for theme in ("day", "night"):
+                source = ROOT / "docs/preview" / f"Heion-{version}-{name}-{theme}.webp"
+                staged = self.output / "site" / f"fjord-{name}-{theme}.webp"
+                self.assertEqual(staged.read_bytes(), source.read_bytes())
+        script = (self.output / "site/highlights.js").read_text(encoding="utf-8")
+        for label in ("Hide comments", "Show comments", "Seek to 0:35", "Load next part", "Try again"):
+            self.assertIn(label, script)
+        for name in ("day.webp", "night.webp"):
+            self.assertTrue((self.output / "site" / name).is_file())
+
+    def test_later_installer_keeps_last_matching_tour(self):
+        page = self.stage("0.3.2.1")
+        self.assertIn('data-extensions-preview', page)
+        self.assertIn('href="#extensions">Try Heion 0.3.2', page)
+
+    def test_missing_tour_image_stops_staging(self):
+        (self.work / "docs/preview/Heion-0.3.2-extensions-night.webp").unlink()
+        self.stage("0.3.2", error="Missing Updates screenshot")
+
     def test_unavailable_installers_do_not_publish(self):
         for flag in ("draft", "prerelease", "missing"):
             with self.subTest(flag=flag):
-                self.stage("0.3.0", **{flag: True})
+                self.stage("0.3.2", **{flag: True})
 
 
 if __name__ == "__main__":

@@ -4,7 +4,6 @@
 use serde::{Serialize, de::DeserializeOwned};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
@@ -43,6 +42,7 @@ fn read<T: DeserializeOwned>(input: &mut impl BufRead, limit: usize) -> Result<T
 }
 
 pub(crate) fn child() -> Result<(), String> {
+    super::sandbox::enter()?;
     let mut input = std::io::stdin().lock();
     let mut output = std::io::stdout().lock();
     // A cold OS launch can take longer than a script event. No extension
@@ -58,16 +58,9 @@ pub(crate) fn child() -> Result<(), String> {
 }
 
 pub(super) struct Guest {
-    child: Child,
+    _child: super::sandbox::Child,
     requests: SyncSender<Vec<u8>>,
     replies: Receiver<Report>,
-}
-
-impl Drop for Guest {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
 }
 
 impl Guest {
@@ -77,35 +70,13 @@ impl Guest {
         #[cfg(test)]
         let exe = std::env::var_os("HEION_EXTENSION_TEST_BINARY")
             .ok_or("Pass a freshly built HEION_EXTENSION_TEST_BINARY")?;
-        let mut cmd = Command::new(exe);
-        cmd.arg("--heion-webextension-host")
-            .env_clear()
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        // Test binaries can need extra search paths for dynamically linked media libraries.
-        for key in [
-            "SystemRoot",
-            "LD_LIBRARY_PATH",
-            "DYLD_FALLBACK_LIBRARY_PATH",
-        ] {
-            if let Some(value) = std::env::var_os(key) {
-                cmd.env(key, value);
-            }
-        }
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        }
-        let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-        let mut input = child.stdin.take().unwrap();
-        let mut output = BufReader::new(child.stdout.take().unwrap());
+        let (child, mut input, output) = super::sandbox::spawn(exe.as_ref())?;
+        let mut output = BufReader::new(output);
         let (requests, rx) = mpsc::sync_channel::<Vec<u8>>(2);
         let (tx, replies) = mpsc::sync_channel(1);
         let (ready, handshake) = mpsc::sync_channel(1);
         let guest = Self {
-            child,
+            _child: child,
             requests,
             replies,
         };
@@ -192,6 +163,8 @@ pub(super) fn supervise(
     };
     state.validate()?;
     let mut guest = None;
+    let mut live = false;
+    let mut tabs = Vec::new();
     let mut session = 0;
     let mut wake = None;
     let mut last_activity = Instant::now();
@@ -201,7 +174,7 @@ pub(super) fn supervise(
         Event::Startup
     });
     loop {
-        let can_sleep = guest.is_some() && session == 0 && !bundle.program.persistent;
+        let can_sleep = !live && guest.is_some() && session == 0 && !bundle.program.persistent;
         let idle = can_sleep.then(|| IDLE.saturating_sub(last_activity.elapsed()));
         let due = wake
             .into_iter()
@@ -233,10 +206,27 @@ pub(super) fn supervise(
         if !matches!(event, Event::Tick) || state.next_alarm().is_some_and(|ms| ms <= now_ms()) {
             last_activity = Instant::now();
         }
+        if let Event::Tabs(snapshot) = &event {
+            tabs.clone_from(snapshot);
+            if guest.is_none() && bundle.program.background.is_empty() {
+                continue;
+            }
+        }
         if guest.is_none() {
-            guest = Some(Guest::start(&bundle, &state, stop)?);
+            let client = Guest::start(&bundle, &state, stop)?;
+            if !tabs.is_empty() && !matches!(event, Event::Tabs(_)) {
+                client.step(&Event::Tabs(tabs.clone()), stop)?;
+            }
+            guest = Some(client);
         }
         let report = guest.as_ref().unwrap().step(&event, stop)?;
+        live = report.live;
+        if report.changes.len() > 64
+            || report.observing.len() > 16
+            || serde_json::to_vec(&report.changes).map_or(true, |v| v.len() > 128 * 1024)
+        {
+            return Err("Page modifications exceeded their quota".into());
+        }
         report.state.validate()?;
         if (state.saved != report.state.saved || matches!(event, Event::Installed))
             && !crate::store::save(Some(path.clone()), &report.state.saved)
@@ -272,7 +262,11 @@ pub(super) fn supervise(
             .collect();
         let changed = {
             let current = view.lock().unwrap();
-            current.session != session
+            !report.requests.is_empty()
+                || !report.changes.is_empty()
+                || current.observing != report.observing
+                || current.session != session
+                || current.icon != state.icon
                 || current.title != title
                 || current.badge != badge
                 || current.controls != controls
@@ -281,15 +275,24 @@ pub(super) fn supervise(
         };
         if changed {
             update(view, |view| {
+                if view.requests.len() + report.requests.len() <= 64 {
+                    view.requests.extend(report.requests);
+                }
+                view.observing = report.observing;
+                if view.changes.len() + report.changes.len() <= 128 {
+                    view.changes.extend(report.changes);
+                }
                 view.controls = controls;
                 view.close = report.close;
                 view.session = session;
                 view.badge = badge;
                 view.color = color;
                 view.title = title;
+                view.icon.clone_from(&state.icon);
             });
         }
-        if matches!(event, Event::Suspend) || (session == 0 && bundle.program.background.is_empty())
+        if matches!(event, Event::Suspend)
+            || (!live && session == 0 && bundle.program.background.is_empty())
         {
             guest = None;
             wake = None;

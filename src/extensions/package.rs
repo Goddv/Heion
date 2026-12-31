@@ -59,6 +59,56 @@ pub(super) fn script_path(base: &str, reference: &str) -> Result<String, String>
     Ok(path)
 }
 
+/// Resolve literal JavaScript filenames while importing the package.
+/// Runtime requests can only select a captured script, never open a file.
+pub(super) fn invocation_files(
+    files: &mut super::Files,
+    read: &mut impl FnMut(&str) -> Result<String, String>,
+    remaining: &mut usize,
+) -> Result<(), String> {
+    let mut names = BTreeSet::new();
+    for (name, script) in files.iter() {
+        if !name.ends_with(suffix(name)) || !script.contains("executeScript") {
+            continue;
+        }
+        for reference in references(script) {
+            let Reference::ScriptFiles(mut args) = reference else {
+                continue;
+            };
+            // MV2 takes one file, MV3 takes a list. Ignore computed paths.
+            let list = args.starts_with('[');
+            if list {
+                args = &args[1..];
+            }
+            while let Some((literal, rest)) = quoted_path(args) {
+                if let Ok(path) = script_path("manifest.json", literal.trim_start_matches('/'))
+                    && !files.contains_key(&path)
+                {
+                    names.insert(path);
+                    if names.len() > MAX_FILES {
+                        return Err("Too many packaged script paths.".into());
+                    }
+                }
+                let Some(next) = rest.trim_start().strip_prefix(',').filter(|_| list) else {
+                    break;
+                };
+                args = next;
+            }
+        }
+    }
+    for name in names {
+        if files.len() >= MAX_FILES {
+            return Err("Too many packaged files.".into());
+        }
+        let source = read(&name)?;
+        *remaining = remaining
+            .checked_sub(source.len())
+            .ok_or("Extension exceeds the file limit.")?;
+        files.insert(name, source);
+    }
+    Ok(())
+}
+
 impl Program {
     pub(super) fn set_background(
         &mut self,
@@ -111,14 +161,17 @@ impl Program {
         let page = Page::read(path, html)?;
         self.popup = page.scripts;
         self.popup_modules = page.modules;
-        self.document = Some(serde_json::json!(page.nodes));
+        let mut nodes = serde_json::json!(page.nodes);
+        nodes[0]["sheets"] = Value::Array(page.sheets);
+        self.document = Some(nodes);
         Ok(())
     }
 
     pub(super) fn snapshot_scripts(
-        &self,
+        &mut self,
         mut load: impl FnMut(&str, &str) -> Result<String, String>,
-    ) -> Result<(), String> {
+    ) -> Result<BTreeSet<String>, String> {
+        let mut icons = IconPaths::default();
         let mut pending = BTreeSet::new();
         for path in &self.background {
             pending.insert((path.clone(), self.module));
@@ -128,7 +181,7 @@ impl Program {
                 pending.insert((path.clone(), true));
             } else {
                 // importScripts is only exposed to classic background workers.
-                load(path, suffix(path))?;
+                icons.collect(&load(path, suffix(path))?);
             }
         }
         let mut scanned = BTreeSet::new();
@@ -137,6 +190,7 @@ impl Program {
                 continue;
             }
             let source = load(&path, suffix(&path))?;
+            icons.collect(&source);
             let dependencies = if module {
                 module_imports(&path, &source)?
             } else {
@@ -151,7 +205,22 @@ impl Program {
                 return Err("Too many imported extension scripts.".into());
             }
         }
-        Ok(())
+        // Old snapshots only saved scripts. Missing styles are optional and
+        // never cause a second lookup outside the approved package.
+        if let Some(nodes) = self.document.as_mut()
+            && let Some(sheets) = nodes[0]["sheets"].as_array_mut()
+        {
+            for sheet in sheets {
+                if let Some(file) = sheet.get("file").and_then(Value::as_str) {
+                    *sheet = Value::String(load(file, ".css").unwrap_or_default());
+                }
+            }
+        }
+        Ok(if icons.used {
+            icons.paths
+        } else {
+            BTreeSet::new()
+        })
     }
 }
 
@@ -198,46 +267,130 @@ fn module_imports(path: &str, source: &str) -> Result<BTreeSet<String>, String> 
     Ok(imports.take())
 }
 
+/// An icon map can live in an imported constants file while the caller
+/// lives in the worker. Only collect literal package names. An extension
+/// cannot request a new artwork file after the initial package review.
+#[derive(Default)]
+struct IconPaths {
+    used: bool,
+    paths: BTreeSet<String>,
+}
+
+impl IconPaths {
+    fn collect(&mut self, source: &str) {
+        if !source.contains("setIcon") && !source.contains(".png") {
+            return;
+        }
+        for item in references(source) {
+            match item {
+                Reference::SetIcon => self.used = true,
+                Reference::Literal(value) if self.paths.len() < 12 && value.ends_with(".png") => {
+                    let path = super::action::icon_path(value);
+                    if file_name(path, ".png").is_ok() {
+                        self.paths.insert(path.to_owned());
+                    }
+                },
+                _ => {},
+            }
+        }
+    }
+}
+
+enum Reference<'a> {
+    Literal(&'a str),
+    Imports(&'a str),
+    ScriptFiles(&'a str),
+    SetIcon,
+}
+
+fn quoted_path(input: &str) -> Option<(&str, &str)> {
+    let input = input.trim_start();
+    let quote = input
+        .chars()
+        .next()
+        .filter(|c| matches!(c, '\'' | '"' | '`'))?;
+    input[1..].split_once(quote)
+}
+
+fn script_files<'a>(key: &str, rest: &'a str) -> Option<Reference<'a>> {
+    if !matches!(key, "file" | "files") {
+        return None;
+    }
+    let value = rest.trim_start().strip_prefix(':')?.trim_start();
+    Some(Reference::ScriptFiles(value))
+}
+
+// Worker imports, action scripts and icons share this scanner. Package
+// review never runs extension code to discover filenames.
+fn references(source: &str) -> impl Iterator<Item = Reference<'_>> {
+    let mut chars = source.char_indices();
+    std::iter::from_fn(move || {
+        while let Some((offset, c)) = chars.next() {
+            match c {
+                '\'' | '"' | '`' => {
+                    while let Some((end, ch)) = chars.next() {
+                        if ch == '\\' {
+                            chars.next();
+                        } else if ch == c {
+                            let literal = &source[offset + 1..end];
+                            return script_files(literal, chars.as_str())
+                                .or(Some(Reference::Literal(literal)));
+                        }
+                    }
+                },
+                '/' if chars.as_str().starts_with('/') => {
+                    chars.find(|(_, ch)| matches!(ch, '\n' | '\r'));
+                },
+                '/' if chars.as_str().starts_with('*') => {
+                    chars.next();
+                    while chars.find(|(_, ch)| *ch == '*').is_some() {
+                        if chars.as_str().starts_with('/') {
+                            chars.next();
+                            break;
+                        }
+                    }
+                },
+                'f' if !source[..offset]
+                    .ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '$') =>
+                {
+                    let key = if source[offset..].starts_with("files") {
+                        "files"
+                    } else {
+                        "file"
+                    };
+                    if let Some(tail) = source[offset..].strip_prefix(key)
+                        && let Some(files) = script_files(key, tail)
+                    {
+                        return Some(files);
+                    }
+                },
+                's' if source[offset..]
+                    .strip_prefix("setIcon")
+                    .is_some_and(|tail| tail.trim_start().starts_with('(')) =>
+                {
+                    return Some(Reference::SetIcon);
+                },
+                'i' => {
+                    if let Some(args) = source[offset..]
+                        .strip_prefix("importScripts")
+                        .and_then(|tail| tail.trim_start().strip_prefix('('))
+                    {
+                        return Some(Reference::Imports(args));
+                    }
+                },
+                _ => {},
+            }
+        }
+        None
+    })
+}
+
 /// Only literal importScripts calls can add files to a classic worker's
 /// snapshot. Computed paths cannot grant a worker access to further files.
 fn classic_imports(path: &str, source: &str) -> Result<BTreeSet<String>, String> {
     let mut imports = BTreeSet::new();
-    let mut chars = source.char_indices();
-    while let Some((offset, c)) = chars.next() {
-        // Skip quoted text and comments. The runtime still fails closed
-        // for computed paths and any call the snapshot does not recognise.
-        match c {
-            '\'' | '"' | '`' => {
-                while let Some((_, ch)) = chars.next() {
-                    if ch == '\\' {
-                        chars.next();
-                    } else if ch == c {
-                        break;
-                    }
-                }
-                continue;
-            },
-            '/' if chars.as_str().starts_with('/') => {
-                chars.find(|(_, ch)| matches!(ch, '\n' | '\r'));
-                continue;
-            },
-            '/' if chars.as_str().starts_with('*') => {
-                chars.next();
-                while chars.find(|(_, ch)| *ch == '*').is_some() {
-                    if chars.as_str().starts_with('/') {
-                        chars.next();
-                        break;
-                    }
-                }
-                continue;
-            },
-            'i' => {},
-            _ => continue,
-        }
-        let Some(mut args) = source[offset..]
-            .strip_prefix("importScripts")
-            .and_then(|tail| tail.trim_start().strip_prefix('('))
-        else {
+    for reference in references(source) {
+        let Reference::Imports(mut args) = reference else {
             continue;
         };
         let invalid = "Use literal local JavaScript paths in importScripts().";
@@ -280,10 +433,38 @@ struct Page {
     skip: Option<String>,
     scripts: Vec<String>,
     modules: BTreeSet<String>,
+    sheets: Vec<Value>,
+}
+
+/// Popup-only DOM helpers. Parse dynamic fragments with the same bounded
+/// tokenizer as the packaged document. No file resolver is reachable here.
+pub(super) fn install_popup_dom(ctx: &rquickjs::Ctx<'_>) -> rquickjs::Result<()> {
+    let parse = rquickjs::Function::new(ctx.clone(), |html: String| {
+        let page = Page::tokenize("fragment.html", &html).ok()?;
+        if !page.scripts.is_empty() || !page.sheets.is_empty() {
+            return None;
+        }
+        serde_json::to_string(&page.nodes).ok()
+    })?;
+    ctx.globals().set("__parsePopupFragment", parse)?;
+    ctx.eval::<(), _>(concat!(
+        include_str!("runtime/popup_styles.js"),
+        "\n",
+        include_str!("runtime/dom.js"),
+    ))?;
+    ctx.globals().remove("__parsePopupFragment")
 }
 
 impl Page {
     fn read(path: &str, html: &str) -> Result<Self, String> {
+        let page = Self::tokenize(path, html)?;
+        if page.scripts.is_empty() {
+            return Err("Use supported static markup or include a packaged script with a closing script tag.".into());
+        }
+        Ok(page)
+    }
+
+    fn tokenize(path: &str, html: &str) -> Result<Self, String> {
         if html.len() > 32 * 1024 {
             return Err("Extension HTML must fit in 32 KiB.".into());
         }
@@ -299,6 +480,7 @@ impl Page {
             skip: None,
             scripts: vec![],
             modules: BTreeSet::new(),
+            sheets: vec![],
         };
         let tokenizer = Tokenizer::new(
             Sink {
@@ -312,8 +494,8 @@ impl Page {
         let _ = tokenizer.feed(&input);
         tokenizer.end();
         let page = tokenizer.sink.page.into_inner()?;
-        if page.scripts.is_empty() || page.skip.is_some() {
-            return Err("Use supported static markup or include a packaged script with a closing script tag.".into());
+        if page.skip.is_some() {
+            return Err("Close the script, style or title tag in the popup.".into());
         }
         Ok(page)
     }
@@ -322,6 +504,11 @@ impl Page {
         let next = TokenSinkResult::Continue;
         match token {
             CharacterTokens(text) => match self.skip.as_deref() {
+                Some("style") => {
+                    if let Some(Value::String(css)) = self.sheets.last_mut() {
+                        css.push_str(&text);
+                    }
+                },
                 Some("script") if !text.trim().is_empty() => {
                     return Err("Inline extension scripts are unsupported.".into());
                 },
@@ -378,10 +565,31 @@ impl Page {
                 return Ok(TokenSinkResult::RawData(RawKind::ScriptData));
             },
             "title" | "style" => {
+                if name == "style" {
+                    self.sheets.push(Value::String(String::new()));
+                }
                 self.skip = Some(name.into());
                 return Ok(TokenSinkResult::RawData(RawKind::Rawtext));
             },
-            "html" | "head" | "meta" | "link" => return Ok(TokenSinkResult::Continue),
+            "link" => {
+                if self.sheets.len() < MAX_FILES
+                    && attrs
+                        .get("rel")
+                        .is_some_and(|rel| rel.eq_ignore_ascii_case("stylesheet"))
+                    && let Some(href) = attrs.get("href")
+                {
+                    let relative = href.strip_prefix("./").unwrap_or(href);
+                    let file = match path.rsplit_once('/') {
+                        Some((dir, _)) => format!("{dir}/{relative}"),
+                        None => relative.to_owned(),
+                    };
+                    if file_name(&file, ".css").is_ok() {
+                        self.sheets.push(serde_json::json!({"file": file}));
+                    }
+                }
+                return Ok(TokenSinkResult::Continue);
+            },
+            "html" | "head" | "meta" => return Ok(TokenSinkResult::Continue),
             "body" => {
                 self.nodes[0].attrs = attrs;
                 return Ok(TokenSinkResult::Continue);
@@ -468,8 +676,64 @@ mod tests {
     }
 
     #[test]
+    fn popup_fragments_render_controls_but_keep_script_markup_inert() {
+        let runtime = Runtime::new().unwrap();
+        let context = Context::full(&runtime).unwrap();
+        context.with(|ctx| {
+            install_popup_dom(&ctx).unwrap();
+            ctx.eval::<(), _>(r#"
+                __mount([{tag:"body",parent:-1}]);
+                document.body.innerHTML = '<div><button>A &amp; B</button></div>';
+                const div = document.querySelector("div");
+                div.insertAdjacentHTML('beforeend', '<button id="save">Save</button>');
+                document.getElementById("save").onclick = e => e.target.textContent = 'Done';
+                __controls();
+                document.getElementById("save").click();
+            "#).unwrap();
+            assert_eq!(ctx.eval::<String, _>("document.body.textContent").unwrap(), "A & BDone");
+            assert!(ctx.eval::<bool, _>(r#"
+                div.innerHTML = '<script src="remote.js"></script><input onclick="unsafe()">';
+                !document.querySelector("input,script") && typeof __parsePopupFragment === 'undefined'
+            "#).unwrap());
+        });
+    }
+
+    #[test]
+    fn popup_styles_stay_in_package_and_keep_source_order() {
+        let mut program = Program::default();
+        program
+            .set_popup(
+                "panel/ui.html",
+                r#"
+            <style>body{padding:10px}</style>
+            <link rel="stylesheet" href="./theme.css">
+            <link rel="stylesheet" href="../escape.css">
+            <link rel="stylesheet" href="https://example.com/remote.css">
+            <style>body{padding:15px}</style><script src="panel.js"></script>"#,
+            )
+            .unwrap();
+        program
+            .snapshot_scripts(|path, _| {
+                Ok(match path {
+                    "panel/panel.js" => String::new(),
+                    "panel/theme.css" => "body{padding:12px}".to_owned(),
+                    _ => panic!("Unexpected load: {path}"),
+                })
+            })
+            .unwrap();
+        assert_eq!(
+            program.document.unwrap()[0]["sheets"],
+            json!([
+                "body{padding:10px}",
+                "body{padding:12px}",
+                "body{padding:15px}"
+            ])
+        );
+    }
+
+    #[test]
     fn compile_only_discovery_resolves_cycles_and_shared_sources() {
-        let program = Program {
+        let mut program = Program {
             module: true,
             background: vec!["lib/worker.js".into()],
             ..Default::default()
@@ -489,6 +753,27 @@ mod tests {
             .snapshot_scripts(|path, _| Ok(files.remove(path).unwrap().to_owned()))
             .unwrap();
         assert!(files.is_empty());
+    }
+
+    #[test]
+    fn only_capture_action_scripts_from_file_arguments() {
+        let mut files = BTreeMap::from([(
+            "worker.js".to_owned(),
+            r#"
+            // executeScript({ file: 'missing.js' })
+            const label = "About 'other.js'";
+            const profile = {profile: 'unrelated.js'};
+            chrome.tabs.executeScript(1, {file: 'one.js'});
+            chrome.scripting.executeScript({target:{tabId:1}, "files": ["/two.js", "./three.mjs"]});
+        "#
+            .to_owned(),
+        )]);
+        let mut remaining = 128;
+        invocation_files(&mut files, &mut |name| Ok(name.to_owned()), &mut remaining).unwrap();
+        assert_eq!(
+            files.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["one.js", "three.mjs", "two.js", "worker.js"]
+        );
     }
 
     #[test]

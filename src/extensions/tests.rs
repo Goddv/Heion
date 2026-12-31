@@ -196,6 +196,41 @@ fn blocking() -> Value {
 }
 
 #[test]
+fn stores_are_excluded_even_when_a_site_pattern_matches() {
+    let root = tempdir().unwrap();
+    let mut ext = Extensions::from_path(Some(root.path().join("stored.json")));
+    let mut spec = blocking();
+    spec["host_permissions"] = json!([
+        "https://*.ads.example.com/*",
+        "https://*.google.com/*",
+        "https://*.mozilla.org/*"
+    ]);
+    spec["content_scripts"] = json!([{
+        "matches":["https://*.google.com/*", "https://*.mozilla.org/*"],
+        "css":["theme/read.css"]
+    }]);
+    source(root.path(), &spec);
+    let rules = json!([{"id":1, "action":{"type":"block"},
+        "condition":{"requestDomains":["ads.example.com"]}}]);
+    fs::write(root.path().join("rules.json"), rules.to_string()).unwrap();
+    ext.install(root.path()).unwrap();
+    ext.set_enabled(ext.all()[0].id, true).unwrap();
+    let ad = page("https://ads.example.com/pixel");
+    let ordinary = page("https://www.mozilla.org/");
+    assert!(ext.blocks(&ordinary, &ad, false));
+    assert!(ext.css_for(&ordinary, false).contains(STYLE));
+    for url in [
+        "https://addons.mozilla.org/firefox/",
+        "https://chrome.google.com/webstore/",
+        "https://chromewebstore.google.com/detail/example",
+    ] {
+        let listing = page(url);
+        assert!(ext.css_for(&listing, false).is_empty());
+        assert!(!ext.blocks(&listing, &ad, false));
+    }
+}
+
+#[test]
 fn static_rules_require_host_access_and_keep_all_conditions() {
     let root = tempdir().unwrap();
     let mut ext = Extensions::from_path(Some(root.path().join("stored.json")));

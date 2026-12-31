@@ -114,7 +114,7 @@ and compare their outputs with the files on the draft.
   the engine revisions and dependencies used for testing.
 - Read the draft itself. A workflow retry keeps the existing description.
   Expand the preview and follow the screenshot link to the demo. Verify the
-  version and links. Check keyboard focus, Horizon, window bases and tab audio
+  version and links. Check keyboard focus, the Extensions demo and stream seeking
   with the [packaged previews](TESTING.md#updates-and-release-preview).
 - Check both macOS disk images, both Linux architectures and the Windows
   installers and zip. Confirm the expected packages appear in `SHA256SUMS`

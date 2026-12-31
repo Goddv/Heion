@@ -4,6 +4,24 @@ pub(super) fn web(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https") && url.has_host()
 }
 
+/// Store pages and internal or credentialed URLs are off limits for every
+/// extension surface, including CSS, network rules and tab metadata.
+pub(super) fn regular(url: &Url) -> bool {
+    web(url)
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.as_str().len() <= 8192
+        && url.host_str().is_some_and(|host| {
+            ![
+                "addons.mozilla.org",
+                "chromewebstore.google.com",
+                "chrome.google.com",
+            ]
+            .iter()
+            .any(|d| at_or_below(host.trim_end_matches('.'), d))
+        })
+}
+
 pub(super) fn domain(value: &str) -> Result<(), String> {
     // Use canonical ASCII names throughout, including punycode for IDNs. Do
     // not silently normalise escapes, credentials or implicit IPv4 forms.

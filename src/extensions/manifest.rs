@@ -17,7 +17,7 @@ const MAX_PATTERNS: usize = 64;
 const MAX_RULES: usize = 256;
 
 #[derive(Deserialize)]
-enum StyleTiming {
+enum Timing {
     #[serde(rename = "document_start")]
     Start,
     #[serde(rename = "document_end")]
@@ -32,6 +32,8 @@ struct Manifest {
     manifest_version: u8,
     name: String,
     version: String,
+    #[serde(default)]
+    default_locale: Option<String>,
     #[serde(rename = "description")]
     _description: Option<String>,
     icons: Option<action::Icons>,
@@ -63,10 +65,13 @@ struct ContentScript {
     matches: Vec<String>,
     #[serde(default)]
     exclude_matches: Vec<String>,
+    #[serde(default)]
     css: Vec<String>,
-    // This subset only applies persistent styles, never scheduled scripts.
+    #[serde(default)]
+    js: Vec<String>,
+    world: Option<String>,
     #[serde(rename = "run_at")]
-    _timing: Option<StyleTiming>,
+    timing: Option<Timing>,
     #[serde(default)]
     all_frames: bool,
 }
@@ -131,6 +136,9 @@ pub(super) struct Content {
     include: Vec<Pattern>,
     exclude: Vec<Pattern>,
     pub css: Vec<String>,
+    pub js: Vec<String>,
+    pub early: bool,
+    pub frames: bool,
 }
 
 impl Content {
@@ -263,7 +271,7 @@ pub(super) fn read(
         file_name(name, suffix)?;
         // A popup and worker can share code. Capture their first approved
         // copy exactly once, including cycles in the module graph.
-        if matches!(suffix, ".js" | ".mjs")
+        if matches!(suffix, ".js" | ".mjs" | ".css" | ".png")
             && let Some(source) = files.get(name)
         {
             return Ok(source.clone());
@@ -287,7 +295,9 @@ pub(super) fn read(
     if !matches!(mv, 2 | 3) {
         return Err("Only Manifest V2 and V3 are supported.".into());
     }
-    let name = manifest.name.trim();
+    let catalog = super::i18n::load(manifest.default_locale.as_deref(), &mut load)?;
+    let localized = super::i18n::expand(&manifest.name, &catalog)?;
+    let name = localized.trim();
     let version = &manifest.version;
     if name.is_empty()
         || name.len() > 100
@@ -312,8 +322,14 @@ pub(super) fn read(
     let mut hosts = manifest.host_permissions;
     let mut program = package::Program::default();
     let mut static_rules = false;
+    let mut tabs = false;
+    let mut active_tab = false;
+    let mut scripting = false;
     for permission in manifest.permissions {
         match permission.as_str() {
+            "tabs" => tabs = true,
+            "scripting" if mv == 3 => scripting = true,
+            "activeTab" => active_tab = true,
             "storage" => program.storage = true,
             "alarms" => program.alarms = true,
             "declarativeNetRequest" | "declarativeNetRequestWithHostAccess"
@@ -325,6 +341,10 @@ pub(super) fn read(
             _ => return Err(format!("Unsupported extension permission: {permission:?}")),
         }
     }
+    if scripting && !active_tab {
+        return Err("Script actions require activeTab access.".into());
+    }
+    let invoke = active_tab && (mv == 2 || scripting);
     if static_rules != manifest.declarative_net_request.is_some() {
         return Err(
             "Static rules require a declarativeNetRequest permission and a ruleset.".into(),
@@ -339,8 +359,21 @@ pub(super) fn read(
     let mut content = Vec::new();
     let mut styles = 0;
     for group in manifest.content_scripts {
-        if group.all_frames || group.matches.is_empty() || group.css.is_empty() {
-            return Err("Use CSS with explicit matches on the top page only.".into());
+        if group.matches.is_empty()
+            || group.css.is_empty() && group.js.is_empty()
+            || group
+                .world
+                .as_deref()
+                .is_some_and(|world| world != "ISOLATED")
+            || group.all_frames && !group.css.is_empty()
+        {
+            return Err(
+                "Use isolated scripts with explicit web matches. Styles run on the top page only."
+                    .into(),
+            );
+        }
+        if group.js.len() > MAX_FILES || group.css.len() > MAX_FILES {
+            return Err("Too many files in a content script.".into());
         }
         patterns += group.matches.len() + group.exclude_matches.len();
         let mut include = Vec::new();
@@ -348,7 +381,7 @@ pub(super) fn read(
             let pattern = Pattern::parse(&raw, false)?;
             if !grants.is_empty() && !grants.iter().any(|g| g.covers(&pattern)) {
                 return Err(format!(
-                    "The CSS match {raw} is outside the requested host permissions."
+                    "The site match {raw} is outside the requested host permissions."
                 ));
             }
             hosts.insert(raw);
@@ -363,11 +396,30 @@ pub(super) fn read(
             let source = load(file, ".css")?;
             css::validate(&source).map_err(|reason| format!("{file}: {reason}"))?;
         }
+        let js = group
+            .js
+            .iter()
+            .map(|name| {
+                let path = package::script_path("manifest.json", name)?;
+                load(
+                    &path,
+                    if path.ends_with(".mjs") {
+                        ".mjs"
+                    } else {
+                        ".js"
+                    },
+                )?;
+                Ok::<_, String>(path)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         styles += group.css.len();
         content.push(Content {
             include,
             exclude,
             css: group.css,
+            js,
+            early: matches!(group.timing, Some(Timing::Start)),
+            frames: group.all_frames,
         });
     }
     if patterns > MAX_PATTERNS {
@@ -397,8 +449,11 @@ pub(super) fn read(
     if program.alarms && program.background.is_empty() {
         return Err("Alarms require a background script.".into());
     }
-    let action = action::read(definition, manifest.icons, &mut program, &mut load)?;
-    program.snapshot_scripts(load)?;
+    let mut action = action::read(definition, manifest.icons, &mut program, &mut load)?;
+    let icon_paths = program.snapshot_scripts(&mut load)?;
+    if let Some(action) = &mut action {
+        action.snapshot_icons(icon_paths, &mut load);
+    }
     if content.is_empty()
         && network.is_empty()
         && action.as_ref().is_none_or(|a| a.popup.is_empty())
@@ -410,11 +465,18 @@ pub(super) fn read(
                 .into(),
         );
     }
+    if invoke {
+        package::invocation_files(&mut files, &mut read_file, &mut remaining)?;
+    }
     Ok(Entry {
         id,
         listing: None,
         action,
         program,
+        tabs,
+        active_tab,
+        invoke,
+        catalog,
         host: None,
         storage_key: None,
         pinned: false,
@@ -507,14 +569,7 @@ mod tests {
         };
         let entry = import(&manifest).unwrap();
         assert!(!entry.program.storage && !entry.program.alarms);
-        for permission in [
-            "alarms",
-            "tabs",
-            "cookies",
-            "activeTab",
-            "scripting",
-            "declarativeNetRequest",
-        ] {
+        for permission in ["alarms", "cookies", "scripting", "declarativeNetRequest"] {
             manifest["permissions"] = json!(["storage", permission]);
             assert!(import(&manifest).is_err(), "{permission}");
         }

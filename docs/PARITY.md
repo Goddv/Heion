@@ -1,6 +1,6 @@
 # Browser parity
 
-This inventory covers **Heion 0.3.1** (codename Fjord).
+This inventory covers **Heion 0.3.2** (codename Fjord).
 Package and update records below retain their tested versions.
 A tagged build resolves Servo upstream
 and the Heion fork together and records both commits and the patched tree
@@ -122,7 +122,11 @@ documents and describe how to reproduce both cases.
 ## Media and downloads
 
 - **Adaptive playback.** The opt-in `media-source` feature is selected by the
-  release builds for macOS, Linux and Windows. The [changelog](../CHANGELOG.md) records HD YouTube playback.
+  release builds for macOS, Linux and Windows. When a seek lands in a gap,
+  playback waits for the missing segment. Rapid seeks use the most recent
+  target. Appending data after `endOfStream()` can restart playback at the
+  previous position. Closing the document releases buffered data.
+  The [changelog](../CHANGELOG.md) records HD YouTube playback.
   [SERVO.md](SERVO.md#build-the-macos-streaming-package) documents window-based
   fragmented MP4 and WebM support, codec detection, and the current limits
   around workers, `ManagedMediaSource`, cross-codec `changeType` and AV1. DRM/Encrypted
@@ -185,11 +189,13 @@ documents and describe how to reproduce both cases.
   tracks running. Use the tab’s stop control to end capture.
   Only default devices are available. Device labels appear during capture.
   Sonora uses remote audio in the same document for echo cancellation.
+  Heion 0.3.2 uses ropus to encode and decode Opus audio for calls.
+  File and streaming playback continue to use the media pipeline’s codecs.
   Physical devices and calling services need separate tests. Flatpak still
   needs a camera portal. Canvas capture does not yet supply canvas frames.
 - **Calling site compatibility.** A remote track can play in one media
   element at a time. A second view of the same participant can fail.
-  The [current engine](https://github.com/Goddv/servo/commit/5421287aff3) lacks sender
+  The [tested engine revision](https://github.com/Goddv/servo/commit/5421287aff3) lacks sender
   `replaceTrack()` and peer connection `removeTrack()`, `getReceivers()`,
   `getStats()` and `restartIce()`. Sender `setParameters()` resolves without
   applying changes. Once negotiation starts, `setConfiguration()` throws
@@ -219,16 +225,29 @@ documents and describe how to reproduce both cases.
   [inline style element](../src/blocking.rs). A site’s Content Security
   Policy can block these styles and trigger a violation report. Network
   filtering runs separately.
-- **Extensions and sync.** Heion 0.3.1 development builds install a
-  [subset of V2 and V3 extensions](EXTENSIONS.md) from Chrome and Firefox
-  listings or local folders. Alongside scoped CSS and static V3 block rules,
-  Heion supports interactive toolbar popups, V2 background pages, V3 workers,
-  messaging, storage, badges and alarms. Packaged JavaScript runs in a
-  separate process per running extension. Popups use native controls and
-  a limited document API. Extensions cannot inject JavaScript into pages,
-  read tabs, fetch data over the network or update automatically.
-  Extension `storage.sync` stays local to the profile. Browser sync
-  remains a separate gap.
+
+## Extensions and sync
+
+Heion 0.3.2 supports a [subset of Manifest V2 and V3](EXTENSIONS.md).
+Import a folder or install a compatible extension from the Chrome Web Store
+or Firefox Add-ons. Each import starts disabled. A toolbar pin is a shortcut
+and grants no site access. Extensions stay off in private Spaces.
+
+| Feature | What works | Limits |
+| --- | --- | --- |
+| Toolbar | Interactive popups, packaged PNG icons, badges and titles | Heion draws supported controls and a subset of flex and grid layouts. |
+| Background | V2 pages and scripts, V3 classic and module workers, messaging, ports, timers and alarms | Nonpersistent workers can stop when idle. Scripts run in a supervised, sandboxed process. |
+| Matching sites | Scoped CSS, static V3 block rules and [content scripts](EXTENSIONS.md#content-scripts) | Scripts see a limited document copy and can make selected text and style changes. Each frame must match. Only script entries without CSS support `all_frames`. |
+| Current page | [On-demand scripts](EXTENSIONS.md#running-scripts-on-demand) via V3 `scripting.executeScript` or V2 `tabs.executeScript` | Both require `activeTab` and an explicit toolbar invocation. V3 also requires `scripting`. Only the active tab’s top frame is eligible. The script runs in isolation. Navigation ends the grant. |
+| Tab information | Permission-filtered tab queries, lookups, events and messages | Check the extension’s permissions. The `tabs` permission can reveal titles and addresses for regular web tabs. |
+| Storage | Separate data per profile and installation | `storage.sync` stays on this device. Removing the extension deletes its data. |
+
+The extension sandbox applies to the script host. Servo still renders web
+pages in the browser process. Extensions cannot run scripts in a page’s
+own JavaScript environment, read cookies or fetch network resources.
+[Package and execution limits](EXTENSIONS.md#compatibility-and-limits)
+can prevent an extension from working even if it installs. Automatic
+extension updates and browser sync remain open work.
 
 ## Platform validation
 

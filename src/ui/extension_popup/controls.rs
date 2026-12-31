@@ -7,6 +7,8 @@ use serde::Deserialize;
 use crate::theme::{self, Palette};
 use crate::widgets;
 
+mod layout;
+
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 struct Choice {
     label: String,
@@ -31,6 +33,9 @@ pub(crate) struct Control {
     hint: String,
     #[serde(default)]
     options: Vec<Choice>,
+    parent: Option<usize>,
+    style: Option<Box<layout::Css>>,
+    focus: Option<u64>,
     min: Option<f64>,
     max: Option<f64>,
     step: Option<f64>,
@@ -52,6 +57,18 @@ impl Control {
             && self.options.iter().all(|item| valid_label(&item.label))
     }
 
+    fn request_focus(&self, ui: &Ui, response: &egui::Response) {
+        let Some(sequence) = self.focus else { return };
+        let key = response.id.with("focus-sequence");
+        if response.enabled()
+            && !self.disabled
+            && ui.data(|d| d.get_temp::<u64>(key)) != Some(sequence)
+        {
+            ui.data_mut(|d| d.insert_temp(key, sequence));
+            response.request_focus();
+        }
+    }
+
     fn caption(&self, ui: &mut Ui, palette: &Palette) {
         if !self.label.is_empty() {
             ui.add(egui::Label::new(RichText::new(&self.label).color(palette.text_muted)).wrap());
@@ -71,15 +88,18 @@ impl Control {
         } else {
             TextEdit::singleline(&mut text)
         };
-        let response = crate::overlay_glass::text_field(
-            ui,
-            edit.id(id)
-                .char_limit(4096)
-                .font(FontId::proportional(13.))
-                .hint_text(&self.hint)
-                .desired_width((ui.available_width() - 24.).max(1.)),
-        )
-        .response;
+        let edit = edit.id(id).char_limit(4096);
+        let response = if let Some(css) = &self.style {
+            css.edit(ui, edit, palette, &self.hint, self.kind == "textarea")
+        } else {
+            crate::overlay_glass::text_field(
+                ui,
+                edit.font(FontId::proportional(13.))
+                    .hint_text(&self.hint)
+                    .desired_width((ui.available_width() - 24.).max(1.)),
+            )
+            .response
+        };
         let label = if self.label.is_empty() {
             &self.hint
         } else {
@@ -88,6 +108,7 @@ impl Control {
         response
             .widget_info(|| WidgetInfo::labeled(egui::Role::TextInput, response.enabled(), label));
         widgets::reveal_focus(ui, &response);
+        self.request_focus(ui, &response);
         if response.gained_focus() {
             send("focus", "");
         }
@@ -126,6 +147,7 @@ impl Control {
                     }
                 }
             });
+        self.request_focus(ui, &picker.response);
         widgets::reveal_focus(ui, &picker.response);
     }
 
@@ -148,6 +170,7 @@ impl Control {
             .clamp(min, max);
         ui.spacing_mut().slider_width = (ui.available_width() - 70.).max(1.);
         let slider = ui.add(egui::Slider::new(&mut value, min..=max).step_by(step));
+        self.request_focus(ui, &slider);
         widgets::reveal_focus(ui, &slider);
         if slider.changed() {
             send("input", &value.to_string());
@@ -187,6 +210,7 @@ impl Control {
             },
             "radio" => {
                 let choice = ui.radio(self.checked, &self.label);
+                self.request_focus(ui, &choice);
                 widgets::reveal_focus(ui, &choice);
                 if choice.clicked() {
                     send("click", "true");
@@ -217,6 +241,7 @@ impl Control {
             egui::Sense::click()
         };
         let response = ui.interact(rect, ui.scope_id().with(("button", self.index)), sense);
+        self.request_focus(ui, &response);
         let ink = widgets::button_ink(ui, &response, rect, palette, false);
         ui.painter()
             .with_clip_rect(rect)
@@ -245,6 +270,9 @@ pub(super) fn show(
         || controls.len() > 96
         || !controls.iter().all(|c| c.valid() && ids.insert(c.index))
     {
+        return;
+    }
+    if controls[0].kind == "box" && layout::show(ui, palette, controls, &mut send) {
         return;
     }
     egui::Frame::new()
@@ -339,10 +367,17 @@ mod tests {
 
     #[test]
     fn delayed_snapshots_do_not_drop_keystrokes() {
-        let controls = serde_json::from_str::<Vec<Control>>(
+        for snapshot in [
             r#"[{"index":2,"kind":"input","hint":"Temperature"}]"#,
-        )
-        .unwrap();
+            r#"[{"index":0,"kind":"box","style":{"padding":[10,10,10,10]}},
+                {"index":2,"kind":"input","hint":"Temperature","parent":0,"style":{"align":"center"}}]"#,
+        ] {
+            type_with_delayed_snapshot(snapshot);
+        }
+    }
+
+    fn type_with_delayed_snapshot(snapshot: &str) {
+        let controls = serde_json::from_str::<Vec<Control>>(snapshot).unwrap();
         let ctx = egui::Context::default();
         crate::redraw::install_fonts(&ctx);
         let palette = theme::resolve(

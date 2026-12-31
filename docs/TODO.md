@@ -6,7 +6,7 @@ and describe it there. [PARITY.md](PARITY.md) records the current gaps
 against Safari and Firefox, and [TESTING.md](TESTING.md) is the smoke
 checklist.
 
-This roadmap covers Heion 0.3.1 (Fjord) on macOS, Linux and Windows.
+This roadmap covers Heion 0.3.2 (Fjord) on macOS, Linux and Windows.
 Use the [release checklist](RELEASING.md#review-the-draft) for package
 and update checks before publication.
 For each item, record the Heion build, the OS and architecture, and the
@@ -28,8 +28,10 @@ regression fixture and run the affected
   the current browser usable. The [package tests](PARITY.md#update-validation)
   used a separate process to restart Heion.
 - [ ] **Live updates.** After publication, follow the [update checklist](UPDATES.md#smoke-test-a-release)
-  from 0.3.0 on all three platforms. Record the version offered, the
-  installer selected and whether the same profile reopens.
+  from 0.3.1 to 0.3.2 on all three platforms. Record the version offered,
+  the installer selected and whether the same profile reopens. Verify
+  existing unpacked styles and block rules keep their sites and enabled
+  state. Check both [offline previews](TESTING.md#updates-and-release-preview).
 
 - [ ] **Snap Store.** Register the `heion` name, add the store credentials
   to the repository secrets, and run `snap-store.yml` from a published
@@ -90,16 +92,19 @@ regression fixture and run the affected
   adjust it and hide the indicator when playback stops. Check silence,
   mute and resume alongside a second playing tab.
 
-- [ ] **Sustained playback and seeking.** Check the backward seek fix on
-  Linux and Windows and repeat longer YouTube sessions on macOS. Play past the first
-  minute, seek beyond the buffered range, then seek back. Record successes
-  and failures separately per platform. Compare the same sequence against
-  a local Media Source fixture and log buffer ranges and player errors.
+- [ ] **Sustained playback and seeking.** On macOS, Linux and Windows,
+  play a regular YouTube watch page at 1080p with sound. Seek beyond the
+  buffered range and back several times. Switch tabs and check background
+  audio. Compare the last seek target with playback after the gap fills.
+  Repeat with a local Media Source fixture, append after end of stream
+  and close during a seek. Log buffer ranges, player errors and memory
+  after closing. Keep results separate from the offline Updates example.
 
 - [ ] **WebRTC across devices.** Keep the [data test](../tests/webrtc-loopback.html)
   and [two-process call](../scripts/smoke-webrtc-call.py) green. Exercise
   TURN over TLS and UDP between physical machines on different networks.
-  Add mDNS host candidates and test link loss and renegotiation.
+  Check two-way Opus audio with ropus, microphone echo and recovery
+  after a network interruption. Add mDNS host candidates and test renegotiation.
 - [ ] **Calling sites.** Play one remote track in a thumbnail and a main
   view simultaneously. Detach either view without interrupting the other.
   Test camera switching with `replaceTrack()`, receiver and statistics
@@ -181,9 +186,9 @@ regression fixture and run the affected
 - [ ] **Custom number styles and containment.** Lists and counters work with
   the predefined styles. `@counter-style` rules, `contain: style` and
   `content-visibility`, which also limits counters, are still off in Servo.
-- [ ] **Process isolation and private sessions per Space.** Separate
-  browsing contexts and sandboxing on every platform; check that a private
-  session cannot read the regular profile's data.
+- [ ] **Process isolation and private sessions per Space.** Extend process
+  isolation beyond the extension host to web content. Verify that private
+  sessions cannot read the regular profile’s data on each platform.
 - [ ] **Developer tools.** Servo's DevTools server works with Firefox's
   `about:debugging`. An inspector inside Heion is still to be designed.
 - [ ] **Content blocking.** Refresh the bundled lists, measure breakage,
@@ -194,20 +199,28 @@ regression fixture and run the affected
 - [ ] **Extension updates.** Check for updates and revocations from both
   stores. Review permission changes before updating and preserve local
   data across approved upgrades.
-- [ ] **Extension compatibility.** Extend the [V2 and V3 subset](EXTENSIONS.md)
-  with isolated page scripts and permission checks for access to tabs and
-  sites. Cover more popup layouts and browser APIs with real store examples.
-  Add platform sandboxing for the extension process.
+- [ ] **Extension compatibility.** Expand the [V2 and V3 subset](EXTENSIONS.md)
+  with real store examples for additional popup layouts, document APIs
+  and locale selection. Check large and frequently changing pages against
+  the document size limits. Measure the cost of observers and timers in
+  background tabs and verify cleanup across navigation and tab sleep.
 - [ ] **Sync.** Define the sync data model and conflict handling.
 
 ## 5. Verify by hand
 
 Done in code, waiting on a manual check in packaged Heion:
 
-- On macOS, Linux and Windows, install a V2 and a V3 extension from the
-  [store examples](EXTENSIONS.md#use-the-toolbar). Check popup controls with
-  keyboard and pointer, worker wake-up after idle, saved data after restart,
-  and that disabling or removing the extension stops its background work.
+- On macOS, Linux and Windows, follow the [live store checks](TESTING.md#optional-live-store-checks)
+  for both stores. Verify the [packaged host](PACKAGING.md#extension-host)
+  starts under the platform sandbox and stops if isolation fails. Check
+  keyboard and pointer access in styled popups, worker wake-up, persistence
+  and removal. Record store versions and distinguish document fixtures
+  from checks on live websites.
+- Check [on-demand scripts and toolbar icons](TESTING.md#on-demand-scripts-and-toolbar-icons).
+  Verify `activeTab` requires user invocation, targets only the current top
+  document and expires on navigation. Verify automatic scripts only reach
+  matching documents and frames. Repeat with private Spaces, store pages
+  and disabled extensions.
 - Prompts answered in two tabs reach the frame that asked.
 - Page fullscreen from a button, a video and an iframe.
 - VoiceOver reading headings, links and form fields, and keyboard focus

@@ -45,9 +45,17 @@ def main() -> None:
     page = replace_once(page, f"Get Heion {minimum_version}</h2>", f"Get Heion {latest_version}</h2>")
     # The tour previews Heion 0.3 while downloads still point at 0.2.
     # Lift the preview label only when the stable installers catch up.
-    focus_preview = version_order(latest_version) >= version_order("0.3.1")
-    if version_order(latest_version) >= version_order("0.3.0"):
-        label = "0.3.1" if focus_preview else "0.3"
+    version = version_order(latest_version)
+    show_extensions = version >= version_order("0.3.2")
+    show_focus = version >= version_order("0.3.1")
+    if show_extensions:
+        page = replace_once(
+            page,
+            "Some websites and videos may still have issues.",
+            "Some websites, videos and extensions may still have issues.",
+        )
+    if version >= version_order("0.3.0"):
+        label = "0.3.2" if show_extensions else "0.3.1" if show_focus else "0.3"
         page = replace_once(page, "Heion 0.3 preview · Codename Fjord", f"Heion {label} · Codename Fjord")
         page = replace_once(
             page,
@@ -67,18 +75,41 @@ def main() -> None:
             raise SystemExit(f"Missing public installer {filename}")
         page = page.replace(f"{prefix}{previous}", f"{base}/download/{latest_tag}/{filename}")
 
+    # Keep historical links intact while changing the featured Updates
+    # scene. A checkout can lead the release while installers are being built.
+    start, end = "<!-- release-0.3.2 -->", "<!-- /release-0.3.2 -->"
+    if page.count(start) != 1 or page.count(end) != 1 or page.index(start) >= page.index(end):
+        raise SystemExit("Missing or repeated 0.3.2 tour in docs/index.html")
+    previous, tour = page.split(start)
+    section, following = tour.split(end)
+    page = previous + (section if show_extensions else "") + following
+
+    previews = []
+    if show_focus:
+        previews.append(("0.3.1", "focus"))
+        name, caption = "focus", "Keyboard focus"
+        if show_extensions:
+            previews.append(("0.3.2", "extensions"))
+            page = page.replace("preview/Heion-0.3.1-focus-day.webp", "site/fjord-focus-day.webp")
+            name, caption = "extensions", "Extensions"
+            page = replace_once(
+                page, 'href="#compare">Explore Heion 0.3', 'href="#extensions">Try Heion 0.3.2',
+            )
+        page = replace_once(page, 'id="tour-stage"', f'id="tour-stage" data-{name}-preview')
+        page = replace_once(page, "Updates <span>Tab volume</span>", f"Updates <span>{caption}</span>")
+
+    screenshots = {}
+    for number, name in previews:
+        for theme in ("day", "night"):
+            image = docs / "preview" / f"Heion-{number}-{name}-{theme}.webp"
+            if not image.is_file():
+                raise SystemExit(f"Missing Updates screenshot {image}")
+            screenshots[f"fjord-{name}-{theme}.webp"] = image
+
     stage = Path("_site")
     shutil.copytree(docs / "site", stage / "site")
-    # Keep the original Fjord examples available at their release-note
-    # links. Only the Updates scene follows the installed browser's tour.
-    if focus_preview:
-        page = replace_once(page, 'id="tour-stage"', 'id="tour-stage" data-focus-preview')
-        page = replace_once(page, "Updates <span>Tab volume</span>", "Updates <span>Keyboard focus</span>")
-        for theme in ("day", "night"):
-            shutil.copyfile(
-                docs / "preview" / f"Heion-0.3.1-focus-{theme}.webp",
-                stage / "site" / f"fjord-focus-{theme}.webp",
-            )
+    for filename, image in screenshots.items():
+        shutil.copyfile(image, stage / "site" / filename)
     (stage / "index.html").write_text(page, encoding="utf-8")
     print(f"Staged the website for {latest_tag}.")
 

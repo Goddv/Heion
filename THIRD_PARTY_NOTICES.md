@@ -15,6 +15,7 @@ licence; nothing here changes those terms.
 | [QuickJS-ng 0.18.0](https://github.com/quickjs-ng/quickjs), bundled by `rquickjs-sys` | JavaScript for extension popups, background pages and workers | [MIT](#extension-runtime) and [Unicode-3.0](#quickjs-unicode-tables) |
 | [rquickjs 0.15.0](https://github.com/DelSkayn/rquickjs) (`rquickjs`, `rquickjs-core` and `rquickjs-sys`) | Rust bindings for QuickJS-ng | [MIT](#extension-runtime) |
 | [relative-path 2.1.0](https://crates.io/crates/relative-path/2.1.0) | Resolve packaged JavaScript module paths | [MIT](#extension-runtime) or Apache-2.0 |
+| [Taffy 0.17.0](https://github.com/DioxusLabs/taffy) | Flexbox and grid layout for extension popups | [MIT](#extension-runtime) |
 | [egui](https://github.com/emilk/egui) | The browser's own interface | MIT or Apache-2.0 |
 | [Rune](https://github.com/anomalyco/rune/tree/0bead50b2020cd274365fc88b8ea5d626fec5fc4) (`rune-motion` and `rune-alloc`) | Spring animation for the active tab marker | MIT |
 | [Sonora 0.3.0](https://crates.io/crates/sonora/0.3.0) | Audio echo cancellation for calls | [BSD-3-Clause](#sonora) |
@@ -109,7 +110,7 @@ SOFTWARE.
 
 ### Extension runtime
 
-The following MIT licence covers QuickJS-ng, its Rust bindings and
+The following MIT licence covers QuickJS-ng, its Rust bindings, Taffy and
 `relative-path`. The Unicode tables in QuickJS-ng carry a separate notice.
 
 ```text
@@ -129,6 +130,10 @@ Copyright (c) 2023 Marcin Kolny
 rquickjs, rquickjs-core and rquickjs-sys
 Copyright (c) 2020 Mees Delzenne
 Copyright (c) 2025 Rquickjs Contributors
+
+Taffy
+Copyright (c) 2018 Visly Inc.
+Copyright (c) 2026 Taffy Authors
 
 relative-path
 Copyright (c) 2014 The Rust Project Developers

@@ -11,8 +11,9 @@ on top, for a change not yet moved to the fork. The build keeps its managed
 checkout beside the main Heion checkout, for example at `../Heion-servo`.
 Cargo's output stays in `CARGO_TARGET_DIR`.
 
-The development build applies two local patches in [patches/servo](../patches/servo)
-after combining upstream `672bd9fc200` with fork `5421287aff3`. One handles
+Heion 0.3.2 applies two local patches in [patches/servo](../patches/servo)
+on [Servo 0.10.0](https://github.com/servo/servo/commit/b7d21bd1a40), merged
+into the [Heion fork](https://github.com/Goddv/servo/commit/8edf8a5784c). One handles
 stream lifetimes, signed offsets, range intersection and Web Audio. The
 other uses [ropus](https://docs.rs/ropus/0.14.0/ropus/) for both directions
 of WebRTC audio. GStreamer still resamples input, carries standard Opus

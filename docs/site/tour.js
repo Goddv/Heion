@@ -6,6 +6,7 @@
   const tabs = [...document.querySelectorAll('[role=tab][aria-controls="tour-stage"]')];
   const panel = document.getElementById("tour-stage");
   const focusPreview = panel.hasAttribute("data-focus-preview");
+  const extensionsPreview = panel.hasAttribute("data-extensions-preview");
   const note = document.getElementById("scene-note");
   const archive = document.body.classList.contains("archive");
   const platforms = { mac: "macOS", linux: "Linux", win: "Windows 11" };
@@ -17,9 +18,11 @@
     quiet: "Quiet Mode puts the article in a reading view.",
   } : {
     newtab: "Switch themes to see the Fjord landscape by day or night.",
-    updates: focusPreview
-      ? "In Heion 0.3.1, open Updates and try Focus with Tab and the arrow keys. Explore Tab memory, Camera & mic and Protection offline."
-      : "In Heion 0.3.0, mix two sample tabs in Updates. Try the sound controls below.",
+    updates: extensionsPreview
+      ? "In Heion 0.3.2, try Extensions and Streaming video in Updates. Both examples work offline."
+      : focusPreview
+        ? "In Heion 0.3.1, open Updates and try Focus with Tab and the arrow keys. Explore Tab memory, Camera & mic and Protection offline."
+        : "In Heion 0.3.0, mix two sample tabs in Updates. Try the sound controls below.",
     command: "Try a tab name, then press Enter or pick a result.",
     settings: "Choose a plain or tinted base and set the window material in Appearance.",
   };
@@ -39,6 +42,12 @@
       };
     }
     const time = dark ? "night" : "day";
+    if (extensionsPreview && scene === "updates") {
+      return {
+        src: "site/fjord-extensions-" + time + ".webp",
+        alt: "The Extensions demo in Heion Updates, with a sample article and a Hide comments button.",
+      };
+    }
     if (focusPreview && scene === "updates") {
       return {
         src: `site/fjord-focus-${time}.webp`,
@@ -197,7 +206,7 @@
     const action = dark ? "Switch to light mode" : "Switch to dark mode";
     theme.title = action;
     theme.setAttribute("aria-label", action);
-    if (!archive && (scene === "newtab" || scene === "command" || (focusPreview && scene === "updates"))) paint();
+    if (!archive && (scene === "newtab" || scene === "command" || ((focusPreview || extensionsPreview) && scene === "updates"))) paint();
   }
   theme.hidden = false;
   theme.addEventListener("click", () => applyTheme(!dark));

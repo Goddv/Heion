@@ -3,7 +3,7 @@ members = ["heion-core"]
 
 [package]
 name = "heion"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 rust-version = "1.100"
 license = "MPL-2.0"
@@ -79,13 +79,14 @@ content-security-policy = "0.9"
 cssparser = "0.38"
 html5ever = "0.40"
 # Extension code runs in a separate JS realm, independent of site scripts.
+taffy = { version = "0.17", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid"] }
 rquickjs = { version = "0.15", features = ["loader"] }
 base64 = "0.22"
 psl = "2.1"
 # ── The engine ────────────────────────────────────────────────────────────
 # The version follows Servo's published release. .cargo/config.toml pins the
 # corresponding source with Heion's patches. See docs/SERVO.md.
-servo = { version = "=0.9.0", default-features = false, features = [
+servo = { version = "=0.10.0", default-features = false, features = [
     "background_hang_monitor",
     "baked-in-resources",
     "bundled_freetype",
@@ -98,11 +99,11 @@ servo = { version = "=0.9.0", default-features = false, features = [
 # Servo's style, layout and script threads allocate through far faster than the
 # system's. Without this the whole engine runs on the platform malloc. Windows
 # keeps its own: servo-allocator does not build jemalloc there.
-servo-allocator = { version = "=0.9.0", features = ["use-jemalloc"] }
+servo-allocator = { version = "=0.10.0", features = ["use-jemalloc"] }
 
 # The version is here as well as the path so this is not a wildcard
 # dependency, which `cargo deny check bans` rejects and rightly so.
-heion-core = { package = "heion-core", path = "heion-core", version = "0.3.1" }
+heion-core = { package = "heion-core", path = "heion-core", version = "0.3.2" }
 
 # ── Chrome ────────────────────────────────────────────────────────────────
 # Retargetable springs for moving rows, without a second UI renderer.
@@ -183,8 +184,9 @@ x11rb = { version = "0.13", default-features = false }
 # default-features = false has to be repeated: Cargo takes the union of the
 # two declarations, so leaving it off here would switch Servo's defaults back
 # on for this target alone.
-servo = { version = "=0.9.0", default-features = false, features = ["no-wgl"] }
+servo = { version = "=0.10.0", default-features = false, features = ["no-wgl"] }
 # Native notifications, package identity, registry and process memory.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Isolation", "Win32_System_Threading"] }
 windows = { version = "0.62", features = [
     "Data_Xml_Dom",
     "Foundation",
@@ -196,6 +198,7 @@ windows = { version = "0.62", features = [
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
 libloading = "0.9"
 cgl = "0.3.2"
 objc2 = "0.6.5"

@@ -18,13 +18,17 @@
 [Discussions](https://github.com/Goddv/Heion/discussions)
 
 <a href="https://goddv.github.io/Heion/#tour">
-  <img src="docs/site/tabs-030.webp" width="960" alt="The Open tabs view in Heion 0.3 matches three tabs across Studio and Research. Try tab search on the site.">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/preview/Heion-0.3.2-extensions-night.webp">
+    <img src="docs/preview/Heion-0.3.2-extensions-day.webp" width="960" alt="The Extensions preview in Heion 0.3.2 shows a sample article with a fjord photo and a Hide comments button.">
+  </picture>
 </a>
 
-**Heion 0.3 · Fjord** &nbsp; [Compare with 0.2.9.3](https://goddv.github.io/Heion/#compare) ·
+**Heion 0.3.2 · Fjord** &nbsp; [Try the demos](https://goddv.github.io/Heion/#tour) · [Compare with 0.2.9.3](https://goddv.github.io/Heion/#compare) ·
 [Try Settings](https://goddv.github.io/Heion/#motion) ·
 [Watch Spaces on three desktops](https://goddv.github.io/Heion/#desktops)
 
+[Extensions](#try-an-extension) ·
 [Spaces & tab search](#find-a-tab-without-leaving-the-keyboard) ·
 [Backdrops & window style](#make-the-window-yours) ·
 [Settings by task](#find-a-setting-by-task) ·
@@ -37,48 +41,42 @@ Linux and Windows using [Servo][servo], an independent web engine written
 in Rust. Switch projects from the sidebar, find a tab from the address bar
 or adjust the volume of just one tab.
 
-**Fjord** is the codename for Heion 0.3. In **0.3.1**, open
-`heion://updates` to try four features offline. The examples leave your
-own tabs, devices and settings alone.
+## What’s new in Heion 0.3.2
 
-- **Keyboard focus** lets you resize a sample sidebar. Press Tab to
-  highlight the handle and use the arrow keys. See it in
-  [light](docs/preview/Heion-0.3.1-focus-day.webp) or
-  [dark](docs/preview/Heion-0.3.1-focus-night.webp) mode.
-- **Tab memory** puts a sample tab to sleep. In **Tab Management** you
-  can filter your own awake tabs and see how many can sleep.
-  [See how we measured tab memory](docs/PERFORMANCE.md).
-- [**Camera & mic**](docs/preview/Heion-0.3.1-permissions.webp) lets you
-  try allowing a call once without turning on either device.
-- [**Protection**](docs/preview/Heion-0.3.1-protection.webp) shows how
-  blocking requests and applying a reading style change a sample page.
-  Open **Settings → Websites** to manage these features on real sites.
+**Fjord** is the codename for Heion 0.3. Open `heion://updates` in 0.3.2
+to try two examples offline. They leave your tabs and settings alone.
 
-Explore the original **0.3.0** controls on the website. [Compare day and night](https://goddv.github.io/Heion/#whats-new),
-[try Basic and Neutral](https://goddv.github.io/Heion/#appearance) or
-[mix Rain and Chimes](https://goddv.github.io/Heion/#tab-volume).
+- **Extensions on the page** — Choose **Hide comments** to give the photo
+  more room. Choose **Show comments** to bring the conversation back.
+- **Streaming video** — Choose **Seek to 0:35**, then **Load next part**.
+  The example shows how playback waits for missing video. If you seek
+  several times, playback resumes at your last selection.
+
+Heion also frees buffered video when you leave a page. Calls use ropus
+for Opus audio. [Read the release notes](RELEASE_NOTES.md).
+
+### Try an extension
+
+Open **Extensions** next to the address bar. Browse the Chrome Web Store
+or Firefox Add-ons, open a listing and choose **Install in Heion**.
+Extensions start disabled. Review the sites and permissions before
+enabling one. Reload an open page to apply changes.
+
+For a quick test, open **Settings → Websites → Extensions**. Install
+**Simple Click Counter** from Chrome or **Click Counter** from Firefox.
+Enable it, [pin it to the toolbar](docs/EXTENSIONS.md#use-the-toolbar)
+and press **+** in the popup. Reopen the popup to see your saved count.
+
+Heion supports a [subset of Manifest V2 and V3](docs/EXTENSIONS.md).
+Some extensions run on matching sites. Others can change the current
+page [only when you invoke them](docs/EXTENSIONS.md#running-scripts-on-demand).
+Check whether an extension can read tab titles and addresses. Extensions
+stay off in private Spaces. Their saved data stays on this device.
 
 > [!NOTE]
-> Some sites display incorrectly or cannot play video. Heion 0.3.1
-> adds ad and tracker blocking, [limited unpacked extensions](docs/EXTENSIONS.md)
-> and experimental camera and microphone calls. Browser sync remains unavailable.
-> See [browser support and limitations](docs/PARITY.md).
-
-### Try extensions in the development build
-
-Open `heion://updates` and try **Add one** and **Reset** on the sample
-counter. It works offline without installing anything.
-
-For a real popup, open **Settings → Websites → Extensions**. Choose
-**Simple Click Counter** from the Chrome Web Store or **Click Counter**
-from Firefox Add-ons. Select **Install**, review the extension’s permissions
-and enable it. Open the puzzle menu next to the address bar to use the
-counter or [pin it to the toolbar](docs/EXTENSIONS.md#use-the-toolbar).
-
-Support for [Manifest V2 and V3 extensions](docs/EXTENSIONS.md) is
-experimental. Compatible extensions can run [packaged JavaScript](docs/EXTENSIONS.md#javascript-and-background-tasks)
-in popups and in the background. Scripts cannot read open tabs or run
-inside websites. Extension data stays on this device.
+> Some sites display incorrectly or cannot play video. Camera and microphone
+> calls are experimental. Browser sync and automatic extension updates remain
+> unavailable. See [browser support and limitations](docs/PARITY.md).
 
 <div align="center">
 
@@ -113,6 +111,10 @@ On Macs running a version earlier than 0.2.0, download a current release once.
 See [Installation and updates](docs/UPDATES.md).
 
 ## Explore Heion 0.3
+
+Try the original Fjord controls on the website. [Compare day and night](https://goddv.github.io/Heion/#whats-new),
+[try Basic and Neutral](https://goddv.github.io/Heion/#appearance) or
+[mix Rain and Chimes](https://goddv.github.io/Heion/#tab-volume).
 
 ### Find a tab without leaving the keyboard
 
@@ -179,9 +181,9 @@ place of the category list.
 
 <img src="docs/site/fjord-settings.webp" width="820" alt="Heion Settings with a profile, Find in Settings and task categories">
 
-**Passwords** holds your saved logins. **Websites** lists permissions and
-links opened by sites. **Privacy & Data** lets you clear browsing history or
-review the data kept by a single site.
+**Passwords** holds your saved logins. **Websites** groups site permissions,
+ad blocking, extensions and links opened by sites. **Privacy & Data** lets
+you clear browsing history or review the data kept by a single site.
 [Explore all nine Settings categories](docs/SETTINGS.md).
 
 Heion includes Brazilian Portuguese, English, French, Japanese, Russian and
@@ -213,8 +215,8 @@ prepares Servo and builds Heion. See [Heion on Linux](docs/LINUX_NATIVE.md).
 
 | For | Read |
 | --- | --- |
-| Everyone | [Settings guide](docs/SETTINGS.md) · [What's new](RELEASE_NOTES.md) · [Installation and updates](docs/UPDATES.md) · [What works today](docs/PARITY.md) · [Roadmap](docs/TODO.md) |
-| Contributors | [Contributing](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Testing checklist](docs/TESTING.md) · [Translating](docs/TRANSLATING.md) · [Theming](docs/THEMING.md) |
+| Everyone | [Settings guide](docs/SETTINGS.md) · [Extensions](docs/EXTENSIONS.md) · [What's new](RELEASE_NOTES.md) · [Installation and updates](docs/UPDATES.md) · [What works today](docs/PARITY.md) · [Roadmap](docs/TODO.md) |
+| Contributors | [Contributing](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Tab memory measurements](docs/PERFORMANCE.md) · [Testing checklist](docs/TESTING.md) · [Translating](docs/TRANSLATING.md) · [Theming](docs/THEMING.md) |
 | Engine and platforms | [Servo and the fork](docs/SERVO.md) · [Linux](docs/LINUX_NATIVE.md) · [Windows materials](docs/WINDOWS-MATERIALS.md) |
 | Maintainers | [Packaging](docs/PACKAGING.md) · [Releasing](docs/RELEASING.md) · [Linux stores](docs/STORES.md) · [Full changelog](CHANGELOG.md) |
 

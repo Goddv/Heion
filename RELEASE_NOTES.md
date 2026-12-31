@@ -2,20 +2,26 @@
 
 ## Unreleased
 
+## 0.3.2 — 31 December 2026
+
 ### Extensions
 
-- Open **Extensions** next to the address bar to turn extensions on or off
-  and pin favourites to the toolbar. Compatible extensions can now run
-  scripts in interactive popups and in the background. Scripts have no
-  access to your open tabs.
+- Open Extensions next to the address bar to turn extensions on or off
+  and pin favourites. Compatible extensions can change pages on the sites
+  listed in their permissions, run in the background and show interactive
+  popups.
+- Check which tabs an extension can read. Some can see the titles and
+  addresses of regular web tabs. Others get the current page’s title and
+  address when you open the extension. Some can change the current page
+  when you click their button. Extensions stay off in private Spaces.
 - Browse the Chrome Web Store or Firefox Add-ons from the Extensions menu.
-  Open a listing and choose **Install in Heion**. Review permissions before
+  Open a listing and choose Install in Heion. Review permissions before
   enabling an extension.
-- Try a counter from either store in **Settings → Websites → Extensions**.
-  Press **+** and reopen the popup to see your count. Extension data stays
+- Try a counter from either store in Settings → Websites → Extensions.
+  Press the plus button and reopen the popup to see your count. Extension data stays
   on this device. Removing an extension deletes its saved data.
-- Try a sample counter and a video timeline in Updates. Both demos work
-  offline without installing anything or changing your settings.
+- In Updates, hide the comments on a sample article or try seeking in a
+  video. Both previews work offline without installing anything.
 
 ### Calls and streaming
 

@@ -1,21 +1,23 @@
 # Updates
 
-Open `heion://updates` to see your installed version and bundled release
-notes. In **Heion 0.3.1**, codenamed **Fjord**, **Settings → About & Updates
-→ Release Notes** opens the same page. All four previews work offline.
+Open `heion://updates` or choose **Settings → About & Updates → Release
+Notes**. Heion 0.3.2 (Fjord) shows your installed version and two offline
+previews. Try them with the pointer or press Tab to reach a control and
+Enter or Space to activate it.
 
-1. **Keyboard focus** — Press Tab to highlight the handle
-   beside the sample sidebar. Drag it or use the left and right arrow
-   keys. Your real sidebar stays the same width. Open **Tab Management**
-   to review open tabs and memory usage.
-2. **Tab memory** — Put the news tab to sleep and wake it again.
-   The count changes while the music tab stays active. The demo is
-   silent. Open **Tab Management** to see how many real tabs can sleep.
-3. **Camera & mic** — Try allowing the camera once and blocking the
-   microphone. The example uses no devices and saves no permissions.
-4. **Protection** — Switch ad blocking and a reading style on a sample
-   article. Open **Ads & trackers** or **Extensions** to change your
-   real settings.
+1. **Extensions on the page** — Choose **Hide comments** on *A day by the
+   fjord*. The photo expands into the space beneath it. **Show comments**
+   restores the question. This example installs nothing. To review a real
+   extension’s permissions, choose **Extensions** to open Websites settings.
+2. **Streaming video** — Choose **Seek to 0:35**. The last frame stays
+   visible while the next part loads. Choose **Load next part** to extend
+   the sample stream and resume at the chosen time. **Try again** resets
+   the example. Your real videos keep playing.
+
+[![Extensions on the page in Heion 0.3.2, with a sample article and a Hide comments button.](preview/Heion-0.3.2-extensions-day.webp)](https://goddv.github.io/Heion/#tour)
+
+[See the dark appearance](preview/Heion-0.3.2-extensions-night.webp) or
+[try an extension from either store](EXTENSIONS.md#install-from-a-store).
 
 Below the previews, check the update status. Open **Release History**
 to read what changed in each version. The current notes are grouped
@@ -32,8 +34,6 @@ on macOS, Windows and Linux.
 How you receive updates depends on your platform and installation. Local
 builds without an updater show a link to the published releases. A newer
 version in the source tree may still be awaiting publication.
-
-[![Heion 0.3.1 with the sidebar handle selected in the first of four previews.](preview/Heion-0.3.1-focus-day.webp)](https://goddv.github.io/Heion/#tour)
 
 ## macOS updates
 
@@ -186,16 +186,17 @@ earlier Zervo builds. For example, `0.1.0.1` uses Cargo
 version `0.1.0+1`, tag `heion-v0.1.0.1`, and Sparkle build `1.1.1`. The next
 fix release `0.1.1` uses Sparkle build `1.1.100`.
 
-To test an update from 0.3.0 to 0.3.1, compare the installed build and
-the update feed against these identifiers.
+To test an update from 0.3.1 to 0.3.2, compare the installed build and
+the update feed against these identifiers. Earlier columns identify
+older installations when testing a multi-version upgrade.
 
-| Identifier | Before Fjord | Fjord | Fjord 0.3.1 |
-| --- | --- | --- | --- |
-| Public version and update feeds | `0.2.9.3` | `0.3.0` | `0.3.1` |
-| Git tag | `heion-v0.2.9.3` | `heion-v0.3.0` | `heion-v0.3.1` |
-| Cargo version | `0.2.9+3` | `0.3.0` | `0.3.1` |
-| macOS bundle build | `1.2.903` | `1.3.0` | `1.3.100` |
-| Windows MSIX version | `0.2.9.3` | `0.3.0.0` | `0.3.1.0` |
+| Identifier | Before Fjord | Fjord 0.3.0 | Fjord 0.3.1 | Fjord 0.3.2 |
+| --- | --- | --- | --- | --- |
+| Public version and update feeds | `0.2.9.3` | `0.3.0` | `0.3.1` | `0.3.2` |
+| Git tag | `heion-v0.2.9.3` | `heion-v0.3.0` | `heion-v0.3.1` | `heion-v0.3.2` |
+| Cargo version | `0.2.9+3` | `0.3.0` | `0.3.1` | `0.3.2` |
+| macOS bundle build | `1.2.903` | `1.3.0` | `1.3.100` | `1.3.200` |
+| Windows MSIX version | `0.2.9.3` | `0.3.0.0` | `0.3.1.0` | `0.3.2.0` |
 
 Verify bundle identity, updater key, architecture, feed and signing mode
 before using a previous build as a delta source. The separate
@@ -227,7 +228,11 @@ changes users will see and any action they need to take.
 ## Smoke test a release
 
 Use disposable installations and a copy of a profile with saved Spaces,
-tabs and a picture. Keep the stable feed unchanged during draft review.
+tabs and a picture. For an upgrade from 0.3.1, include an unpacked
+reader style. Verify its sites and enabled state survive the restart,
+then try a [store extension](EXTENSIONS.md#install-from-a-store) and both
+[offline previews](TESTING.md#updates-and-release-preview).
+Keep the stable feed unchanged during draft review.
 Verifying draft files checks what the release contains. Record a live
 update separately, including the starting package, offered version and
 size, installation method, version after restart and restored profile.

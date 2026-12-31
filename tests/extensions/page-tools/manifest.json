@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Page tools",
+  "version": "1.0",
+  "permissions": ["activeTab"],
+  "action": { "default_popup": "popup.html" },
+  "content_scripts": [
+    {
+      "matches": ["http://127.0.0.1/article/*"],
+      "js": ["comments.js"]
+    }
+  ]
+}

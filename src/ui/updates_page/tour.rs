@@ -1,5 +1,5 @@
 //! The examples run offline and keep their state on this page. Only the
-//! explicit Settings button can leave it. The counter needs no extension.
+//! explicit Settings button can leave it. The article needs no extension.
 use super::*;
 use crate::scene::{Look, Scene};
 use crate::ui::{afterglow, show_card};
@@ -50,7 +50,7 @@ impl Demo {
                 ui.spacing_mut().item_spacing = vec2(6., 8.);
                 badge(ui, p, tr("updates-offline-demo"));
                 if self == Self::Extensions {
-                    counter(ui, p, keyboard);
+                    article(ui, p, keyboard);
                     return;
                 }
                 let id = ui.make_persistent_id("step");
@@ -186,80 +186,79 @@ impl Demo {
     }
 }
 
-/// A local stand-in for a toolbar popup. Keep the two buttons in the same
-/// place as the value changes, including when a translation wraps to two rows.
-fn counter(ui: &mut Ui, p: &Palette, keyboard: bool) {
-    let id = ui.make_persistent_id("counter");
-    let count = ui.data(|d| d.get_temp::<u32>(id)).unwrap_or_default();
-    let (stage, display) = ui.allocate_exact_size(vec2(ui.available_width(), 112.), Sense::hover());
-    let title = tr("updates-counter");
+/// Keep the action in place while the article expands into the comments row.
+fn article(ui: &mut Ui, p: &Palette, keyboard: bool) {
+    let id = ui.make_persistent_id("article-comments");
+    let hidden = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or_default();
+    let progress =
+        ui.ctx()
+            .animate_bool_with_time(id.with("expand"), hidden, p.material.animation.min(0.20));
+    let title = tr("updates-article-title");
+    let comment = tr("updates-article-comment");
+    let width = ui.available_width();
+    let text = ui.painter().layout(
+        comment.to_owned(),
+        FontId::proportional(13.),
+        p.text,
+        (width - 34.).max(1.),
+    );
+    let row = (text.size().y + 14.).max(36.);
+    let (stage, display) = ui.allocate_exact_size(vec2(width, 110. + row), Sense::hover());
     display.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{title} {count}"))
+        let status = if hidden {
+            tr("updates-comments-hidden")
+        } else {
+            comment
+        };
+        egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{title}. {status}"))
     });
     ui.ctx().accesskit_node_builder(display.id, |node| {
         node.set_live(egui::accesskit::Live::Polite);
     });
     if ui.is_rect_visible(stage) {
         let painter = ui.painter_at(stage);
-        let ink = p.accent_ink();
-        painter.add(afterglow::wash(
-            stage,
-            p.rounding(Tier::Control, stage),
-            theme::mix(p.bg, p.accent, 0.13),
-            p.bg,
-        ));
-        let label = painter.layout_job(weighted(title, 13., 600., p.text));
-        let at = stage.center_top() + vec2(10., 19.);
-        icons::draw_icon(
-            &painter,
-            Rect::from_center_size(at - vec2(label.size().x * 0.5 + 13., 0.), vec2(15., 15.)),
-            Icon::Extensions,
-            ink,
+        let frame = stage.with_max_y(stage.bottom() - row * (1. - progress));
+        let look = Look::new(Scene::Fjord, p.dark, p.accent, 0.25, frame.height() * 0.6);
+        crate::scene::picture(&painter, frame, p.corner(Tier::Control), look);
+        let label = painter.layout(
+            title.to_owned(),
+            FontId::proportional(13.),
+            Color32::WHITE,
+            (width - 32.).max(1.),
         );
-        painter.galley(at - label.size() * 0.5, label, p.text);
-        let digits = count.to_string();
-        let size = (stage.width() / digits.len() as f32).min(44.);
-        let number = painter.layout_job(weighted(&digits, size, 620., p.text));
-        painter.galley(stage.center() - number.size() * 0.5, number, p.text);
-
-        // A ruler moves one tick under the centre mark on each press.
-        // The number updates immediately, even during a burst of clicks.
-        let position = ui.ctx().animate_value_with_time(
-            id.with("ruler"),
-            count as f32,
-            p.material.animation.min(0.16),
+        let size = label.size() + vec2(16., 8.);
+        let caption = Rect::from_min_size(frame.left_bottom() + vec2(8., -8. - size.y), size);
+        painter.rect_filled(
+            caption,
+            p.rounding(Tier::Control, caption),
+            Color32::from_black_alpha(192),
         );
-        let spacing = (stage.width() / 22.).min(12.);
-        let centre = stage.center_bottom() - vec2(0., 14.);
-        for tick in -10..=10 {
-            let offset = tick as f32 - position.fract();
-            let major = (tick as f32 + position.floor()).rem_euclid(5.) == 0.;
-            let alpha = (1. - offset.abs() / 11.) * 0.5;
-            let rect = Rect::from_center_size(
-                centre + vec2(offset * spacing, 0.),
-                vec2(2., if major { 12. } else { 6. }),
+        painter.galley(caption.min + vec2(8., 4.), label, Color32::WHITE);
+        if progress < 1. {
+            let at = frame.left_bottom() + vec2(12., row * 0.5);
+            icons::draw_icon(
+                &painter,
+                Rect::from_center_size(at, vec2(17., 17.)),
+                Icon::UserCircle,
+                p.accent_ink(),
             );
-            painter.rect_filled(rect, 1., ink.gamma_multiply(alpha));
+            painter.galley(at + vec2(16., -text.size().y * 0.5), text, p.text);
         }
-        painter.rect_filled(Rect::from_center_size(centre, vec2(3., 16.)), 2., ink);
     }
 
-    ui.horizontal_wrapped(|ui| {
-        let add = action_button(ui, p, Icon::Plus, tr("updates-counter-add"), true);
-        if keyboard {
-            add.request_focus();
-        }
-        let reset = action_button(ui, p, Icon::Reset, tr("updates-counter-reset"), false);
-        if add.clicked() || reset.clicked() {
-            let next = if reset.clicked() {
-                0
-            } else {
-                count.saturating_add(1)
-            };
-            ui.data_mut(|d| d.insert_temp(id, next));
-            ui.ctx().request_repaint();
-        }
-    });
+    let action = if hidden {
+        "updates-comments-show"
+    } else {
+        "updates-comments-hide"
+    };
+    let button = action_button(ui, p, Icon::Chats, tr(action), true);
+    if keyboard {
+        button.request_focus();
+    }
+    if button.clicked() {
+        ui.data_mut(|d| d.insert_temp(id, !hidden));
+        ui.ctx().request_repaint();
+    }
 }
 
 // Keep the last frame on screen while the playhead points into a gap.
@@ -509,9 +508,9 @@ mod tests {
                 }
                 visible.expect("focus must stay in the viewport")
             };
-            // Add one, reset, settings, chapters, status link and two versions.
+            // Comments, settings, chapters, status link and two versions.
             let mut path = Vec::new();
-            for _ in 0..Demo::ALL.len() + 6 {
+            for _ in 0..Demo::ALL.len() + 5 {
                 let id = step(egui::Modifiers::NONE);
                 assert!(!path.contains(&id));
                 path.push(id);
@@ -535,9 +534,9 @@ mod tests {
             );
             let mut actions = Vec::new();
             let updates = crate::updates::Snapshot::default();
-            // Add one, reset, Extensions, both chapters, then the
+            // Comments, Extensions, both chapters, then the
             // local build's releases link. No intervening disclosure.
-            for key in std::iter::repeat_n(Tab, Demo::ALL.len() + 4).chain([Enter]) {
+            for key in std::iter::repeat_n(Tab, Demo::ALL.len() + 3).chain([Enter]) {
                 press_key(&ctx, key, |ui| {
                     ui.set_width(width);
                     release_tour(ui, &palette, &mut actions);
@@ -579,11 +578,9 @@ mod tests {
                     "missing {expected}"
                 );
             };
-            press(Tab, tr("updates-counter-add"));
-            press(Enter, "1");
-            press(egui::Key::Space, "2");
-            press(Tab, tr("updates-counter-reset"));
-            press(Enter, "0");
+            press(Tab, tr("updates-comments-hide"));
+            press(Enter, tr("updates-comments-show"));
+            press(egui::Key::Space, tr("updates-comments-hide"));
             press(Tab, tr("extensions-title"));
             press(Enter, tr("extensions-title"));
             press(Tab, tr("extensions-title"));
@@ -603,12 +600,13 @@ mod tests {
     fn pointer_cycles_the_local_examples() {
         let ctx = egui::Context::default();
         crate::redraw::install_fonts(&ctx);
-        let palette = theme::resolve(
+        let mut palette = theme::resolve(
             theme::ThemeMode::Light,
             false,
             theme::AccentColor::Sky,
             &theme::Appearance::default(),
         );
+        palette.material.animation = 0.;
         for demo in Demo::ALL {
             let frame = |events| {
                 let input = egui::RawInput {
@@ -624,9 +622,9 @@ mod tests {
             };
             let steps = match demo {
                 Demo::Extensions => [
-                    ("updates-counter-add", "1"),
-                    ("updates-counter-add", "2"),
-                    ("updates-counter-reset", "0"),
+                    ("updates-comments-hide", tr("updates-comments-show")),
+                    ("updates-comments-show", tr("updates-comments-hide")),
+                    ("updates-comments-hide", tr("updates-comments-show")),
                 ],
                 Demo::Streaming => [
                     ("updates-try-seek", tr("updates-stream-wait")),
@@ -652,11 +650,20 @@ mod tests {
                 };
                 frame(vec![egui::Event::PointerMoved(pos), click(true)]);
                 frame(vec![click(false)]);
-                assert!(
-                    frame(vec![]).iter().any(|s| matches!(&s.shape,
-                    Shape::Text(t) if t.galley.text() == expected)),
-                    "missing {expected} after {key}"
-                );
+                let shapes = frame(vec![]);
+                let visible = |label: &str| {
+                    shapes
+                        .iter()
+                        .any(|s| matches!(&s.shape, Shape::Text(t) if t.galley.text() == label))
+                };
+                assert!(visible(expected), "missing {expected} after {key}");
+                if demo == Demo::Extensions {
+                    assert!(visible(tr("updates-article-title")));
+                    assert_eq!(
+                        visible(tr("updates-article-comment")),
+                        key == "updates-comments-show"
+                    );
+                }
             }
         }
     }

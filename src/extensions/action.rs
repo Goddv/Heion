@@ -46,11 +46,47 @@ pub(super) struct Definition {
     default_popup: Option<String>,
 }
 
+type Thumbnail = (egui::Id, egui::ColorImage);
+
 #[derive(Debug)]
 pub(crate) struct Action {
     pub title: Option<String>,
-    pub icon: Option<(egui::Id, egui::ColorImage)>,
+    icon: Option<Thumbnail>,
+    variants: BTreeMap<String, Thumbnail>,
     pub popup: Vec<Item>,
+}
+
+/// Browser actions accept both package-root and relative paths. The returned
+/// name must still pass package validation before the initial file read.
+pub(super) fn icon_path(value: &str) -> &str {
+    value
+        .strip_prefix('/')
+        .or_else(|| value.strip_prefix("./"))
+        .unwrap_or(value)
+}
+
+impl Action {
+    /// Decode once, within the same limits as the manifest icon. A missing
+    /// optional asset leaves the action's original artwork in place.
+    pub(super) fn snapshot_icons(
+        &mut self,
+        paths: impl IntoIterator<Item = String>,
+        mut load: impl FnMut(&str, &str) -> Result<String, String>,
+    ) {
+        for path in paths {
+            if let Ok(data) = load(&path, ".png")
+                && let Some(image) = thumbnail(&data)
+            {
+                self.variants.insert(path, image);
+            }
+        }
+    }
+
+    /// The worker can choose a prepared image. Never resolve a runtime path
+    /// against a package, the disk, a data URI or a remote URL.
+    pub(crate) fn icon_for(&self, path: &str) -> Option<&Thumbnail> {
+        self.variants.get(icon_path(path)).or(self.icon.as_ref())
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -62,7 +98,7 @@ pub(crate) enum Item {
     Divider,
 }
 
-fn thumbnail(data: &str) -> Option<(egui::Id, egui::ColorImage)> {
+fn thumbnail(data: &str) -> Option<Thumbnail> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data)
         .ok()?;
@@ -92,10 +128,11 @@ pub(super) fn read(
         .and_then(|d| d.default_icon.as_ref())
         .and_then(Icons::png)
         .or_else(|| icons.as_ref().and_then(Icons::png))
-        .and_then(|file| load(file, ".png").ok())
+        .and_then(|file| load(icon_path(file), ".png").ok())
         .and_then(|data| thumbnail(&data));
     let mut action = Action {
         icon,
+        variants: BTreeMap::new(),
         title: None,
         popup: Vec::new(),
     };
@@ -362,6 +399,71 @@ mod tests {
                     Item::Link("Open".into(), Url::parse("https://example.org/").unwrap()),
                 ]
             );
+        }
+    }
+
+    #[test]
+    fn icons_from_an_imported_map_survive_restart_and_fall_back_to_the_default() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let manifest = json!({
+            "name":"Toolbar toggle", "version":"1", "manifest_version":3,
+            "icons":{"48":"images/enabled.png"},
+            "action":{"default_title":"Toggle"},
+            "background":{"service_worker":"scripts/worker.js"}
+        });
+        fs::write(dir.join("manifest.json"), manifest.to_string()).unwrap();
+        fs::create_dir(dir.join("scripts")).unwrap();
+        fs::create_dir(dir.join("images")).unwrap();
+        fs::write(
+            dir.join("scripts/worker.js"),
+            r#"
+            importScripts("./icons.js");
+            chrome.action.onClicked.addListener(() => chrome.action.setIcon({path:icons.disabled}));
+        "#,
+        )
+        .unwrap();
+        fs::write(
+            dir.join("scripts/icons.js"),
+            r#"
+            const icons = {
+                enabled: {48:"/images/enabled.png"},
+                disabled: {48:"/images/disabled.png"}
+            };
+            // "images/unrelated.png"
+            const invalid = ["images/broken.png", "../bad.png", "https://example.com/remote.png"];
+        "#,
+        )
+        .unwrap();
+        for (name, red) in [("enabled", 0), ("disabled", 255), ("unrelated", 99)] {
+            let image = image::RgbaImage::from_pixel(64, 64, image::Rgba([red, 127, 0, 255]));
+            image.save(dir.join(format!("images/{name}.png"))).unwrap();
+        }
+        fs::write(dir.join("images/broken.png"), b"broken").unwrap();
+        let profile = Some(dir.join("extensions.json"));
+        let mut ext = Extensions::from_path(profile.clone());
+        ext.install(dir).unwrap();
+        fs::remove_dir_all(dir.join("images")).unwrap();
+        let reloaded = Extensions::from_path(profile);
+        let entry = &reloaded.all()[0];
+        let action = entry.action.as_ref().unwrap();
+        assert!(entry.has_worker() && !entry.interactive() && action.popup.is_empty());
+        assert!(!entry.files.contains_key("images/unrelated.png"));
+        let (original, _) = action.icon_for("").unwrap();
+        let (disabled, image) = action.icon_for("/images/disabled.png").unwrap();
+        assert_ne!(original, disabled);
+        assert!(image.resolution().iter().all(|n| *n <= 48));
+        assert_eq!(
+            &action.icon_for("./images/disabled.png").unwrap().0,
+            disabled
+        );
+        for unknown in [
+            "images/broken.png",
+            "unknown.png",
+            "../bad.png",
+            "https://example.com/remote.png",
+        ] {
+            assert_eq!(&action.icon_for(unknown).unwrap().0, original);
         }
     }
 

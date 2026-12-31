@@ -287,7 +287,7 @@ place of ⌘ for these shortcuts on Windows and Linux.
       Repeat with the pointer. Check that a saved grant alone shows no device.
 - [ ] When testing the published 0.3.1 build, try Tab memory, Camera & mic
       and Protection in Updates. Check they leave permissions and settings
-      unchanged. For the development build, use the [current preview checks](#updates-and-release-preview).
+      unchanged. For 0.3.2, use the [current preview checks](#updates-and-release-preview).
 - [ ] With Reduce Motion on, switch tabs and check the marker jumps directly.
 - [ ] In both address bar layouts, activate the shield beside the connection
       icon with a pointer and a keyboard. Click a page, then press F6, Tab
@@ -419,7 +419,7 @@ place of ⌘ for these shortcuts on Windows and Linux.
       from Safari or Firefox. Reduce reproducible layout failures to a local
       fixture and check whether they also occur in servoshell.
 
-## Extensions in the development build
+## Extensions in Heion 0.3.2
 
 Use a disposable profile. Keep Settings and a regular page in separate
 tabs. Record the store, extension version and manifest version for each
@@ -452,11 +452,79 @@ test. Listings and packages can change independently of Heion.
       Restart to check persistence. Confirm pins and panels disappear
       in a private Space. Remove and reinstall one counter and verify
       that only that counter starts over.
-- [ ] Try an unsupported manifest requesting the `tabs` permission. Expect
-      an explanation and no partial import. Check that unsupported packages
-      leave previously installed extensions and their data intact.
+- [ ] Try an unsupported manifest requesting the `cookies` permission.
+      Expect an explanation and no partial import. Check that existing
+      extensions and their data stay intact.
+
+### Local content scripts and permissions
+
+Use the [Page tools walkthrough](EXTENSIONS.md#try-page-tools-locally) on
+each desktop platform. Keep the two article tabs, an unrelated web tab
+and Settings open together. Record the OS, build and the exact step of
+any failure. Use the same checkout for the extension and Heion.
+
+- [ ] Before enabling Page tools, confirm the article shows its comments.
+      Enable it and reload the article. Open the pin and expect **Comments
+      visible**. Choose **Hide comments**. Only the comments should disappear.
+      Close the popup, reopen it with the keyboard and use **Show comments**.
+      Check the action is reachable by Tab and the button label fits at
+      narrow widths in both themes.
+- [ ] Hide comments in just one article tab. Switch between tabs and verify
+      the other copy stays visible. Navigate away and back, then reload.
+      Look for stale edits, duplicated listeners and responses delivered
+      to the wrong tab.
+- [ ] Open <http://localhost:8765/article/>. It has the same article on a
+      different host. Open the pin and expect **Open or reload the local
+      article.** This copy of the article should stay unchanged. Repeat in a
+      private Space with the original address. The pin should be absent there.
+- [ ] Disable the extension and reload both articles. The comments must be
+      visible and the popup inactive. Remove the extension. Check that
+      reopening the profile leaves the extension absent.
+- [ ] In a copy of the example, add `"world": "MAIN"` to the content script
+      entry. In a separate copy, try `"all_frames": true` with CSS in the
+      same entry. Heion should reject each import.
+      For a JavaScript-only entry, check that `all_frames` runs only on
+      matching frame URLs. Check store pages and internal URLs are excluded.
+- [ ] Check that an action with only `activeTab` cannot read other tabs’
+      titles or addresses. Compare with a test extension requesting `tabs`.
+      Check tab queries, activation and removal events, message replies and
+      port disconnection on navigation. Neither should see private tabs.
+- [ ] Verify the packaged host starts with the system sandbox on each
+      platform. If the sandbox cannot start, confirm the extension stops
+      without running scripts. Record the platform and package type.
+
+### On-demand scripts and toolbar icons
+
+- [ ] Use **Load unpacked…** to add [Reading mode](../tests/extensions/reading-mode)
+      and review its access to the current page. Enable and pin it. Open
+      two copies of the [local article](EXTENSIONS.md#try-page-tools-locally).
+      Loading the page and opening the popup should leave the text unchanged.
+- [ ] Choose **Change text size**. Check the first article grows to 22 px
+      and the popup offers **Use 18 px text**. Activate it with Enter and
+      expect the article to return to 18 px and the button to offer
+      **Use 22 px text**. The second tab must stay unchanged.
+- [ ] Navigate to a new page. Check the old grant cannot apply edits
+      there. Try an internal page and a store listing. Neither should
+      change. In a private Space the action should be absent.
+- [ ] In separate copies, try the [packaged file forms](EXTENSIONS.md#running-scripts-on-demand)
+      of V3 `scripting.executeScript` and V2 `tabs.executeScript`. Check the
+      top document changes only after invoking the action. Verify a nested
+      frame stays unchanged. Check a missing file cannot run.
+- [ ] In a copy with a packaged PNG, switch the pin with `setIcon`. Check
+      that only the packaged image appears. A remote URL or `imageData`
+      should never supply a toolbar image.
 
 ### Optional live store checks
+
+For examples with page scripts, review
+[Also hide the likes · V3](https://chromewebstore.google.com/detail/fgjpmppidnklgkglimoihipcjimbkohe)
+and [Hide Youtube Comments · V2](https://addons.mozilla.org/firefox/addon/hides-youtube-comments/).
+Record the exact version, its requested sites and whether the package
+imports. If enabled, compare a public YouTube watch page before and after
+a reload with each extension separately. Check whether the target likes
+or comments actually disappear and return after disabling and reloading.
+Store packages and YouTube’s page structure can both change. Keep this
+result separate from the local article check.
 
 Run these in the same Bash session as the
 [development build](../README.md#build-from-source). The first test checks
@@ -477,7 +545,12 @@ the runtime test exercises temperature conversion, word counts, a dice roll
 sent to a worker, a toolbar badge and a delayed coin flip. Repeat interactions
 in the packaged UI to check layout, keyboard access and focus.
 
-To include the worker watchdog and the 30-second suspend and alarm check,
+Run `live_content_scripts` to check two Chrome packages and a Firefox
+add-on against small fixture documents. Run
+`live_action_updates_open_documents_and_icon` to check a Chrome extension
+changing its toolbar icon and two open documents together.
+
+To include those tests, the worker watchdog and the 30-second suspend and alarm check,
 replace `live_scripted_extensions` with `extensions::` in the second command.
 For an offline check, load [Pocket tally](../tests/extensions/tally) and
 confirm **Add one** and **Reset** update both the popup and the pin.
@@ -486,10 +559,11 @@ confirm **Add one** and **Reset** update both the popup and the pin.
 
 - [ ] From **Settings → About & Updates → Release Notes**, open
       `heion://updates`. Check the installed version and newest expanded
-      release. In **01 Extensions**, choose **Add one** twice, then
-      **Reset**. Expect zero, one, two, then zero. Repeat with Tab, Enter
-      and Space. With Reduce Motion on, check the ruler moves immediately.
-      The demo must leave the extension list and real counters untouched.
+      release. In **01 Extensions**, choose **Hide comments** and check
+      the picture expands into the comments row. **Show comments** brings
+      the question back. Repeat with Tab, Enter and Space. With Reduce
+      Motion on, the picture should resize immediately. The preview must
+      leave installed extensions, settings and real pages unchanged.
 - [ ] With a non-blue accent, hover and Tab to **Extensions**. Check for
       one continuous outline following the button’s corners. Activate it
       with Enter and confirm the Extensions section opens in Websites.
@@ -506,7 +580,7 @@ confirm **Add one** and **Reset** update both the popup and the pin.
 - [ ] Check that the newest notes have topic headings in Release History
       and plain titles in the update feed. Expand a previous version,
       then close it by keyboard. Press Tab from the demo through the
-      version headings, then Shift+Tab back to **Add one**. Each focused
+      version headings, then Shift+Tab back to **Hide comments**. Each focused
       control should scroll into view. Open a heading at the bottom and
       check that the first lines appear. Repeat in a narrow window.
 - [ ] Hover over the scrollbar next to the release cards. Drag it to the

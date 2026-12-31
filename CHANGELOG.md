@@ -2,23 +2,45 @@
 
 ## Unreleased
 
+## 0.3.2 — 31 December 2026
+
+### Extensions on the page
+
+[Try hiding comments on an article](https://goddv.github.io/Heion/#extensions) · [Try seeking in a stream](https://goddv.github.io/Heion/#streaming-video)
+
+[![Try a page extension in Heion 0.3.2](https://raw.githubusercontent.com/Goddv/Heion/main/docs/preview/Heion-0.3.2-extensions-night.webp)](https://goddv.github.io/Heion/#extensions)
+
+[See the light theme](https://github.com/Goddv/Heion/blob/main/docs/preview/Heion-0.3.2-extensions-day.webp) · [Supported APIs and limits](https://github.com/Goddv/Heion/blob/main/docs/EXTENSIONS.md)
+
 ### Extensions
 
 - The Extensions button after the address bar opens the installed list.
   Enable or disable an extension, or pin it to the toolbar independently
   of site access. Pins belong to the profile. Private Spaces exclude them.
-- Render supported Manifest V3 `action` and V2 `browser_action` popups
-  with native controls. Packaged scripts can respond to buttons, text
-  fields and selections. Actions can set a title or badge.
-- Run packaged JavaScript in a separate QuickJS host process per active
-  extension. Give popups and backgrounds separate contexts. Support V2
-  background pages and scripts, V3 classic and module workers, messaging,
-  ports, timers and alarms. Reclaim idle nonpersistent workers. Limit
-  execution time, memory and message size.
+- Render supported V3 `action` and V2 `browser_action` popups with native
+  controls. Use Taffy for supported flex and grid layouts. Packaged scripts
+  can respond to buttons, text fields and selections and change a badge
+  or title, and switch between packaged toolbar icons.
+- Run each active extension in a supervised QuickJS process. Require the
+  platform sandbox before sending scripts, saved data or page content.
+  Give popups, backgrounds and individual documents separate contexts.
+- Support packaged V2 and V3 content scripts on explicitly matched HTTP
+  and HTTPS pages. Provide a bounded copy of the document tree, mutation
+  observers, timers and a limited set of text and style edits. Support
+  `all_frames` for JavaScript-only entries. Exclude private Spaces, internal
+  pages and store listings.
+- Filter tab queries, lookups and events by access. Grant `activeTab` on
+  user invocation. Route `tabs.sendMessage` and `tabs.connect` to an
+  extension’s own content scripts. Read its default `i18n` catalogue.
+- Run V3 `scripting.executeScript` functions and packaged files, or V2
+  `tabs.executeScript` files, in an isolated copy of the active top document
+  after a user action. Keep extension code out of the web page’s own global.
+- Support V2 background pages and scripts, V3 classic and module workers,
+  messaging, ports, timers and alarms. Reclaim idle nonpersistent workers.
+  Limit execution time, memory and message size.
 - Keep extension storage separate by profile and installation. The
   `storage.sync` area is local to this device. Remove stored data on
-  uninstall. JavaScript content scripts, tab access and network requests
-  from extension scripts remain unsupported.
+  uninstall.
 - Open either store from the Extensions menu. Install compatible items
   from Chrome Web Store and Firefox Add-ons listings using **Install in
   Heion**. Settings → Websites → Extensions includes direct installs for
@@ -26,11 +48,14 @@
   CRX3 signatures and the requested ID for Chrome, or the public listing’s
   SHA-256 and size for Firefox. Downloads use bounded HTTPS requests without
   browser cookies. Keep the listing link and leave imports disabled for review.
-- Try a sample counter or seek in a buffered video on `heion://updates`.
-  Both examples run locally without changing settings.
+- Hide or restore comments on a sample article and seek in a buffered video
+  on `heion://updates`. Both examples run locally without changing settings.
 
-### Calls and streaming
+### Engine, calls and streaming
 
+- Update the shared engine to Servo 0.10.0 on macOS, Linux and Windows.
+  [Engine revisions and patches](https://github.com/Goddv/Heion/blob/heion-v0.3.2/docs/SERVO.md)
+  describe the build used by this release.
 - Encode and decode WebRTC audio with ropus, keeping the Opus RTP format.
   File and streaming playback retain the platform decoders.
 - Media Source playback waits at gaps, resumes when more media arrives
@@ -55,7 +80,7 @@
 Open Updates and press Tab until the sample handle lights up. Use the
 left and right arrow keys or drag the handle. Your own sidebar stays put.
 
-[![Keyboard focus preview in Heion 0.3.1 at night](https://raw.githubusercontent.com/Goddv/Heion/main/docs/preview/Heion-0.3.1-focus-night.webp)](https://goddv.github.io/Heion/#tour)
+[![Keyboard focus preview in Heion 0.3.1 at night](https://raw.githubusercontent.com/Goddv/Heion/main/docs/preview/Heion-0.3.1-focus-night.webp)](https://goddv.github.io/Heion/#focus)
 
 [See the light theme](https://github.com/Goddv/Heion/blob/main/docs/preview/Heion-0.3.1-focus-day.webp) · [Keyboard controls](https://github.com/Goddv/Heion/blob/main/docs/SETTINGS.md#resize-and-manage-tabs-with-the-keyboard) · [Tab memory tests](https://github.com/Goddv/Heion/blob/main/docs/PERFORMANCE.md)
 

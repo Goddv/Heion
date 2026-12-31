@@ -1297,6 +1297,15 @@ impl servo::WebViewDelegate for AppState {
     /// only signal for a `pushState` route change — and the reason the address
     /// bar used to go stale on sites that use them.
     fn notify_url_changed(&self, webview: WebView, url: Url) {
+        let tab = self
+            .browser
+            .borrow()
+            .tab_for_webview(&webview)
+            .map(|tab| tab.id.get());
+        let mut extensions = self.extensions.borrow_mut();
+        extensions.navigating(&webview, tab);
+        extensions.page_load(&webview, webview.load_status());
+        drop(extensions);
         // A page that failed is not a visit, and the address bar keeps the
         // address of the page explaining why.
         if self
@@ -1579,6 +1588,18 @@ impl servo::WebViewDelegate for AppState {
     }
 
     fn notify_load_status_changed(&self, webview: WebView, status: LoadStatus) {
+        let mut extensions = self.extensions.borrow_mut();
+        if status == LoadStatus::Started {
+            let tab = self
+                .browser
+                .borrow()
+                .tab_for_webview(&webview)
+                .map(|tab| tab.id.get());
+            extensions.navigating(&webview, tab);
+        } else {
+            extensions.page_load(&webview, status);
+        }
+        drop(extensions);
         if matches!(status, LoadStatus::HeadParsed | LoadStatus::Complete)
             && let Some(page) = webview.url().filter(crate::blocking::web)
         {

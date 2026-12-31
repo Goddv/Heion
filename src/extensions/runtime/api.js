@@ -1,7 +1,7 @@
 // Installed once in each QuickJS realm. The only exchange with the host is
 // bounded JSON. No native file, page, network or process APIs are installed.
-(config => {
-    const {manifest, id, worker, imports} = config;
+((config, install) => {
+    const {manifest, id, worker, content} = config;
     const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
     const own = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
     const later = (value, callback) => {
@@ -24,7 +24,7 @@
 
     let state = config.state;
     let dirty = false, close = false;
-    if (!worker) globalThis.close = () => { close = true; };
+    if (!worker && !content) globalThis.close = () => { close = true; };
     const outgoing = [];
     function post(event) {
         if (outgoing.length >= 64) throw new RangeError('Too many messages');
@@ -76,27 +76,30 @@
             clear(cb) { update({},Object.keys(state[name])); return later(undefined,cb); }
         };
     }
-    if (config.storage) for (const name of ['local','sync','session']) storage[name] = area(name);
+    if (config.storage) for (const name of (content ? ['local','sync'] : ['local','sync','session'])) storage[name] = area(name);
 
     const messages = new Map();
-    let serial = config.session * 1000000;
+    let serial = (config.session * 2 + Number(content)) * 1000000;
     const runtime = {
         id, onInstalled: signal(), onStartup: signal(), onMessage: signal(), onSuspend: signal(),
         getManifest: () => clone(manifest),
         getURL: path => 'chrome-extension://' + id + '/' + String(path).replace(/^\/+/, ''),
         sendMessage(value, options, cb) {
             if (typeof options === 'function') cb = options;
+            return send({value},cb);
+        }
+    };
+    function send(payload,cb) {
             if (messages.size >= 64) throw new RangeError('Too many pending messages');
             const seq = ++serial;
-            post({kind:'message',seq,value});
+            post({kind:'message',seq,...payload});
             const promise = new Promise((resolve,reject) => messages.set(seq,{resolve,reject}));
             if (!cb) return promise;
             promise.then(cb, error => {
                 runtime.lastError = {message: String(error)};
                 try { cb(); } finally { delete runtime.lastError; }
             });
-        }
-    };
+    }
     function receive(event) {
         let answered = false, pending = false;
         const reply = (value, error) => {
@@ -104,7 +107,7 @@
             answered = true;
         };
         for (const handler of [...runtime.onMessage.listeners]) {
-            const result = handler(clone(event.value),{id},value => reply(value));
+            const result = handler(clone(event.value),{id,...clone(event.sender)},value => reply(value));
             if (result === true) pending = true;
             if (result && typeof result.then === 'function') {
                 pending = true;
@@ -117,10 +120,10 @@
     // Port IDs include the popup generation. A delayed worker reply can
     // never attach to a port from a subsequent popup.
     const ports = new Map();
-    function makePort(seq, name) {
+    function makePort(seq, name, sender) {
         if (ports.size >= 32) throw new RangeError('Too many connections');
         const port = {
-            name, sender:{id}, onDisconnect:signal(), onMessage:signal(),
+            name, sender:{id,...sender}, onDisconnect:signal(), onMessage:signal(),
             postMessage(value) {
                 if (!ports.has(seq)) throw new Error('Port is closed');
                 post({kind:'port',seq,value});
@@ -137,15 +140,26 @@
         if (ports.delete(seq)) port.onDisconnect.emit(port);
     }
     runtime.onConnect = signal();
-    runtime.connect = (options = {}) => {
+    runtime.connect = (options = {}) => connect(options,{});
+    function connect(options,target) {
         if (typeof options !== 'object') throw new TypeError('External connections are unavailable');
         const name = String(options.name ?? '');
         const seq = ++serial;
-        post({kind:'connect',name,seq});
+        post({kind:'connect',name,seq,...target});
         return makePort(seq,name);
     };
     const action = {
         onClicked: signal(),
+        setIcon({path}, cb) {
+            if (path && typeof path === 'object') {
+                const sizes=Object.keys(path).map(Number).filter(n=>Number.isInteger(n) && n>0).sort((a,b)=>a-b);
+                path=path[sizes.find(n=>n>=32)??sizes.at(-1)];
+            }
+            if(typeof path !== 'string' || path.length>240)throw new TypeError('Expected a packaged icon');
+            state.icon=path;
+            dirty=true;
+            return later(undefined,cb);
+        },
         setBadgeText({text},cb) { state.badge = String(text ?? '').slice(0,12); dirty=true; return later(undefined,cb); },
         getBadgeText(options,cb) { return later(state.badge,cb ?? options); },
         setBadgeBackgroundColor({color},cb) { state.color = clone(color); dirty=true; return later(undefined,cb); },
@@ -176,9 +190,10 @@
         },
         clearAll(cb) { const had = state.alarms.length > 0; state.alarms = []; dirty=true; return later(had,cb); }
     };
-    const api = {runtime, action, browserAction:action};
+    const api = content ? {runtime} : {runtime, action, browserAction:action};
+    const tabEvents=install({api,config,signal,later,clone,send,connect});
     if (config.storage) api.storage = storage;
-    if (config.alarms) api.alarms = alarms;
+    if (!content && config.alarms) api.alarms = alarms;
     const timers = new Map();
     function timer(fn, ms, repeat, args) {
         if (typeof fn !== 'function' || timers.size >= 64) throw new TypeError('Invalid timer');
@@ -194,7 +209,7 @@
         setInterval:(fn,ms,...args) => timer(fn,ms,true,args),
         clearTimeout:key => timers.delete(key), clearInterval:key => timers.delete(key)
     });
-    if (!worker || !manifest.background?.service_worker) {
+    if (!content && (!worker || !manifest.background?.service_worker)) {
         globalThis.localStorage = {
             get length() { return Object.keys(state.web).length; },
             key(i) { return Object.keys(state.web)[i] ?? null; },
@@ -208,15 +223,20 @@
             clear() { state.web = {}; dirty=true; }
         };
     }
-    if (imports) {
-        const run = globalThis.eval;
-        globalThis.importScripts = (...paths) => {
-            for (const raw of paths) {
-                const path = String(raw).replace(/^\.\//,'');
-                if (!own(imports,path)) throw new Error('Unpackaged import');
-                run(imports[path]);
-            }
-        };
+    // Only reachable in a document's sandbox. Evaluated functions see this
+    // QuickJS mirror, never Servo's page global or a browser host object.
+    const run=globalThis.eval;
+    function execute(event) {
+        const answer=value=>post({kind:'reply',seq:event.seq,
+            value:manifest.manifest_version===2?[value]:[{frameId:0,result:value}]});
+        const fail=error=>post({kind:'reply',seq:event.seq,error:String(error)});
+        try {
+            let result;
+            if(event.fn)result=run('('+event.fn+')')(...event.args);
+            else if(event.sources)for(const source of event.sources)result=run(source);
+            else throw Error('Missing packaged script');
+            Promise.resolve(result).then(answer,fail);
+        } catch(error) {fail(error);}
     }
     const events = new Map();
     if (worker) {
@@ -238,7 +258,9 @@
                     break;
                 case 'startup': runtime.onStartup.emit(); break;
                 case 'suspend': runtime.onSuspend.emit(); break;
-                case 'click': action.onClicked.emit({}); break;
+                case 'click': action.onClicked.emit(tabEvents?.active()??{}); break;
+                case 'tabs': tabEvents?.update(event.tabs); break;
+                case 'refresh': if(content)__refresh(event.nodes); break;
                 case 'changes':
                     if (config.storage) {
                         storage[event.name].onChanged.emit(clone(event.changes));
@@ -246,7 +268,7 @@
                     }
                     break;
                 case 'connect':
-                    if (runtime.onConnect.hasListeners()) runtime.onConnect.emit(makePort(event.seq,event.name));
+                    if (runtime.onConnect.hasListeners()) runtime.onConnect.emit(makePort(event.seq,event.name,event.sender));
                     else post({kind:'disconnect',seq:event.seq});
                     break;
                 case 'port': {
@@ -260,6 +282,7 @@
                     for (const pending of messages.values()) pending.reject(new Error('Popup closed'));
                     messages.clear();
                     break;
+                case 'inject': if(content)execute(event); break;
                 case 'message': receive(event); break;
                 case 'reply': {
                     const handler = messages.get(event.seq);
@@ -287,7 +310,8 @@
                 state:dirty ? state : null,
                 outgoing:outgoing.splice(0),
                 wake:timers.size ? Math.min(...[...timers.values()].map(t => t.due)) : null,
-                close, controls:worker ? null : __controls()
+                close, controls:worker || content ? null : __controls(),
+                ...(content ? __collectPage(timers.size>0) : {})
             };
             const text = JSON.stringify(output);
             dirty = false;

@@ -580,7 +580,8 @@ fn details(ui: &mut Ui, palette: &Palette, entry: &Entry, actions: &mut Vec<UiAc
         ui,
         &mut enabled,
         tr("extensions-enabled"),
-        (entry.styles != 0 || entry.rules != 0).then(|| tr("extensions-reload")),
+        (entry.has_content() || entry.styles != 0 || entry.rules != 0)
+            .then(|| tr("extensions-reload")),
         palette,
     ) {
         actions.push(UiAction::SetExtensionEnabled {
