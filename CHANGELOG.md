@@ -102,7 +102,7 @@ offline and leave your permissions and sites unchanged.
   Show per-host session counts and exceptions there, with a shortcut to
   the global controls on built-in pages. Let F6 focus the connection
   icon and Tab move to the shield.
-- Import [unpacked Manifest V2 and V3 extensions](docs/EXTENSIONS.md)
+- Import [unpacked Manifest V2 and V3 extensions](https://github.com/Goddv/Heion/blob/main/docs/EXTENSIONS.md)
   with scoped styles and a subset of V3 static domain blocking rules.
   Require a separate action to enable them and keep them out of private Spaces.
 - Reduce inline layout allocations in regular tabs and adjust how the memory

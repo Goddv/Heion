@@ -143,6 +143,9 @@ regression fixture and run the affected
 - [ ] **Per-site HTTP cache clearing**, and taking back a forgotten
   permission from a page already open. Both need engine APIs.
 - [ ] **Find in cross-origin frames.** Needs an engine find API.
+- [ ] **SVG tab icons.** A site that offers only an SVG icon, such as
+      astro.build, shows the globe. Servo rasterizes the icon but doesn't
+      hand the finished picture to the document.
 - [ ] **Icons on links that wrap.** Servo paints the background of an inline
   box anew on every line, so the icon after a wrapped link also covers the
   end of each earlier line, as in Wikipedia’s references. It belongs only at
