@@ -203,8 +203,17 @@ cd Heion
 source scripts/lib/common.sh
 HEION_SERVO_CHECKOUT="$(scripts/prepare-servo.sh)"
 heion_cargo build --profile dev-fast --features engine-downloads
-./target/dev-fast/heion
+if [[ ${OS:-} == Windows_NT ]]; then
+    triple="$(rustc --print host-tuple)"
+    RUSTFLAGS="-C target-feature=+crt-static" heion_cargo build --locked --profile dev-fast \
+        -p heion-extension-host --bin heion-extension-host --target "$triple"
+    cp "$(heion_target_dir)/$triple/dev-fast/heion-extension-host.exe" "$(heion_target_dir)/dev-fast/"
+fi
+"$(heion_binary_path dev-fast)"
 ```
+
+On Windows, use Git Bash and keep `heion-extension-host.exe` beside
+`heion.exe` so [extensions](docs/EXTENSIONS.md) can run scripts.
 
 This example omits media playback. See [Packaging](docs/PACKAGING.md) for a
 macOS bundle with GStreamer and streaming support. On Ubuntu and Fedora,

@@ -237,8 +237,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .nth(1)
         .is_some_and(|arg| arg == "--heion-webextension-host")
     {
-        extensions::runtime::child()?;
-        return Ok(());
+        #[cfg(windows)]
+        return Err("Use the dedicated extension host on Windows".into());
+        #[cfg(not(windows))]
+        return extensions::runtime::child().map_err(Into::into);
     }
     // Before any thread starts: it sets the environment GStreamer reads.
     #[cfg(all(target_os = "linux", feature = "media"))]

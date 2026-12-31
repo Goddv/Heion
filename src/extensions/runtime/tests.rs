@@ -1,6 +1,6 @@
-use super::engine::Engine;
 use super::*;
 use crate::extensions::{Extensions, manifest, stores};
+use heion_extension_host::{Engine, State, Stored};
 use serde_json::json;
 use std::time::Instant;
 

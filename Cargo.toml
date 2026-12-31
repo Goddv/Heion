@@ -1,5 +1,5 @@
 [workspace]
-members = ["heion-core"]
+members = ["heion-core", "heion-extension-host"]
 
 [package]
 name = "heion"
@@ -78,9 +78,8 @@ adblock = "=0.14.0"
 content-security-policy = "0.9"
 cssparser = "0.38"
 html5ever = "0.40"
-# Extension code runs in a separate JS realm, independent of site scripts.
+heion-extension-host = { path = "heion-extension-host", version = "0.1.0" }
 taffy = { version = "0.17", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid"] }
-rquickjs = { version = "0.15", features = ["loader"] }
 base64 = "0.22"
 psl = "2.1"
 # ── The engine ────────────────────────────────────────────────────────────
@@ -274,6 +273,7 @@ objc2-io-surface = { version = "0.3.2", default-features = false, features = ["s
 objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CADisplayLink", "CALayer", "CATransaction"] }
 
 [dev-dependencies]
+rquickjs = { version = "0.15", features = ["loader"] }
 tempfile = "3"
 
 [target.'cfg(target_os = "macos")'.build-dependencies]

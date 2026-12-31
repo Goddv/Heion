@@ -313,7 +313,7 @@ mod tests {
         let runtime = rquickjs::Runtime::new().unwrap();
         let context = rquickjs::Context::full(&runtime).unwrap();
         context.with(|ctx| {
-            ctx.eval::<(), _>(include_str!("../../extensions/runtime/dom.js"))
+            ctx.eval::<(), _>(include_str!("../../../heion-extension-host/src/dom.js"))
                 .unwrap();
             ctx.eval::<(), _>(
                 r#"

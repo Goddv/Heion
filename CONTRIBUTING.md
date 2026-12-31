@@ -33,14 +33,24 @@ Questions and ideas go in [Discussions](https://github.com/Goddv/Heion/discussio
 2. Prepare the Servo checkout as described in [docs/SERVO.md](docs/SERVO.md).
    On Ubuntu or Fedora, `./scripts/build-linux.sh` does this and installs the
    system packages too.
-3. Build and run:
+3. Build and run in Bash (Git Bash on Windows).
 
    ```bash
    source scripts/lib/common.sh
    HEION_SERVO_CHECKOUT="$(scripts/prepare-servo.sh)"
    heion_cargo build --profile dev-fast --features engine-downloads
-   ./target/dev-fast/heion
+   if [[ ${OS:-} == Windows_NT ]]; then
+       triple="$(rustc --print host-tuple)"
+       RUSTFLAGS="-C target-feature=+crt-static" heion_cargo build --locked --profile dev-fast \
+           -p heion-extension-host --bin heion-extension-host --target "$triple"
+       cp "$(heion_target_dir)/$triple/dev-fast/heion-extension-host.exe" "$(heion_target_dir)/dev-fast/"
+   fi
+   "$(heion_binary_path dev-fast)"
    ```
+
+On Windows, rebuild both executables after changing the extension runtime.
+Use the same profile and target for both. Keep them together and try
+[an extension popup](docs/TESTING.md#extensions-in-heion-032).
 
 The first build compiles the Servo engine and takes about an hour. After that,
 changes to the interface rebuild in seconds.

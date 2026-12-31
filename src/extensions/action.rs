@@ -14,6 +14,8 @@ use html5ever::tokenizer::{
 use serde::Deserialize;
 use url::Url;
 
+use super::package::icon_path;
+
 #[derive(Deserialize)]
 #[serde(untagged)]
 pub(super) enum Icons {
@@ -54,15 +56,6 @@ pub(crate) struct Action {
     icon: Option<Thumbnail>,
     variants: BTreeMap<String, Thumbnail>,
     pub popup: Vec<Item>,
-}
-
-/// Browser actions accept both package-root and relative paths. The returned
-/// name must still pass package validation before the initial file read.
-pub(super) fn icon_path(value: &str) -> &str {
-    value
-        .strip_prefix('/')
-        .or_else(|| value.strip_prefix("./"))
-        .unwrap_or(value)
 }
 
 impl Action {

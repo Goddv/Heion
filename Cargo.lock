@@ -3615,6 +3615,7 @@ dependencies = [
  "futures-util",
  "glow 0.17.0",
  "heion-core",
+ "heion-extension-host",
  "html5ever",
  "image",
  "jiff 1.1.1",
@@ -3672,6 +3673,18 @@ dependencies = [
  "url",
  "webpki-roots",
  "winit",
+]
+
+[[package]]
+name = "heion-extension-host"
+version = "0.1.0"
+dependencies = [
+ "html5ever",
+ "rquickjs",
+ "serde",
+ "serde_json",
+ "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

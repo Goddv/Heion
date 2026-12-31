@@ -13,16 +13,13 @@ use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation, 
 use windows_sys::Win32::Security::Isolation::{
     CreateAppContainerProfile, DeleteAppContainerProfile,
 };
-use windows_sys::Win32::Security::{
-    FreeSid, GetTokenInformation, PSID, SECURITY_CAPABILITIES, TOKEN_QUERY, TokenIsAppContainer,
-};
+use windows_sys::Win32::Security::{FreeSid, PSID, SECURITY_CAPABILITIES};
 use windows_sys::Win32::System::Threading::{
     CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DeleteProcThreadAttributeList,
-    EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess, InitializeProcThreadAttributeList,
-    LPPROC_THREAD_ATTRIBUTE_LIST, OpenProcessToken, PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,
-    PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
-    PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess,
-    UpdateProcThreadAttribute, WaitForSingleObject,
+    EXTENDED_STARTUPINFO_PRESENT, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
+    PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+    PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, STARTF_USESTDHANDLES,
+    STARTUPINFOEXW, TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject,
 };
 
 fn last_error() -> String {
@@ -31,33 +28,6 @@ fn last_error() -> String {
 
 fn wide(text: &OsStr) -> Vec<u16> {
     text.encode_wide().chain([0]).collect()
-}
-
-pub(crate) fn enter() -> Result<(), String> {
-    // Refuse the helper switch when invoked directly without containment.
-    let mut raw = null_mut();
-    // SAFETY: the pseudo-handle is current and raw points to writable storage.
-    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut raw) } == 0 {
-        return Err(last_error());
-    }
-    // SAFETY: OpenProcessToken succeeded and transferred an owned handle.
-    let token = unsafe { OwnedHandle::from_raw_handle(raw) };
-    let mut container: u32 = 0;
-    let mut written = 0;
-    // SAFETY: TokenIsAppContainer returns a DWORD in the supplied buffer.
-    let success = unsafe {
-        GetTokenInformation(
-            token.as_raw_handle(),
-            TokenIsAppContainer,
-            (&raw mut container).cast(),
-            size_of::<u32>() as u32,
-            &mut written,
-        )
-    };
-    if success == 0 || container == 0 {
-        return Err("Missing AppContainer token".into());
-    }
-    Ok(())
 }
 
 struct Profile {
@@ -179,13 +149,25 @@ impl Drop for Child {
 }
 
 pub(crate) fn spawn(exe: &OsStr) -> Result<(Child, PipeWriter, PipeReader), String> {
-    let path = wide(exe);
-    let mut command = wide(OsStr::new("Heion.exe --heion-webextension-host"));
+    let browser = std::path::Path::new(exe);
+    if !browser.is_absolute() {
+        return Err("Expected an absolute browser executable path".into());
+    }
+    let worker = browser.with_file_name("heion-extension-host.exe");
+    let path = wide(worker.as_os_str());
+    let mut args = std::ffi::OsString::from("\"");
+    args.push(worker);
+    args.push("\" --heion-webextension-host");
+    let mut command = wide(&args);
     let root = std::env::var_os("SystemRoot").ok_or("Missing Windows system root")?;
-    let mut environment = std::ffi::OsString::from("SystemRoot=");
-    environment.push(&root);
-    let mut environment = wide(&environment);
-    environment.push(0);
+    // CreateProcessW resolves the AppContainer profile under LOCALAPPDATA.
+    // Keep the environment sorted, double-terminated and limited to these paths.
+    let local = std::env::var_os("LOCALAPPDATA").ok_or("Missing Windows local app data path")?;
+    let mut environment: Vec<_> = "LOCALAPPDATA=".encode_utf16().collect();
+    environment.extend(wide(&local));
+    environment.extend("SystemRoot=".encode_utf16());
+    environment.extend(root.encode_wide());
+    environment.extend([0, 0]);
     let directory = wide(&root);
 
     let profile = Profile::create()?;
@@ -248,7 +230,10 @@ pub(crate) fn spawn(exe: &OsStr) -> Result<(Child, PipeWriter, PipeReader), Stri
         )
     };
     if created == 0 {
-        return Err(last_error());
+        return Err(format!(
+            "Cannot start the extension AppContainer: {}",
+            last_error()
+        ));
     }
     drop(attributes);
     // SAFETY: a successful creation transfers both handles to this caller.

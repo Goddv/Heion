@@ -130,7 +130,7 @@ impl Realm {
                         "hash":url.fragment().map(|h|format!("#{h}")).unwrap_or_default()});
                     init.call::<_,()>((parse(&ctx,&page.nodes)?,parse(&ctx,&location)?,page.frame==0))?;
                 }else if let Some(tree) = document {
-                    crate::extensions::package::install_popup_dom(&ctx)?;
+                    crate::package::install_popup_dom(&ctx)?;
                     ctx.globals()
                         .get::<_, Function>("__mount")?
                         .call::<_, ()>((parse(&ctx, tree)?,))?;

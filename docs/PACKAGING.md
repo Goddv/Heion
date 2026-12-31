@@ -26,8 +26,10 @@ available update feeds.
 
 ## Extension host
 
-In Heion 0.3.2, a scripted extension runs in a child copy of the packaged
-Heion executable. The [launcher](../src/extensions/runtime/sandbox.rs)
+In Heion 0.3.2, a scripted extension runs in a separate process. On
+macOS and Linux, Heion starts another copy of the browser executable.
+On Windows, it starts `heion-extension-host.exe` beside `Heion.exe`.
+The [launcher](../src/extensions/runtime/sandbox.rs)
 uses two pipes. The browser waits for confirmation of isolation before
 sending the extension package, saved state or document data. If the
 child cannot start or confirm isolation, the extension stops.
@@ -38,10 +40,10 @@ child cannot start or confirm isolation, the extension stops.
 - **Linux** — Verify seccomp filtering on x86_64 and aarch64. Exercise
   the installed app under the restrictions of each package format,
   including Flatpak and snap.
-- **Windows** — Heion creates an AppContainer with no requested
-  capabilities. Verify it can load the installed executable and DLLs in
-  the MSIX, classic installation and extracted zip. The launcher leaves
-  installation permissions unchanged.
+- **Windows** — Heion starts the extension host in an AppContainer with
+  no requested capabilities. The host can run without loading GStreamer
+  or ANGLE. Verify a popup opens in the MSIX, classic installation and
+  extracted zip. The launcher leaves installation permissions unchanged.
 
 Run [Pocket tally](../tests/extensions/tally) from a disposable profile.
 Add one, check the toolbar badge and reopen the popup. Then test
@@ -434,6 +436,26 @@ This local example uses system GStreamer. The [Windows workflow](../.github/work
 builds with `media-source` and supplies `-GStreamerRoot` and `-MseLibrary`
 for the patched streaming runtime.
 
+The packaging script builds the Windows extension host separately with
+the browser's Cargo profile and target. It links the C runtime statically
+so the worker can launch without access to the browser's DLLs.
+For a manual x64 release build, run these commands after building Heion
+with the same `--target` in a fresh PowerShell session.
+
+```powershell
+$env:RUSTFLAGS = '-Ctarget-feature=+crt-static'
+try {
+    cargo build -p heion-extension-host --bin heion-extension-host --release --locked --target x86_64-pc-windows-msvc
+} finally {
+    Remove-Item Env:RUSTFLAGS
+}
+```
+
+Keep both executables together. With `-NoBuild`, pass the same `-Target`
+and `-CargoProfile` used for the build. When packaging a native build
+without `-Target`, the script looks for the browser in `target/release`
+and the worker in `target/<host-triple>/release` for the release profile.
+
 The script produces a directory, a `.zip` of it, and with `-Msix` an MSIX package, which
 is the main Windows package. `-Installer` adds the NSIS setup executable, kept
 as a fallback until the MSIX has proved itself.
@@ -449,14 +471,13 @@ File and registry virtualization are off, so the package uses the real
 `%APPDATA%\Heion` and `%LOCALAPPDATA%\Heion`. The zip and the package share
 one profile, and uninstalling keeps it.
 
-An MSIX installs only when Windows trusts its signature. Signing works as it
-does on the Mac. With a certificate (`-CertificatePfx`, its password in
-`WINDOWS_CERTIFICATE_PASSWORD`; in CI the `WINDOWS_CERTIFICATE` and
-`WINDOWS_CERTIFICATE_PASSWORD` secrets), everything shipped is signed and
-timestamped: `Heion.exe`, every DLL not already signed (ANGLE and GStreamer;
-Smart App Control judges each library a process loads), the NSIS installer
-and the uninstaller inside it, and the MSIX, whose publisher is the
-certificate's subject. The certificate is added to the user's store for the
+An MSIX installs only when Windows trusts its signature. With a certificate
+(`-CertificatePfx` and the password in `WINDOWS_CERTIFICATE_PASSWORD`, or the
+`WINDOWS_CERTIFICATE` and `WINDOWS_CERTIFICATE_PASSWORD` secrets in CI),
+the script signs and timestamps both executables, unsigned DLLs, the NSIS
+installer and its uninstaller, and the MSIX. Smart App Control checks each
+library a process loads. The MSIX publisher is the certificate's subject.
+The certificate is added to the user's store for the
 build and removed after it, and signtool uses it by thumbprint, so the
 password never appears on a command line. CI then checks every file with
 `signtool verify /pa`.

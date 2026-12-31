@@ -3,13 +3,9 @@
     Build and package Heion for Windows.
 
 .DESCRIPTION
-    Produces target/windows/Heion-<version>-windows-<arch>/ containing the exe
-    and everything it needs beside it, plus a .zip of that directory and,
-    with -Installer, an NSIS setup executable.
-
-    Nothing here is signed. SmartScreen will show "Windows protected your PC"
-    on first run, and on a machine with Smart App Control enabled the binary
-    will not run at all. See docs/PACKAGING.md.
+    Stages Heion.exe and heion-extension-host.exe with their libraries in
+    target/windows/Heion-<version>-windows-<arch>/. All package formats use
+    this directory. See docs/PACKAGING.md for signing and installation.
 
 .PARAMETER CargoProfile
     Cargo profile. Default release. Named CargoProfile because $Profile is a
@@ -25,7 +21,7 @@
     Directory the artefacts land in. Default target/windows.
 
 .PARAMETER NoBuild
-    Package a binary that has already been built.
+    Use the browser and extension host already built for this profile and target.
 
 .PARAMETER Installer
     Also build an NSIS installer. Needs makensis on PATH (NSIS 3.10 is
@@ -36,15 +32,15 @@
     Windows SDK.
 
 .PARAMETER CertificatePfx
-    A code-signing certificate, as a .pfx. When given, Heion.exe is signed
-    with it before anything is packed, and so is the MSIX, whose publisher is
+    A code-signing certificate, as a .pfx. When given, both executables are
+    signed before anything is packed, and so is the MSIX, whose publisher is
     taken from the certificate's subject. Its password comes from the
     WINDOWS_CERTIFICATE_PASSWORD environment variable, not the command line.
 
     Without one, the MSIX is signed with a self-signed certificate made for
     the purpose, the counterpart of the Mac build's ad-hoc signature, and
     the .cer beside it is what a machine must trust before installing it.
-    Heion.exe stays unsigned.
+    Both executables stay unsigned.
 
 .PARAMETER Publisher
     The self-signed certificate's subject, and so the MSIX publisher, when no
@@ -83,6 +79,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+$SignThumbprint = $null
 
 function Say  { param($m) Write-Host "==> $m" -ForegroundColor Cyan }
 function Note { param($m) Write-Host "    $m" }
@@ -228,19 +225,45 @@ if ($Features) { $what += ", features: $Features" }
 Say "Heion $Version for windows-$Arch ($what)"
 
 # ── Build ─────────────────────────────────────────────────────────────────
+# Explicit --target keeps the host's static CRT flags off build scripts
+# and proc macros, even when building for the current machine.
+$workerTarget = if ($Target) { $Target } else { & rustc --print host-tuple }
+if ($workerTarget -notmatch '-pc-windows-msvc$') { Die "expected a Windows MSVC target, got $workerTarget" }
 if (-not $NoBuild) {
-    # --locked, because a release must resolve the graph Cargo.lock describes
-    # and nothing else.
-    $cargoArgs = @('build', '--profile', $CargoProfile, '--locked')
+    $build = @('build', '--profile', $CargoProfile, '--locked')
+    $cargoArgs = $build + @('--package', 'heion', '--bin', 'heion')
     if ($Features) { $cargoArgs += @('--features', $Features) }
     if ($Target)   { $cargoArgs += @('--target', $Target) }
     Say "cargo $($cargoArgs -join ' ')"
     & cargo @cargoArgs
     if ($LASTEXITCODE -ne 0) { Die "cargo build failed with $LASTEXITCODE" }
+
+    # AppContainer must not depend on DLLs in the browser's media bundle.
+    # Build the worker separately and restore the caller's flags afterwards.
+    $workerArgs = $build + @('--package', 'heion-extension-host', '--bin', 'heion-extension-host', '--target', $workerTarget)
+    $oldFlags = $env:RUSTFLAGS
+    $oldEncoded = $env:CARGO_ENCODED_RUSTFLAGS
+    try {
+        if ($oldEncoded) {
+            $env:CARGO_ENCODED_RUSTFLAGS = "$oldEncoded$([char]31)-Ctarget-feature=+crt-static"
+        } else {
+            $env:CARGO_ENCODED_RUSTFLAGS = $null
+            $env:RUSTFLAGS = "$oldFlags -Ctarget-feature=+crt-static".Trim()
+        }
+        Say "cargo $($workerArgs -join ' ')"
+        & cargo @workerArgs
+        if ($LASTEXITCODE -ne 0) { Die "extension host build failed with $LASTEXITCODE" }
+    } finally {
+        $env:RUSTFLAGS = $oldFlags
+        $env:CARGO_ENCODED_RUSTFLAGS = $oldEncoded
+    }
 }
 
 $Exe = Join-Path $BuildDir 'heion.exe'
-if (-not (Test-Path $Exe)) { Die "no binary at $Exe" }
+$ExtensionHost = Join-Path $TargetDir "$workerTarget\$ProfileDir\heion-extension-host.exe"
+foreach ($file in $Exe, $ExtensionHost) {
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { Die "no binary at $file" }
+}
 
 # ── Stage ─────────────────────────────────────────────────────────────────
 $Name  = "Heion-$Version-windows-$Arch"
@@ -250,6 +273,7 @@ New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 
 Say 'staging'
 Copy-Item $Exe (Join-Path $Stage 'Heion.exe')
+Copy-Item -LiteralPath $ExtensionHost -Destination $Stage
 Copy-Item LICENSE   (Join-Path $Stage 'LICENSE.txt')
 Copy-Item assets/licenses/NotoSansJP-OFL.txt $Stage
 Copy-Item assets/licenses/web-animations-APACHE-2.0.txt $Stage
@@ -408,7 +432,6 @@ if ($GStreamerRoot) {
 # As on the Mac: a real certificate when one is given, which signs everything
 # Heion ships; otherwise, for the MSIX alone, a self-signed one made for this
 # build, the counterpart of an ad-hoc signature.
-$SignThumbprint = $null
 $SelfSigned = $false
 if ($CertificatePfx) {
     if (-not (Test-Path $CertificatePfx)) { Die "no certificate at $CertificatePfx" }
@@ -437,7 +460,7 @@ if ($CertificatePfx) {
     }
 
     # Every program and library in the package that is not already signed:
-    # Heion.exe, ANGLE and GStreamer. Smart App Control judges each DLL a
+    # both executables, ANGLE and GStreamer. Smart App Control judges each DLL a
     # process loads, not only the exe. The C runtime comes signed by
     # Microsoft and keeps that signature.
     $unsigned = Get-ChildItem $Stage -File -Include *.exe, *.dll -Recurse |

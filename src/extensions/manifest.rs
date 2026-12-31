@@ -8,11 +8,11 @@ use std::path::Path;
 use serde::Deserialize;
 use url::Url;
 
+use super::package::{MAX_FILES, file_name};
 use super::scope::{Pattern, at_or_below, domain};
 use super::{Entry, Files, action, css, package};
 
 pub(super) const MAX_BYTES: usize = 256 * 1024;
-pub(super) const MAX_FILES: usize = 32;
 const MAX_PATTERNS: usize = 64;
 const MAX_RULES: usize = 256;
 
@@ -146,25 +146,6 @@ impl Content {
         self.include.iter().any(|p| p.matches(page))
             && !self.exclude.iter().any(|p| p.matches(page))
     }
-}
-
-pub(super) fn file_name(name: &str, suffix: &str) -> Result<(), String> {
-    if name.len() > 240
-        || !name.ends_with(suffix)
-        || name.split('/').any(|part| {
-            part.is_empty()
-                || part.starts_with('.')
-                || part.ends_with('.')
-                || !part
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
-        })
-    {
-        return Err(format!(
-            "Use a relative {suffix} file inside the extension folder."
-        ));
-    }
-    Ok(())
 }
 
 pub(super) fn local_file(directory: &Path, name: &str) -> Result<String, String> {

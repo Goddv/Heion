@@ -20,7 +20,7 @@ struct Document {
 }
 type Queue = VecDeque<(Target, Option<Value>)>;
 
-pub(super) struct Engine {
+pub struct Engine {
     bundle: Bundle,
     state: State,
     background: Option<Realm>,

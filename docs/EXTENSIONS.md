@@ -86,6 +86,9 @@ on macOS, seccomp on supported Linux targets and AppContainer on Windows.
 If setup fails, Heion stops the host. A failed launch can prevent an
 extension from running even when its manifest imports correctly.
 
+On Windows, keep `heion-extension-host.exe` beside `Heion.exe`. If you use
+the portable version, extract the whole zip before launching Heion.
+
 | Manifest entry | Supported behaviour |
 | --- | --- |
 | V2 `background.scripts` or `background.page` | Ordered classic scripts or a local HTML page with packaged scripts. Persistent by default. Set `persistent` to `false` for an event page. |
@@ -99,15 +102,15 @@ Use separate `.js` or `.mjs` files, for example
 using relative paths like `./lib/count.js`. For classic background scripts,
 use literal paths in `importScripts("helpers.js")`. Inline scripts, HTML
 event handlers and remote script sources are rejected. The popup supports
-a small [document API](../src/extensions/runtime/dom.js) and a
-[subset of CSS](../src/extensions/runtime/popup_styles.js). Use local
+a small [document API](../heion-extension-host/src/dom.js) and a
+[subset of CSS](../heion-extension-host/src/popup_styles.js). Use local
 stylesheets, style blocks or inline styles. Heion lays out supported
 flex rows, columns and simple grids with Taffy and draws native controls.
 Check spacing, colours and wrapping at narrow widths. Unsupported styles
 can change the layout. Popups cannot load remote assets, submit forms over
 the network or show password and file inputs.
 
-The [API subset](../src/extensions/runtime/api.js) is available under
+The [API subset](../heion-extension-host/src/api.js) is available under
 `chrome` and `browser`.
 
 - **Runtime.** Read the manifest, listen for installation, startup and
@@ -115,7 +118,7 @@ The [API subset](../src/extensions/runtime/api.js) is available under
   `runtime.sendMessage` or `runtime.connect` to reach its background and
   `tabs.sendMessage` or `tabs.connect` to reach its own content scripts.
 - **Tabs.** Declare `tabs` or `activeTab` in the manifest to enable
-  [tab queries and messaging](../src/extensions/runtime/browser.js)
+  [tab queries and messaging](../heion-extension-host/src/browser.js)
   for popups and background scripts.
   Heion filters `tabs.query`, `tabs.get` and creation, activation, update
   and removal events by access. The `tabs` permission allows reading titles

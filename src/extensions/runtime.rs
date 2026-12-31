@@ -1,137 +1,30 @@
 //! Per-installation extension host. Only this side knows the profile path.
 //! The child accepts a snapshot once and sends back data and native controls.
 //! No extension-supplied strings become paths, script sources in a tab or URLs.
-mod engine;
 mod process;
-mod realm;
 mod sandbox;
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use heion_extension_host::Bundle;
+#[cfg(windows)]
+use heion_extension_host::now_ms;
+pub(super) use heion_extension_host::{Changes, Event, Page};
 use serde_json::Value;
 
-use super::{Entry, Files, package::Program};
+use super::Entry;
 use crate::ui::extension_popup::controls::Control;
-pub(crate) use process::child;
+#[cfg(not(windows))]
+pub(crate) fn child() -> Result<(), String> {
+    sandbox::enter()?;
+    heion_extension_host::pipe::serve()
+}
 
-const MAX_RESPONSE: usize = 512 * 1024;
-const MAX_INPUT: usize = 3 << 20;
 const IDLE: Duration = Duration::from_secs(30);
-
-#[derive(Serialize, Deserialize)]
-struct Bundle {
-    id: String,
-    files: Files,
-    program: Program,
-    catalog: Value,
-    language: String,
-}
-
-#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(default)]
-struct Stored {
-    local: serde_json::Map<String, Value>,
-    sync: serde_json::Map<String, Value>,
-    web: serde_json::Map<String, Value>,
-    alarms: Vec<Value>,
-}
-
-#[derive(Default, Debug, Clone, Serialize, Deserialize)]
-struct State {
-    #[serde(flatten)]
-    saved: Stored,
-    session: serde_json::Map<String, Value>,
-    badge: String,
-    color: Value,
-    title: String,
-    icon: String,
-}
-
-impl State {
-    fn validate(&self) -> Result<(), String> {
-        if self.badge.len() > 64
-            || self.icon.len() > 240
-            || self.title.len() > 512
-            || self.saved.alarms.len() > 32
-            || self
-                .saved
-                .alarms
-                .iter()
-                .any(|a| a["scheduledTime"].as_u64().is_none())
-            || serde_json::to_vec(self).map_or(true, |v| v.len() > 256 * 1024)
-        {
-            return Err("Invalid or oversized extension state".into());
-        }
-        Ok(())
-    }
-
-    fn next_alarm(&self) -> Option<u64> {
-        self.saved
-            .alarms
-            .iter()
-            .filter_map(|a| a["scheduledTime"].as_u64())
-            .min()
-    }
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
-
-/// Only the browser constructs an invocation, from a validated manifest
-/// and the frame that Servo actually committed.
-#[derive(Serialize, Deserialize, Debug)]
-pub(super) struct Page {
-    pub doc: u64,
-    pub tab: u64,
-    pub frame: u64,
-    pub url: String,
-    pub scripts: Vec<String>,
-    pub nodes: Value,
-}
-
-#[derive(Serialize, Deserialize, Debug)]
-pub(super) struct Changes {
-    pub doc: u64,
-    pub edits: Vec<Value>,
-}
-
-#[derive(Serialize, Deserialize, Debug)]
-pub(super) enum Event {
-    Page(Page),
-    Authorize(u64, Option<u64>),
-    Refresh(u64, Value),
-    Forget(u64),
-    Tabs(Vec<Value>),
-    Installed,
-    Startup,
-    Open(u64),
-    Close,
-    Input(usize, String, String),
-    Click,
-    Tick,
-    Suspend,
-}
-
-#[derive(Serialize, Deserialize)]
-struct Report {
-    requests: Vec<(u64, u64)>,
-    changes: Vec<Changes>,
-    observing: Vec<u64>,
-    live: bool,
-    state: State,
-    controls: Option<Vec<Value>>,
-    close: bool,
-    wake: Option<u64>,
-}
 
 #[derive(Default, Debug)]
 pub(crate) struct View {

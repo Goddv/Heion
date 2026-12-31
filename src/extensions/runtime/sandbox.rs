@@ -24,7 +24,7 @@ pub(super) use macos::{Child, enter, spawn};
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
-pub(super) use windows::{Child, enter, spawn};
+pub(super) use windows::{Child, spawn};
 
 #[cfg(not(any(
     all(

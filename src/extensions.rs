@@ -7,14 +7,13 @@ pub(crate) mod content;
 mod css;
 mod i18n;
 mod manifest;
-mod package;
 pub(crate) mod runtime;
 mod scope;
 pub(crate) mod stores;
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use heion_extension_host::{Files, package};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -22,7 +21,6 @@ use self::manifest::{Content, Rule};
 use self::scope::{Pattern, regular, web};
 
 const MAX_INSTALLED: usize = 16;
-type Files = BTreeMap<String, String>;
 
 #[derive(Serialize, Deserialize)]
 struct Snapshot<T> {

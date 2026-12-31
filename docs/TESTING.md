@@ -492,6 +492,12 @@ any failure. Use the same checkout for the extension and Heion.
 - [ ] Verify the packaged host starts with the system sandbox on each
       platform. If the sandbox cannot start, confirm the extension stops
       without running scripts. Record the platform and package type.
+- [ ] On Windows, try [Pocket tally](../tests/extensions/tally) in the MSIX,
+      the classic installation and the extracted zip. Pin it, choose
+      **Add one** and reopen the popup. Check that the count matches the
+      badge. Repeat in a disposable copy of the extracted zip with
+      `heion-extension-host.exe` omitted. Heion should open and the popup
+      should say **Extension stopped**.
 
 ### On-demand scripts and toolbar icons
 
@@ -529,21 +535,27 @@ result separate from the local article check.
 Run these in the same Bash session as the
 [development build](../README.md#build-from-source). The first test checks
 store installation and CSS scope. The second downloads and runs third-party
-scripts in temporary profiles. It needs the **Heion executable from the same
-checkout**, since the test runner starts it as the extension host.
+scripts in temporary profiles. Use a fresh browser build from the same
+checkout. On Windows, build `heion-extension-host.exe` alongside `heion.exe`
+with the same Cargo profile and target.
 
 ```bash
 heion_cargo test --profile dev-fast --features engine-downloads public_store_packages_install_disabled -- --ignored
-HEION_EXTENSION_TEST_BINARY="$(heion_binary_path dev-fast)" \
+browser="$(heion_binary_path dev-fast)"
+if [[ ${OS:-} == Windows_NT ]]; then
+    browser="$(cygpath -aw "${browser}.exe")"
+fi
+HEION_EXTENSION_TEST_BINARY="$browser" \
   heion_cargo test --profile dev-fast --features engine-downloads live_scripted_extensions -- --ignored --nocapture
 ```
 
 For another build, use its profile and features and set
-`HEION_EXTENSION_TEST_BINARY` to the executable path, including `.exe` on
-Windows. Check the printed names and versions. In addition to both counters,
-the runtime test exercises temperature conversion, word counts, a dice roll
-sent to a worker, a toolbar badge and a delayed coin flip. Repeat interactions
-in the packaged UI to check layout, keyboard access and focus.
+`HEION_EXTENSION_TEST_BINARY` to the **browser executable**. Windows looks
+for the host beside it. Check the printed names and versions. In addition
+to both counters, the runtime test exercises temperature conversion, word
+counts, a dice roll sent to a worker, a toolbar badge and a delayed coin
+flip. Repeat interactions in the packaged UI to check layout, keyboard
+access and focus.
 
 Run `live_content_scripts` to check two Chrome packages and a Firefox
 add-on against small fixture documents. Run
@@ -551,7 +563,7 @@ add-on against small fixture documents. Run
 changing its toolbar icon and two open documents together.
 
 To include those tests, the worker watchdog and the 30-second suspend and alarm check,
-replace `live_scripted_extensions` with `extensions::` in the second command.
+replace `live_scripted_extensions` with `extensions::` in the last command.
 For an offline check, load [Pocket tally](../tests/extensions/tally) and
 confirm **Add one** and **Reset** update both the popup and the pin.
 

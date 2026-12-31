@@ -1,17 +1,23 @@
 # Architecture
 
-Heion is one binary and one library. `heion-core` holds the parts that do not
-know the engine exists — the theme and the glass material, the card grid, the
-gesture recogniser, the atomic JSON store, and a small HTTPS client. The binary owns a winit window, runs the Servo
-engine inside it, and paints its own chrome around the page with egui.
+The `heion` binary owns a winit window, runs Servo inside it and paints the
+browser controls with egui. The `heion-core` library holds the parts that
+work independently of Servo, including the theme and glass material, card
+grid, gesture recogniser, atomic JSON store and a small HTTPS client.
 
-The split is not architectural tidiness. Compiling the binary means compiling
-Servo, which is the better part of an hour, so nothing that needed it could run
-on a pull request — and for a long time nothing did. `heion-core` builds in
-about ten seconds, so clippy and its tests run on every one. Anything that is
-arithmetic, colour, bytes or files belongs there. The binary re-exports each of
-its modules at its own root, so a call site still writes `crate::theme::Palette`
-and nothing had to move to make this happen.
+Keeping engine-independent logic in `heion-core` lets CI run Clippy and
+unit tests on every pull request without compiling Servo. The browser
+re-exports the library’s modules at its crate root, so callers can use
+paths such as `crate::theme::Palette`.
+
+## Extension processes
+
+Each scripted extension runs in a supervised QuickJS process. On macOS
+and Linux, Heion starts another copy of the browser in host mode. Windows
+uses the `heion-extension-host` workspace crate to build a separate
+executable that can start inside an AppContainer without loading Servo,
+ANGLE or GStreamer. The browser waits for the [host](PACKAGING.md#extension-host)
+to confirm isolation before sending it any extension or page data.
 
 ## The frame pipeline
 

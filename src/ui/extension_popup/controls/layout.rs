@@ -532,9 +532,9 @@ mod tests {
         let context = rquickjs::Context::full(&runtime).unwrap();
         let controls = context.with(|ctx| {
             ctx.eval::<(), _>(concat!(
-                include_str!("../../../extensions/runtime/popup_styles.js"),
+                include_str!("../../../../heion-extension-host/src/popup_styles.js"),
                 "\n",
-                include_str!("../../../extensions/runtime/dom.js"),
+                include_str!("../../../../heion-extension-host/src/dom.js"),
             )).unwrap();
             let json = ctx.eval::<String, _>(r#"
                 __mount([

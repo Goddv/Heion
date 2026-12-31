@@ -13,10 +13,38 @@ use rquickjs::{Context, Ctx, Module, Runtime};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::manifest::{MAX_FILES, file_name};
+pub const MAX_FILES: usize = 32;
+
+pub fn file_name(name: &str, suffix: &str) -> Result<(), String> {
+    if name.len() > 240
+        || !name.ends_with(suffix)
+        || name.split('/').any(|part| {
+            part.is_empty()
+                || part.starts_with('.')
+                || part.ends_with('.')
+                || !part
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+        })
+    {
+        return Err(format!(
+            "Use a relative {suffix} file inside the extension folder."
+        ));
+    }
+    Ok(())
+}
+
+/// Browser actions accept both package-root and relative paths. The returned
+/// name must still pass package validation before the initial file read.
+pub fn icon_path(value: &str) -> &str {
+    value
+        .strip_prefix('/')
+        .or_else(|| value.strip_prefix("./"))
+        .unwrap_or(value)
+}
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
-pub(super) struct Program {
+pub struct Program {
     pub background: Vec<String>,
     pub background_document: Option<Value>,
     pub module: bool,
@@ -30,7 +58,7 @@ pub(super) struct Program {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Background {
+pub struct Background {
     service_worker: Option<String>,
     scripts: Option<Vec<String>>,
     page: Option<String>,
@@ -49,7 +77,7 @@ fn suffix(path: &str) -> &'static str {
 
 /// Package URLs never resolve against the filesystem, an extension-supplied
 /// base URL or the active tab. Only ordinary JS paths may enter the snapshot.
-pub(super) fn script_path(base: &str, reference: &str) -> Result<String, String> {
+pub fn script_path(base: &str, reference: &str) -> Result<String, String> {
     let relative = reference.strip_prefix("./").unwrap_or(reference);
     let path = match base.rsplit_once('/') {
         Some((directory, _)) => format!("{directory}/{relative}"),
@@ -61,7 +89,7 @@ pub(super) fn script_path(base: &str, reference: &str) -> Result<String, String>
 
 /// Resolve literal JavaScript filenames while importing the package.
 /// Runtime requests can only select a captured script, never open a file.
-pub(super) fn invocation_files(
+pub fn invocation_files(
     files: &mut super::Files,
     read: &mut impl FnMut(&str) -> Result<String, String>,
     remaining: &mut usize,
@@ -110,7 +138,7 @@ pub(super) fn invocation_files(
 }
 
 impl Program {
-    pub(super) fn set_background(
+    pub fn set_background(
         &mut self,
         mv: u8,
         spec: Background,
@@ -157,7 +185,7 @@ impl Program {
         Ok(())
     }
 
-    pub(super) fn set_popup(&mut self, path: &str, html: &str) -> Result<(), String> {
+    pub fn set_popup(&mut self, path: &str, html: &str) -> Result<(), String> {
         let page = Page::read(path, html)?;
         self.popup = page.scripts;
         self.popup_modules = page.modules;
@@ -167,7 +195,7 @@ impl Program {
         Ok(())
     }
 
-    pub(super) fn snapshot_scripts(
+    pub fn snapshot_scripts(
         &mut self,
         mut load: impl FnMut(&str, &str) -> Result<String, String>,
     ) -> Result<BTreeSet<String>, String> {
@@ -285,7 +313,7 @@ impl IconPaths {
             match item {
                 Reference::SetIcon => self.used = true,
                 Reference::Literal(value) if self.paths.len() < 12 && value.ends_with(".png") => {
-                    let path = super::action::icon_path(value);
+                    let path = icon_path(value);
                     if file_name(path, ".png").is_ok() {
                         self.paths.insert(path.to_owned());
                     }
@@ -438,7 +466,7 @@ struct Page {
 
 /// Popup-only DOM helpers. Parse dynamic fragments with the same bounded
 /// tokenizer as the packaged document. No file resolver is reachable here.
-pub(super) fn install_popup_dom(ctx: &rquickjs::Ctx<'_>) -> rquickjs::Result<()> {
+pub(crate) fn install_popup_dom(ctx: &rquickjs::Ctx<'_>) -> rquickjs::Result<()> {
     let parse = rquickjs::Function::new(ctx.clone(), |html: String| {
         let page = Page::tokenize("fragment.html", &html).ok()?;
         if !page.scripts.is_empty() || !page.sheets.is_empty() {
@@ -448,9 +476,9 @@ pub(super) fn install_popup_dom(ctx: &rquickjs::Ctx<'_>) -> rquickjs::Result<()>
     })?;
     ctx.globals().set("__parsePopupFragment", parse)?;
     ctx.eval::<(), _>(concat!(
-        include_str!("runtime/popup_styles.js"),
+        include_str!("popup_styles.js"),
         "\n",
-        include_str!("runtime/dom.js"),
+        include_str!("dom.js"),
     ))?;
     ctx.globals().remove("__parsePopupFragment")
 }
