@@ -115,7 +115,7 @@
     plain words of RELEASE_NOTES.md; a test checks the newest is listed.
   -->
   <releases>
-    <release version="0.3.1" date="2026-12-30">
+    <release version="0.3.1" date="2026-12-31">
       <url type="details">https://github.com/Goddv/Heion/releases/tag/heion-v0.3.1</url>
       <description>
         <p>Decide what each site may do, such as use your camera or send

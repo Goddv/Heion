@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.3.1 — 30 December 2026
+## 0.3.1 — 31 December 2026
 
 ### Appearance and keyboard controls
 
@@ -65,6 +65,11 @@
 - In Settings → Websites, try an unpacked extension that changes a
   site’s style or blocks selected requests. Only a limited set of
   Manifest V2 and V3 features is supported.
+
+### Web pages
+
+- Photo walls and card lists built with the new CSS Grid Lanes layout fit
+  together without gaps.
 
 ### Linux
 
